@@ -84,6 +84,24 @@ function generateNo($prefix, $pdo, $table, $field) {
     return $prefix . '-' . $year . '-' . str_pad($num, 3, '0', STR_PAD_LEFT);
 }
 
+function generateNextGroupId($pdo) {
+    $result = $pdo->query("SELECT MAX(CAST(group_id AS INTEGER)) as max_id FROM customers WHERE group_id != ''")->fetch();
+    $nextId = ($result && $result['max_id']) ? intval($result['max_id']) + 1 : 20001;
+    while (strpos(strval($nextId), '4') !== false) {
+        $nextId++;
+    }
+    return strval($nextId);
+}
+
+function getCurrentUserName($pdo) {
+    $userId = verifyToken();
+    if (!$userId) return '';
+    $stmt = $pdo->prepare("SELECT name FROM users WHERE id = ?");
+    $stmt->execute([$userId]);
+    $user = $stmt->fetch();
+    return $user ? $user['name'] : '';
+}
+
 // ==================== AUTH CHECK ====================
 
 // Public endpoints
@@ -113,6 +131,20 @@ try {
             handleGetDashboard($pdo);
             break;
 
+        // --- Customers ---
+        case 'getCustomers':
+            handleGetCustomers($pdo);
+            break;
+        case 'createCustomer':
+            handleCreateCustomer($pdo, $input);
+            break;
+        case 'updateCustomer':
+            handleUpdateCustomer($pdo, $input);
+            break;
+        case 'deleteCustomer':
+            handleDeleteCustomer($pdo, $input);
+            break;
+
         // --- Leads ---
         case 'getLeads':
             handleGetLeads($pdo);
@@ -125,6 +157,41 @@ try {
             break;
         case 'deleteLead':
             handleDeleteLead($pdo, $input);
+            break;
+        case 'releaseLeadToPublic':
+            handleReleaseLeadToPublic($pdo, $input);
+            break;
+        case 'claimLead':
+            handleClaimLead($pdo, $input);
+            break;
+        case 'addFollowup':
+            handleAddFollowup($pdo, $input);
+            break;
+        case 'getFollowups':
+            handleGetFollowups($pdo);
+            break;
+        case 'convertToOpportunity':
+            handleConvertToOpportunity($pdo, $input);
+            break;
+
+        // --- Opportunities ---
+        case 'getOpportunities':
+            handleGetOpportunities($pdo);
+            break;
+        case 'createOpportunity':
+            handleCreateOpportunity($pdo, $input);
+            break;
+        case 'updateOpportunity':
+            handleUpdateOpportunity($pdo, $input);
+            break;
+        case 'getQuotationItems':
+            handleGetQuotationItems($pdo);
+            break;
+        case 'saveQuotationItems':
+            handleSaveQuotationItems($pdo, $input);
+            break;
+        case 'getQuotationPdf':
+            handleGetQuotationPdf($pdo);
             break;
 
         // --- Contracts ---
@@ -229,9 +296,137 @@ function handleGetDashboard($pdo) {
     ]);
 }
 
+// ==================== CUSTOMERS ====================
+
+function handleGetCustomers($pdo) {
+    $current = max(1, (int)($_GET['current'] ?? 1));
+    $pageSize = max(1, min(100, (int)($_GET['pageSize'] ?? 10)));
+    $offset = ($current - 1) * $pageSize;
+
+    $where = "WHERE 1=1";
+    $params = [];
+
+    if (!empty($_GET['name'])) {
+        $where .= " AND (name LIKE ? OR short_name LIKE ?)";
+        $params[] = '%' . $_GET['name'] . '%';
+        $params[] = '%' . $_GET['name'] . '%';
+    }
+    if (!empty($_GET['industry'])) {
+        $where .= " AND industry LIKE ?";
+        $params[] = '%' . $_GET['industry'] . '%';
+    }
+    if (!empty($_GET['level'])) {
+        $where .= " AND level = ?";
+        $params[] = $_GET['level'];
+    }
+
+    // Count total
+    $countStmt = $pdo->prepare("SELECT COUNT(*) FROM customers $where");
+    $countStmt->execute($params);
+    $total = (int)$countStmt->fetchColumn();
+
+    // Fetch page
+    $sql = "SELECT * FROM customers $where ORDER BY created_at DESC LIMIT $pageSize OFFSET $offset";
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    $data = $stmt->fetchAll();
+
+    jsonResponse(['success' => true, 'data' => $data, 'total' => $total]);
+}
+
+function handleCreateCustomer($pdo, $input) {
+    $groupId = generateNextGroupId($pdo);
+    $shortName = $input['short_name'] ?? '';
+    $groupName = '[斑兔企服' . $groupId . '] ' . $shortName;
+
+    $stmt = $pdo->prepare("INSERT INTO customers (name, short_name, contact_person, email, phone, wechat, type, industry, country, address, level, group_id, group_name, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt->execute([
+        $input['name'] ?? '',
+        $shortName,
+        $input['contact_person'] ?? '',
+        $input['email'] ?? '',
+        $input['phone'] ?? '',
+        $input['wechat'] ?? '',
+        $input['type'] ?? 'corporate',
+        $input['industry'] ?? '',
+        $input['country'] ?? '',
+        $input['address'] ?? '',
+        $input['level'] ?? 'L5',
+        $groupId,
+        $groupName,
+        $input['notes'] ?? '',
+    ]);
+
+    $id = (int)$pdo->lastInsertId();
+
+    // Return the created customer
+    $stmt = $pdo->prepare("SELECT * FROM customers WHERE id = ?");
+    $stmt->execute([$id]);
+    $customer = $stmt->fetch();
+
+    jsonResponse(['success' => true, 'id' => $id, 'data' => $customer]);
+}
+
+function handleUpdateCustomer($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
+    }
+
+    // Check if short_name changed to regenerate group_name
+    $shortName = $input['short_name'] ?? '';
+    $groupName = $input['group_name'] ?? '';
+    $groupId = $input['group_id'] ?? '';
+
+    // If short_name provided, regenerate group_name using existing group_id
+    if ($shortName !== '') {
+        // Get existing group_id
+        $existing = $pdo->prepare("SELECT group_id FROM customers WHERE id = ?");
+        $existing->execute([$id]);
+        $row = $existing->fetch();
+        if ($row && $row['group_id']) {
+            $groupId = $row['group_id'];
+            $groupName = '[斑兔企服' . $groupId . '] ' . $shortName;
+        }
+    }
+
+    $stmt = $pdo->prepare("UPDATE customers SET name=?, short_name=?, contact_person=?, email=?, phone=?, wechat=?, type=?, industry=?, country=?, address=?, level=?, group_id=?, group_name=?, notes=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt->execute([
+        $input['name'] ?? '',
+        $shortName,
+        $input['contact_person'] ?? '',
+        $input['email'] ?? '',
+        $input['phone'] ?? '',
+        $input['wechat'] ?? '',
+        $input['type'] ?? 'corporate',
+        $input['industry'] ?? '',
+        $input['country'] ?? '',
+        $input['address'] ?? '',
+        $input['level'] ?? 'L5',
+        $groupId,
+        $groupName,
+        $input['notes'] ?? '',
+        $id,
+    ]);
+    jsonResponse(['success' => true]);
+}
+
+function handleDeleteCustomer($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
+    }
+    $stmt = $pdo->prepare("DELETE FROM customers WHERE id = ?");
+    $stmt->execute([$id]);
+    jsonResponse(['success' => true]);
+}
+
 // ==================== LEADS ====================
 
 function handleGetLeads($pdo) {
+    // Auto-release leads older than 7 days in private pool with status='new'
+    $pdo->exec("UPDATE leads SET pool_type='public', released_at=datetime('now') WHERE pool_type='private' AND status='new' AND created_at < datetime('now', '-7 days')");
+
     $current = max(1, (int)($_GET['current'] ?? 1));
     $pageSize = max(1, min(100, (int)($_GET['pageSize'] ?? 10)));
     $offset = ($current - 1) * $pageSize;
@@ -253,6 +448,18 @@ function handleGetLeads($pdo) {
         $params[] = $_GET['source'];
     }
 
+    // Pool type filter
+    if (!empty($_GET['pool_type'])) {
+        $poolType = $_GET['pool_type'];
+        if ($poolType === 'private') {
+            $where .= " AND pool_type = 'private' AND owner = ?";
+            $currentUserName = getCurrentUserName($pdo);
+            $params[] = $currentUserName;
+        } elseif ($poolType === 'public') {
+            $where .= " AND pool_type = 'public'";
+        }
+    }
+
     // Count total
     $countStmt = $pdo->prepare("SELECT COUNT(*) FROM leads $where");
     $countStmt->execute($params);
@@ -268,7 +475,9 @@ function handleGetLeads($pdo) {
 }
 
 function handleCreateLead($pdo, $input) {
-    $stmt = $pdo->prepare("INSERT INTO leads (name, contact_person, email, phone, source, status, expected_amount, service_type, owner, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $currentUserName = getCurrentUserName($pdo);
+
+    $stmt = $pdo->prepare("INSERT INTO leads (name, contact_person, email, phone, source, status, expected_amount, service_type, owner, notes, requirement, pool_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'private')");
     $stmt->execute([
         $input['name'] ?? '',
         $input['contact_person'] ?? '',
@@ -278,8 +487,9 @@ function handleCreateLead($pdo, $input) {
         $input['status'] ?? 'new',
         $input['expected_amount'] ?? 0,
         $input['service_type'] ?? '',
-        $input['owner'] ?? '',
+        $currentUserName,
         $input['notes'] ?? '',
+        $input['requirement'] ?? '',
     ]);
     jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
 }
@@ -289,7 +499,7 @@ function handleUpdateLead($pdo, $input) {
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
-    $stmt = $pdo->prepare("UPDATE leads SET name=?, contact_person=?, email=?, phone=?, source=?, status=?, expected_amount=?, service_type=?, owner=?, notes=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt = $pdo->prepare("UPDATE leads SET name=?, contact_person=?, email=?, phone=?, source=?, status=?, expected_amount=?, service_type=?, owner=?, notes=?, requirement=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
     $stmt->execute([
         $input['name'] ?? '',
         $input['contact_person'] ?? '',
@@ -301,6 +511,7 @@ function handleUpdateLead($pdo, $input) {
         $input['service_type'] ?? '',
         $input['owner'] ?? '',
         $input['notes'] ?? '',
+        $input['requirement'] ?? '',
         $id,
     ]);
     jsonResponse(['success' => true]);
@@ -314,6 +525,351 @@ function handleDeleteLead($pdo, $input) {
     $stmt = $pdo->prepare("DELETE FROM leads WHERE id = ?");
     $stmt->execute([$id]);
     jsonResponse(['success' => true]);
+}
+
+function handleReleaseLeadToPublic($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
+    }
+    $stmt = $pdo->prepare("UPDATE leads SET pool_type='public', released_at=datetime('now'), updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt->execute([$id]);
+    jsonResponse(['success' => true]);
+}
+
+function handleClaimLead($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
+    }
+    $currentUserName = getCurrentUserName($pdo);
+    $stmt = $pdo->prepare("UPDATE leads SET pool_type='private', owner=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND pool_type='public'");
+    $stmt->execute([$currentUserName, $id]);
+    if ($stmt->rowCount() === 0) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Lead is not in public pool or does not exist'], 400);
+    }
+    jsonResponse(['success' => true]);
+}
+
+function handleAddFollowup($pdo, $input) {
+    $leadId = $input['lead_id'] ?? 0;
+    $content = $input['content'] ?? '';
+    if (!$leadId || !$content) {
+        jsonResponse(['success' => false, 'errorMessage' => 'lead_id and content are required'], 400);
+    }
+    $userId = verifyToken();
+    $userName = getCurrentUserName($pdo);
+
+    $stmt = $pdo->prepare("INSERT INTO lead_followups (lead_id, user_id, user_name, content) VALUES (?, ?, ?, ?)");
+    $stmt->execute([$leadId, $userId, $userName, $content]);
+    jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
+}
+
+function handleGetFollowups($pdo) {
+    $leadId = $_GET['lead_id'] ?? 0;
+    if (!$leadId) {
+        jsonResponse(['success' => false, 'errorMessage' => 'lead_id is required'], 400);
+    }
+    $stmt = $pdo->prepare("SELECT * FROM lead_followups WHERE lead_id = ? ORDER BY created_at DESC");
+    $stmt->execute([$leadId]);
+    $data = $stmt->fetchAll();
+    jsonResponse(['success' => true, 'data' => $data]);
+}
+
+function handleConvertToOpportunity($pdo, $input) {
+    $leadId = $input['lead_id'] ?? 0;
+    if (!$leadId) {
+        jsonResponse(['success' => false, 'errorMessage' => 'lead_id is required'], 400);
+    }
+
+    // Get lead data
+    $stmt = $pdo->prepare("SELECT * FROM leads WHERE id = ?");
+    $stmt->execute([$leadId]);
+    $lead = $stmt->fetch();
+    if (!$lead) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Lead not found'], 404);
+    }
+
+    // Create opportunity from lead
+    $stmt = $pdo->prepare("INSERT INTO opportunities (lead_id, customer_id, name, contact_person, phone, requirement, status, owner, notes) VALUES (?, ?, ?, ?, ?, ?, 'quoting', ?, ?)");
+    $stmt->execute([
+        $leadId,
+        $lead['customer_id'] ?? null,
+        $lead['name'],
+        $lead['contact_person'] ?? '',
+        $lead['phone'] ?? '',
+        $lead['requirement'] ?? $lead['notes'] ?? '',
+        $lead['owner'] ?? '',
+        $lead['notes'] ?? '',
+    ]);
+    $opportunityId = (int)$pdo->lastInsertId();
+
+    // Update lead status to 'won'
+    $stmt = $pdo->prepare("UPDATE leads SET status='won', updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt->execute([$leadId]);
+
+    jsonResponse(['success' => true, 'id' => $opportunityId]);
+}
+
+// ==================== OPPORTUNITIES ====================
+
+function handleGetOpportunities($pdo) {
+    $current = max(1, (int)($_GET['current'] ?? 1));
+    $pageSize = max(1, min(100, (int)($_GET['pageSize'] ?? 10)));
+    $offset = ($current - 1) * $pageSize;
+
+    $where = "WHERE 1=1";
+    $params = [];
+
+    if (!empty($_GET['name'])) {
+        $where .= " AND o.name LIKE ?";
+        $params[] = '%' . $_GET['name'] . '%';
+    }
+    if (!empty($_GET['status'])) {
+        $where .= " AND o.status = ?";
+        $params[] = $_GET['status'];
+    }
+    if (!empty($_GET['owner'])) {
+        $where .= " AND o.owner LIKE ?";
+        $params[] = '%' . $_GET['owner'] . '%';
+    }
+
+    // Count total
+    $countStmt = $pdo->prepare("SELECT COUNT(*) FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id $where");
+    $countStmt->execute($params);
+    $total = (int)$countStmt->fetchColumn();
+
+    // Fetch page
+    $sql = "SELECT o.*, c.name as customer_name FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id $where ORDER BY o.created_at DESC LIMIT $pageSize OFFSET $offset";
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    $data = $stmt->fetchAll();
+
+    jsonResponse(['success' => true, 'data' => $data, 'total' => $total]);
+}
+
+function handleCreateOpportunity($pdo, $input) {
+    $stmt = $pdo->prepare("INSERT INTO opportunities (lead_id, customer_id, name, contact_person, phone, requirement, status, currency, total_amount, owner, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt->execute([
+        $input['lead_id'] ?? null,
+        $input['customer_id'] ?? null,
+        $input['name'] ?? '',
+        $input['contact_person'] ?? '',
+        $input['phone'] ?? '',
+        $input['requirement'] ?? '',
+        $input['status'] ?? 'quoting',
+        $input['currency'] ?? 'IDR',
+        $input['total_amount'] ?? 0,
+        $input['owner'] ?? '',
+        $input['notes'] ?? '',
+    ]);
+    jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
+}
+
+function handleUpdateOpportunity($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
+    }
+
+    // Recalculate total_amount from quotation_items
+    $totalStmt = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM quotation_items WHERE opportunity_id = ?");
+    $totalStmt->execute([$id]);
+    $totalAmount = (float)$totalStmt->fetchColumn();
+
+    // If no quotation items, use input total_amount
+    if ($totalAmount == 0) {
+        $totalAmount = $input['total_amount'] ?? 0;
+    }
+
+    $stmt = $pdo->prepare("UPDATE opportunities SET lead_id=?, customer_id=?, name=?, contact_person=?, phone=?, requirement=?, status=?, currency=?, total_amount=?, owner=?, notes=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt->execute([
+        $input['lead_id'] ?? null,
+        $input['customer_id'] ?? null,
+        $input['name'] ?? '',
+        $input['contact_person'] ?? '',
+        $input['phone'] ?? '',
+        $input['requirement'] ?? '',
+        $input['status'] ?? 'quoting',
+        $input['currency'] ?? 'IDR',
+        $totalAmount,
+        $input['owner'] ?? '',
+        $input['notes'] ?? '',
+        $id,
+    ]);
+    jsonResponse(['success' => true]);
+}
+
+function handleGetQuotationItems($pdo) {
+    $opportunityId = $_GET['opportunity_id'] ?? 0;
+    if (!$opportunityId) {
+        jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id is required'], 400);
+    }
+    $stmt = $pdo->prepare("SELECT qi.*, p.name_zh as product_name FROM quotation_items qi LEFT JOIN products p ON qi.product_id = p.id WHERE qi.opportunity_id = ? ORDER BY qi.id ASC");
+    $stmt->execute([$opportunityId]);
+    $data = $stmt->fetchAll();
+    jsonResponse(['success' => true, 'data' => $data]);
+}
+
+function handleSaveQuotationItems($pdo, $input) {
+    $opportunityId = $input['opportunity_id'] ?? 0;
+    $items = $input['items'] ?? [];
+    if (!$opportunityId) {
+        jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id is required'], 400);
+    }
+
+    // Delete existing items
+    $stmt = $pdo->prepare("DELETE FROM quotation_items WHERE opportunity_id = ?");
+    $stmt->execute([$opportunityId]);
+
+    // Insert new items
+    $totalAmount = 0;
+    $insertStmt = $pdo->prepare("INSERT INTO quotation_items (opportunity_id, product_id, service_name, quantity, unit_price, amount, notes) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    foreach ($items as $item) {
+        $qty = $item['quantity'] ?? 1;
+        $price = $item['unit_price'] ?? 0;
+        $amount = $qty * $price;
+        $insertStmt->execute([
+            $opportunityId,
+            $item['product_id'] ?? null,
+            $item['service_name'] ?? '',
+            $qty,
+            $price,
+            $amount,
+            $item['notes'] ?? '',
+        ]);
+        $totalAmount += $amount;
+    }
+
+    // Update opportunity total_amount
+    $stmt = $pdo->prepare("UPDATE opportunities SET total_amount=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt->execute([$totalAmount, $opportunityId]);
+
+    jsonResponse(['success' => true, 'total_amount' => $totalAmount]);
+}
+
+function handleGetQuotationPdf($pdo) {
+    $opportunityId = $_GET['opportunity_id'] ?? 0;
+    if (!$opportunityId) {
+        jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id is required'], 400);
+    }
+
+    // Get opportunity
+    $stmt = $pdo->prepare("SELECT o.*, c.name as customer_name, c.address as customer_address, c.contact_person as customer_contact, c.phone as customer_phone FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id WHERE o.id = ?");
+    $stmt->execute([$opportunityId]);
+    $opp = $stmt->fetch();
+    if (!$opp) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Opportunity not found'], 404);
+    }
+
+    // Get items
+    $stmt = $pdo->prepare("SELECT * FROM quotation_items WHERE opportunity_id = ? ORDER BY id ASC");
+    $stmt->execute([$opportunityId]);
+    $items = $stmt->fetchAll();
+
+    $currency = $opp['currency'] ?? 'IDR';
+    $totalAmount = number_format((float)($opp['total_amount'] ?? 0), 0, '.', ',');
+    $date = date('Y-m-d');
+
+    $itemsHtml = '';
+    $index = 1;
+    foreach ($items as $item) {
+        $amount = number_format((float)($item['amount'] ?? 0), 0, '.', ',');
+        $unitPrice = number_format((float)($item['unit_price'] ?? 0), 0, '.', ',');
+        $itemsHtml .= "<tr>
+            <td style='padding:8px;border:1px solid #ddd;text-align:center;'>{$index}</td>
+            <td style='padding:8px;border:1px solid #ddd;'>" . htmlspecialchars($item['service_name'] ?? '') . "</td>
+            <td style='padding:8px;border:1px solid #ddd;text-align:center;'>" . (int)($item['quantity'] ?? 1) . "</td>
+            <td style='padding:8px;border:1px solid #ddd;text-align:right;'>{$currency} {$unitPrice}</td>
+            <td style='padding:8px;border:1px solid #ddd;text-align:right;'>{$currency} {$amount}</td>
+        </tr>";
+        $index++;
+    }
+
+    $html = "<!DOCTYPE html>
+<html>
+<head>
+<meta charset='utf-8'>
+<title>Quotation - " . htmlspecialchars($opp['name'] ?? '') . "</title>
+<style>
+    @page { size: A4; margin: 20mm; }
+    body { font-family: 'Microsoft YaHei', Arial, sans-serif; font-size: 14px; color: #333; margin: 0; padding: 20px; }
+    .header { text-align: center; border-bottom: 3px solid #1890ff; padding-bottom: 15px; margin-bottom: 30px; }
+    .header h1 { margin: 0; font-size: 28px; color: #1890ff; }
+    .header p { margin: 5px 0 0; font-size: 14px; color: #666; }
+    .info-section { display: flex; justify-content: space-between; margin-bottom: 25px; }
+    .info-block { width: 48%; }
+    .info-block h3 { margin: 0 0 10px; font-size: 16px; color: #1890ff; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+    .info-block p { margin: 4px 0; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+    th { background: #1890ff; color: #fff; padding: 10px 8px; border: 1px solid #1890ff; font-size: 13px; }
+    .total-row td { font-weight: bold; font-size: 15px; background: #f0f5ff; }
+    .footer { margin-top: 40px; padding-top: 15px; border-top: 1px solid #ddd; text-align: center; font-size: 12px; color: #999; }
+    .notes { margin-top: 20px; padding: 10px; background: #fafafa; border-radius: 4px; font-size: 13px; }
+    @media print { body { padding: 0; } }
+</style>
+</head>
+<body>
+<div class='header'>
+    <h1>斑兔企服 BANTUQIFU</h1>
+    <p>专业印尼商务服务 | Professional Indonesia Business Services</p>
+</div>
+
+<div style='text-align:center;margin-bottom:25px;'>
+    <h2 style='margin:0;font-size:22px;'>报价单 QUOTATION</h2>
+    <p style='margin:5px 0;color:#666;'>日期 Date: {$date}</p>
+</div>
+
+<div class='info-section'>
+    <div class='info-block'>
+        <h3>客户信息 Customer</h3>
+        <p><strong>公司:</strong> " . htmlspecialchars($opp['customer_name'] ?? $opp['name'] ?? '') . "</p>
+        <p><strong>联系人:</strong> " . htmlspecialchars($opp['contact_person'] ?? '') . "</p>
+        <p><strong>电话:</strong> " . htmlspecialchars($opp['phone'] ?? '') . "</p>
+    </div>
+    <div class='info-block'>
+        <h3>项目信息 Project</h3>
+        <p><strong>项目名称:</strong> " . htmlspecialchars($opp['name'] ?? '') . "</p>
+        <p><strong>负责人:</strong> " . htmlspecialchars($opp['owner'] ?? '') . "</p>
+        <p><strong>状态:</strong> " . htmlspecialchars($opp['status'] ?? '') . "</p>
+    </div>
+</div>
+
+<table>
+    <thead>
+        <tr>
+            <th style='width:50px;'>序号</th>
+            <th>服务项目 Service</th>
+            <th style='width:70px;'>数量</th>
+            <th style='width:130px;'>单价 Unit Price</th>
+            <th style='width:130px;'>金额 Amount</th>
+        </tr>
+    </thead>
+    <tbody>
+        {$itemsHtml}
+        <tr class='total-row'>
+            <td colspan='4' style='padding:10px 8px;border:1px solid #ddd;text-align:right;'>合计 Total:</td>
+            <td style='padding:10px 8px;border:1px solid #ddd;text-align:right;'>{$currency} {$totalAmount}</td>
+        </tr>
+    </tbody>
+</table>";
+
+    if (!empty($opp['requirement'])) {
+        $html .= "<div class='notes'><strong>需求说明 Requirement:</strong><br>" . nl2br(htmlspecialchars($opp['requirement'])) . "</div>";
+    }
+    if (!empty($opp['notes'])) {
+        $html .= "<div class='notes'><strong>备注 Notes:</strong><br>" . nl2br(htmlspecialchars($opp['notes'])) . "</div>";
+    }
+
+    $html .= "
+<div class='footer'>
+    <p>斑兔企服 BANTUQIFU | 印尼专业商务服务</p>
+    <p>本报价单有效期30天 | This quotation is valid for 30 days</p>
+</div>
+</body>
+</html>";
+
+    jsonResponse(['success' => true, 'html' => $html]);
 }
 
 // ==================== CONTRACTS ====================

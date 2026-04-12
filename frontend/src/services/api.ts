@@ -69,3 +69,45 @@ export async function getDashboardStats() {
     params: { action: 'getDashboard' },
   });
 }
+
+// Customers
+export async function getCustomers(params?: any) {
+  return request('', { params: { action: 'getCustomers', ...params } });
+}
+export async function saveCustomer(data: Partial<API.Customer>) {
+  return request('', { method: 'POST', params: { action: data.id ? 'updateCustomer' : 'createCustomer' }, data });
+}
+export async function deleteCustomer(id: number) {
+  return request('', { method: 'POST', params: { action: 'deleteCustomer' }, data: { id } });
+}
+
+// Lead followups
+export async function getFollowups(lead_id: number) {
+  return request('', { params: { action: 'getFollowups', lead_id } });
+}
+export async function addFollowup(data: { lead_id: number; content: string }) {
+  return request('', { method: 'POST', params: { action: 'addFollowup' }, data });
+}
+export async function releaseLeadToPublic(id: number) {
+  return request('', { method: 'POST', params: { action: 'releaseLeadToPublic' }, data: { id } });
+}
+export async function claimLead(id: number) {
+  return request('', { method: 'POST', params: { action: 'claimLead' }, data: { id } });
+}
+export async function convertToOpportunity(id: number) {
+  return request('', { method: 'POST', params: { action: 'convertToOpportunity' }, data: { id } });
+}
+
+// Opportunities
+export async function getOpportunities(params?: any) {
+  return request('', { params: { action: 'getOpportunities', ...params } });
+}
+export async function saveOpportunity(data: Partial<API.Opportunity>) {
+  return request('', { method: 'POST', params: { action: data.id ? 'updateOpportunity' : 'createOpportunity' }, data });
+}
+export async function getQuotationItems(opportunity_id: number) {
+  return request('', { params: { action: 'getQuotationItems', opportunity_id } });
+}
+export async function saveQuotationItems(data: { opportunity_id: number; items: API.QuotationItem[] }) {
+  return request('', { method: 'POST', params: { action: 'saveQuotationItems' }, data });
+}

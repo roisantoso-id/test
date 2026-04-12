@@ -1,6 +1,8 @@
 export default {
   'menu.dashboard': 'Dashboard',
+  'menu.customers': 'Customers',
   'menu.leads': 'Leads',
+  'menu.opportunities': 'Opportunities',
   'menu.contracts': 'Contracts',
   'menu.pricing': 'Pricing',
 
@@ -47,6 +49,15 @@ export default {
   'leads.status': 'Status',
   'leads.amount': 'Expected Amount',
   'leads.owner': 'Owner',
+  'leads.requirement': 'Requirement',
+  'leads.privateSea': 'My Leads',
+  'leads.publicSea': 'Public Pool',
+  'leads.release': 'Release to Pool',
+  'leads.claim': 'Claim',
+  'leads.convert': 'Convert to Opportunity',
+  'leads.followup': 'Follow-up Records',
+  'leads.addFollowup': 'Add Follow-up',
+  'leads.followupPlaceholder': 'Enter follow-up content...',
 
   'contracts.no': 'Contract No.',
   'contracts.name': 'Contract Name',
@@ -69,4 +80,29 @@ export default {
   'pricing.status': 'Status',
   'pricing.active': 'Active',
   'pricing.inactive': 'Inactive',
+
+  // Customers
+  'customers.groupName': 'Group Name',
+  'customers.shortName': 'Short Name',
+  'customers.companyName': 'Company Name',
+  'customers.wechat': 'WeChat',
+  'customers.industry': 'Industry',
+  'customers.level': 'Customer Level',
+
+  // Opportunities
+  'opportunities.name': 'Opportunity Name',
+  'opportunities.requirement': 'Requirement',
+  'opportunities.status': 'Status',
+  'opportunities.currency': 'Currency',
+  'opportunities.totalAmount': 'Total Amount',
+  'opportunities.owner': 'Owner',
+  'opportunities.editQuotation': 'Edit Quotation',
+  'opportunities.serviceName': 'Service Name',
+  'opportunities.quantity': 'Quantity',
+  'opportunities.unitPrice': 'Unit Price',
+  'opportunities.amount': 'Amount',
+  'opportunities.addService': 'Add Service',
+  'opportunities.saveQuotation': 'Save Quotation',
+  'opportunities.downloadPdf': 'Download PDF',
+  'opportunities.total': 'Total',
 };

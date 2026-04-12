@@ -42,10 +42,22 @@ export default defineConfig({
       component: './Dashboard',
     },
     {
+      name: 'customers',
+      icon: 'UserOutlined',
+      path: '/customers',
+      component: './Customers',
+    },
+    {
       name: 'leads',
       icon: 'TeamOutlined',
       path: '/leads',
       component: './Leads',
+    },
+    {
+      name: 'opportunities',
+      icon: 'FundOutlined',
+      path: '/opportunities',
+      component: './Opportunities',
     },
     {
       name: 'contracts',

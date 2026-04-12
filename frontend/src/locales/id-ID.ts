@@ -1,6 +1,8 @@
 export default {
   'menu.dashboard': 'Dasbor',
+  'menu.customers': 'Pelanggan',
   'menu.leads': 'Prospek',
+  'menu.opportunities': 'Peluang',
   'menu.contracts': 'Kontrak',
   'menu.pricing': 'Harga',
 
@@ -47,6 +49,15 @@ export default {
   'leads.status': 'Status',
   'leads.amount': 'Jumlah Perkiraan',
   'leads.owner': 'Penanggung Jawab',
+  'leads.requirement': 'Kebutuhan',
+  'leads.privateSea': 'Prospek Saya',
+  'leads.publicSea': 'Kolam Publik',
+  'leads.release': 'Lepas ke Publik',
+  'leads.claim': 'Klaim',
+  'leads.convert': 'Ubah ke Peluang',
+  'leads.followup': 'Catatan Tindak Lanjut',
+  'leads.addFollowup': 'Tambah Tindak Lanjut',
+  'leads.followupPlaceholder': 'Masukkan konten tindak lanjut...',
 
   'contracts.no': 'No. Kontrak',
   'contracts.name': 'Nama Kontrak',
@@ -69,4 +80,29 @@ export default {
   'pricing.status': 'Status',
   'pricing.active': 'Aktif',
   'pricing.inactive': 'Nonaktif',
+
+  // Customers
+  'customers.groupName': 'Nama Grup',
+  'customers.shortName': 'Nama Singkat',
+  'customers.companyName': 'Nama Perusahaan',
+  'customers.wechat': 'WeChat',
+  'customers.industry': 'Industri',
+  'customers.level': 'Level Pelanggan',
+
+  // Opportunities
+  'opportunities.name': 'Nama Peluang',
+  'opportunities.requirement': 'Kebutuhan',
+  'opportunities.status': 'Status',
+  'opportunities.currency': 'Mata Uang',
+  'opportunities.totalAmount': 'Total Jumlah',
+  'opportunities.owner': 'Penanggung Jawab',
+  'opportunities.editQuotation': 'Edit Penawaran',
+  'opportunities.serviceName': 'Nama Layanan',
+  'opportunities.quantity': 'Jumlah',
+  'opportunities.unitPrice': 'Harga Satuan',
+  'opportunities.amount': 'Jumlah',
+  'opportunities.addService': 'Tambah Layanan',
+  'opportunities.saveQuotation': 'Simpan Penawaran',
+  'opportunities.downloadPdf': 'Unduh PDF',
+  'opportunities.total': 'Total',
 };

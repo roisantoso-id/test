@@ -66,17 +66,49 @@ class Database {
         $pdo->exec("CREATE TABLE IF NOT EXISTS customers (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
+            short_name TEXT DEFAULT '',
             contact_person TEXT,
             email TEXT,
             phone TEXT,
+            wechat TEXT DEFAULT '',
             type TEXT DEFAULT 'corporate',
-            industry TEXT,
+            industry TEXT DEFAULT '',
             country TEXT,
             address TEXT,
+            level TEXT DEFAULT 'L5',
+            group_id TEXT DEFAULT '',
+            group_name TEXT DEFAULT '',
             notes TEXT,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )");
+
+        // Migration: add new columns to customers if they don't exist
+        try {
+            $pdo->exec("ALTER TABLE customers ADD COLUMN short_name TEXT DEFAULT ''");
+        } catch (PDOException $e) {
+            // Column already exists, ignore
+        }
+        try {
+            $pdo->exec("ALTER TABLE customers ADD COLUMN wechat TEXT DEFAULT ''");
+        } catch (PDOException $e) {
+            // Column already exists, ignore
+        }
+        try {
+            $pdo->exec("ALTER TABLE customers ADD COLUMN group_id TEXT DEFAULT ''");
+        } catch (PDOException $e) {
+            // Column already exists, ignore
+        }
+        try {
+            $pdo->exec("ALTER TABLE customers ADD COLUMN group_name TEXT DEFAULT ''");
+        } catch (PDOException $e) {
+            // Column already exists, ignore
+        }
+        try {
+            $pdo->exec("ALTER TABLE customers ADD COLUMN level TEXT DEFAULT 'L5'");
+        } catch (PDOException $e) {
+            // Column already exists, ignore
+        }
 
         // Leads
         $pdo->exec("CREATE TABLE IF NOT EXISTS leads (
@@ -92,9 +124,74 @@ class Database {
             owner TEXT,
             notes TEXT,
             customer_id INTEGER,
+            requirement TEXT DEFAULT '',
+            pool_type TEXT DEFAULT 'private',
+            released_at DATETIME,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (customer_id) REFERENCES customers(id)
+        )");
+
+        // Migration: add new columns to leads if they don't exist
+        try {
+            $pdo->exec("ALTER TABLE leads ADD COLUMN requirement TEXT DEFAULT ''");
+        } catch (PDOException $e) {
+            // Column already exists, ignore
+        }
+        try {
+            $pdo->exec("ALTER TABLE leads ADD COLUMN pool_type TEXT DEFAULT 'private'");
+        } catch (PDOException $e) {
+            // Column already exists, ignore
+        }
+        try {
+            $pdo->exec("ALTER TABLE leads ADD COLUMN released_at DATETIME");
+        } catch (PDOException $e) {
+            // Column already exists, ignore
+        }
+
+        // Lead Follow-ups
+        $pdo->exec("CREATE TABLE IF NOT EXISTS lead_followups (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            lead_id INTEGER NOT NULL,
+            user_id INTEGER,
+            user_name TEXT,
+            content TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (lead_id) REFERENCES leads(id)
+        )");
+
+        // Opportunities
+        $pdo->exec("CREATE TABLE IF NOT EXISTS opportunities (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            lead_id INTEGER,
+            customer_id INTEGER,
+            name TEXT NOT NULL,
+            contact_person TEXT,
+            phone TEXT,
+            requirement TEXT,
+            status TEXT DEFAULT 'quoting',
+            currency TEXT DEFAULT 'IDR',
+            total_amount REAL DEFAULT 0,
+            owner TEXT,
+            notes TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (lead_id) REFERENCES leads(id),
+            FOREIGN KEY (customer_id) REFERENCES customers(id)
+        )");
+
+        // Quotation Items
+        $pdo->exec("CREATE TABLE IF NOT EXISTS quotation_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            opportunity_id INTEGER NOT NULL,
+            product_id INTEGER,
+            service_name TEXT NOT NULL,
+            quantity INTEGER DEFAULT 1,
+            unit_price REAL DEFAULT 0,
+            amount REAL DEFAULT 0,
+            notes TEXT,
+            FOREIGN KEY (opportunity_id) REFERENCES opportunities(id),
+            FOREIGN KEY (product_id) REFERENCES products(id)
         )");
 
         // Contracts

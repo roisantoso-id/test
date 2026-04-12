@@ -1,6 +1,8 @@
 export default {
   'menu.dashboard': '仪表盘',
-  'menu.leads': '商机管理',
+  'menu.customers': '客户管理',
+  'menu.leads': '线索管理',
+  'menu.opportunities': '商机管理',
   'menu.contracts': '方案管理',
   'menu.pricing': '价格管理',
 
@@ -51,6 +53,15 @@ export default {
   'leads.status': '状态',
   'leads.amount': '预期金额',
   'leads.owner': '负责人',
+  'leads.requirement': '需求简述',
+  'leads.privateSea': '私海',
+  'leads.publicSea': '公海',
+  'leads.release': '释放到公海',
+  'leads.claim': '认领',
+  'leads.convert': '转为商机',
+  'leads.followup': '跟进记录',
+  'leads.addFollowup': '添加跟进',
+  'leads.followupPlaceholder': '请输入跟进内容...',
 
   // Contracts
   'contracts.no': '合同编号',
@@ -75,4 +86,29 @@ export default {
   'pricing.status': '状态',
   'pricing.active': '启用',
   'pricing.inactive': '停用',
+
+  // Customers
+  'customers.groupName': '群名',
+  'customers.shortName': '客户简称',
+  'customers.companyName': '公司名称',
+  'customers.wechat': '微信',
+  'customers.industry': '行业',
+  'customers.level': '客户等级',
+
+  // Opportunities
+  'opportunities.name': '商机名称',
+  'opportunities.requirement': '需求描述',
+  'opportunities.status': '状态',
+  'opportunities.currency': '货币',
+  'opportunities.totalAmount': '总金额',
+  'opportunities.owner': '负责人',
+  'opportunities.editQuotation': '编辑报价',
+  'opportunities.serviceName': '服务名称',
+  'opportunities.quantity': '数量',
+  'opportunities.unitPrice': '单价',
+  'opportunities.amount': '金额',
+  'opportunities.addService': '添加服务',
+  'opportunities.saveQuotation': '保存报价',
+  'opportunities.downloadPdf': '下载PDF',
+  'opportunities.total': '合计',
 };

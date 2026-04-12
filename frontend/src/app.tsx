@@ -1,6 +1,12 @@
-import { history } from '@umijs/max';
+import { history, getLocale, setLocale } from '@umijs/max';
 import type { RequestConfig, RunTimeLayoutConfig } from '@umijs/max';
-import { message } from 'antd';
+import { message, Dropdown, Space, Avatar } from 'antd';
+import {
+  GlobalOutlined,
+  LogoutOutlined,
+  UserOutlined,
+} from '@ant-design/icons';
+import React from 'react';
 
 // Get current user info
 async function fetchUserInfo(): Promise<API.CurrentUser | undefined> {
@@ -33,26 +39,96 @@ export async function getInitialState(): Promise<{
   return {};
 }
 
-export const layout: RunTimeLayoutConfig = ({ initialState }) => {
+// Language switcher component
+const SelectLang: React.FC = () => {
+  const currentLocale = getLocale();
+  const localeMap: Record<string, { label: string; icon: string }> = {
+    'zh-CN': { label: '简体中文', icon: '🇨🇳' },
+    'en-US': { label: 'English', icon: '🇺🇸' },
+    'id-ID': { label: 'Bahasa Indonesia', icon: '🇮🇩' },
+  };
+
+  const items = Object.keys(localeMap).map((key) => ({
+    key,
+    label: (
+      <span>
+        {localeMap[key].icon} {localeMap[key].label}
+      </span>
+    ),
+  }));
+
+  return (
+    <Dropdown
+      menu={{
+        items,
+        selectedKeys: [currentLocale],
+        onClick: ({ key }) => setLocale(key, false),
+      }}
+      placement="bottomRight"
+    >
+      <span style={{ cursor: 'pointer', padding: '0 12px', fontSize: 16 }}>
+        <GlobalOutlined />
+      </span>
+    </Dropdown>
+  );
+};
+
+export const layout: RunTimeLayoutConfig = ({ initialState, setInitialState }) => {
   return {
-    title: '斑兔企服工作台',
-    logo: '/logo.svg',
+    title: '斑兔企服',
+    logo: '/bantu_logo.png',
     menu: {
       locale: true,
     },
-    avatarProps: {
-      title: initialState?.currentUser?.name || 'User',
-      render: (_, dom) => dom,
-    },
+    // Right side content: language switcher + user avatar dropdown
+    rightContentRender: () => (
+      <Space size={0} style={{ marginRight: 16 }}>
+        <SelectLang />
+        <Dropdown
+          menu={{
+            items: [
+              {
+                key: 'userinfo',
+                icon: <UserOutlined />,
+                label: initialState?.currentUser?.name || 'User',
+                disabled: true,
+              },
+              { type: 'divider' },
+              {
+                key: 'logout',
+                icon: <LogoutOutlined />,
+                label: '退出登录',
+                onClick: () => {
+                  localStorage.removeItem('token');
+                  setInitialState({ currentUser: undefined });
+                  history.push('/user/login');
+                },
+              },
+            ],
+          }}
+          placement="bottomRight"
+        >
+          <span style={{ cursor: 'pointer', padding: '0 12px' }}>
+            <Space>
+              <Avatar
+                size="small"
+                style={{ backgroundColor: '#0052D9' }}
+                icon={<UserOutlined />}
+              />
+              <span style={{ fontSize: 14 }}>
+                {initialState?.currentUser?.name || 'User'}
+              </span>
+            </Space>
+          </span>
+        </Dropdown>
+      </Space>
+    ),
+    avatarProps: false as any,
     onPageChange: () => {
       const { location } = history;
       if (!initialState?.currentUser && location.pathname !== '/user/login') {
         history.push('/user/login');
       }
-    },
-    logout: () => {
-      localStorage.removeItem('token');
-      history.push('/user/login');
     },
   };
 };
