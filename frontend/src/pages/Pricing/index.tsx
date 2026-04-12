@@ -12,26 +12,26 @@ const Pricing: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [currentRow, setCurrentRow] = useState<API.Product | undefined>();
 
-  const categoryLabels: Record<string, string> = {
-    visa: '签证服务',
-    enterprise: '企业服务',
-    qualification: '资质办理',
-    tax: '财税服务',
-  };
-
   const columns: ProColumns<API.Product>[] = [
-    { title: intl.formatMessage({ id: 'pricing.code' }), dataIndex: 'code', width: 120 },
+    { title: intl.formatMessage({ id: 'pricing.code' }), dataIndex: 'code', width: 100 },
     { title: intl.formatMessage({ id: 'pricing.nameZh' }), dataIndex: 'name_zh', ellipsis: true },
-    { title: intl.formatMessage({ id: 'pricing.nameEn' }), dataIndex: 'name_en', ellipsis: true, search: false },
     { title: intl.formatMessage({ id: 'pricing.nameId' }), dataIndex: 'name_id', ellipsis: true, search: false },
     {
-      title: intl.formatMessage({ id: 'pricing.category' }),
+      title: '服务分类',
       dataIndex: 'category',
       valueEnum: {
-        visa: { text: '签证服务' },
-        enterprise: { text: '企业服务' },
-        qualification: { text: '资质办理' },
-        tax: { text: '财税服务' },
+        '签证': { text: '签证' },
+        '企业服务': { text: '企业服务' },
+        '财税服务': { text: '财税服务' },
+      },
+    },
+    {
+      title: '服务子类',
+      dataIndex: 'type',
+      valueEnum: {
+        '落地签': { text: '落地签' },
+        '商务签': { text: '商务签' },
+        '特殊事项': { text: '特殊事项' },
       },
     },
     {
@@ -45,12 +45,12 @@ const Pricing: React.FC = () => {
       dataIndex: 'status',
       render: (_, record) => (
         <Tag color={record.status === 'active' ? 'green' : 'red'}>
-          {record.status === 'active' ? intl.formatMessage({ id: 'pricing.active' }) : intl.formatMessage({ id: 'pricing.inactive' })}
+          {record.status === 'active' ? '在线' : '停用'}
         </Tag>
       ),
       valueEnum: {
-        active: { text: 'Active', status: 'Success' },
-        inactive: { text: 'Inactive', status: 'Error' },
+        active: { text: '在线', status: 'Success' },
+        inactive: { text: '停用', status: 'Error' },
       },
     },
     {
@@ -75,6 +75,7 @@ const Pricing: React.FC = () => {
           const res = await getProducts(params);
           return { data: res.data, total: res.total, success: res.success };
         }}
+        pagination={{ defaultPageSize: 20 }}
         toolBarRender={() => [
           <Button key="add" type="primary" icon={<PlusOutlined />}
             onClick={() => { setCurrentRow(undefined); setModalOpen(true); }}>
@@ -87,7 +88,10 @@ const Pricing: React.FC = () => {
         open={modalOpen}
         onOpenChange={setModalOpen}
         initialValues={currentRow}
-        modalProps={{ destroyOnClose: true, styles: { body: { paddingTop: 24 } } }}
+        modalProps={{ destroyOnClose: true, width: 700, styles: { body: { paddingTop: 24 } } }}
+        grid={true}
+        rowProps={{ gutter: [24, 16] }}
+        colProps={{ span: 12 }}
         onFinish={async (values) => {
           await saveProduct({ ...values, id: currentRow?.id });
           message.success(intl.formatMessage({ id: 'common.saveSuccess' }));
@@ -98,21 +102,24 @@ const Pricing: React.FC = () => {
       >
         <ProFormText name="code" label={intl.formatMessage({ id: 'pricing.code' })} rules={[{ required: true }]} />
         <ProFormText name="name_zh" label={intl.formatMessage({ id: 'pricing.nameZh' })} rules={[{ required: true }]} />
-        <ProFormText name="name_en" label={intl.formatMessage({ id: 'pricing.nameEn' })} rules={[{ required: true }]} />
-        <ProFormText name="name_id" label={intl.formatMessage({ id: 'pricing.nameId' })} rules={[{ required: true }]} />
-        <ProFormSelect name="category" label={intl.formatMessage({ id: 'pricing.category' })} rules={[{ required: true }]} options={[
-          { label: '签证服务', value: 'visa' },
-          { label: '企业服务', value: 'enterprise' },
-          { label: '资质办理', value: 'qualification' },
-          { label: '财税服务', value: 'tax' },
+        <ProFormText name="name_id" label="印尼语名称" />
+        <ProFormSelect name="category" label="服务分类" rules={[{ required: true }]} options={[
+          { label: '签证', value: '签证' },
+          { label: '企业服务', value: '企业服务' },
+          { label: '财税服务', value: '财税服务' },
+        ]} />
+        <ProFormSelect name="type" label="服务子类" options={[
+          { label: '落地签', value: '落地签' },
+          { label: '商务签', value: '商务签' },
+          { label: '特殊事项', value: '特殊事项' },
         ]} />
         <ProFormDigit name="price" label={intl.formatMessage({ id: 'pricing.price' })} />
         <ProFormText name="unit" label={intl.formatMessage({ id: 'pricing.unit' })} initialValue="IDR" />
         <ProFormSelect name="status" label={intl.formatMessage({ id: 'pricing.status' })} initialValue="active" options={[
-          { label: 'Active', value: 'active' },
-          { label: 'Inactive', value: 'inactive' },
+          { label: '在线', value: 'active' },
+          { label: '停用', value: 'inactive' },
         ]} />
-        <ProFormTextArea name="description" label={intl.formatMessage({ id: 'common.notes' })} />
+        <ProFormTextArea colProps={{ span: 24 }} name="description" label={intl.formatMessage({ id: 'common.notes' })} />
       </ModalForm>
     </>
   );

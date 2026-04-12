@@ -166,7 +166,6 @@ const Opportunities: React.FC = () => {
     { title: intl.formatMessage({ id: 'opportunities.name' }), dataIndex: 'name', ellipsis: true },
     { title: intl.formatMessage({ id: 'contracts.customer' }), dataIndex: 'customer_name', ellipsis: true },
     { title: intl.formatMessage({ id: 'leads.contact' }), dataIndex: 'contact_person', search: false },
-    { title: intl.formatMessage({ id: 'leads.phone' }), dataIndex: 'phone', search: false },
     { title: intl.formatMessage({ id: 'opportunities.requirement' }), dataIndex: 'requirement', ellipsis: true, search: false },
     {
       title: intl.formatMessage({ id: 'opportunities.status' }),
@@ -258,19 +257,15 @@ const Opportunities: React.FC = () => {
           request={async () => {
             const res = await getCustomers({ pageSize: 999 });
             return (res.data || []).map((c: API.Customer) => ({
-              label: c.short_name || c.name,
+              label: c.group_name || c.short_name || c.name,
               value: c.id,
             }));
           }}
         />
         <ProFormText name="contact_person" label={intl.formatMessage({ id: 'leads.contact' })} />
-        <ProFormText name="phone" label={intl.formatMessage({ id: 'leads.phone' })} />
         <ProFormTextArea colProps={{ span: 24 }} name="requirement" label={intl.formatMessage({ id: 'opportunities.requirement' })} />
         <ProFormSelect name="status" label={intl.formatMessage({ id: 'opportunities.status' })} options={statusOptions.map((o) => ({ label: o.label, value: o.value }))} />
-        <ProFormSelect name="currency" label={intl.formatMessage({ id: 'opportunities.currency' })} options={currencyOptions} />
-        <ProFormDigit name="total_amount" label={intl.formatMessage({ id: 'opportunities.totalAmount' })} />
         <ProFormText name="owner" label={intl.formatMessage({ id: 'opportunities.owner' })} />
-        <ProFormTextArea colProps={{ span: 24 }} name="notes" label={intl.formatMessage({ id: 'common.notes' })} />
       </ModalForm>
 
       <Drawer

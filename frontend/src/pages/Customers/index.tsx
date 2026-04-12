@@ -178,7 +178,7 @@ const Customers: React.FC = () => {
         onOpenChange={setOppModalOpen}
         initialValues={oppCustomer ? {
           customer_id: oppCustomer.id,
-          customer_name: oppCustomer.short_name || oppCustomer.name,
+          customer_name: oppCustomer.group_name || oppCustomer.short_name || oppCustomer.name,
           contact_person: oppCustomer.contact_person,
           phone: oppCustomer.phone,
         } : undefined}

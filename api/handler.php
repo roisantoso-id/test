@@ -218,6 +218,9 @@ try {
         case 'updateProduct':
             handleUpdateProduct($pdo, $input);
             break;
+        case 'importProducts':
+            handleImportProducts($pdo, $input);
+            break;
 
         default:
             jsonResponse(['success' => false, 'errorMessage' => 'Invalid action'], 400);
@@ -687,7 +690,7 @@ function handleGetOpportunities($pdo) {
     $total = (int)$countStmt->fetchColumn();
 
     // Fetch page
-    $sql = "SELECT o.*, c.name as customer_name FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id $where ORDER BY o.created_at DESC LIMIT $pageSize OFFSET $offset";
+    $sql = "SELECT o.*, COALESCE(c.group_name, c.short_name, c.name) as customer_name FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id $where ORDER BY o.created_at DESC LIMIT $pageSize OFFSET $offset";
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     $data = $stmt->fetchAll();
@@ -1085,4 +1088,32 @@ function handleUpdateProduct($pdo, $input) {
         $id,
     ]);
     jsonResponse(['success' => true]);
+}
+
+function handleImportProducts($pdo, $input) {
+    $products = $input['products'] ?? [];
+    if (empty($products)) {
+        jsonResponse(['success' => false, 'errorMessage' => 'No products to import'], 400);
+    }
+    if (!empty($input['clear'])) {
+        $pdo->exec("DELETE FROM products");
+    }
+    $imported = 0;
+    $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, price, unit, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    foreach ($products as $p) {
+        $stmt->execute([
+            $p['code'] ?? '',
+            $p['name_zh'] ?? '',
+            $p['name_en'] ?? '',
+            $p['name_id'] ?? '',
+            $p['type'] ?? '',
+            $p['category'] ?? '',
+            $p['price'] ?? 0,
+            $p['unit'] ?? 'IDR',
+            $p['status'] ?? 'active',
+            $p['description'] ?? '',
+        ]);
+        $imported++;
+    }
+    jsonResponse(['success' => true, 'imported' => $imported]);
 }
