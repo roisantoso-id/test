@@ -1052,7 +1052,7 @@ function handleGetProducts($pdo) {
 }
 
 function handleCreateProduct($pdo, $input) {
-    $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, price, unit, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, cost_price, channel_price_idr, channel_price_cny, price_idr, price_cny, price, unit, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     $stmt->execute([
         $input['code'] ?? '',
         $input['name_zh'] ?? '',
@@ -1060,8 +1060,13 @@ function handleCreateProduct($pdo, $input) {
         $input['name_id'] ?? '',
         $input['type'] ?? '',
         $input['category'] ?? '',
-        $input['price'] ?? 0,
-        $input['unit'] ?? 'IDR',
+        $input['cost_price'] ?? 0,
+        $input['channel_price_idr'] ?? 0,
+        $input['channel_price_cny'] ?? 0,
+        $input['price_idr'] ?? 0,
+        $input['price_cny'] ?? 0,
+        $input['price_idr'] ?? 0,
+        'IDR',
         $input['status'] ?? 'active',
         $input['description'] ?? '',
     ]);
@@ -1073,7 +1078,7 @@ function handleUpdateProduct($pdo, $input) {
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
-    $stmt = $pdo->prepare("UPDATE products SET code=?, name_zh=?, name_en=?, name_id=?, type=?, category=?, price=?, unit=?, status=?, description=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt = $pdo->prepare("UPDATE products SET code=?, name_zh=?, name_en=?, name_id=?, type=?, category=?, cost_price=?, channel_price_idr=?, channel_price_cny=?, price_idr=?, price_cny=?, price=?, status=?, description=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
     $stmt->execute([
         $input['code'] ?? '',
         $input['name_zh'] ?? '',
@@ -1081,8 +1086,12 @@ function handleUpdateProduct($pdo, $input) {
         $input['name_id'] ?? '',
         $input['type'] ?? '',
         $input['category'] ?? '',
-        $input['price'] ?? 0,
-        $input['unit'] ?? 'IDR',
+        $input['cost_price'] ?? 0,
+        $input['channel_price_idr'] ?? 0,
+        $input['channel_price_cny'] ?? 0,
+        $input['price_idr'] ?? 0,
+        $input['price_cny'] ?? 0,
+        $input['price_idr'] ?? 0,
         $input['status'] ?? '',
         $input['description'] ?? '',
         $id,
@@ -1099,7 +1108,7 @@ function handleImportProducts($pdo, $input) {
         $pdo->exec("DELETE FROM products");
     }
     $imported = 0;
-    $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, price, unit, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, cost_price, channel_price_idr, channel_price_cny, price_idr, price_cny, price, unit, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     foreach ($products as $p) {
         $stmt->execute([
             $p['code'] ?? '',
@@ -1108,8 +1117,13 @@ function handleImportProducts($pdo, $input) {
             $p['name_id'] ?? '',
             $p['type'] ?? '',
             $p['category'] ?? '',
-            $p['price'] ?? 0,
-            $p['unit'] ?? 'IDR',
+            $p['cost_price'] ?? 0,
+            $p['channel_price_idr'] ?? 0,
+            $p['channel_price_cny'] ?? 0,
+            $p['price_idr'] ?? 0,
+            $p['price_cny'] ?? 0,
+            $p['price_idr'] ?? 0,
+            'IDR',
             $p['status'] ?? 'active',
             $p['description'] ?? '',
         ]);

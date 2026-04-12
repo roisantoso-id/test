@@ -58,6 +58,22 @@ class Database {
         // Add category column if it doesn't exist (migration for existing databases)
         try {
             $pdo->exec("ALTER TABLE products ADD COLUMN category TEXT DEFAULT ''");
+        } catch (PDOException $e) {}
+        // Migration: add price columns for cost/channel/direct pricing
+        try {
+            $pdo->exec("ALTER TABLE products ADD COLUMN cost_price REAL DEFAULT 0");
+        } catch (PDOException $e) {}
+        try {
+            $pdo->exec("ALTER TABLE products ADD COLUMN channel_price_idr REAL DEFAULT 0");
+        } catch (PDOException $e) {}
+        try {
+            $pdo->exec("ALTER TABLE products ADD COLUMN channel_price_cny REAL DEFAULT 0");
+        } catch (PDOException $e) {}
+        try {
+            $pdo->exec("ALTER TABLE products ADD COLUMN price_idr REAL DEFAULT 0");
+        } catch (PDOException $e) {}
+        try {
+            $pdo->exec("ALTER TABLE products ADD COLUMN price_cny REAL DEFAULT 0");
         } catch (PDOException $e) {
             // Column already exists, ignore
         }

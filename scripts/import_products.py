@@ -35,16 +35,20 @@ def parse_xlsx(filepath):
     last_subcat = ""
 
     for row in sheet.iter_rows(min_row=3, max_row=sheet.max_row, values_only=False):
-        pid = row[0].value
-        cat = row[1].value
-        subcat = row[2].value
-        name = row[3].value
-        name_id = row[4].value
-        status = row[5].value
-        price_idr = row[10].value
-        materials = row[18].value
-        duration = row[19].value
-        notes = row[20].value
+        pid = row[0].value        # A: 产品编号
+        cat = row[1].value        # B: 服务分类
+        subcat = row[2].value     # C: 服务子类
+        name = row[3].value       # D: 服务项目
+        name_id = row[4].value    # E: 印尼语
+        status = row[5].value     # F: 状态
+        cost = row[7].value       # H: 成本价格
+        ch_idr = row[8].value     # I: 渠道合作价(IDR)
+        ch_cny = row[9].value     # J: 渠道合作价(CNY)
+        price_idr = row[10].value # K: 价格(IDR) - 直客价
+        price_cny = row[11].value # L: 价格(RMB) - 直客价
+        materials = row[18].value # S: 所需资料
+        duration = row[19].value  # T: 办理时长
+        notes = row[20].value     # U: 备注
 
         if cat and cat != "服务分类":
             last_cat = cat
@@ -67,8 +71,11 @@ def parse_xlsx(filepath):
                 "name_id": str(name_id or ""),
                 "type": last_subcat,
                 "category": last_cat,
-                "price": float(price_idr or 0),
-                "unit": "IDR",
+                "cost_price": float(cost or 0),
+                "channel_price_idr": float(ch_idr or 0),
+                "channel_price_cny": float(ch_cny or 0),
+                "price_idr": float(price_idr or 0),
+                "price_cny": float(price_cny or 0),
                 "status": "active" if status == "在线" else "inactive",
                 "description": "\n".join(desc_parts),
             })

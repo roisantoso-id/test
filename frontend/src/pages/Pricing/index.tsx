@@ -6,6 +6,9 @@ import { Button, message, Tag } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import React, { useRef, useState } from 'react';
 
+const fmtPrice = (v: number) => v ? `Rp ${v.toLocaleString()}` : '-';
+const fmtCny = (v: number) => v ? `¥ ${v.toLocaleString()}` : '-';
+
 const Pricing: React.FC = () => {
   const intl = useIntl();
   const actionRef = useRef<ActionType>();
@@ -13,12 +16,13 @@ const Pricing: React.FC = () => {
   const [currentRow, setCurrentRow] = useState<API.Product | undefined>();
 
   const columns: ProColumns<API.Product>[] = [
-    { title: intl.formatMessage({ id: 'pricing.code' }), dataIndex: 'code', width: 100 },
-    { title: intl.formatMessage({ id: 'pricing.nameZh' }), dataIndex: 'name_zh', ellipsis: true },
-    { title: intl.formatMessage({ id: 'pricing.nameId' }), dataIndex: 'name_id', ellipsis: true, search: false },
+    { title: '编号', dataIndex: 'code', width: 90 },
+    { title: '服务项目', dataIndex: 'name_zh', ellipsis: true, width: 220 },
+    { title: '印尼语', dataIndex: 'name_id', ellipsis: true, search: false, hideInTable: true },
     {
-      title: '服务分类',
+      title: '分类',
       dataIndex: 'category',
+      width: 80,
       valueEnum: {
         '签证': { text: '签证' },
         '企业服务': { text: '企业服务' },
@@ -26,8 +30,9 @@ const Pricing: React.FC = () => {
       },
     },
     {
-      title: '服务子类',
+      title: '子类',
       dataIndex: 'type',
+      width: 80,
       valueEnum: {
         '落地签': { text: '落地签' },
         '商务签': { text: '商务签' },
@@ -35,14 +40,44 @@ const Pricing: React.FC = () => {
       },
     },
     {
-      title: intl.formatMessage({ id: 'pricing.price' }),
-      dataIndex: 'price',
+      title: '成本价(IDR)',
+      dataIndex: 'cost_price',
       search: false,
-      render: (_, record) => `${record.unit} ${(record.price || 0).toLocaleString()}`,
+      width: 120,
+      render: (_, r) => fmtPrice(r.cost_price),
     },
     {
-      title: intl.formatMessage({ id: 'pricing.status' }),
+      title: '渠道价(IDR)',
+      dataIndex: 'channel_price_idr',
+      search: false,
+      width: 120,
+      render: (_, r) => fmtPrice(r.channel_price_idr),
+    },
+    {
+      title: '渠道价(CNY)',
+      dataIndex: 'channel_price_cny',
+      search: false,
+      width: 110,
+      render: (_, r) => fmtCny(r.channel_price_cny),
+    },
+    {
+      title: '直客价(IDR)',
+      dataIndex: 'price_idr',
+      search: false,
+      width: 120,
+      render: (_, r) => fmtPrice(r.price_idr),
+    },
+    {
+      title: '直客价(CNY)',
+      dataIndex: 'price_cny',
+      search: false,
+      width: 110,
+      render: (_, r) => fmtCny(r.price_cny),
+    },
+    {
+      title: '状态',
       dataIndex: 'status',
+      width: 70,
       render: (_, record) => (
         <Tag color={record.status === 'active' ? 'green' : 'red'}>
           {record.status === 'active' ? '在线' : '停用'}
@@ -56,9 +91,10 @@ const Pricing: React.FC = () => {
     {
       title: intl.formatMessage({ id: 'common.actions' }),
       valueType: 'option',
+      width: 60,
       render: (_, record) => (
         <a onClick={() => { setCurrentRow(record); setModalOpen(true); }}>
-          {intl.formatMessage({ id: 'common.edit' })}
+          编辑
         </a>
       ),
     },
@@ -71,6 +107,7 @@ const Pricing: React.FC = () => {
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
+        scroll={{ x: 1200 }}
         request={async (params) => {
           const res = await getProducts(params);
           return { data: res.data, total: res.total, success: res.success };
@@ -79,12 +116,12 @@ const Pricing: React.FC = () => {
         toolBarRender={() => [
           <Button key="add" type="primary" icon={<PlusOutlined />}
             onClick={() => { setCurrentRow(undefined); setModalOpen(true); }}>
-            {intl.formatMessage({ id: 'common.add' })}
+            新增
           </Button>,
         ]}
       />
       <ModalForm
-        title={currentRow ? intl.formatMessage({ id: 'common.edit' }) : intl.formatMessage({ id: 'common.add' })}
+        title={currentRow ? '编辑服务' : '新增服务'}
         open={modalOpen}
         onOpenChange={setModalOpen}
         initialValues={currentRow}
@@ -94,14 +131,14 @@ const Pricing: React.FC = () => {
         colProps={{ span: 12 }}
         onFinish={async (values) => {
           await saveProduct({ ...values, id: currentRow?.id });
-          message.success(intl.formatMessage({ id: 'common.saveSuccess' }));
+          message.success('保存成功');
           setModalOpen(false);
           actionRef.current?.reload();
           return true;
         }}
       >
-        <ProFormText name="code" label={intl.formatMessage({ id: 'pricing.code' })} rules={[{ required: true }]} />
-        <ProFormText name="name_zh" label={intl.formatMessage({ id: 'pricing.nameZh' })} rules={[{ required: true }]} />
+        <ProFormText name="code" label="编号" rules={[{ required: true }]} />
+        <ProFormText name="name_zh" label="服务项目" rules={[{ required: true }]} />
         <ProFormText name="name_id" label="印尼语名称" />
         <ProFormSelect name="category" label="服务分类" rules={[{ required: true }]} options={[
           { label: '签证', value: '签证' },
@@ -113,13 +150,16 @@ const Pricing: React.FC = () => {
           { label: '商务签', value: '商务签' },
           { label: '特殊事项', value: '特殊事项' },
         ]} />
-        <ProFormDigit name="price" label={intl.formatMessage({ id: 'pricing.price' })} />
-        <ProFormText name="unit" label={intl.formatMessage({ id: 'pricing.unit' })} initialValue="IDR" />
-        <ProFormSelect name="status" label={intl.formatMessage({ id: 'pricing.status' })} initialValue="active" options={[
+        <ProFormSelect name="status" label="状态" initialValue="active" options={[
           { label: '在线', value: 'active' },
           { label: '停用', value: 'inactive' },
         ]} />
-        <ProFormTextArea colProps={{ span: 24 }} name="description" label={intl.formatMessage({ id: 'common.notes' })} />
+        <ProFormDigit name="cost_price" label="成本价(IDR)" fieldProps={{ precision: 0 }} />
+        <ProFormDigit name="channel_price_idr" label="渠道价(IDR)" fieldProps={{ precision: 0 }} />
+        <ProFormDigit name="channel_price_cny" label="渠道价(CNY)" fieldProps={{ precision: 0 }} />
+        <ProFormDigit name="price_idr" label="直客价(IDR)" fieldProps={{ precision: 0 }} />
+        <ProFormDigit name="price_cny" label="直客价(CNY)" fieldProps={{ precision: 0 }} />
+        <ProFormTextArea colProps={{ span: 24 }} name="description" label="备注" />
       </ModalForm>
     </>
   );
