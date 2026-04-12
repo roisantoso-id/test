@@ -29,67 +29,214 @@ const Login: React.FC = () => {
   return (
     <div style={{
       display: 'flex',
-      flexDirection: 'column',
       height: '100vh',
-      overflow: 'auto',
-      background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-      alignItems: 'center',
-      justifyContent: 'center',
+      overflow: 'hidden',
     }}>
-      <div style={{ marginBottom: 40, textAlign: 'center' }}>
-        <h1 style={{ color: '#fff', fontSize: 36, fontWeight: 700, margin: 0 }}>
-          BantuCRM
-        </h1>
-        <p style={{ color: 'rgba(255,255,255,0.8)', fontSize: 16, marginTop: 8 }}>
-          斑兔企服工作台 | Bantu Enterprise Workstation
-        </p>
-      </div>
+      {/* Left Panel - Branding */}
       <div style={{
-        width: 400,
-        padding: '32px 40px',
-        background: '#fff',
-        borderRadius: 12,
-        boxShadow: '0 8px 40px rgba(0,0,0,0.12)',
+        flex: 1,
+        background: 'linear-gradient(160deg, #0052D9 0%, #0034B5 50%, #001F7A 100%)',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        position: 'relative',
+        overflow: 'hidden',
       }}>
-        <LoginForm
-          title=""
-          subTitle=""
-          onFinish={handleSubmit}
-          submitter={{
-            searchConfig: {
-              submitText: intl.formatMessage({ id: 'pages.login.submit' }),
-            },
-          }}
-        >
-          <ProFormText
-            name="username"
-            fieldProps={{
-              size: 'large',
-              prefix: <UserOutlined />,
+        {/* Decorative circles */}
+        <div style={{
+          position: 'absolute',
+          top: -100,
+          left: -100,
+          width: 400,
+          height: 400,
+          borderRadius: '50%',
+          background: 'rgba(255,255,255,0.03)',
+        }} />
+        <div style={{
+          position: 'absolute',
+          bottom: -150,
+          right: -150,
+          width: 500,
+          height: 500,
+          borderRadius: '50%',
+          background: 'rgba(255,255,255,0.03)',
+        }} />
+        <div style={{
+          position: 'absolute',
+          top: '30%',
+          right: -50,
+          width: 200,
+          height: 200,
+          borderRadius: '50%',
+          background: 'rgba(255,255,255,0.02)',
+        }} />
+
+        <div style={{ textAlign: 'center', zIndex: 1 }}>
+          <img
+            src="/bantu_logo.png"
+            alt="Bantu Logo"
+            style={{
+              width: 100,
+              height: 100,
+              marginBottom: 32,
+              filter: 'brightness(0) invert(1)',
             }}
-            placeholder={intl.formatMessage({ id: 'pages.login.username.placeholder' })}
-            rules={[
-              {
-                required: true,
-                message: intl.formatMessage({ id: 'pages.login.username.required' }),
-              },
-            ]}
           />
-          <ProFormText.Password
-            name="password"
-            fieldProps={{
-              size: 'large',
-              prefix: <LockOutlined />,
+          <h1 style={{
+            color: '#fff',
+            fontSize: 42,
+            fontWeight: 700,
+            margin: 0,
+            letterSpacing: 2,
+          }}>
+            Bantu Sales Hub
+          </h1>
+          <p style={{
+            color: 'rgba(255,255,255,0.7)',
+            fontSize: 18,
+            marginTop: 16,
+            fontWeight: 300,
+            letterSpacing: 1,
+          }}>
+            Enterprise CRM for Professional Sales Management
+          </p>
+          <div style={{
+            marginTop: 48,
+            display: 'flex',
+            gap: 40,
+            justifyContent: 'center',
+          }}>
+            <div style={{ textAlign: 'center' }}>
+              <div style={{ color: '#fff', fontSize: 28, fontWeight: 700 }}>1000+</div>
+              <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13, marginTop: 4 }}>
+                {intl.formatMessage({ id: 'pages.login.stat.customers', defaultMessage: '服务客户' })}
+              </div>
+            </div>
+            <div style={{ textAlign: 'center' }}>
+              <div style={{ color: '#fff', fontSize: 28, fontWeight: 700 }}>50+</div>
+              <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13, marginTop: 4 }}>
+                {intl.formatMessage({ id: 'pages.login.stat.services', defaultMessage: '服务项目' })}
+              </div>
+            </div>
+            <div style={{ textAlign: 'center' }}>
+              <div style={{ color: '#fff', fontSize: 28, fontWeight: 700 }}>5+</div>
+              <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13, marginTop: 4 }}>
+                {intl.formatMessage({ id: 'pages.login.stat.years', defaultMessage: '年行业经验' })}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Right Panel - Login Form */}
+      <div style={{
+        width: 480,
+        minWidth: 420,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: '#fff',
+        padding: '0 50px',
+      }}>
+        <div style={{ width: '100%', maxWidth: 360 }}>
+          <div style={{ marginBottom: 40 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
+              <img src="/bantu_logo.png" alt="Logo" style={{ width: 40, height: 40 }} />
+              <span style={{ fontSize: 22, fontWeight: 700, color: '#1a1a1a' }}>
+                {intl.formatMessage({ id: 'pages.login.title', defaultMessage: '斑兔企服' })}
+              </span>
+            </div>
+            <h2 style={{
+              fontSize: 26,
+              fontWeight: 600,
+              color: '#1a1a1a',
+              margin: '24px 0 8px',
+            }}>
+              {intl.formatMessage({ id: 'pages.login.welcome', defaultMessage: '欢迎回来' })}
+            </h2>
+            <p style={{
+              color: '#999',
+              fontSize: 14,
+              margin: 0,
+            }}>
+              {intl.formatMessage({ id: 'pages.login.subtitle', defaultMessage: '请登录您的账户以继续' })}
+            </p>
+          </div>
+
+          <LoginForm
+            title=""
+            subTitle=""
+            onFinish={handleSubmit}
+            submitter={{
+              searchConfig: {
+                submitText: intl.formatMessage({ id: 'pages.login.submit' }),
+              },
+              submitButtonProps: {
+                size: 'large',
+                style: {
+                  width: '100%',
+                  height: 48,
+                  borderRadius: 8,
+                  fontSize: 16,
+                  fontWeight: 600,
+                  background: '#0052D9',
+                },
+              },
             }}
-            placeholder={intl.formatMessage({ id: 'pages.login.password.placeholder' })}
-            rules={[
-              {
-                required: true,
-                message: intl.formatMessage({ id: 'pages.login.password.required' }),
-              },
-            ]}
-          />
-        </LoginForm>
+          >
+            <div style={{ marginBottom: 8 }}>
+              <label style={{ fontSize: 14, color: '#333', fontWeight: 500 }}>
+                {intl.formatMessage({ id: 'pages.login.username.label', defaultMessage: '用户名' })}
+              </label>
+            </div>
+            <ProFormText
+              name="username"
+              fieldProps={{
+                size: 'large',
+                prefix: <UserOutlined style={{ color: '#bbb' }} />,
+                style: { borderRadius: 8, height: 48 },
+              }}
+              placeholder={intl.formatMessage({ id: 'pages.login.username.placeholder' })}
+              rules={[
+                {
+                  required: true,
+                  message: intl.formatMessage({ id: 'pages.login.username.required' }),
+                },
+              ]}
+            />
+            <div style={{ marginBottom: 8 }}>
+              <label style={{ fontSize: 14, color: '#333', fontWeight: 500 }}>
+                {intl.formatMessage({ id: 'pages.login.password.label', defaultMessage: '密码' })}
+              </label>
+            </div>
+            <ProFormText.Password
+              name="password"
+              fieldProps={{
+                size: 'large',
+                prefix: <LockOutlined style={{ color: '#bbb' }} />,
+                style: { borderRadius: 8, height: 48 },
+              }}
+              placeholder={intl.formatMessage({ id: 'pages.login.password.placeholder' })}
+              rules={[
+                {
+                  required: true,
+                  message: intl.formatMessage({ id: 'pages.login.password.required' }),
+                },
+              ]}
+            />
+          </LoginForm>
+
+          <div style={{
+            textAlign: 'center',
+            marginTop: 40,
+            color: '#ccc',
+            fontSize: 12,
+          }}>
+            &copy; {new Date().getFullYear()} BANTUQIFU. All rights reserved.
+          </div>
+        </div>
       </div>
     </div>
   );

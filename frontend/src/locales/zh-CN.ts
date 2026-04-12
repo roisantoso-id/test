@@ -5,13 +5,21 @@ export default {
   'menu.pricing': '价格管理',
 
   // Login
+  'pages.login.title': '斑兔企服',
+  'pages.login.welcome': '欢迎回来',
+  'pages.login.subtitle': '请登录您的账户以继续',
   'pages.login.submit': '登录',
   'pages.login.success': '登录成功！',
   'pages.login.failure': '登录失败，请检查用户名和密码',
+  'pages.login.username.label': '用户名',
   'pages.login.username.placeholder': '请输入用户名',
   'pages.login.username.required': '请输入用户名',
+  'pages.login.password.label': '密码',
   'pages.login.password.placeholder': '请输入密码',
   'pages.login.password.required': '请输入密码',
+  'pages.login.stat.customers': '服务客户',
+  'pages.login.stat.services': '服务项目',
+  'pages.login.stat.years': '年行业经验',
 
   // Common
   'common.actions': '操作',
