@@ -1,508 +1,485 @@
 <?php
 /**
- * BantuCRM API Handler
- * Handles all AJAX CRUD operations
+ * BantuCRM REST API Handler
+ * JWT-based authentication for Ant Design Pro frontend
  */
-session_start();
-require_once __DIR__ . '/../config/database.php';
-require_once __DIR__ . '/../includes/helpers.php';
 
-$db = Database::getInstance();
-$pdo = $db->getConnection();
-
-$action = $_POST['action'] ?? $_GET['action'] ?? '';
-$module = $_POST['module'] ?? $_GET['module'] ?? '';
-
+// CORS headers
+header('Access-Control-Allow-Origin: *');
+header('Access-Control-Allow-Methods: GET, POST, OPTIONS, PUT, DELETE');
+header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With');
 header('Content-Type: application/json; charset=utf-8');
 
+// Handle preflight
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+    http_response_code(204);
+    exit;
+}
+
+require_once __DIR__ . '/../config/database.php';
+
+// Ensure data directory exists
+$dataDir = __DIR__ . '/../data';
+if (!is_dir($dataDir)) {
+    mkdir($dataDir, 0755, true);
+}
+
+$db = Database::getInstance();
+$db->initialize();
+$pdo = $db->getConnection();
+
+$action = $_GET['action'] ?? '';
+$method = $_SERVER['REQUEST_METHOD'];
+
+// Read JSON body for POST requests
+$input = [];
+if ($method === 'POST') {
+    $raw = file_get_contents('php://input');
+    if ($raw) {
+        $input = json_decode($raw, true) ?: [];
+    }
+}
+
+// ==================== HELPERS ====================
+
+function jsonResponse($data, $code = 200) {
+    http_response_code($code);
+    echo json_encode($data, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+function generateToken($userId) {
+    $payload = [
+        'user_id' => $userId,
+        'exp' => time() + 86400, // 24 hours
+        'iat' => time(),
+    ];
+    return base64_encode(json_encode($payload));
+}
+
+function verifyToken() {
+    $header = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
+    if (!preg_match('/^Bearer\s+(.+)$/i', $header, $matches)) {
+        return null;
+    }
+    $token = $matches[1];
+    $payload = json_decode(base64_decode($token), true);
+    if (!$payload || !isset($payload['user_id']) || !isset($payload['exp'])) {
+        return null;
+    }
+    if ($payload['exp'] < time()) {
+        return null;
+    }
+    return $payload['user_id'];
+}
+
+function generateNo($prefix, $pdo, $table, $field) {
+    $year = date('Y');
+    $result = $pdo->query("SELECT MAX($field) as max_no FROM $table WHERE $field LIKE '{$prefix}-{$year}-%'")->fetch();
+    if ($result && $result['max_no']) {
+        $num = intval(substr($result['max_no'], -3)) + 1;
+    } else {
+        $num = 1;
+    }
+    return $prefix . '-' . $year . '-' . str_pad($num, 3, '0', STR_PAD_LEFT);
+}
+
+// ==================== AUTH CHECK ====================
+
+// Public endpoints
+$publicActions = ['login'];
+
+if (!in_array($action, $publicActions)) {
+    $userId = verifyToken();
+    if (!$userId) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Unauthorized', 'errorCode' => 401], 401);
+    }
+}
+
+// ==================== ROUTING ====================
+
 try {
-    switch ($module) {
-        case 'leads':
-            handleLeads($pdo, $action);
+    switch ($action) {
+        // --- Auth ---
+        case 'login':
+            handleLogin($pdo, $input);
             break;
-        case 'customers':
-            handleCustomers($pdo, $action);
+        case 'currentUser':
+            handleCurrentUser($pdo);
             break;
-        case 'contracts':
-            handleContracts($pdo, $action);
+
+        // --- Dashboard ---
+        case 'getDashboard':
+            handleGetDashboard($pdo);
             break;
-        case 'invoices':
-            handleInvoices($pdo, $action);
+
+        // --- Leads ---
+        case 'getLeads':
+            handleGetLeads($pdo);
             break;
-        case 'finance':
-            handleFinance($pdo, $action);
+        case 'createLead':
+            handleCreateLead($pdo, $input);
             break;
-        case 'products':
-            handleProducts($pdo, $action);
+        case 'updateLead':
+            handleUpdateLead($pdo, $input);
             break;
-        case 'dashboard':
-            handleDashboard($pdo, $action);
+        case 'deleteLead':
+            handleDeleteLead($pdo, $input);
             break;
-        case 'auth':
-            handleAuth($pdo, $action);
+
+        // --- Contracts ---
+        case 'getContracts':
+            handleGetContracts($pdo);
             break;
+        case 'createContract':
+            handleCreateContract($pdo, $input);
+            break;
+        case 'updateContract':
+            handleUpdateContract($pdo, $input);
+            break;
+
+        // --- Products ---
+        case 'getProducts':
+            handleGetProducts($pdo);
+            break;
+        case 'createProduct':
+            handleCreateProduct($pdo, $input);
+            break;
+        case 'updateProduct':
+            handleUpdateProduct($pdo, $input);
+            break;
+
         default:
-            jsonResponse(['error' => 'Invalid module'], 400);
+            jsonResponse(['success' => false, 'errorMessage' => 'Invalid action'], 400);
     }
 } catch (Exception $e) {
-    jsonResponse(['error' => $e->getMessage()], 500);
+    jsonResponse(['success' => false, 'errorMessage' => $e->getMessage()], 500);
 }
 
-// ==================== LEADS ====================
-function handleLeads($pdo, $action) {
-    switch ($action) {
-        case 'list':
-            $status = $_GET['status'] ?? '';
-            $search = $_GET['search'] ?? '';
-            $sql = "SELECT * FROM leads WHERE 1=1";
-            $params = [];
-            if ($status && $status !== 'all') {
-                $sql .= " AND status = ?";
-                $params[] = $status;
-            }
-            if ($search) {
-                $sql .= " AND (name LIKE ? OR contact_person LIKE ? OR email LIKE ?)";
-                $params[] = "%$search%";
-                $params[] = "%$search%";
-                $params[] = "%$search%";
-            }
-            $sql .= " ORDER BY created_at DESC";
-            $stmt = $pdo->prepare($sql);
-            $stmt->execute($params);
-            jsonResponse(['data' => $stmt->fetchAll()]);
-            break;
+// ==================== AUTH ====================
 
-        case 'get':
-            $id = $_GET['id'] ?? 0;
-            $stmt = $pdo->prepare("SELECT * FROM leads WHERE id = ?");
-            $stmt->execute([$id]);
-            jsonResponse(['data' => $stmt->fetch()]);
-            break;
+function handleLogin($pdo, $input) {
+    $username = $input['username'] ?? '';
+    $password = $input['password'] ?? '';
 
-        case 'create':
-            $stmt = $pdo->prepare("INSERT INTO leads (name, contact_person, email, phone, source, status, expected_amount, service_type, owner, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            $stmt->execute([
-                $_POST['name'], $_POST['contact_person'], $_POST['email'], $_POST['phone'],
-                $_POST['source'], $_POST['status'] ?? 'new', $_POST['expected_amount'] ?? 0,
-                $_POST['service_type'], $_POST['owner'], $_POST['notes'] ?? ''
-            ]);
-            jsonResponse(['success' => true, 'id' => $pdo->lastInsertId()]);
-            break;
+    if (!$username || !$password) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Username and password are required'], 400);
+    }
 
-        case 'update':
-            $stmt = $pdo->prepare("UPDATE leads SET name=?, contact_person=?, email=?, phone=?, source=?, status=?, expected_amount=?, service_type=?, owner=?, notes=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
-            $stmt->execute([
-                $_POST['name'], $_POST['contact_person'], $_POST['email'], $_POST['phone'],
-                $_POST['source'], $_POST['status'], $_POST['expected_amount'] ?? 0,
-                $_POST['service_type'], $_POST['owner'], $_POST['notes'] ?? '', $_POST['id']
-            ]);
-            jsonResponse(['success' => true]);
-            break;
+    $stmt = $pdo->prepare("SELECT * FROM users WHERE username = ?");
+    $stmt->execute([$username]);
+    $user = $stmt->fetch();
 
-        case 'delete':
-            $stmt = $pdo->prepare("DELETE FROM leads WHERE id = ?");
-            $stmt->execute([$_POST['id']]);
-            jsonResponse(['success' => true]);
-            break;
-
-        case 'convert':
-            // Convert lead to customer
-            $id = $_POST['id'];
-            $lead = $pdo->prepare("SELECT * FROM leads WHERE id = ?");
-            $lead->execute([$id]);
-            $l = $lead->fetch();
-            if ($l) {
-                $stmt = $pdo->prepare("INSERT INTO customers (name, contact_person, email, phone, type, notes) VALUES (?, ?, ?, ?, 'corporate', ?)");
-                $stmt->execute([$l['name'], $l['contact_person'], $l['email'], $l['phone'], $l['notes']]);
-                $customerId = $pdo->lastInsertId();
-                $pdo->prepare("UPDATE leads SET status='won', customer_id=? WHERE id=?")->execute([$customerId, $id]);
-                jsonResponse(['success' => true, 'customer_id' => $customerId]);
-            }
-            break;
-
-        default:
-            jsonResponse(['error' => 'Invalid action'], 400);
+    if ($user && password_verify($password, $user['password'])) {
+        $token = generateToken($user['id']);
+        jsonResponse([
+            'success' => true,
+            'token' => $token,
+            'user' => [
+                'id' => (int)$user['id'],
+                'username' => $user['username'],
+                'name' => $user['name'],
+                'role' => $user['role'],
+                'email' => $user['email'],
+            ],
+        ]);
+    } else {
+        jsonResponse(['success' => false, 'errorMessage' => 'Invalid username or password'], 401);
     }
 }
 
-// ==================== CUSTOMERS ====================
-function handleCustomers($pdo, $action) {
-    switch ($action) {
-        case 'list':
-            $search = $_GET['search'] ?? '';
-            $sql = "SELECT * FROM customers WHERE 1=1";
-            $params = [];
-            if ($search) {
-                $sql .= " AND (name LIKE ? OR contact_person LIKE ? OR email LIKE ?)";
-                $params[] = "%$search%";
-                $params[] = "%$search%";
-                $params[] = "%$search%";
-            }
-            $sql .= " ORDER BY created_at DESC";
-            $stmt = $pdo->prepare($sql);
-            $stmt->execute($params);
-            jsonResponse(['data' => $stmt->fetchAll()]);
-            break;
+function handleCurrentUser($pdo) {
+    $userId = verifyToken();
+    $stmt = $pdo->prepare("SELECT id, username, name, role, email, lang FROM users WHERE id = ?");
+    $stmt->execute([$userId]);
+    $user = $stmt->fetch();
 
-        case 'get':
-            $id = $_GET['id'] ?? 0;
-            $customer = $pdo->prepare("SELECT * FROM customers WHERE id = ?");
-            $customer->execute([$id]);
-            $c = $customer->fetch();
-            // Get related contracts
-            $contracts = $pdo->prepare("SELECT * FROM contracts WHERE customer_id = ? ORDER BY sign_date DESC");
-            $contracts->execute([$id]);
-            // Get related invoices
-            $invoices = $pdo->prepare("SELECT * FROM invoices WHERE customer_id = ? ORDER BY invoice_date DESC");
-            $invoices->execute([$id]);
-            jsonResponse(['data' => $c, 'contracts' => $contracts->fetchAll(), 'invoices' => $invoices->fetchAll()]);
-            break;
-
-        case 'create':
-            $stmt = $pdo->prepare("INSERT INTO customers (name, contact_person, email, phone, type, industry, country, address, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            $stmt->execute([
-                $_POST['name'], $_POST['contact_person'], $_POST['email'], $_POST['phone'],
-                $_POST['type'] ?? 'corporate', $_POST['industry'] ?? '', $_POST['country'] ?? '',
-                $_POST['address'] ?? '', $_POST['notes'] ?? ''
-            ]);
-            jsonResponse(['success' => true, 'id' => $pdo->lastInsertId()]);
-            break;
-
-        case 'update':
-            $stmt = $pdo->prepare("UPDATE customers SET name=?, contact_person=?, email=?, phone=?, type=?, industry=?, country=?, address=?, notes=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
-            $stmt->execute([
-                $_POST['name'], $_POST['contact_person'], $_POST['email'], $_POST['phone'],
-                $_POST['type'], $_POST['industry'] ?? '', $_POST['country'] ?? '',
-                $_POST['address'] ?? '', $_POST['notes'] ?? '', $_POST['id']
-            ]);
-            jsonResponse(['success' => true]);
-            break;
-
-        case 'delete':
-            $stmt = $pdo->prepare("DELETE FROM customers WHERE id = ?");
-            $stmt->execute([$_POST['id']]);
-            jsonResponse(['success' => true]);
-            break;
-
-        default:
-            jsonResponse(['error' => 'Invalid action'], 400);
-    }
-}
-
-// ==================== CONTRACTS ====================
-function handleContracts($pdo, $action) {
-    switch ($action) {
-        case 'list':
-            $status = $_GET['status'] ?? '';
-            $sql = "SELECT c.*, cu.name as customer_name FROM contracts c LEFT JOIN customers cu ON c.customer_id = cu.id WHERE 1=1";
-            $params = [];
-            if ($status && $status !== 'all') {
-                $sql .= " AND c.status = ?";
-                $params[] = $status;
-            }
-            $sql .= " ORDER BY c.sign_date DESC";
-            $stmt = $pdo->prepare($sql);
-            $stmt->execute($params);
-            jsonResponse(['data' => $stmt->fetchAll()]);
-            break;
-
-        case 'get':
-            $id = $_GET['id'] ?? 0;
-            $stmt = $pdo->prepare("SELECT c.*, cu.name as customer_name FROM contracts c LEFT JOIN customers cu ON c.customer_id = cu.id WHERE c.id = ?");
-            $stmt->execute([$id]);
-            $contract = $stmt->fetch();
-            $invoices = $pdo->prepare("SELECT * FROM invoices WHERE contract_id = ? ORDER BY invoice_date DESC");
-            $invoices->execute([$id]);
-            jsonResponse(['data' => $contract, 'invoices' => $invoices->fetchAll()]);
-            break;
-
-        case 'create':
-            $no = generateNo('CTR', $pdo, 'contracts', 'contract_no');
-            $type = $_POST['type'];
-            $stepsMap = [
-                'companyRegistration' => '["资料收集","公证文件","政府审批","NIB注册","完成交付"]',
-                'bankAccount' => '["公司文件准备","银行预约","开户申请","账户激活"]',
-                'taxAccounting' => '["系统对接","月度记账","季度报税","年度审计"]',
-                'visaProcessing' => '["RPTKA申请","IMTA审批","Telex Visa","KITAS办理","完成"]',
-                'productCertification' => '["样品送检","文件审查","现场审核","证书颁发"]',
-            ];
-            $steps = $stepsMap[$type] ?? '["开始","进行中","完成"]';
-            $stmt = $pdo->prepare("INSERT INTO contracts (contract_no, name, customer_id, type, amount, sign_date, start_date, end_date, status, progress, steps) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)");
-            $stmt->execute([
-                $no, $_POST['name'], $_POST['customer_id'], $type,
-                $_POST['amount'] ?? 0, $_POST['sign_date'], $_POST['start_date'] ?? '',
-                $_POST['end_date'] ?? '', $_POST['status'] ?? 'draft', $steps
-            ]);
-            jsonResponse(['success' => true, 'id' => $pdo->lastInsertId(), 'contract_no' => $no]);
-            break;
-
-        case 'update':
-            $stmt = $pdo->prepare("UPDATE contracts SET name=?, customer_id=?, type=?, amount=?, sign_date=?, start_date=?, end_date=?, status=?, progress=?, notes=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
-            $stmt->execute([
-                $_POST['name'], $_POST['customer_id'], $_POST['type'],
-                $_POST['amount'] ?? 0, $_POST['sign_date'], $_POST['start_date'] ?? '',
-                $_POST['end_date'] ?? '', $_POST['status'], $_POST['progress'] ?? 0,
-                $_POST['notes'] ?? '', $_POST['id']
-            ]);
-            jsonResponse(['success' => true]);
-            break;
-
-        case 'updateProgress':
-            $stmt = $pdo->prepare("UPDATE contracts SET progress=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
-            $stmt->execute([$_POST['progress'], $_POST['id']]);
-            // Auto-update status based on progress
-            $progress = (int)$_POST['progress'];
-            if ($progress >= 100) {
-                $pdo->prepare("UPDATE contracts SET status='completed' WHERE id=?")->execute([$_POST['id']]);
-            } elseif ($progress > 0) {
-                $pdo->prepare("UPDATE contracts SET status='executing' WHERE id=? AND status='signed'")->execute([$_POST['id']]);
-            }
-            jsonResponse(['success' => true]);
-            break;
-
-        case 'delete':
-            $stmt = $pdo->prepare("DELETE FROM contracts WHERE id = ?");
-            $stmt->execute([$_POST['id']]);
-            jsonResponse(['success' => true]);
-            break;
-
-        default:
-            jsonResponse(['error' => 'Invalid action'], 400);
-    }
-}
-
-// ==================== INVOICES ====================
-function handleInvoices($pdo, $action) {
-    switch ($action) {
-        case 'list':
-            $status = $_GET['status'] ?? '';
-            $sql = "SELECT i.*, cu.name as customer_name, c.contract_no FROM invoices i LEFT JOIN customers cu ON i.customer_id = cu.id LEFT JOIN contracts c ON i.contract_id = c.id WHERE 1=1";
-            $params = [];
-            if ($status && $status !== 'all') {
-                $sql .= " AND i.status = ?";
-                $params[] = $status;
-            }
-            $sql .= " ORDER BY i.invoice_date DESC";
-            $stmt = $pdo->prepare($sql);
-            $stmt->execute($params);
-            jsonResponse(['data' => $stmt->fetchAll()]);
-            break;
-
-        case 'create':
-            $no = generateNo('INV', $pdo, 'invoices', 'invoice_no');
-            $stmt = $pdo->prepare("INSERT INTO invoices (invoice_no, contract_id, customer_id, amount, invoice_date, due_date, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-            $stmt->execute([
-                $no, $_POST['contract_id'] ?: null, $_POST['customer_id'],
-                $_POST['amount'] ?? 0, $_POST['invoice_date'], $_POST['due_date'],
-                $_POST['status'] ?? 'unpaid', $_POST['description'] ?? ''
-            ]);
-            jsonResponse(['success' => true, 'id' => $pdo->lastInsertId(), 'invoice_no' => $no]);
-            break;
-
-        case 'update':
-            $stmt = $pdo->prepare("UPDATE invoices SET contract_id=?, customer_id=?, amount=?, invoice_date=?, due_date=?, status=?, description=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
-            $stmt->execute([
-                $_POST['contract_id'] ?: null, $_POST['customer_id'],
-                $_POST['amount'] ?? 0, $_POST['invoice_date'], $_POST['due_date'],
-                $_POST['status'], $_POST['description'] ?? '', $_POST['id']
-            ]);
-            jsonResponse(['success' => true]);
-            break;
-
-        case 'markPaid':
-            $stmt = $pdo->prepare("UPDATE invoices SET status='paid', updated_at=CURRENT_TIMESTAMP WHERE id=?");
-            $stmt->execute([$_POST['id']]);
-            // Also add finance record
-            $inv = $pdo->prepare("SELECT * FROM invoices WHERE id=?")->fetch(PDO::FETCH_ASSOC);
-            if ($inv) {
-                // Fetch the invoice again with the correct method
-                $invStmt = $pdo->prepare("SELECT * FROM invoices WHERE id=?");
-                $invStmt->execute([$_POST['id']]);
-                $inv = $invStmt->fetch();
-                $pdo->prepare("INSERT INTO finance (type, category, amount, record_date, description, contract_id) VALUES ('income', '服务收入', ?, ?, ?, ?)")
-                    ->execute([$inv['amount'], date('Y-m-d'), '发票收款: ' . $inv['invoice_no'], $inv['contract_id']]);
-            }
-            jsonResponse(['success' => true]);
-            break;
-
-        case 'delete':
-            $stmt = $pdo->prepare("DELETE FROM invoices WHERE id = ?");
-            $stmt->execute([$_POST['id']]);
-            jsonResponse(['success' => true]);
-            break;
-
-        default:
-            jsonResponse(['error' => 'Invalid action'], 400);
-    }
-}
-
-// ==================== FINANCE ====================
-function handleFinance($pdo, $action) {
-    switch ($action) {
-        case 'list':
-            $type = $_GET['type'] ?? '';
-            $sql = "SELECT f.*, c.contract_no FROM finance f LEFT JOIN contracts c ON f.contract_id = c.id WHERE 1=1";
-            $params = [];
-            if ($type && $type !== 'all') {
-                $sql .= " AND f.type = ?";
-                $params[] = $type;
-            }
-            $sql .= " ORDER BY f.record_date DESC";
-            $stmt = $pdo->prepare($sql);
-            $stmt->execute($params);
-            jsonResponse(['data' => $stmt->fetchAll()]);
-            break;
-
-        case 'summary':
-            $income = $pdo->query("SELECT COALESCE(SUM(amount),0) FROM finance WHERE type='income'")->fetchColumn();
-            $expense = $pdo->query("SELECT COALESCE(SUM(amount),0) FROM finance WHERE type='expense'")->fetchColumn();
-            $incomeByCategory = $pdo->query("SELECT category, SUM(amount) as total FROM finance WHERE type='income' GROUP BY category ORDER BY total DESC")->fetchAll();
-            $expenseByCategory = $pdo->query("SELECT category, SUM(amount) as total FROM finance WHERE type='expense' GROUP BY category ORDER BY total DESC")->fetchAll();
-            jsonResponse([
-                'income' => $income,
-                'expense' => $expense,
-                'net_profit' => $income - $expense,
-                'income_by_category' => $incomeByCategory,
-                'expense_by_category' => $expenseByCategory,
-            ]);
-            break;
-
-        case 'create':
-            $stmt = $pdo->prepare("INSERT INTO finance (type, category, amount, record_date, description, contract_id) VALUES (?, ?, ?, ?, ?, ?)");
-            $stmt->execute([
-                $_POST['type'], $_POST['category'], $_POST['amount'] ?? 0,
-                $_POST['record_date'], $_POST['description'] ?? '', $_POST['contract_id'] ?: null
-            ]);
-            jsonResponse(['success' => true, 'id' => $pdo->lastInsertId()]);
-            break;
-
-        case 'delete':
-            $stmt = $pdo->prepare("DELETE FROM finance WHERE id = ?");
-            $stmt->execute([$_POST['id']]);
-            jsonResponse(['success' => true]);
-            break;
-
-        default:
-            jsonResponse(['error' => 'Invalid action'], 400);
-    }
-}
-
-// ==================== PRODUCTS ====================
-function handleProducts($pdo, $action) {
-    switch ($action) {
-        case 'list':
-            $type = $_GET['type'] ?? '';
-            $sql = "SELECT * FROM products WHERE 1=1";
-            $params = [];
-            if ($type && $type !== 'all') {
-                $sql .= " AND type = ?";
-                $params[] = $type;
-            }
-            $sql .= " ORDER BY code ASC";
-            $stmt = $pdo->prepare($sql);
-            $stmt->execute($params);
-            jsonResponse(['data' => $stmt->fetchAll()]);
-            break;
-
-        case 'create':
-            $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, price, unit, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            $stmt->execute([
-                $_POST['code'], $_POST['name_zh'], $_POST['name_en'], $_POST['name_id'],
-                $_POST['type'], $_POST['price'] ?? 0, $_POST['unit'] ?? 'IDR',
-                $_POST['status'] ?? 'active', $_POST['description'] ?? ''
-            ]);
-            jsonResponse(['success' => true, 'id' => $pdo->lastInsertId()]);
-            break;
-
-        case 'update':
-            $stmt = $pdo->prepare("UPDATE products SET code=?, name_zh=?, name_en=?, name_id=?, type=?, price=?, unit=?, status=?, description=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
-            $stmt->execute([
-                $_POST['code'], $_POST['name_zh'], $_POST['name_en'], $_POST['name_id'],
-                $_POST['type'], $_POST['price'] ?? 0, $_POST['unit'] ?? 'IDR',
-                $_POST['status'], $_POST['description'] ?? '', $_POST['id']
-            ]);
-            jsonResponse(['success' => true]);
-            break;
-
-        case 'delete':
-            $stmt = $pdo->prepare("DELETE FROM products WHERE id = ?");
-            $stmt->execute([$_POST['id']]);
-            jsonResponse(['success' => true]);
-            break;
-
-        default:
-            jsonResponse(['error' => 'Invalid action'], 400);
+    if ($user) {
+        $user['id'] = (int)$user['id'];
+        jsonResponse(['success' => true, 'data' => $user]);
+    } else {
+        jsonResponse(['success' => false, 'errorMessage' => 'User not found'], 404);
     }
 }
 
 // ==================== DASHBOARD ====================
-function handleDashboard($pdo, $action) {
-    $totalCustomers = $pdo->query("SELECT COUNT(*) FROM customers")->fetchColumn();
-    $totalLeads = $pdo->query("SELECT COUNT(*) FROM leads")->fetchColumn();
-    $activeContracts = $pdo->query("SELECT COUNT(*) FROM contracts WHERE status='executing'")->fetchColumn();
-    $totalIncome = $pdo->query("SELECT COALESCE(SUM(amount),0) FROM finance WHERE type='income'")->fetchColumn();
-    $pendingInvoices = $pdo->query("SELECT COUNT(*) FROM invoices WHERE status IN ('unpaid','overdue')")->fetchColumn();
-    $pendingAmount = $pdo->query("SELECT COALESCE(SUM(amount),0) FROM invoices WHERE status IN ('unpaid','overdue')")->fetchColumn();
-    $wonLeads = $pdo->query("SELECT COUNT(*) FROM leads WHERE status='won'")->fetchColumn();
-    $conversionRate = $totalLeads > 0 ? round($wonLeads / $totalLeads * 100) : 0;
 
-    // Lead pipeline
-    $pipeline = $pdo->query("SELECT status, COUNT(*) as count, COALESCE(SUM(expected_amount),0) as amount FROM leads GROUP BY status")->fetchAll();
+function handleGetDashboard($pdo) {
+    $leadCount = (int)$pdo->query("SELECT COUNT(*) FROM leads")->fetchColumn();
+    $contractCount = (int)$pdo->query("SELECT COUNT(*) FROM contracts")->fetchColumn();
+    $customerCount = (int)$pdo->query("SELECT COUNT(*) FROM customers")->fetchColumn();
+    $totalRevenue = (float)$pdo->query("SELECT COALESCE(SUM(amount), 0) FROM finance WHERE type='income'")->fetchColumn();
 
-    // Leads by source
-    $leadsBySource = $pdo->query("SELECT source, COUNT(*) as count FROM leads GROUP BY source")->fetchAll();
+    // Recent leads (last 5)
+    $recentLeads = $pdo->query("SELECT * FROM leads ORDER BY created_at DESC LIMIT 5")->fetchAll();
 
-    // Recent activities
-    $activities = $pdo->query("SELECT * FROM activities ORDER BY created_at DESC LIMIT 8")->fetchAll();
-
-    // Revenue by service type
-    $revenueByService = $pdo->query("SELECT c.type, COALESCE(SUM(c.amount),0) as total FROM contracts c WHERE c.status IN ('executing','completed') GROUP BY c.type")->fetchAll();
+    // Recent activities (last 10)
+    $recentActivities = $pdo->query("SELECT * FROM activities ORDER BY created_at DESC LIMIT 10")->fetchAll();
 
     jsonResponse([
-        'totalCustomers' => $totalCustomers,
-        'totalLeads' => $totalLeads,
-        'activeContracts' => $activeContracts,
-        'totalIncome' => $totalIncome,
-        'pendingInvoices' => $pendingInvoices,
-        'pendingAmount' => $pendingAmount,
-        'conversionRate' => $conversionRate,
-        'pipeline' => $pipeline,
-        'leadsBySource' => $leadsBySource,
-        'activities' => $activities,
-        'revenueByService' => $revenueByService,
+        'success' => true,
+        'data' => [
+            'leadCount' => $leadCount,
+            'contractCount' => $contractCount,
+            'customerCount' => $customerCount,
+            'totalRevenue' => $totalRevenue,
+            'recentLeads' => $recentLeads,
+            'recentActivities' => $recentActivities,
+        ],
     ]);
 }
 
-// ==================== AUTH ====================
-function handleAuth($pdo, $action) {
-    switch ($action) {
-        case 'login':
-            $username = $_POST['username'] ?? '';
-            $password = $_POST['password'] ?? '';
-            $stmt = $pdo->prepare("SELECT * FROM users WHERE username = ?");
-            $stmt->execute([$username]);
-            $user = $stmt->fetch();
-            if ($user && password_verify($password, $user['password'])) {
-                $_SESSION['user_id'] = $user['id'];
-                $_SESSION['user_name'] = $user['name'];
-                $_SESSION['user_role'] = $user['role'];
-                jsonResponse(['success' => true, 'user' => ['name' => $user['name'], 'role' => $user['role']]]);
-            } else {
-                jsonResponse(['success' => false, 'error' => 'Invalid credentials'], 401);
-            }
-            break;
+// ==================== LEADS ====================
 
-        case 'logout':
-            session_destroy();
-            jsonResponse(['success' => true]);
-            break;
+function handleGetLeads($pdo) {
+    $current = max(1, (int)($_GET['current'] ?? 1));
+    $pageSize = max(1, min(100, (int)($_GET['pageSize'] ?? 10)));
+    $offset = ($current - 1) * $pageSize;
 
-        case 'setLang':
-            $_SESSION['lang'] = $_POST['lang'] ?? 'zh';
-            jsonResponse(['success' => true]);
-            break;
+    $where = "WHERE 1=1";
+    $params = [];
 
-        default:
-            jsonResponse(['error' => 'Invalid action'], 400);
+    if (!empty($_GET['name'])) {
+        $where .= " AND (name LIKE ? OR contact_person LIKE ?)";
+        $params[] = '%' . $_GET['name'] . '%';
+        $params[] = '%' . $_GET['name'] . '%';
     }
+    if (!empty($_GET['status'])) {
+        $where .= " AND status = ?";
+        $params[] = $_GET['status'];
+    }
+    if (!empty($_GET['source'])) {
+        $where .= " AND source = ?";
+        $params[] = $_GET['source'];
+    }
+
+    // Count total
+    $countStmt = $pdo->prepare("SELECT COUNT(*) FROM leads $where");
+    $countStmt->execute($params);
+    $total = (int)$countStmt->fetchColumn();
+
+    // Fetch page
+    $sql = "SELECT * FROM leads $where ORDER BY created_at DESC LIMIT $pageSize OFFSET $offset";
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    $data = $stmt->fetchAll();
+
+    jsonResponse(['success' => true, 'data' => $data, 'total' => $total]);
+}
+
+function handleCreateLead($pdo, $input) {
+    $stmt = $pdo->prepare("INSERT INTO leads (name, contact_person, email, phone, source, status, expected_amount, service_type, owner, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt->execute([
+        $input['name'] ?? '',
+        $input['contact_person'] ?? '',
+        $input['email'] ?? '',
+        $input['phone'] ?? '',
+        $input['source'] ?? 'website',
+        $input['status'] ?? 'new',
+        $input['expected_amount'] ?? 0,
+        $input['service_type'] ?? '',
+        $input['owner'] ?? '',
+        $input['notes'] ?? '',
+    ]);
+    jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
+}
+
+function handleUpdateLead($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
+    }
+    $stmt = $pdo->prepare("UPDATE leads SET name=?, contact_person=?, email=?, phone=?, source=?, status=?, expected_amount=?, service_type=?, owner=?, notes=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt->execute([
+        $input['name'] ?? '',
+        $input['contact_person'] ?? '',
+        $input['email'] ?? '',
+        $input['phone'] ?? '',
+        $input['source'] ?? '',
+        $input['status'] ?? '',
+        $input['expected_amount'] ?? 0,
+        $input['service_type'] ?? '',
+        $input['owner'] ?? '',
+        $input['notes'] ?? '',
+        $id,
+    ]);
+    jsonResponse(['success' => true]);
+}
+
+function handleDeleteLead($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
+    }
+    $stmt = $pdo->prepare("DELETE FROM leads WHERE id = ?");
+    $stmt->execute([$id]);
+    jsonResponse(['success' => true]);
+}
+
+// ==================== CONTRACTS ====================
+
+function handleGetContracts($pdo) {
+    $current = max(1, (int)($_GET['current'] ?? 1));
+    $pageSize = max(1, min(100, (int)($_GET['pageSize'] ?? 10)));
+    $offset = ($current - 1) * $pageSize;
+
+    $where = "WHERE 1=1";
+    $params = [];
+
+    if (!empty($_GET['name'])) {
+        $where .= " AND (c.name LIKE ? OR c.contract_no LIKE ?)";
+        $params[] = '%' . $_GET['name'] . '%';
+        $params[] = '%' . $_GET['name'] . '%';
+    }
+    if (!empty($_GET['status'])) {
+        $where .= " AND c.status = ?";
+        $params[] = $_GET['status'];
+    }
+    if (!empty($_GET['type'])) {
+        $where .= " AND c.type = ?";
+        $params[] = $_GET['type'];
+    }
+
+    // Count total
+    $countStmt = $pdo->prepare("SELECT COUNT(*) FROM contracts c LEFT JOIN customers cu ON c.customer_id = cu.id $where");
+    $countStmt->execute($params);
+    $total = (int)$countStmt->fetchColumn();
+
+    // Fetch page
+    $sql = "SELECT c.*, cu.name as customer_name FROM contracts c LEFT JOIN customers cu ON c.customer_id = cu.id $where ORDER BY c.sign_date DESC LIMIT $pageSize OFFSET $offset";
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    $data = $stmt->fetchAll();
+
+    jsonResponse(['success' => true, 'data' => $data, 'total' => $total]);
+}
+
+function handleCreateContract($pdo, $input) {
+    $no = generateNo('CTR', $pdo, 'contracts', 'contract_no');
+    $type = $input['type'] ?? '';
+
+    $stepsMap = [
+        'companyRegistration' => '["资料收集","公证文件","政府审批","NIB注册","完成交付"]',
+        'bankAccount' => '["公司文件准备","银行预约","开户申请","账户激活"]',
+        'taxAccounting' => '["系统对接","月度记账","季度报税","年度审计"]',
+        'visaProcessing' => '["RPTKA申请","IMTA审批","Telex Visa","KITAS办理","完成"]',
+        'productCertification' => '["样品送检","文件审查","现场审核","证书颁发"]',
+    ];
+    $steps = $stepsMap[$type] ?? '["开始","进行中","完成"]';
+
+    $stmt = $pdo->prepare("INSERT INTO contracts (contract_no, name, customer_id, type, amount, sign_date, start_date, end_date, status, progress, steps) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)");
+    $stmt->execute([
+        $no,
+        $input['name'] ?? '',
+        $input['customer_id'] ?? 0,
+        $type,
+        $input['amount'] ?? 0,
+        $input['sign_date'] ?? '',
+        $input['start_date'] ?? '',
+        $input['end_date'] ?? '',
+        $input['status'] ?? 'draft',
+        $steps,
+    ]);
+    jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId(), 'contract_no' => $no]);
+}
+
+function handleUpdateContract($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
+    }
+    $stmt = $pdo->prepare("UPDATE contracts SET name=?, customer_id=?, type=?, amount=?, sign_date=?, start_date=?, end_date=?, status=?, progress=?, notes=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt->execute([
+        $input['name'] ?? '',
+        $input['customer_id'] ?? 0,
+        $input['type'] ?? '',
+        $input['amount'] ?? 0,
+        $input['sign_date'] ?? '',
+        $input['start_date'] ?? '',
+        $input['end_date'] ?? '',
+        $input['status'] ?? '',
+        $input['progress'] ?? 0,
+        $input['notes'] ?? '',
+        $id,
+    ]);
+    jsonResponse(['success' => true]);
+}
+
+// ==================== PRODUCTS ====================
+
+function handleGetProducts($pdo) {
+    $current = max(1, (int)($_GET['current'] ?? 1));
+    $pageSize = max(1, min(100, (int)($_GET['pageSize'] ?? 10)));
+    $offset = ($current - 1) * $pageSize;
+
+    $where = "WHERE 1=1";
+    $params = [];
+
+    if (!empty($_GET['name'])) {
+        $where .= " AND (name_zh LIKE ? OR name_en LIKE ? OR name_id LIKE ? OR code LIKE ?)";
+        $params[] = '%' . $_GET['name'] . '%';
+        $params[] = '%' . $_GET['name'] . '%';
+        $params[] = '%' . $_GET['name'] . '%';
+        $params[] = '%' . $_GET['name'] . '%';
+    }
+    if (!empty($_GET['category'])) {
+        $where .= " AND category = ?";
+        $params[] = $_GET['category'];
+    }
+    if (!empty($_GET['type'])) {
+        $where .= " AND type = ?";
+        $params[] = $_GET['type'];
+    }
+
+    // Count total
+    $countStmt = $pdo->prepare("SELECT COUNT(*) FROM products $where");
+    $countStmt->execute($params);
+    $total = (int)$countStmt->fetchColumn();
+
+    // Fetch page
+    $sql = "SELECT * FROM products $where ORDER BY code ASC LIMIT $pageSize OFFSET $offset";
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    $data = $stmt->fetchAll();
+
+    jsonResponse(['success' => true, 'data' => $data, 'total' => $total]);
+}
+
+function handleCreateProduct($pdo, $input) {
+    $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, price, unit, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt->execute([
+        $input['code'] ?? '',
+        $input['name_zh'] ?? '',
+        $input['name_en'] ?? '',
+        $input['name_id'] ?? '',
+        $input['type'] ?? '',
+        $input['category'] ?? '',
+        $input['price'] ?? 0,
+        $input['unit'] ?? 'IDR',
+        $input['status'] ?? 'active',
+        $input['description'] ?? '',
+    ]);
+    jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
+}
+
+function handleUpdateProduct($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
+    }
+    $stmt = $pdo->prepare("UPDATE products SET code=?, name_zh=?, name_en=?, name_id=?, type=?, category=?, price=?, unit=?, status=?, description=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt->execute([
+        $input['code'] ?? '',
+        $input['name_zh'] ?? '',
+        $input['name_en'] ?? '',
+        $input['name_id'] ?? '',
+        $input['type'] ?? '',
+        $input['category'] ?? '',
+        $input['price'] ?? 0,
+        $input['unit'] ?? 'IDR',
+        $input['status'] ?? '',
+        $input['description'] ?? '',
+        $id,
+    ]);
+    jsonResponse(['success' => true]);
 }

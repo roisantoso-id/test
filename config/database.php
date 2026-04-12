@@ -9,7 +9,11 @@ class Database {
     private $pdo;
 
     private function __construct() {
-        $dbPath = __DIR__ . '/../data/bantucrm.db';
+        $dbDir = __DIR__ . '/../data';
+        if (!is_dir($dbDir)) {
+            mkdir($dbDir, 0755, true);
+        }
+        $dbPath = $dbDir . '/bantucrm.db';
         $this->pdo = new PDO('sqlite:' . $dbPath);
         $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $this->pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
@@ -42,6 +46,7 @@ class Database {
             name_en TEXT NOT NULL,
             name_id TEXT NOT NULL,
             type TEXT NOT NULL,
+            category TEXT DEFAULT '',
             price REAL DEFAULT 0,
             unit TEXT DEFAULT 'IDR',
             status TEXT DEFAULT 'active',
@@ -49,6 +54,13 @@ class Database {
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )");
+
+        // Add category column if it doesn't exist (migration for existing databases)
+        try {
+            $pdo->exec("ALTER TABLE products ADD COLUMN category TEXT DEFAULT ''");
+        } catch (PDOException $e) {
+            // Column already exists, ignore
+        }
 
         // Customers
         $pdo->exec("CREATE TABLE IF NOT EXISTS customers (
@@ -169,20 +181,21 @@ class Database {
     private function seedData() {
         $pdo = $this->pdo;
 
-        // Seed Products
+        // Seed Products (with category field)
+        // category values: visa, enterprise, qualification, tax
         $products = [
-            ['SRV-001', '印尼PT公司注册', 'Indonesia PT Company Registration', 'Pendaftaran PT Indonesia', 'companyRegistration', 35000000, 'IDR'],
-            ['SRV-002', 'PMA外资公司注册', 'PMA Foreign Company Registration', 'Pendaftaran PMA', 'companyRegistration', 65000000, 'IDR'],
-            ['SRV-003', '对公银行账户开设', 'Corporate Bank Account Opening', 'Pembukaan Rekening Perusahaan', 'bankAccount', 15000000, 'IDR'],
-            ['SRV-004', '月度财税代账', 'Monthly Tax & Accounting', 'Pajak & Akuntansi Bulanan', 'taxAccounting', 8000000, 'IDR/月'],
-            ['SRV-005', '年度财税代账', 'Annual Tax & Accounting', 'Pajak & Akuntansi Tahunan', 'taxAccounting', 85000000, 'IDR/年'],
-            ['SRV-006', 'KITAS工作签证', 'KITAS Work Visa', 'Visa Kerja KITAS', 'visaProcessing', 25000000, 'IDR'],
-            ['SRV-007', 'KITAP永居签证', 'KITAP Permanent Stay Visa', 'Visa Tinggal Tetap KITAP', 'visaProcessing', 35000000, 'IDR'],
-            ['SRV-008', 'SNI产品认证', 'SNI Product Certification', 'Sertifikasi Produk SNI', 'productCertification', 45000000, 'IDR'],
-            ['SRV-009', 'BPOM食品药品认证', 'BPOM Food & Drug Certification', 'Sertifikasi BPOM', 'productCertification', 55000000, 'IDR'],
-            ['SRV-010', 'Halal清真认证', 'Halal Certification', 'Sertifikasi Halal', 'productCertification', 40000000, 'IDR'],
+            ['SRV-001', '印尼PT公司注册', 'Indonesia PT Company Registration', 'Pendaftaran PT Indonesia', 'companyRegistration', 'enterprise', 35000000, 'IDR'],
+            ['SRV-002', 'PMA外资公司注册', 'PMA Foreign Company Registration', 'Pendaftaran PMA', 'companyRegistration', 'enterprise', 65000000, 'IDR'],
+            ['SRV-003', '对公银行账户开设', 'Corporate Bank Account Opening', 'Pembukaan Rekening Perusahaan', 'bankAccount', 'enterprise', 15000000, 'IDR'],
+            ['SRV-004', '月度财税代账', 'Monthly Tax & Accounting', 'Pajak & Akuntansi Bulanan', 'taxAccounting', 'tax', 8000000, 'IDR/月'],
+            ['SRV-005', '年度财税代账', 'Annual Tax & Accounting', 'Pajak & Akuntansi Tahunan', 'taxAccounting', 'tax', 85000000, 'IDR/年'],
+            ['SRV-006', 'KITAS工作签证', 'KITAS Work Visa', 'Visa Kerja KITAS', 'visaProcessing', 'visa', 25000000, 'IDR'],
+            ['SRV-007', 'KITAP永居签证', 'KITAP Permanent Stay Visa', 'Visa Tinggal Tetap KITAP', 'visaProcessing', 'visa', 35000000, 'IDR'],
+            ['SRV-008', 'SNI产品认证', 'SNI Product Certification', 'Sertifikasi Produk SNI', 'productCertification', 'qualification', 45000000, 'IDR'],
+            ['SRV-009', 'BPOM食品药品认证', 'BPOM Food & Drug Certification', 'Sertifikasi BPOM', 'productCertification', 'qualification', 55000000, 'IDR'],
+            ['SRV-010', 'Halal清真认证', 'Halal Certification', 'Sertifikasi Halal', 'productCertification', 'qualification', 40000000, 'IDR'],
         ];
-        $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, price, unit) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, price, unit) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
         foreach ($products as $p) { $stmt->execute($p); }
 
         // Seed Customers
