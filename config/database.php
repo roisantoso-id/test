@@ -338,6 +338,28 @@ class Database {
             FOREIGN KEY (account_id) REFERENCES payment_accounts(id)
         )");
 
+        // Migration: add required_documents to products
+        try {
+            $pdo->exec("ALTER TABLE products ADD COLUMN required_documents TEXT DEFAULT '[]'");
+        } catch (PDOException $e) {}
+
+        // Opportunity documents (customer submitted materials per service)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS opportunity_documents (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            opportunity_id INTEGER NOT NULL,
+            product_id INTEGER,
+            doc_name TEXT NOT NULL,
+            doc_type TEXT DEFAULT 'file',
+            file_path TEXT DEFAULT '',
+            file_name TEXT DEFAULT '',
+            text_value TEXT DEFAULT '',
+            status TEXT DEFAULT 'pending',
+            notes TEXT DEFAULT '',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (opportunity_id) REFERENCES opportunities(id),
+            FOREIGN KEY (product_id) REFERENCES products(id)
+        )");
+
         // Check if data already seeded
         $count = $pdo->query("SELECT COUNT(*) FROM products")->fetchColumn();
         if ($count == 0) {

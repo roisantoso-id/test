@@ -66,6 +66,12 @@ export default defineConfig({
       path: '/pricing',
       component: './Pricing',
     },
+    {
+      name: 'settings',
+      icon: 'SettingOutlined',
+      path: '/settings',
+      component: './Settings',
+    },
   ],
   npmClient: 'npm',
 });

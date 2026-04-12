@@ -218,12 +218,29 @@ try {
             handleDeleteOpportunityFile($pdo, $input);
             break;
 
+        // --- Opportunity Documents ---
+        case 'getOpportunityDocuments':
+            handleGetOpportunityDocuments($pdo);
+            break;
+        case 'saveOpportunityDocument':
+            handleSaveOpportunityDocument($pdo, $input);
+            break;
+        case 'deleteOpportunityDocument':
+            handleDeleteOpportunityDocument($pdo, $input);
+            break;
+        case 'updateProductDocuments':
+            handleUpdateProductDocuments($pdo, $input);
+            break;
+
         // --- Opportunity Payments ---
         case 'createOpportunityPayment':
             handleCreateOpportunityPayment($pdo, $input);
             break;
         case 'getOpportunityPayments':
             handleGetOpportunityPayments($pdo);
+            break;
+        case 'deleteOpportunityPayment':
+            handleDeleteOpportunityPayment($pdo, $input);
             break;
 
         // --- Payment Accounts ---
@@ -1299,6 +1316,69 @@ function handleDeleteOpportunityFile($pdo, $input) {
     jsonResponse(['success' => true]);
 }
 
+// ==================== OPPORTUNITY DOCUMENTS ====================
+
+function handleGetOpportunityDocuments($pdo) {
+    $opportunityId = $_GET['opportunity_id'] ?? 0;
+    if (!$opportunityId) {
+        jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id is required'], 400);
+    }
+    $stmt = $pdo->prepare("SELECT * FROM opportunity_documents WHERE opportunity_id = ? ORDER BY product_id, id");
+    $stmt->execute([$opportunityId]);
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+}
+
+function handleSaveOpportunityDocument($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if ($id) {
+        $stmt = $pdo->prepare("UPDATE opportunity_documents SET text_value = ?, file_path = ?, file_name = ?, status = ?, notes = ? WHERE id = ?");
+        $stmt->execute([
+            $input['text_value'] ?? '',
+            $input['file_path'] ?? '',
+            $input['file_name'] ?? '',
+            $input['status'] ?? 'pending',
+            $input['notes'] ?? '',
+            $id,
+        ]);
+    } else {
+        $stmt = $pdo->prepare("INSERT INTO opportunity_documents (opportunity_id, product_id, doc_name, doc_type, file_path, file_name, text_value, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->execute([
+            $input['opportunity_id'] ?? 0,
+            $input['product_id'] ?? null,
+            $input['doc_name'] ?? '',
+            $input['doc_type'] ?? 'file',
+            $input['file_path'] ?? '',
+            $input['file_name'] ?? '',
+            $input['text_value'] ?? '',
+            $input['status'] ?? 'pending',
+            $input['notes'] ?? '',
+        ]);
+        $id = (int)$pdo->lastInsertId();
+    }
+    jsonResponse(['success' => true, 'id' => $id]);
+}
+
+function handleDeleteOpportunityDocument($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'id is required'], 400);
+    }
+    $stmt = $pdo->prepare("DELETE FROM opportunity_documents WHERE id = ?");
+    $stmt->execute([$id]);
+    jsonResponse(['success' => true]);
+}
+
+function handleUpdateProductDocuments($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    $requiredDocuments = $input['required_documents'] ?? '[]';
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'id is required'], 400);
+    }
+    $stmt = $pdo->prepare("UPDATE products SET required_documents = ? WHERE id = ?");
+    $stmt->execute([$requiredDocuments, $id]);
+    jsonResponse(['success' => true]);
+}
+
 // ==================== OPPORTUNITY PAYMENTS ====================
 
 function handleCreateOpportunityPayment($pdo, $input) {
@@ -1337,6 +1417,16 @@ function handleGetOpportunityPayments($pdo) {
     $data = $stmt->fetchAll();
 
     jsonResponse(['success' => true, 'data' => $data]);
+}
+
+function handleDeleteOpportunityPayment($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'id is required'], 400);
+    }
+    $stmt = $pdo->prepare("DELETE FROM opportunity_payments WHERE id = ?");
+    $stmt->execute([$id]);
+    jsonResponse(['success' => true]);
 }
 
 // ==================== PAYMENT ACCOUNTS ====================

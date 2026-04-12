@@ -1,29 +1,29 @@
 import {
   getOpportunities, saveOpportunity, getQuotationItems, saveQuotationItems,
   getCustomers, getProducts, getOpportunityFiles, deleteOpportunityFile,
-  getOpportunityPayments, createOpportunityPayment, getPaymentAccounts,
-  updateOpportunityStage,
+  getOpportunityPayments, createOpportunityPayment, deleteOpportunityPayment,
+  getPaymentAccounts, updateOpportunityStage,
+  getOpportunityDocuments, saveOpportunityDocument, deleteOpportunityDocument,
+  updateProductDocuments,
 } from '@/services/api';
 import { API_BASE_URL } from '@/services/config';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
 import {
-  Button, message, Space, Tag, Drawer, Table, InputNumber, Input, Select,
-  Popconfirm, Tabs, Upload, Card, Descriptions, Form, Radio, Divider, List, Typography,
+  Button, message, Space, Tag, Drawer, Table, InputNumber, Input, Select, Modal, Steps,
+  Popconfirm, Upload, Card, Descriptions, Form, Radio, Divider, List, Typography, Row, Col,
 } from 'antd';
-import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined } from '@ant-design/icons';
+import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined } from '@ant-design/icons';
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 
 const { Dragger } = Upload;
 const { Text } = Typography;
 
 const statusOptions = [
-  { label: '报价中', value: 'quoting', color: 'processing' },
   { label: '已报价', value: 'quoted', color: 'blue' },
-  { label: '签约中', value: 'negotiating', color: 'orange' },
   { label: '已成交', value: 'won', color: 'success' },
-  { label: '已失败', value: 'lost', color: 'error' },
+  { label: '已流失', value: 'lost', color: 'error' },
 ];
 
 const stageLabels: Record<string, string> = {
@@ -31,6 +31,7 @@ const stageLabels: Record<string, string> = {
   contract: '签约',
   invoice: '收款',
   payment: '付款凭证',
+  documents: '确认办理资料',
   completed: '已完成',
 };
 
@@ -57,6 +58,19 @@ const Opportunities: React.FC = () => {
   const [quotationLoading, setQuotationLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [products, setProducts] = useState<API.Product[]>([]);
+  const [quotationCurrency, setQuotationCurrency] = useState<'CNY' | 'IDR'>('CNY');
+  const [previewOpen, setPreviewOpen] = useState(false);
+
+  const handleCurrencyChange = useCallback((currency: 'CNY' | 'IDR') => {
+    setQuotationCurrency(currency);
+    setQuotationItems((prev) => prev.map((item) => {
+      if (!item.product_id) return item;
+      const product = products.find((p) => p.id === item.product_id);
+      if (!product) return item;
+      const price = currency === 'CNY' ? (product.price_cny || 0) : (product.price_idr || 0);
+      return { ...item, unit_price: price, amount: (item.quantity || 1) * price };
+    }));
+  }, [products]);
 
   // Contract files state
   const [contractFiles, setContractFiles] = useState<API.OpportunityFile[]>([]);
@@ -66,6 +80,15 @@ const Opportunities: React.FC = () => {
   const [payments, setPayments] = useState<API.OpportunityPayment[]>([]);
   const [paymentForm] = Form.useForm();
   const [selectedMethod, setSelectedMethod] = useState<string>('');
+  const [receiptPreviewOpen, setReceiptPreviewOpen] = useState(false);
+  const [receiptPreviewData, setReceiptPreviewData] = useState<API.OpportunityPayment | undefined>();
+  const [receiptLang, setReceiptLang] = useState<'zh' | 'en' | 'id'>('zh');
+
+  // Documents state
+  const [oppDocuments, setOppDocuments] = useState<API.OpportunityDocument[]>([]);
+  const [docEditingId, setDocEditingId] = useState<number | null>(null);
+  const [docEditText, setDocEditText] = useState('');
+  const [editingProductDocs, setEditingProductDocs] = useState<{ productId: number; docs: string } | null>(null);
 
   // Payment proof state
   const [proofFiles, setProofFiles] = useState<API.OpportunityFile[]>([]);
@@ -108,6 +131,9 @@ const Opportunities: React.FC = () => {
     } else if (tab === 'payment') {
       const res = await getOpportunityFiles(detailOpp.id, 'payment_proof');
       setProofFiles(res.data || []);
+    } else if (tab === 'documents') {
+      const res = await getOpportunityDocuments(detailOpp.id);
+      setOppDocuments(res.data || []);
     }
   }, [detailOpp]);
 
@@ -143,18 +169,19 @@ const Opportunities: React.FC = () => {
   const handleSelectProduct = useCallback((index: number, productId: number) => {
     const product = products.find((p) => p.id === productId);
     if (!product) return;
+    const price = quotationCurrency === 'CNY' ? (product.price_cny || 0) : (product.price_idr || 0);
     setQuotationItems((prev) => {
       const updated = [...prev];
       updated[index] = {
         ...updated[index],
         product_id: productId,
         service_name: product.name_zh,
-        unit_price: product.price_cny || product.price_idr || 0,
-        amount: (updated[index].quantity || 1) * (product.price_cny || product.price_idr || 0),
+        unit_price: price,
+        amount: (updated[index].quantity || 1) * price,
       };
       return updated;
     });
-  }, [products]);
+  }, [products, quotationCurrency]);
 
   const totalAmount = quotationItems.reduce((sum, item) => sum + (item.amount || 0), 0);
 
@@ -195,16 +222,17 @@ const Opportunities: React.FC = () => {
       ),
     },
     {
-      title: '自定义名称',
-      dataIndex: 'service_name',
-      width: 180,
-      render: (_: any, __: any, index: number) => (
-        <Input
-          value={quotationItems[index]?.service_name}
-          onChange={(e) => handleItemChange(index, 'service_name', e.target.value)}
-          placeholder="可修改名称"
-        />
-      ),
+      title: '办理时效',
+      dataIndex: 'duration',
+      width: 100,
+      render: (_: any, __: any, index: number) => {
+        const pid = quotationItems[index]?.product_id;
+        if (!pid) return '-';
+        const product = products.find((p) => p.id === pid);
+        if (!product?.description) return '-';
+        const match = product.description.match(/办理时长:\s*(.+?)(\n|$)/);
+        return match ? match[1] : '-';
+      },
     },
     {
       title: '数量',
@@ -220,7 +248,7 @@ const Opportunities: React.FC = () => {
       ),
     },
     {
-      title: '单价(CNY)',
+      title: `单价(${quotationCurrency})`,
       dataIndex: 'unit_price',
       width: 120,
       render: (_: any, __: any, index: number) => (
@@ -234,7 +262,7 @@ const Opportunities: React.FC = () => {
       ),
     },
     {
-      title: '小计(CNY)',
+      title: `小计(${quotationCurrency})`,
       dataIndex: 'amount',
       width: 100,
       render: (_: any, __: any, index: number) => (
@@ -293,7 +321,7 @@ const Opportunities: React.FC = () => {
         ...values,
         opportunity_id: detailOpp.id,
       });
-      message.success('收款记录已创建');
+      message.success('收据已创建');
       paymentForm.resetFields();
       setSelectedMethod('');
       loadTabData('invoice');
@@ -306,24 +334,35 @@ const Opportunities: React.FC = () => {
 
   // ==================== Columns ====================
   const columns: ProColumns<API.Opportunity>[] = [
+    { title: '商机编号', dataIndex: 'id', width: 80, search: false },
     { title: '商机名称', dataIndex: 'name', ellipsis: true },
     { title: '客户', dataIndex: 'customer_name', ellipsis: true },
     {
-      title: '阶段',
+      title: '进展阶段',
       dataIndex: 'stage',
-      search: false,
-      width: 80,
+      width: 100,
       render: (_, record) => {
         const s = (record as any).stage || 'quotation';
-        return <Tag>{stageLabels[s] || s}</Tag>;
+        const colorMap: Record<string, string> = {
+          quotation: 'default', contract: 'processing', invoice: 'warning', payment: 'orange', completed: 'success',
+        };
+        return <Tag color={colorMap[s] || 'default'}>{stageLabels[s] || s}</Tag>;
+      },
+      valueEnum: {
+        quotation: { text: '报价表' },
+        contract: { text: '签约' },
+        invoice: { text: '收款' },
+        payment: { text: '付款凭证' },
+        completed: { text: '已完成' },
       },
     },
     {
       title: '状态',
       dataIndex: 'status',
+      width: 80,
       render: (_, record) => {
         const opt = statusOptions.find((o) => o.value === record.status);
-        return <Tag color={opt?.color || 'default'}>{opt?.label || record.status}</Tag>;
+        return opt ? <Tag color={opt.color}>{opt.label}</Tag> : null;
       },
       valueEnum: Object.fromEntries(statusOptions.map((o) => [o.value, { text: o.label }])),
     },
@@ -413,16 +452,43 @@ const Opportunities: React.FC = () => {
         destroyOnClose
       >
         {detailOpp && (
-          <Tabs activeKey={activeTab} onChange={handleTabChange} items={[
-            {
-              key: 'quotation',
-              label: '① 报价表',
-              children: (
+          <>
+          <Steps
+            current={['quotation', 'contract', 'invoice', 'payment', 'documents'].indexOf(activeTab)}
+            onChange={(idx) => {
+              const keys = ['quotation', 'contract', 'invoice', 'payment', 'documents'];
+              handleTabChange(keys[idx]);
+            }}
+            style={{ marginBottom: 24 }}
+            size="small"
+            items={[
+              { title: '报价表' },
+              { title: '签约' },
+              { title: '收款' },
+              { title: '付款凭证' },
+              { title: '办理资料' },
+            ]}
+          />
+          {activeTab === 'quotation' && (
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
-                    <Text strong style={{ fontSize: 16 }}>斑兔企服 服务报价表</Text>
+                    <Space>
+                      <Text strong style={{ fontSize: 16 }}>斑兔企服 服务报价表</Text>
+                      <Select
+                        value={quotationCurrency}
+                        onChange={(v) => handleCurrencyChange(v)}
+                        style={{ width: 120 }}
+                        options={[
+                          { label: '人民币 CNY', value: 'CNY' },
+                          { label: '印尼盾 IDR', value: 'IDR' },
+                        ]}
+                      />
+                    </Space>
                     <Space>
                       <Button type="primary" loading={saving} onClick={handleSaveQuotation}>保存报价</Button>
+                      {quotationItems.length > 0 && (
+                        <Button onClick={() => setPreviewOpen(true)} icon={<FileTextOutlined />}>预览报价单</Button>
+                      )}
                     </Space>
                   </div>
                   <Table
@@ -441,19 +507,15 @@ const Opportunities: React.FC = () => {
                         <div>
                           <Text style={{ fontSize: 16 }}>合计: </Text>
                           <Text strong style={{ fontSize: 18, color: '#1677ff' }}>
-                            ¥ {totalAmount.toLocaleString()}
+                            {quotationCurrency === 'CNY' ? '¥' : 'Rp'} {totalAmount.toLocaleString()}
                           </Text>
                         </div>
                       </div>
                     )}
                   />
                 </div>
-              ),
-            },
-            {
-              key: 'contract',
-              label: '② 签约',
-              children: (
+          )}
+          {activeTab === 'contract' && (
                 <div>
                   <Card title="合同文件" style={{ marginBottom: 16 }}>
                     <Upload {...getUploadProps('contract')}>
@@ -486,28 +548,72 @@ const Opportunities: React.FC = () => {
                     />
                   </Card>
                 </div>
-              ),
-            },
-            {
-              key: 'invoice',
-              label: '③ 收款',
-              children: (
+          )}
+          {activeTab === 'invoice' && (
                 <div>
-                  <Card title="新建收款记录" style={{ marginBottom: 16 }}>
+                  {quotationItems.length > 0 && (
+                    <Card title="服务内容" style={{ marginBottom: 16 }}>
+                      <Table
+                        dataSource={quotationItems}
+                        rowKey={(_, i) => `svc-${i}`}
+                        pagination={false}
+                        size="small"
+                        columns={[
+                          { title: '服务名称', dataIndex: 'service_name', ellipsis: true },
+                          { title: '数量', dataIndex: 'quantity', width: 80 },
+                          { title: `单价(${quotationCurrency})`, dataIndex: 'unit_price', width: 120,
+                            render: (v: number) => v?.toLocaleString() },
+                          { title: `小计(${quotationCurrency})`, dataIndex: 'amount', width: 120,
+                            render: (v: number) => v?.toLocaleString() },
+                        ]}
+                        summary={() => (
+                          <Table.Summary.Row>
+                            <Table.Summary.Cell index={0} colSpan={3} align="right"><strong>合计</strong></Table.Summary.Cell>
+                            <Table.Summary.Cell index={1}>
+                              <strong>{quotationCurrency === 'CNY' ? '¥' : 'Rp'} {totalAmount.toLocaleString()}</strong>
+                            </Table.Summary.Cell>
+                          </Table.Summary.Row>
+                        )}
+                      />
+                    </Card>
+                  )}
+                  <Card title="新建收据" style={{ marginBottom: 16 }}>
                     <Form form={paymentForm} layout="vertical">
                       <Form.Item name="payment_method" label="付款方式" rules={[{ required: true }]}>
                         <Radio.Group onChange={(e) => setSelectedMethod(e.target.value)}>
-                          <Radio.Button value="rmb_public">人民币对公</Radio.Button>
-                          <Radio.Button value="rmb_private">人民币对私</Radio.Button>
-                          <Radio.Button value="idr_public">印尼盾对公</Radio.Button>
-                          <Radio.Button value="idr_private">印尼盾对私</Radio.Button>
+                          <Radio.Button value="rmb_public" disabled={quotationCurrency === 'IDR'}>人民币对公</Radio.Button>
+                          <Radio.Button value="rmb_private" disabled={quotationCurrency === 'IDR'}>人民币对私</Radio.Button>
+                          <Radio.Button value="idr_public" disabled={quotationCurrency === 'CNY'}>印尼盾对公</Radio.Button>
+                          <Radio.Button value="idr_private" disabled={quotationCurrency === 'CNY'}>印尼盾对私</Radio.Button>
                         </Radio.Group>
                       </Form.Item>
                       <Form.Item name="payment_ratio" label="付款比例" rules={[{ required: true }]}>
-                        <Radio.Group>
+                        <Radio.Group onChange={() => paymentForm.setFieldsValue({})}>
                           <Radio value="100%">全款 100%</Radio>
                           <Radio value="70%">70%</Radio>
                         </Radio.Group>
+                      </Form.Item>
+                      <Form.Item name="amount" hidden><Input /></Form.Item>
+                      <Form.Item shouldUpdate={(prev, cur) => prev.payment_ratio !== cur.payment_ratio} noStyle>
+                        {() => {
+                          const ratio = paymentForm.getFieldValue('payment_ratio');
+                          const calcAmount = ratio === '70%' ? totalAmount * 0.7 : totalAmount;
+                          if (ratio) {
+                            paymentForm.setFieldValue('amount', calcAmount);
+                          }
+                          return (
+                            <Form.Item label="收款金额">
+                              <Text strong style={{ fontSize: 16 }}>
+                                {quotationCurrency === 'CNY' ? '¥' : 'Rp'} {ratio ? calcAmount.toLocaleString() : '-'}
+                              </Text>
+                              {ratio === '70%' && (
+                                <Text type="secondary" style={{ marginLeft: 8 }}>
+                                  (报价总额 {totalAmount.toLocaleString()} × 70%)
+                                </Text>
+                              )}
+                            </Form.Item>
+                          );
+                        }}
                       </Form.Item>
                       {filteredAccounts.length > 0 && (
                         <Form.Item name="account_id" label="收款账户" rules={[{ required: true }]}>
@@ -520,66 +626,89 @@ const Opportunities: React.FC = () => {
                           </Select>
                         </Form.Item>
                       )}
-                      <Form.Item name="amount" label="收款金额" rules={[{ required: true }]}>
-                        <InputNumber style={{ width: '100%' }} min={0} precision={2}
-                          formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} />
-                      </Form.Item>
                       {selectedMethod === 'rmb_public' && (
                         <>
                           <Divider>客户开票信息</Divider>
-                          <Form.Item name="billing_company" label="公司抬头">
-                            <Input />
-                          </Form.Item>
-                          <Form.Item name="billing_tax_number" label="税号">
-                            <Input />
-                          </Form.Item>
-                          <Form.Item name="billing_address" label="公司地址">
-                            <Input />
-                          </Form.Item>
-                          <Form.Item name="billing_phone" label="公司电话">
-                            <Input />
-                          </Form.Item>
-                          <Form.Item name="billing_bank_info" label="开户行及账号">
-                            <Input />
-                          </Form.Item>
+                          <Row gutter={24}>
+                            <Col span={12}>
+                              <Form.Item name="billing_company" label="公司抬头">
+                                <Input />
+                              </Form.Item>
+                            </Col>
+                            <Col span={12}>
+                              <Form.Item name="billing_tax_number" label="税号">
+                                <Input />
+                              </Form.Item>
+                            </Col>
+                            <Col span={12}>
+                              <Form.Item name="billing_address" label="公司地址">
+                                <Input />
+                              </Form.Item>
+                            </Col>
+                            <Col span={12}>
+                              <Form.Item name="billing_phone" label="公司电话">
+                                <Input />
+                              </Form.Item>
+                            </Col>
+                            <Col span={24}>
+                              <Form.Item name="billing_bank_info" label="开户行及账号">
+                                <Input />
+                              </Form.Item>
+                            </Col>
+                          </Row>
                         </>
                       )}
                       <Form.Item>
-                        <Button type="primary" onClick={handleCreatePayment}>创建收款记录</Button>
+                        <Button type="primary" onClick={handleCreatePayment}>创建收据</Button>
                       </Form.Item>
                     </Form>
                   </Card>
                   {payments.length > 0 && (
-                    <Card title="收款记录">
+                    <Card title="收据记录">
                       <List
                         dataSource={payments}
                         renderItem={(p) => (
-                          <List.Item>
-                            <Descriptions column={2} size="small" style={{ width: '100%' }}>
-                              <Descriptions.Item label="付款方式">{paymentMethodLabels[p.payment_method]}</Descriptions.Item>
-                              <Descriptions.Item label="比例">{p.payment_ratio}</Descriptions.Item>
-                              <Descriptions.Item label="金额">{p.amount?.toLocaleString()}</Descriptions.Item>
-                              <Descriptions.Item label="状态">
-                                <Tag color={p.status === 'confirmed' ? 'green' : 'orange'}>
-                                  {p.status === 'confirmed' ? '已确认' : '待确认'}
-                                </Tag>
-                              </Descriptions.Item>
-                              {p.billing_company && (
-                                <Descriptions.Item label="开票抬头" span={2}>{p.billing_company}</Descriptions.Item>
+                          <List.Item
+                            actions={[
+                              <a key="preview" onClick={() => { setReceiptPreviewData(p); setReceiptPreviewOpen(true); }}>预览</a>,
+                              <Popconfirm key="del" title="确认删除该收据?" onConfirm={async () => {
+                                await deleteOpportunityPayment(p.id);
+                                message.success('已删除');
+                                loadTabData('invoice');
+                              }}>
+                                <a style={{ color: 'red' }}>删除</a>
+                              </Popconfirm>,
+                            ]}
+                          >
+                            <div style={{ width: '100%' }}>
+                              <Descriptions column={2} size="small" style={{ width: '100%' }}>
+                                <Descriptions.Item label="付款方式">{paymentMethodLabels[p.payment_method]}</Descriptions.Item>
+                                <Descriptions.Item label="比例">{p.payment_ratio}</Descriptions.Item>
+                                <Descriptions.Item label="金额">{quotationCurrency === 'CNY' ? '¥' : 'Rp'} {p.amount?.toLocaleString()}</Descriptions.Item>
+                                <Descriptions.Item label="状态">
+                                  <Tag color={p.status === 'confirmed' ? 'green' : 'orange'}>
+                                    {p.status === 'confirmed' ? '已确认' : '待确认'}
+                                  </Tag>
+                                </Descriptions.Item>
+                                {p.billing_company && (
+                                  <Descriptions.Item label="开票抬头" span={2}>{p.billing_company}</Descriptions.Item>
+                                )}
+                              </Descriptions>
+                              {quotationItems.length > 0 && (
+                                <div style={{ marginTop: 8 }}>
+                                  <Text type="secondary">服务内容: </Text>
+                                  <Text>{quotationItems.map((item) => item.service_name).join('、')}</Text>
+                                </div>
                               )}
-                            </Descriptions>
+                            </div>
                           </List.Item>
                         )}
                       />
                     </Card>
                   )}
                 </div>
-              ),
-            },
-            {
-              key: 'payment',
-              label: '④ 付款凭证',
-              children: (
+          )}
+          {activeTab === 'payment' && (
                 <div>
                   <Card title="上传付款凭证">
                     <Dragger {...getUploadProps('payment_proof')}>
@@ -614,11 +743,542 @@ const Opportunities: React.FC = () => {
                     />
                   </Card>
                 </div>
-              ),
-            },
-          ]} />
+          )}
+          {activeTab === 'documents' && (
+                <div>
+                  {(() => {
+                    // Group by product from quotation items
+                    const serviceProducts = quotationItems
+                      .filter((item) => item.product_id)
+                      .map((item) => {
+                        const product = products.find((p) => p.id === item.product_id);
+                        return product ? { item, product } : null;
+                      })
+                      .filter(Boolean) as { item: API.QuotationItem; product: API.Product }[];
+
+                    if (serviceProducts.length === 0) {
+                      return <Card><Text type="secondary">请先在报价表中选择服务项目</Text></Card>;
+                    }
+
+                    return serviceProducts.map(({ item, product }) => {
+                      let requiredDocs: { name: string; type: string }[] = [];
+                      try {
+                        requiredDocs = JSON.parse(product.required_documents || '[]');
+                      } catch { requiredDocs = []; }
+
+                      const productDocs = oppDocuments.filter((d) => d.product_id === product.id);
+
+                      return (
+                        <Card
+                          key={product.id}
+                          title={<Space><FileTextOutlined />{item.service_name || product.name_zh}</Space>}
+                          style={{ marginBottom: 16 }}
+                          extra={
+                            <Button
+                              size="small"
+                              icon={<EditOutlined />}
+                              onClick={() => setEditingProductDocs({
+                                productId: product.id,
+                                docs: requiredDocs.map((d) => `${d.name}|${d.type}`).join('\n') || '',
+                              })}
+                            >
+                              配置所需资料
+                            </Button>
+                          }
+                        >
+                          {requiredDocs.length === 0 ? (
+                            <Text type="secondary">暂未配置所需办理资料，请点击右上角「配置所需资料」添加</Text>
+                          ) : (
+                            <List
+                              dataSource={requiredDocs}
+                              renderItem={(doc) => {
+                                const existing = productDocs.find(
+                                  (d) => d.doc_name === doc.name && d.product_id === product.id,
+                                );
+                                const isSubmitted = existing?.status === 'submitted';
+
+                                return (
+                                  <List.Item
+                                    actions={
+                                      existing
+                                        ? [
+                                            <Popconfirm key="del" title="确认删除?" onConfirm={async () => {
+                                              await deleteOpportunityDocument(existing.id);
+                                              message.success('已删除');
+                                              loadTabData('documents');
+                                            }}>
+                                              <a style={{ color: 'red' }}>删除</a>
+                                            </Popconfirm>,
+                                          ]
+                                        : []
+                                    }
+                                  >
+                                    <div style={{ width: '100%' }}>
+                                      <div style={{ display: 'flex', alignItems: 'center', marginBottom: 8 }}>
+                                        {isSubmitted ? (
+                                          <CheckCircleOutlined style={{ color: '#52c41a', marginRight: 8 }} />
+                                        ) : (
+                                          <ClockCircleOutlined style={{ color: '#faad14', marginRight: 8 }} />
+                                        )}
+                                        <Text strong>{doc.name}</Text>
+                                        <Tag style={{ marginLeft: 8 }} color={doc.type === 'file' ? 'blue' : 'green'}>
+                                          {doc.type === 'file' ? '上传文件' : '填写文本'}
+                                        </Tag>
+                                        {isSubmitted && <Tag color="success">已提交</Tag>}
+                                      </div>
+                                      {doc.type === 'file' ? (
+                                        existing && existing.file_name ? (
+                                          <div>
+                                            <FileTextOutlined style={{ marginRight: 4 }} />
+                                            <Text>{existing.file_name}</Text>
+                                          </div>
+                                        ) : (
+                                          <Upload
+                                            name="file"
+                                            action={`${API_BASE_URL}?action=uploadFile`}
+                                            headers={{ Authorization: `Bearer ${localStorage.getItem('token') || ''}` }}
+                                            data={{ opportunity_id: detailOpp?.id, file_type: 'document' }}
+                                            showUploadList={false}
+                                            onChange={async (info) => {
+                                              if (info.file.status === 'done' && info.file.response?.success) {
+                                                await saveOpportunityDocument({
+                                                  id: existing?.id,
+                                                  opportunity_id: detailOpp?.id,
+                                                  product_id: product.id,
+                                                  doc_name: doc.name,
+                                                  doc_type: 'file',
+                                                  file_path: info.file.response.data?.file_path || '',
+                                                  file_name: info.file.name,
+                                                  status: 'submitted',
+                                                });
+                                                message.success('上传成功');
+                                                loadTabData('documents');
+                                              }
+                                            }}
+                                          >
+                                            <Button icon={<UploadOutlined />} size="small">上传文件</Button>
+                                          </Upload>
+                                        )
+                                      ) : (
+                                        docEditingId === (existing?.id || -product.id * 1000 - requiredDocs.indexOf(doc)) ? (
+                                          <Space.Compact style={{ width: '100%' }}>
+                                            <Input
+                                              value={docEditText}
+                                              onChange={(e) => setDocEditText(e.target.value)}
+                                              placeholder="请输入内容"
+                                            />
+                                            <Button type="primary" onClick={async () => {
+                                              await saveOpportunityDocument({
+                                                id: existing?.id,
+                                                opportunity_id: detailOpp?.id,
+                                                product_id: product.id,
+                                                doc_name: doc.name,
+                                                doc_type: 'text',
+                                                text_value: docEditText,
+                                                status: 'submitted',
+                                              });
+                                              message.success('保存成功');
+                                              setDocEditingId(null);
+                                              setDocEditText('');
+                                              loadTabData('documents');
+                                            }}>保存</Button>
+                                            <Button onClick={() => { setDocEditingId(null); setDocEditText(''); }}>取消</Button>
+                                          </Space.Compact>
+                                        ) : (
+                                          <div>
+                                            {existing?.text_value ? (
+                                              <Text>{existing.text_value}</Text>
+                                            ) : null}
+                                            <Button
+                                              type="link"
+                                              size="small"
+                                              onClick={() => {
+                                                setDocEditingId(existing?.id || -product.id * 1000 - requiredDocs.indexOf(doc));
+                                                setDocEditText(existing?.text_value || '');
+                                              }}
+                                            >
+                                              {existing?.text_value ? '修改' : '填写'}
+                                            </Button>
+                                          </div>
+                                        )
+                                      )}
+                                    </div>
+                                  </List.Item>
+                                );
+                              }}
+                            />
+                          )}
+                          {requiredDocs.length > 0 && (
+                            <div style={{ marginTop: 12, textAlign: 'right' }}>
+                              <Text type="secondary">
+                                已完成: {productDocs.filter((d) => d.status === 'submitted').length} / {requiredDocs.length}
+                              </Text>
+                            </div>
+                          )}
+                        </Card>
+                      );
+                    });
+                  })()}
+                </div>
+          )}
+          </>
         )}
       </Drawer>
+
+      {/* Edit Product Required Documents Modal */}
+      <Modal
+        title="配置所需办理资料"
+        open={!!editingProductDocs}
+        onCancel={() => setEditingProductDocs(null)}
+        onOk={async () => {
+          if (!editingProductDocs) return;
+          const lines = editingProductDocs.docs.split('\n').filter((l) => l.trim());
+          const docs = lines.map((line) => {
+            const parts = line.split('|');
+            return { name: parts[0]?.trim() || '', type: parts[1]?.trim() || 'file' };
+          }).filter((d) => d.name);
+          await updateProductDocuments({
+            id: editingProductDocs.productId,
+            required_documents: JSON.stringify(docs),
+          });
+          // refresh products
+          const res = await getProducts({ pageSize: 999, status: 'active' });
+          setProducts(res.data || []);
+          message.success('已保存');
+          setEditingProductDocs(null);
+          if (detailOpp) loadTabData('documents');
+        }}
+        okText="保存"
+      >
+        <div style={{ marginBottom: 12 }}>
+          <Text type="secondary">每行一个资料项，格式: 资料名称|类型(file 或 text)</Text>
+          <br />
+          <Text type="secondary">示例:</Text>
+          <pre style={{ background: '#f5f5f5', padding: 8, borderRadius: 4, fontSize: 12 }}>
+{`护照扫描件|file
+公司营业执照|file
+法人姓名|text
+联系电话|text`}
+          </pre>
+        </div>
+        <Input.TextArea
+          rows={10}
+          value={editingProductDocs?.docs || ''}
+          onChange={(e) => setEditingProductDocs((prev) => prev ? { ...prev, docs: e.target.value } : null)}
+          placeholder="每行一个: 资料名称|file 或 资料名称|text"
+        />
+      </Modal>
+
+      {/* Quotation Preview Modal */}
+      <Modal
+        title={null}
+        open={previewOpen}
+        onCancel={() => setPreviewOpen(false)}
+        width={800}
+        footer={[
+          <Button key="print" type="primary" onClick={async () => {
+            const el = document.getElementById('quotation-preview');
+            if (!el) return;
+            // Convert logo to base64 for print window
+            const logoImg = el.querySelector('img') as HTMLImageElement;
+            let logoBase64 = '';
+            if (logoImg) {
+              try {
+                const canvas = document.createElement('canvas');
+                canvas.width = logoImg.naturalWidth;
+                canvas.height = logoImg.naturalHeight;
+                const ctx = canvas.getContext('2d');
+                ctx?.drawImage(logoImg, 0, 0);
+                logoBase64 = canvas.toDataURL('image/png');
+              } catch (e) { /* ignore */ }
+            }
+            const html = el.innerHTML.replace(/src="\/bantu_logo\.png"/g, `src="${logoBase64 || '/bantu_logo.png'}"`);
+            const win = window.open('', '_blank');
+            if (!win) return;
+            win.document.write(`<html><head><title>斑兔企服 报价单</title><style>
+              body{font-family:Arial,sans-serif;padding:40px;color:#333}
+              .header{text-align:center;margin-bottom:30px}
+              .logo-title{font-size:22px;font-weight:bold;color:#1677ff}
+              .sub-title{font-size:14px;color:#666;margin-top:4px}
+              .info-row{display:flex;justify-content:space-between;margin-bottom:16px;font-size:13px}
+              table{width:100%;border-collapse:collapse;margin:16px 0}
+              th,td{border:1px solid #333;padding:8px 10px;text-align:left;font-size:13px}
+              th{background:#f5f5f5;font-weight:bold}
+              td.num{text-align:right}
+              .total-row td{font-weight:bold;background:#fafafa}
+              .footer-note{margin-top:20px;font-size:12px;color:#666;line-height:1.8}
+              @media print{body{padding:20px}}
+            </style></head><body>${html}</body></html>`);
+            win.document.close();
+            win.print();
+          }}>打印 / 导出PDF</Button>,
+          <Button key="close" onClick={() => setPreviewOpen(false)}>关闭</Button>,
+        ]}
+      >
+        <div id="quotation-preview">
+          <div style={{ display: 'flex', alignItems: 'center', marginBottom: 20 }}>
+            <img src="/bantu_logo.png" alt="斑兔企服" style={{ height: 50, marginRight: 12 }} />
+            <div>
+              <div style={{ fontSize: 20, fontWeight: 'bold', letterSpacing: 2 }}>斑兔企服</div>
+              <div style={{ fontSize: 11, color: '#666', letterSpacing: 1 }}>BANTUQIFU</div>
+            </div>
+            <div style={{ flex: 1, textAlign: 'right' }}>
+              <div style={{ fontSize: 20, fontWeight: 'bold' }}>服务报价单</div>
+              <div style={{ fontSize: 12, color: '#666' }}>QUOTATION</div>
+            </div>
+          </div>
+          <div style={{ borderTop: '2px solid #1677ff', marginBottom: 16 }} />
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, fontSize: 13 }}>
+            <span>客户: {detailOpp?.customer_name || '-'}</span>
+            <span>日期: {new Date().toLocaleDateString('zh-CN')}</span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16, fontSize: 13 }}>
+            <span>货币: {quotationCurrency}</span>
+          </div>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead>
+              <tr>
+                <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 40 }}>序号</th>
+                <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5' }}>服务内容</th>
+                <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 90 }}>办理时效</th>
+                <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 60 }}>数量</th>
+                <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 110, textAlign: 'right' }}>
+                  单价({quotationCurrency === 'CNY' ? '人民币' : '印尼盾'})
+                </th>
+                <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 110, textAlign: 'right' }}>
+                  小计
+                </th>
+                <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5' }}>备注</th>
+              </tr>
+            </thead>
+            <tbody>
+              {quotationItems.map((item, idx) => (
+                <tr key={idx}>
+                  <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'center' }}>{idx + 1}</td>
+                  <td style={{ border: '1px solid #333', padding: '8px 10px' }}>{item.service_name}</td>
+                  <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'center' }}>
+                    {(() => {
+                      if (!item.product_id) return '-';
+                      const p = products.find((x) => x.id === item.product_id);
+                      if (!p?.description) return '-';
+                      const m = p.description.match(/办理时长:\s*(.+?)(\n|$)/);
+                      return m ? m[1] : '-';
+                    })()}
+                  </td>
+                  <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'center' }}>{item.quantity}</td>
+                  <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right' }}>
+                    {(item.unit_price || 0).toLocaleString()}
+                  </td>
+                  <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right' }}>
+                    {(item.amount || 0).toLocaleString()}
+                  </td>
+                  <td style={{ border: '1px solid #333', padding: '8px 10px' }}>{item.notes || ''}</td>
+                </tr>
+              ))}
+              <tr>
+                <td colSpan={5} style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#fafafa' }}>
+                  合计
+                </td>
+                <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#fafafa' }}>
+                  {totalAmount.toLocaleString()}
+                </td>
+                <td style={{ border: '1px solid #333', padding: '8px 10px', background: '#fafafa' }}></td>
+              </tr>
+            </tbody>
+          </table>
+          <div style={{ marginTop: 20, fontSize: 12, color: '#666', lineHeight: 1.8 }}>
+            <div>* {quotationCurrency === 'CNY' ? '人民币，国内对国内付款' : '印尼盾，印尼对印尼付款'}</div>
+            <div>* 以上报价有效期为 30 天</div>
+            <div>* 本报价单由斑兔企服出具，最终以签约合同为准</div>
+          </div>
+          <div style={{ marginTop: 30, display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+            <div style={{ textAlign: 'right' }}>
+              <div>签章: _______________</div>
+              <div style={{ marginTop: 8 }}>日期: _______________</div>
+            </div>
+          </div>
+          <div style={{ borderTop: '2px solid #1677ff', marginTop: 30, paddingTop: 12, display: 'flex', alignItems: 'center' }}>
+            <img src="/bantu_logo.png" alt="斑兔企服" style={{ height: 36, marginRight: 10 }} />
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 'bold' }}>斑兔企服，让出海印尼更轻松</div>
+              <div style={{ fontSize: 12, color: '#666' }}>www.bantuqifu.com</div>
+            </div>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Receipt Preview Modal */}
+      <Modal
+        title={null}
+        open={receiptPreviewOpen}
+        onCancel={() => setReceiptPreviewOpen(false)}
+        width={800}
+        footer={[
+          <Select key="lang" value={receiptLang} onChange={setReceiptLang} style={{ width: 120, marginRight: 8 }}>
+            <Select.Option value="zh">中文</Select.Option>
+            <Select.Option value="en">English</Select.Option>
+            <Select.Option value="id">Bahasa</Select.Option>
+          </Select>,
+          <Button key="print" type="primary" onClick={() => {
+            const el = document.getElementById('receipt-preview');
+            if (!el) return;
+            const logoImg = el.querySelector('img') as HTMLImageElement;
+            let logoBase64 = '';
+            if (logoImg) {
+              try {
+                const canvas = document.createElement('canvas');
+                canvas.width = logoImg.naturalWidth;
+                canvas.height = logoImg.naturalHeight;
+                const ctx = canvas.getContext('2d');
+                ctx?.drawImage(logoImg, 0, 0);
+                logoBase64 = canvas.toDataURL('image/png');
+              } catch (e) { /* ignore */ }
+            }
+            const html = el.innerHTML.replace(/src="\/bantu_logo\.png"/g, `src="${logoBase64 || '/bantu_logo.png'}"`);
+            const win = window.open('', '_blank');
+            if (!win) return;
+            win.document.write(`<html><head><title>${receiptLang === 'zh' ? '收据' : receiptLang === 'en' ? 'Receipt' : 'Kwitansi'}</title><style>
+              body{font-family:Arial,sans-serif;padding:40px;color:#333}
+              table{width:100%;border-collapse:collapse;margin:16px 0}
+              th,td{border:1px solid #333;padding:8px 10px;text-align:left;font-size:13px}
+              th{background:#f5f5f5;font-weight:bold}
+              td.num{text-align:right}
+              .total-row td{font-weight:bold;background:#fafafa}
+              @media print{body{padding:20px}}
+            </style></head><body>${html}</body></html>`);
+            win.document.close();
+            win.print();
+          }}>打印 / 导出PDF</Button>,
+          <Button key="close" onClick={() => setReceiptPreviewOpen(false)}>关闭</Button>,
+        ]}
+      >
+        {receiptPreviewData && (
+          <div id="receipt-preview">
+            {/* Header */}
+            <div style={{ display: 'flex', alignItems: 'center', marginBottom: 20 }}>
+              <img src="/bantu_logo.png" alt="斑兔企服" style={{ height: 50, marginRight: 12 }} />
+              <div>
+                <div style={{ fontSize: 20, fontWeight: 'bold', letterSpacing: 2 }}>斑兔企服</div>
+                <div style={{ fontSize: 11, color: '#666', letterSpacing: 1 }}>BANTUQIFU</div>
+              </div>
+              <div style={{ flex: 1, textAlign: 'right' }}>
+                <div style={{ fontSize: 20, fontWeight: 'bold' }}>
+                  {receiptLang === 'zh' ? '收据' : receiptLang === 'en' ? 'RECEIPT' : 'KWITANSI'}
+                </div>
+                <div style={{ fontSize: 12, color: '#666' }}>
+                  {receiptLang === 'zh' ? 'RECEIPT' : receiptLang === 'en' ? '收据' : 'Receipt'}
+                </div>
+              </div>
+            </div>
+            <div style={{ borderTop: '2px solid #1677ff', marginBottom: 16 }} />
+
+            {/* Info */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: 13 }}>
+              <span>{receiptLang === 'zh' ? '客户' : receiptLang === 'en' ? 'Client' : 'Klien'}: {detailOpp?.customer_name || '-'}</span>
+              <span>{receiptLang === 'zh' ? '收据编号' : receiptLang === 'en' ? 'Receipt No.' : 'No. Kwitansi'}: R-{detailOpp?.id}-{receiptPreviewData.id}</span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: 13 }}>
+              <span>{receiptLang === 'zh' ? '付款方式' : receiptLang === 'en' ? 'Payment Method' : 'Metode Pembayaran'}: {paymentMethodLabels[receiptPreviewData.payment_method]}</span>
+              <span>{receiptLang === 'zh' ? '日期' : receiptLang === 'en' ? 'Date' : 'Tanggal'}: {receiptPreviewData.created_at?.split(' ')[0] || new Date().toLocaleDateString('zh-CN')}</span>
+            </div>
+
+            {/* Service Items Table */}
+            <div style={{ fontSize: 14, fontWeight: 'bold', marginBottom: 8 }}>
+              {receiptLang === 'zh' ? '服务内容' : receiptLang === 'en' ? 'Services' : 'Layanan'}
+            </div>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr>
+                  <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 40 }}>
+                    {receiptLang === 'zh' ? '序号' : 'No.'}
+                  </th>
+                  <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5' }}>
+                    {receiptLang === 'zh' ? '服务内容' : receiptLang === 'en' ? 'Description' : 'Deskripsi'}
+                  </th>
+                  <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 60 }}>
+                    {receiptLang === 'zh' ? '数量' : receiptLang === 'en' ? 'Qty' : 'Jumlah'}
+                  </th>
+                  <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 120, textAlign: 'right' }}>
+                    {receiptLang === 'zh' ? '单价' : receiptLang === 'en' ? 'Unit Price' : 'Harga Satuan'}({quotationCurrency})
+                  </th>
+                  <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 120, textAlign: 'right' }}>
+                    {receiptLang === 'zh' ? '小计' : receiptLang === 'en' ? 'Subtotal' : 'Subtotal'}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {quotationItems.map((item, idx) => (
+                  <tr key={idx}>
+                    <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'center' }}>{idx + 1}</td>
+                    <td style={{ border: '1px solid #333', padding: '8px 10px' }}>{item.service_name}</td>
+                    <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'center' }}>{item.quantity}</td>
+                    <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right' }}>{(item.unit_price || 0).toLocaleString()}</td>
+                    <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right' }}>{(item.amount || 0).toLocaleString()}</td>
+                  </tr>
+                ))}
+                <tr>
+                  <td colSpan={4} style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#fafafa' }}>
+                    {receiptLang === 'zh' ? '合计' : receiptLang === 'en' ? 'Total' : 'Total'}
+                  </td>
+                  <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#fafafa' }}>
+                    {quotationCurrency === 'CNY' ? '¥' : 'Rp'} {totalAmount.toLocaleString()}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+
+            {/* Payment Summary */}
+            <div style={{ marginTop: 16, padding: '12px 16px', background: '#f6f8fa', borderRadius: 6, fontSize: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold', fontSize: 18 }}>
+                <span>{receiptLang === 'zh' ? '实收金额' : receiptLang === 'en' ? 'Amount Received' : 'Jumlah Diterima'}</span>
+                <span>{quotationCurrency === 'CNY' ? '¥' : 'Rp'} {(receiptPreviewData.amount || 0).toLocaleString()}</span>
+              </div>
+            </div>
+
+            {/* Billing info for rmb_public */}
+            {receiptPreviewData.billing_company && (
+              <div style={{ marginTop: 16, fontSize: 13 }}>
+                <div style={{ fontWeight: 'bold', marginBottom: 6 }}>
+                  {receiptLang === 'zh' ? '开票信息' : receiptLang === 'en' ? 'Invoice Information' : 'Informasi Faktur'}
+                </div>
+                <div>{receiptLang === 'zh' ? '公司抬头' : receiptLang === 'en' ? 'Company' : 'Perusahaan'}: {receiptPreviewData.billing_company}</div>
+                {receiptPreviewData.billing_tax_number && <div>{receiptLang === 'zh' ? '税号' : receiptLang === 'en' ? 'Tax ID' : 'NPWP'}: {receiptPreviewData.billing_tax_number}</div>}
+                {receiptPreviewData.billing_address && <div>{receiptLang === 'zh' ? '地址' : receiptLang === 'en' ? 'Address' : 'Alamat'}: {receiptPreviewData.billing_address}</div>}
+                {receiptPreviewData.billing_phone && <div>{receiptLang === 'zh' ? '电话' : receiptLang === 'en' ? 'Phone' : 'Telepon'}: {receiptPreviewData.billing_phone}</div>}
+                {receiptPreviewData.billing_bank_info && <div>{receiptLang === 'zh' ? '开户行及账号' : receiptLang === 'en' ? 'Bank Account' : 'Rekening Bank'}: {receiptPreviewData.billing_bank_info}</div>}
+              </div>
+            )}
+
+            {/* Account info */}
+            {receiptPreviewData.account_company && (
+              <div style={{ marginTop: 16, fontSize: 13 }}>
+                <div style={{ fontWeight: 'bold', marginBottom: 6 }}>
+                  {receiptLang === 'zh' ? '收款账户' : receiptLang === 'en' ? 'Receiving Account' : 'Rekening Penerima'}
+                </div>
+                <div>{receiptPreviewData.account_company} - {receiptPreviewData.account_bank}</div>
+                <div>{receiptLang === 'zh' ? '账号' : receiptLang === 'en' ? 'Account No.' : 'No. Rekening'}: {receiptPreviewData.account_number}</div>
+              </div>
+            )}
+
+            {/* Footer */}
+            <div style={{ marginTop: 30, display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+              <div>
+                <div>{receiptLang === 'zh' ? '签章' : receiptLang === 'en' ? 'Signature' : 'Tanda Tangan'}: _______________</div>
+                <div style={{ marginTop: 8 }}>{receiptLang === 'zh' ? '日期' : receiptLang === 'en' ? 'Date' : 'Tanggal'}: _______________</div>
+              </div>
+            </div>
+            <div style={{ borderTop: '2px solid #1677ff', marginTop: 30, paddingTop: 12, display: 'flex', alignItems: 'center' }}>
+              <img src="/bantu_logo.png" alt="斑兔企服" style={{ height: 36, marginRight: 10 }} />
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 'bold' }}>
+                  {receiptLang === 'zh' ? '斑兔企服，让出海印尼更轻松' : receiptLang === 'en' ? 'Bantu Qifu - Making Indonesia Expansion Easier' : 'Bantu Qifu - Memudahkan Ekspansi ke Indonesia'}
+                </div>
+                <div style={{ fontSize: 12, color: '#666' }}>www.bantuqifu.com</div>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
     </>
   );
 };

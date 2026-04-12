@@ -138,6 +138,23 @@ export async function getOpportunityPayments(opportunity_id: number) {
 export async function createOpportunityPayment(data: Partial<API.OpportunityPayment>) {
   return request('', { method: 'POST', params: { action: 'createOpportunityPayment' }, data });
 }
+export async function deleteOpportunityPayment(id: number) {
+  return request('', { method: 'POST', params: { action: 'deleteOpportunityPayment' }, data: { id } });
+}
+
+// Opportunity Documents
+export async function getOpportunityDocuments(opportunity_id: number) {
+  return request('', { params: { action: 'getOpportunityDocuments', opportunity_id } });
+}
+export async function saveOpportunityDocument(data: Partial<API.OpportunityDocument>) {
+  return request('', { method: 'POST', params: { action: 'saveOpportunityDocument' }, data });
+}
+export async function deleteOpportunityDocument(id: number) {
+  return request('', { method: 'POST', params: { action: 'deleteOpportunityDocument' }, data: { id } });
+}
+export async function updateProductDocuments(data: { id: number; required_documents: string }) {
+  return request('', { method: 'POST', params: { action: 'updateProductDocuments' }, data });
+}
 
 // Opportunity Stage
 export async function updateOpportunityStage(data: { id: number; stage: string }) {

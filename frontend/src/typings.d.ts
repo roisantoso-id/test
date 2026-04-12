@@ -132,6 +132,21 @@ declare namespace API {
     unit: string;
     status: string;
     description: string;
+    required_documents: string; // JSON array string
+  }
+
+  interface OpportunityDocument {
+    id: number;
+    opportunity_id: number;
+    product_id: number;
+    doc_name: string;
+    doc_type: string; // file, text
+    file_path: string;
+    file_name: string;
+    text_value: string;
+    status: string; // pending, submitted
+    notes: string;
+    created_at: string;
   }
 
   interface PaymentAccount {
