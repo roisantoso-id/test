@@ -461,6 +461,12 @@ function handleDeleteCustomer($pdo, $input) {
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
+    // Remove related records first to avoid foreign key constraint
+    $pdo->prepare("DELETE FROM quotation_items WHERE opportunity_id IN (SELECT id FROM opportunities WHERE customer_id = ?)")->execute([$id]);
+    $pdo->prepare("DELETE FROM opportunities WHERE customer_id = ?")->execute([$id]);
+    $pdo->prepare("DELETE FROM invoices WHERE customer_id = ?")->execute([$id]);
+    $pdo->prepare("DELETE FROM contracts WHERE customer_id = ?")->execute([$id]);
+    $pdo->prepare("DELETE FROM leads WHERE customer_id = ?")->execute([$id]);
     $stmt = $pdo->prepare("DELETE FROM customers WHERE id = ?");
     $stmt->execute([$id]);
     jsonResponse(['success' => true]);
