@@ -121,6 +121,8 @@ const Customers: React.FC = () => {
         onOpenChange={setModalOpen}
         initialValues={currentRow}
         modalProps={{ destroyOnClose: true, width: 700 }}
+        grid={true}
+        colProps={{ span: 12 }}
         onFinish={async (values) => {
           await saveCustomer({ ...values, id: currentRow?.id });
           message.success(intl.formatMessage({ id: 'common.saveSuccess' }));
@@ -129,27 +131,15 @@ const Customers: React.FC = () => {
           return true;
         }}
       >
-        <ProForm.Group>
-          <ProFormText width="sm" name="short_name" label={intl.formatMessage({ id: 'customers.shortName' })} rules={[{ required: true }]} />
-          <ProFormText width="sm" name="name" label={intl.formatMessage({ id: 'customers.companyName' })} rules={[{ required: true }]} />
-        </ProForm.Group>
-        <ProForm.Group>
-          <ProFormText width="sm" name="contact_person" label={intl.formatMessage({ id: 'leads.contact' })} />
-          <ProFormText width="sm" name="phone" label={intl.formatMessage({ id: 'leads.phone' })} />
-        </ProForm.Group>
-        <ProForm.Group>
-          <ProFormText width="sm" name="wechat" label={intl.formatMessage({ id: 'customers.wechat' })} />
-          <ProFormText width="sm" name="email" label="Email" />
-        </ProForm.Group>
-        <ProForm.Group>
-          <ProFormSelect width="sm" name="industry" label={intl.formatMessage({ id: 'customers.industry' })} options={industryOptions} />
-          <ProFormSelect width="sm" name="level" label={intl.formatMessage({ id: 'customers.level' })} options={levelOptions} />
-        </ProForm.Group>
-        <ProForm.Group>
-          <ProFormText width="sm" name="country" label="Country" />
-          <ProFormText width="sm" name="address" label="Address" />
-        </ProForm.Group>
-        <ProFormTextArea name="notes" label={intl.formatMessage({ id: 'common.notes' })} />
+        <ProFormText name="short_name" label={intl.formatMessage({ id: 'customers.shortName' })} rules={[{ required: true }]} />
+        <ProFormText name="name" label={intl.formatMessage({ id: 'customers.companyName' })} rules={[{ required: true }]} />
+        <ProFormText name="contact_person" label={intl.formatMessage({ id: 'leads.contact' })} />
+        <ProFormText name="phone" label={intl.formatMessage({ id: 'leads.phone' })} />
+        <ProFormText name="wechat" label={intl.formatMessage({ id: 'customers.wechat' })} />
+        <ProFormText name="email" label="Email" />
+        <ProFormSelect name="industry" label={intl.formatMessage({ id: 'customers.industry' })} options={industryOptions} />
+        <ProFormSelect name="level" label={intl.formatMessage({ id: 'customers.level' })} options={levelOptions} />
+        <ProFormTextArea colProps={{ span: 24 }} name="notes" label={intl.formatMessage({ id: 'common.notes' })} />
       </ModalForm>
     </>
   );
