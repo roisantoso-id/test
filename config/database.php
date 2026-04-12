@@ -1,0 +1,270 @@
+<?php
+/**
+ * BantuCRM Database Configuration
+ * Uses SQLite for easy deployment
+ */
+
+class Database {
+    private static $instance = null;
+    private $pdo;
+
+    private function __construct() {
+        $dbPath = __DIR__ . '/../data/bantucrm.db';
+        $this->pdo = new PDO('sqlite:' . $dbPath);
+        $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $this->pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        $this->pdo->exec('PRAGMA journal_mode=WAL');
+        $this->pdo->exec('PRAGMA foreign_keys=ON');
+    }
+
+    public static function getInstance() {
+        if (self::$instance === null) {
+            self::$instance = new self();
+        }
+        return self::$instance;
+    }
+
+    public function getConnection() {
+        return $this->pdo;
+    }
+
+    /**
+     * Initialize database tables and seed data
+     */
+    public function initialize() {
+        $pdo = $this->pdo;
+
+        // Products / Services
+        $pdo->exec("CREATE TABLE IF NOT EXISTS products (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            code TEXT UNIQUE NOT NULL,
+            name_zh TEXT NOT NULL,
+            name_en TEXT NOT NULL,
+            name_id TEXT NOT NULL,
+            type TEXT NOT NULL,
+            price REAL DEFAULT 0,
+            unit TEXT DEFAULT 'IDR',
+            status TEXT DEFAULT 'active',
+            description TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+
+        // Customers
+        $pdo->exec("CREATE TABLE IF NOT EXISTS customers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            contact_person TEXT,
+            email TEXT,
+            phone TEXT,
+            type TEXT DEFAULT 'corporate',
+            industry TEXT,
+            country TEXT,
+            address TEXT,
+            notes TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+
+        // Leads
+        $pdo->exec("CREATE TABLE IF NOT EXISTS leads (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            contact_person TEXT,
+            email TEXT,
+            phone TEXT,
+            source TEXT DEFAULT 'website',
+            status TEXT DEFAULT 'new',
+            expected_amount REAL DEFAULT 0,
+            service_type TEXT,
+            owner TEXT,
+            notes TEXT,
+            customer_id INTEGER,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (customer_id) REFERENCES customers(id)
+        )");
+
+        // Contracts
+        $pdo->exec("CREATE TABLE IF NOT EXISTS contracts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            contract_no TEXT UNIQUE NOT NULL,
+            name TEXT NOT NULL,
+            customer_id INTEGER NOT NULL,
+            type TEXT NOT NULL,
+            amount REAL DEFAULT 0,
+            sign_date DATE,
+            start_date DATE,
+            end_date DATE,
+            status TEXT DEFAULT 'draft',
+            progress INTEGER DEFAULT 0,
+            steps TEXT,
+            notes TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (customer_id) REFERENCES customers(id)
+        )");
+
+        // Invoices
+        $pdo->exec("CREATE TABLE IF NOT EXISTS invoices (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            invoice_no TEXT UNIQUE NOT NULL,
+            contract_id INTEGER,
+            customer_id INTEGER NOT NULL,
+            amount REAL DEFAULT 0,
+            invoice_date DATE,
+            due_date DATE,
+            status TEXT DEFAULT 'unpaid',
+            description TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (contract_id) REFERENCES contracts(id),
+            FOREIGN KEY (customer_id) REFERENCES customers(id)
+        )");
+
+        // Finance Records
+        $pdo->exec("CREATE TABLE IF NOT EXISTS finance (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            type TEXT NOT NULL,
+            category TEXT NOT NULL,
+            amount REAL DEFAULT 0,
+            record_date DATE,
+            description TEXT,
+            contract_id INTEGER,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (contract_id) REFERENCES contracts(id)
+        )");
+
+        // Users
+        $pdo->exec("CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT UNIQUE NOT NULL,
+            password TEXT NOT NULL,
+            name TEXT NOT NULL,
+            role TEXT DEFAULT 'staff',
+            email TEXT,
+            lang TEXT DEFAULT 'zh',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+
+        // Activity Log
+        $pdo->exec("CREATE TABLE IF NOT EXISTS activities (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            content_zh TEXT,
+            content_en TEXT,
+            content_id TEXT,
+            user_id INTEGER,
+            related_type TEXT,
+            related_id INTEGER,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+
+        // Check if data already seeded
+        $count = $pdo->query("SELECT COUNT(*) FROM products")->fetchColumn();
+        if ($count == 0) {
+            $this->seedData();
+        }
+    }
+
+    private function seedData() {
+        $pdo = $this->pdo;
+
+        // Seed Products
+        $products = [
+            ['SRV-001', '印尼PT公司注册', 'Indonesia PT Company Registration', 'Pendaftaran PT Indonesia', 'companyRegistration', 35000000, 'IDR'],
+            ['SRV-002', 'PMA外资公司注册', 'PMA Foreign Company Registration', 'Pendaftaran PMA', 'companyRegistration', 65000000, 'IDR'],
+            ['SRV-003', '对公银行账户开设', 'Corporate Bank Account Opening', 'Pembukaan Rekening Perusahaan', 'bankAccount', 15000000, 'IDR'],
+            ['SRV-004', '月度财税代账', 'Monthly Tax & Accounting', 'Pajak & Akuntansi Bulanan', 'taxAccounting', 8000000, 'IDR/月'],
+            ['SRV-005', '年度财税代账', 'Annual Tax & Accounting', 'Pajak & Akuntansi Tahunan', 'taxAccounting', 85000000, 'IDR/年'],
+            ['SRV-006', 'KITAS工作签证', 'KITAS Work Visa', 'Visa Kerja KITAS', 'visaProcessing', 25000000, 'IDR'],
+            ['SRV-007', 'KITAP永居签证', 'KITAP Permanent Stay Visa', 'Visa Tinggal Tetap KITAP', 'visaProcessing', 35000000, 'IDR'],
+            ['SRV-008', 'SNI产品认证', 'SNI Product Certification', 'Sertifikasi Produk SNI', 'productCertification', 45000000, 'IDR'],
+            ['SRV-009', 'BPOM食品药品认证', 'BPOM Food & Drug Certification', 'Sertifikasi BPOM', 'productCertification', 55000000, 'IDR'],
+            ['SRV-010', 'Halal清真认证', 'Halal Certification', 'Sertifikasi Halal', 'productCertification', 40000000, 'IDR'],
+        ];
+        $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, price, unit) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        foreach ($products as $p) { $stmt->execute($p); }
+
+        // Seed Customers
+        $customers = [
+            ['华盛国际贸易', '王芳', 'wang@huasheng.com', '+86-137-0003-0003', 'corporate', '国际贸易', 'China', '深圳市南山区科技园'],
+            ['PT Berkah Abadi', 'Siti Rahayu', 'siti@berkah.co.id', '+62-812-1111-2222', 'corporate', 'Manufaktur', 'Indonesia', 'Jl. Sudirman No.123, Jakarta'],
+            ['Orient Express Ltd', 'Michael Chen', 'michael@orient.hk', '+852-9876-5432', 'corporate', 'Logistics', 'Hong Kong', 'Central, Hong Kong'],
+            ['大连海洋食品', '赵强', 'zhao@haishi.cn', '+86-136-0004-0004', 'corporate', '食品加工', 'China', '大连市开发区'],
+            ['PT Nusantara Tech', 'Andi Wijaya', 'andi@nusatech.id', '+62-813-4444-5555', 'corporate', 'Teknologi', 'Indonesia', 'BSD City, Tangerang'],
+        ];
+        $stmt = $pdo->prepare("INSERT INTO customers (name, contact_person, email, phone, type, industry, country, address) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+        foreach ($customers as $c) { $stmt->execute($c); }
+
+        // Seed Leads
+        $leads = [
+            ['张伟科技有限公司', '张伟', 'zhang@tech.com', '+86-138-0001-0001', 'website', 'new', 65000000, 'companyRegistration', 'Alice', '计划在雅加达设立分公司'],
+            ['PT Maju Bersama', 'Budi Santoso', 'budi@maju.co.id', '+62-812-3456-7890', 'referral', 'contacted', 85000000, 'taxAccounting', 'Bob', 'Butuh jasa akuntansi tahunan'],
+            ['Global Trade Co.', 'John Smith', 'john@globaltrade.com', '+1-555-0123', 'exhibition', 'qualified', 120000000, 'companyRegistration', 'Alice', 'PMA registration + bank account'],
+            ['深圳创新电子', '李明', 'liming@chuangxin.cn', '+86-139-0002-0002', 'socialMedia', 'proposal', 45000000, 'productCertification', 'Carol', '需要SNI认证和BPOM认证'],
+            ['CV Sukses Mandiri', 'Dewi Putri', 'dewi@sukses.id', '+62-813-9876-5432', 'coldCall', 'negotiation', 25000000, 'visaProcessing', 'Bob', 'KITAS untuk 3 tenaga kerja asing'],
+            ['华盛国际贸易', '王芳', 'wang@huasheng.com', '+86-137-0003-0003', 'referral', 'won', 150000000, 'companyRegistration', 'Alice', 'PMA注册+银行开户+财税代账全套'],
+            ['TechBridge Solutions', 'Sarah Lee', 'sarah@techbridge.sg', '+65-9123-4567', 'website', 'qualified', 95000000, 'companyRegistration', 'Carol', 'Singapore company expanding to Indonesia'],
+            ['PT Indo Jaya', 'Ahmad Hidayat', 'ahmad@indojaya.id', '+62-811-2222-3333', 'referral', 'new', 35000000, 'visaProcessing', 'Bob', 'KITAP untuk direktur'],
+        ];
+        $stmt = $pdo->prepare("INSERT INTO leads (name, contact_person, email, phone, source, status, expected_amount, service_type, owner, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        foreach ($leads as $l) { $stmt->execute($l); }
+
+        // Seed Contracts
+        $contracts = [
+            ['CTR-2026-001', 'PMA注册服务', 1, 'companyRegistration', 65000000, '2026-03-28', '2026-04-01', '2026-06-30', 'executing', 40, '["资料收集","公证文件","投资局审批","NIB注册","银行开户"]'],
+            ['CTR-2026-002', '年度财税代账', 2, 'taxAccounting', 85000000, '2026-02-15', '2026-03-01', '2027-02-28', 'executing', 15, '["系统对接","月度记账","季度报税","年度审计"]'],
+            ['CTR-2026-003', 'KITAS Work Permit', 3, 'visaProcessing', 75000000, '2026-01-10', '2026-01-15', '2026-04-15', 'executing', 80, '["RPTKA申请","IMTA审批","Telex Visa","KITAS办理","完成"]'],
+            ['CTR-2026-004', 'SNI认证服务', 4, 'productCertification', 45000000, '2025-12-20', '2026-01-01', '2026-05-30', 'executing', 60, '["样品送检","工厂审核","文件审查","证书颁发"]'],
+            ['CTR-2026-005', 'PT公司注册', 5, 'companyRegistration', 35000000, '2026-03-05', '2026-03-10', '2026-05-10', 'signed', 0, '["资料准备","公证签字","AHU审批","NIB注册"]'],
+            ['CTR-2025-012', 'BPOM食品认证', 4, 'productCertification', 55000000, '2025-11-10', '2025-11-15', '2026-03-15', 'completed', 100, '["产品检测","文件审查","现场审核","证书发放"]'],
+        ];
+        $stmt = $pdo->prepare("INSERT INTO contracts (contract_no, name, customer_id, type, amount, sign_date, start_date, end_date, status, progress, steps) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        foreach ($contracts as $c) { $stmt->execute($c); }
+
+        // Seed Invoices
+        $invoices = [
+            ['INV-2026-001', 1, 1, 32500000, '2026-04-01', '2026-04-30', 'unpaid', 'PMA注册首期款 50%'],
+            ['INV-2026-002', 2, 2, 42500000, '2026-03-01', '2026-03-31', 'paid', '年度财税代账首付 50%'],
+            ['INV-2026-003', 3, 3, 37500000, '2026-01-15', '2026-02-15', 'paid', 'KITAS Work Permit - 1st installment'],
+            ['INV-2026-004', 3, 3, 37500000, '2026-03-15', '2026-04-15', 'unpaid', 'KITAS Work Permit - 2nd installment'],
+            ['INV-2026-005', 4, 4, 22500000, '2026-01-01', '2026-01-31', 'paid', 'SNI认证首付 50%'],
+            ['INV-2026-006', 6, 4, 27500000, '2026-03-15', '2026-04-15', 'overdue', 'BPOM认证尾款'],
+            ['INV-2026-007', 4, 4, 22500000, '2026-04-01', '2026-04-30', 'unpaid', 'SNI认证尾款 50%'],
+        ];
+        $stmt = $pdo->prepare("INSERT INTO invoices (invoice_no, contract_id, customer_id, amount, invoice_date, due_date, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+        foreach ($invoices as $i) { $stmt->execute($i); }
+
+        // Seed Finance
+        $finance = [
+            ['income', '服务收入', 42500000, '2026-03-01', '财税代账首付 - PT Berkah Abadi', 2],
+            ['income', '服务收入', 37500000, '2026-01-15', 'KITAS首期 - Orient Express', 3],
+            ['income', '服务收入', 22500000, '2026-01-01', 'SNI认证首付 - 大连海洋食品', 4],
+            ['expense', '办公租金', 25000000, '2026-04-01', '4月份办公室租金', null],
+            ['expense', '员工薪资', 120000000, '2026-04-05', '4月份员工工资', null],
+            ['expense', '政府费用', 8000000, '2026-03-20', 'RPTKA申请费 - Orient Express', 3],
+            ['income', '服务收入', 55000000, '2025-12-15', 'BPOM认证全款 - 大连海洋食品', 6],
+            ['expense', '第三方费用', 15000000, '2026-02-10', 'SNI实验室检测费', 4],
+        ];
+        $stmt = $pdo->prepare("INSERT INTO finance (type, category, amount, record_date, description, contract_id) VALUES (?, ?, ?, ?, ?, ?)");
+        foreach ($finance as $f) { $stmt->execute($f); }
+
+        // Seed Activities
+        $activities = [
+            ['华盛国际贸易 - PMA注册投资局审批文件已提交', 'Huasheng International - PMA BKPM approval documents submitted', 'Huasheng International - Dokumen persetujuan BKPM PMA diajukan', '2026-04-10 09:30'],
+            ['新线索: PT Indo Jaya 咨询KITAP签证', 'New lead: PT Indo Jaya inquiring about KITAP visa', 'Prospek baru: PT Indo Jaya menanyakan visa KITAP', '2026-04-09 16:00'],
+            ['新线索: 张伟科技有限公司 需要在雅加达注册公司', 'New lead: Zhang Wei Tech needs company registration in Jakarta', 'Prospek baru: Zhang Wei Tech butuh pendaftaran perusahaan di Jakarta', '2026-04-08 14:20'],
+            ['Orient Express - KITAS申请已获得Telex Visa', 'Orient Express - KITAS application received Telex Visa', 'Orient Express - Aplikasi KITAS mendapat Telex Visa', '2026-04-07 11:00'],
+            ['大连海洋食品 - SNI认证工厂审核通过', 'Dalian Ocean Foods - SNI certification factory audit passed', 'Dalian Ocean Foods - Audit pabrik sertifikasi SNI lulus', '2026-04-05 10:15'],
+            ['发票 INV-2026-006 已逾期，请跟进', 'Invoice INV-2026-006 is overdue, please follow up', 'Faktur INV-2026-006 jatuh tempo, harap ditindaklanjuti', '2026-04-03 09:00'],
+        ];
+        $stmt = $pdo->prepare("INSERT INTO activities (content_zh, content_en, content_id, created_at) VALUES (?, ?, ?, ?)");
+        foreach ($activities as $a) { $stmt->execute($a); }
+
+        // Seed default admin user
+        $pdo->exec("INSERT INTO users (username, password, name, role, email) VALUES ('admin', '" . password_hash('admin123', PASSWORD_DEFAULT) . "', 'Admin', 'admin', 'admin@bantucrm.com')");
+        $pdo->exec("INSERT INTO users (username, password, name, role, email) VALUES ('alice', '" . password_hash('alice123', PASSWORD_DEFAULT) . "', 'Alice', 'sales', 'alice@bantucrm.com')");
+        $pdo->exec("INSERT INTO users (username, password, name, role, email) VALUES ('bob', '" . password_hash('bob123', PASSWORD_DEFAULT) . "', 'Bob', 'sales', 'bob@bantucrm.com')");
+        $pdo->exec("INSERT INTO users (username, password, name, role, email) VALUES ('carol', '" . password_hash('carol123', PASSWORD_DEFAULT) . "', 'Carol', 'sales', 'carol@bantucrm.com')");
+    }
+}
