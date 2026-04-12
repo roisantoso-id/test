@@ -121,9 +121,61 @@ declare namespace API {
     name_zh: string;
     name_en: string;
     name_id: string;
+    type: string;
     category: string;
+    cost_price: number;
+    channel_price_idr: number;
+    channel_price_cny: number;
+    price_idr: number;
+    price_cny: number;
     price: number;
     unit: string;
     status: string;
+    description: string;
+  }
+
+  interface PaymentAccount {
+    id: number;
+    type: string; // rmb_public, rmb_private, idr_public, idr_private
+    company_name: string;
+    bank_name: string;
+    account_number: string;
+    account_name: string;
+    branch: string;
+    notes: string;
+    status: string;
+    created_at: string;
+  }
+
+  interface OpportunityFile {
+    id: number;
+    opportunity_id: number;
+    file_type: string; // contract, payment_proof
+    file_name: string;
+    file_path: string;
+    amount: number;
+    notes: string;
+    created_at: string;
+  }
+
+  interface OpportunityPayment {
+    id: number;
+    opportunity_id: number;
+    payment_method: string;
+    payment_ratio: string;
+    account_id: number;
+    amount: number;
+    billing_company: string;
+    billing_tax_number: string;
+    billing_address: string;
+    billing_phone: string;
+    billing_bank_info: string;
+    status: string;
+    notes: string;
+    created_at: string;
+    // joined fields
+    account_company?: string;
+    account_bank?: string;
+    account_number?: string;
   }
 }

@@ -4,7 +4,7 @@ export default {
   'menu.leads': '线索管理',
   'menu.opportunities': '商机管理',
   'menu.contracts': '方案管理',
-  'menu.pricing': '价格管理',
+  'menu.pricing': '服务管理',
 
   // Login
   'pages.login.title': '斑兔企服',

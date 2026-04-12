@@ -111,3 +111,35 @@ export async function getQuotationItems(opportunity_id: number) {
 export async function saveQuotationItems(data: { opportunity_id: number; items: API.QuotationItem[] }) {
   return request('', { method: 'POST', params: { action: 'saveQuotationItems' }, data });
 }
+
+// Payment Accounts (Settings)
+export async function getPaymentAccounts(params?: any) {
+  return request('', { params: { action: 'getPaymentAccounts', ...params } });
+}
+export async function savePaymentAccount(data: Partial<API.PaymentAccount>) {
+  return request('', { method: 'POST', params: { action: data.id ? 'updatePaymentAccount' : 'createPaymentAccount' }, data });
+}
+export async function deletePaymentAccount(id: number) {
+  return request('', { method: 'POST', params: { action: 'deletePaymentAccount' }, data: { id } });
+}
+
+// Opportunity Files
+export async function getOpportunityFiles(opportunity_id: number, file_type?: string) {
+  return request('', { params: { action: 'getOpportunityFiles', opportunity_id, file_type } });
+}
+export async function deleteOpportunityFile(id: number) {
+  return request('', { method: 'POST', params: { action: 'deleteOpportunityFile' }, data: { id } });
+}
+
+// Opportunity Payments
+export async function getOpportunityPayments(opportunity_id: number) {
+  return request('', { params: { action: 'getOpportunityPayments', opportunity_id } });
+}
+export async function createOpportunityPayment(data: Partial<API.OpportunityPayment>) {
+  return request('', { method: 'POST', params: { action: 'createOpportunityPayment' }, data });
+}
+
+// Opportunity Stage
+export async function updateOpportunityStage(data: { id: number; stage: string }) {
+  return request('', { method: 'POST', params: { action: 'updateOpportunityStage' }, data });
+}

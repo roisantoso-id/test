@@ -31,12 +31,17 @@ $pdo = $db->getConnection();
 $action = $_GET['action'] ?? '';
 $method = $_SERVER['REQUEST_METHOD'];
 
-// Read JSON body for POST requests
+// Read JSON body for POST requests (skip for multipart file uploads)
 $input = [];
 if ($method === 'POST') {
-    $raw = file_get_contents('php://input');
-    if ($raw) {
-        $input = json_decode($raw, true) ?: [];
+    if (!empty($_FILES)) {
+        // Multipart form data (file upload) - use $_POST for fields
+        $input = $_POST;
+    } else {
+        $raw = file_get_contents('php://input');
+        if ($raw) {
+            $input = json_decode($raw, true) ?: [];
+        }
     }
 }
 
@@ -195,6 +200,44 @@ try {
             break;
         case 'getQuotationPdf':
             handleGetQuotationPdf($pdo);
+            break;
+
+        // --- Opportunity Stage ---
+        case 'updateOpportunityStage':
+            handleUpdateOpportunityStage($pdo, $input);
+            break;
+
+        // --- Opportunity Files ---
+        case 'uploadFile':
+            handleUploadFile($pdo, $input);
+            break;
+        case 'getOpportunityFiles':
+            handleGetOpportunityFiles($pdo);
+            break;
+        case 'deleteOpportunityFile':
+            handleDeleteOpportunityFile($pdo, $input);
+            break;
+
+        // --- Opportunity Payments ---
+        case 'createOpportunityPayment':
+            handleCreateOpportunityPayment($pdo, $input);
+            break;
+        case 'getOpportunityPayments':
+            handleGetOpportunityPayments($pdo);
+            break;
+
+        // --- Payment Accounts ---
+        case 'getPaymentAccounts':
+            handleGetPaymentAccounts($pdo);
+            break;
+        case 'createPaymentAccount':
+            handleCreatePaymentAccount($pdo, $input);
+            break;
+        case 'updatePaymentAccount':
+            handleUpdatePaymentAccount($pdo, $input);
+            break;
+        case 'deletePaymentAccount':
+            handleDeletePaymentAccount($pdo, $input);
             break;
 
         // --- Contracts ---
@@ -1130,4 +1173,240 @@ function handleImportProducts($pdo, $input) {
         $imported++;
     }
     jsonResponse(['success' => true, 'imported' => $imported]);
+}
+
+// ==================== OPPORTUNITY STAGE ====================
+
+function handleUpdateOpportunityStage($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    $stage = $input['stage'] ?? '';
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
+    }
+    $validStages = ['quotation', 'contract', 'invoice', 'payment', 'completed'];
+    if (!in_array($stage, $validStages)) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Invalid stage. Must be one of: ' . implode(', ', $validStages)], 400);
+    }
+    $stmt = $pdo->prepare("UPDATE opportunities SET stage=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt->execute([$stage, $id]);
+    jsonResponse(['success' => true]);
+}
+
+// ==================== OPPORTUNITY FILES ====================
+
+function handleUploadFile($pdo, $input) {
+    if (empty($_FILES['file'])) {
+        jsonResponse(['success' => false, 'errorMessage' => 'No file uploaded'], 400);
+    }
+
+    $opportunityId = $input['opportunity_id'] ?? 0;
+    $fileType = $input['file_type'] ?? 'contract'; // contract, payment_proof
+    $amount = $input['amount'] ?? 0;
+    $notes = $input['notes'] ?? '';
+
+    if (!$opportunityId) {
+        jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id is required'], 400);
+    }
+
+    $file = $_FILES['file'];
+    if ($file['error'] !== UPLOAD_ERR_OK) {
+        jsonResponse(['success' => false, 'errorMessage' => 'File upload error: ' . $file['error']], 400);
+    }
+
+    // Create upload directory
+    $uploadDir = __DIR__ . '/../data/uploads/' . $opportunityId;
+    if (!is_dir($uploadDir)) {
+        mkdir($uploadDir, 0755, true);
+    }
+
+    // Generate unique filename
+    $originalName = basename($file['name']);
+    $uniqueName = time() . '_' . $originalName;
+    $filePath = $uploadDir . '/' . $uniqueName;
+
+    if (!move_uploaded_file($file['tmp_name'], $filePath)) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Failed to save file'], 500);
+    }
+
+    // Store relative path in DB
+    $relativePath = 'data/uploads/' . $opportunityId . '/' . $uniqueName;
+
+    $stmt = $pdo->prepare("INSERT INTO opportunity_files (opportunity_id, file_type, file_name, file_path, amount, notes) VALUES (?, ?, ?, ?, ?, ?)");
+    $stmt->execute([$opportunityId, $fileType, $originalName, $relativePath, $amount, $notes]);
+
+    $fileId = (int)$pdo->lastInsertId();
+
+    jsonResponse([
+        'success' => true,
+        'data' => [
+            'id' => $fileId,
+            'opportunity_id' => (int)$opportunityId,
+            'file_type' => $fileType,
+            'file_name' => $originalName,
+            'file_path' => $relativePath,
+            'amount' => (float)$amount,
+            'notes' => $notes,
+        ],
+    ]);
+}
+
+function handleGetOpportunityFiles($pdo) {
+    $opportunityId = $_GET['opportunity_id'] ?? 0;
+    if (!$opportunityId) {
+        jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id is required'], 400);
+    }
+
+    $where = "WHERE opportunity_id = ?";
+    $params = [$opportunityId];
+
+    if (!empty($_GET['file_type'])) {
+        $where .= " AND file_type = ?";
+        $params[] = $_GET['file_type'];
+    }
+
+    $stmt = $pdo->prepare("SELECT * FROM opportunity_files $where ORDER BY created_at DESC");
+    $stmt->execute($params);
+    $data = $stmt->fetchAll();
+
+    jsonResponse(['success' => true, 'data' => $data]);
+}
+
+function handleDeleteOpportunityFile($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
+    }
+
+    // Get file info first
+    $stmt = $pdo->prepare("SELECT * FROM opportunity_files WHERE id = ?");
+    $stmt->execute([$id]);
+    $file = $stmt->fetch();
+
+    if (!$file) {
+        jsonResponse(['success' => false, 'errorMessage' => 'File not found'], 404);
+    }
+
+    // Delete the actual file
+    $filePath = __DIR__ . '/../' . $file['file_path'];
+    if (file_exists($filePath)) {
+        unlink($filePath);
+    }
+
+    // Delete the DB record
+    $stmt = $pdo->prepare("DELETE FROM opportunity_files WHERE id = ?");
+    $stmt->execute([$id]);
+
+    jsonResponse(['success' => true]);
+}
+
+// ==================== OPPORTUNITY PAYMENTS ====================
+
+function handleCreateOpportunityPayment($pdo, $input) {
+    $opportunityId = $input['opportunity_id'] ?? 0;
+    if (!$opportunityId) {
+        jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id is required'], 400);
+    }
+
+    $stmt = $pdo->prepare("INSERT INTO opportunity_payments (opportunity_id, payment_method, payment_ratio, account_id, amount, billing_company, billing_tax_number, billing_address, billing_phone, billing_bank_info, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt->execute([
+        $opportunityId,
+        $input['payment_method'] ?? '',
+        $input['payment_ratio'] ?? '100%',
+        $input['account_id'] ?? null,
+        $input['amount'] ?? 0,
+        $input['billing_company'] ?? '',
+        $input['billing_tax_number'] ?? '',
+        $input['billing_address'] ?? '',
+        $input['billing_phone'] ?? '',
+        $input['billing_bank_info'] ?? '',
+        $input['status'] ?? 'pending',
+        $input['notes'] ?? '',
+    ]);
+
+    jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
+}
+
+function handleGetOpportunityPayments($pdo) {
+    $opportunityId = $_GET['opportunity_id'] ?? 0;
+    if (!$opportunityId) {
+        jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id is required'], 400);
+    }
+
+    $stmt = $pdo->prepare("SELECT op.*, pa.company_name as account_company, pa.bank_name as account_bank, pa.account_number as account_no FROM opportunity_payments op LEFT JOIN payment_accounts pa ON op.account_id = pa.id WHERE op.opportunity_id = ? ORDER BY op.created_at DESC");
+    $stmt->execute([$opportunityId]);
+    $data = $stmt->fetchAll();
+
+    jsonResponse(['success' => true, 'data' => $data]);
+}
+
+// ==================== PAYMENT ACCOUNTS ====================
+
+function handleGetPaymentAccounts($pdo) {
+    $where = "WHERE 1=1";
+    $params = [];
+
+    if (!empty($_GET['type'])) {
+        $where .= " AND type = ?";
+        $params[] = $_GET['type'];
+    }
+    if (!empty($_GET['status'])) {
+        $where .= " AND status = ?";
+        $params[] = $_GET['status'];
+    }
+
+    $stmt = $pdo->prepare("SELECT * FROM payment_accounts $where ORDER BY created_at DESC");
+    $stmt->execute($params);
+    $data = $stmt->fetchAll();
+
+    jsonResponse(['success' => true, 'data' => $data]);
+}
+
+function handleCreatePaymentAccount($pdo, $input) {
+    $stmt = $pdo->prepare("INSERT INTO payment_accounts (type, company_name, bank_name, account_number, account_name, branch, notes, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt->execute([
+        $input['type'] ?? '',
+        $input['company_name'] ?? '',
+        $input['bank_name'] ?? '',
+        $input['account_number'] ?? '',
+        $input['account_name'] ?? '',
+        $input['branch'] ?? '',
+        $input['notes'] ?? '',
+        $input['status'] ?? 'active',
+    ]);
+
+    jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
+}
+
+function handleUpdatePaymentAccount($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
+    }
+
+    $stmt = $pdo->prepare("UPDATE payment_accounts SET type=?, company_name=?, bank_name=?, account_number=?, account_name=?, branch=?, notes=?, status=? WHERE id=?");
+    $stmt->execute([
+        $input['type'] ?? '',
+        $input['company_name'] ?? '',
+        $input['bank_name'] ?? '',
+        $input['account_number'] ?? '',
+        $input['account_name'] ?? '',
+        $input['branch'] ?? '',
+        $input['notes'] ?? '',
+        $input['status'] ?? 'active',
+        $id,
+    ]);
+
+    jsonResponse(['success' => true]);
+}
+
+function handleDeletePaymentAccount($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
+    }
+
+    $stmt = $pdo->prepare("DELETE FROM payment_accounts WHERE id = ?");
+    $stmt->execute([$id]);
+
+    jsonResponse(['success' => true]);
 }

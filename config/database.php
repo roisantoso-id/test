@@ -284,6 +284,60 @@ class Database {
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )");
 
+        // Migration: add stage column to opportunities
+        try {
+            $pdo->exec("ALTER TABLE opportunities ADD COLUMN stage TEXT DEFAULT 'quotation'");
+        } catch (PDOException $e) {
+            // Column already exists, ignore
+        }
+
+        // Payment account settings
+        $pdo->exec("CREATE TABLE IF NOT EXISTS payment_accounts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            type TEXT NOT NULL,
+            company_name TEXT NOT NULL,
+            bank_name TEXT NOT NULL,
+            account_number TEXT NOT NULL,
+            account_name TEXT NOT NULL,
+            branch TEXT DEFAULT '',
+            notes TEXT DEFAULT '',
+            status TEXT DEFAULT 'active',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+
+        // Opportunity files (contracts, payment proofs)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS opportunity_files (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            opportunity_id INTEGER NOT NULL,
+            file_type TEXT NOT NULL,
+            file_name TEXT NOT NULL,
+            file_path TEXT NOT NULL,
+            amount REAL DEFAULT 0,
+            notes TEXT DEFAULT '',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (opportunity_id) REFERENCES opportunities(id)
+        )");
+
+        // Opportunity payment/invoice records
+        $pdo->exec("CREATE TABLE IF NOT EXISTS opportunity_payments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            opportunity_id INTEGER NOT NULL,
+            payment_method TEXT NOT NULL,
+            payment_ratio TEXT DEFAULT '100%',
+            account_id INTEGER,
+            amount REAL DEFAULT 0,
+            billing_company TEXT DEFAULT '',
+            billing_tax_number TEXT DEFAULT '',
+            billing_address TEXT DEFAULT '',
+            billing_phone TEXT DEFAULT '',
+            billing_bank_info TEXT DEFAULT '',
+            status TEXT DEFAULT 'pending',
+            notes TEXT DEFAULT '',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (opportunity_id) REFERENCES opportunities(id),
+            FOREIGN KEY (account_id) REFERENCES payment_accounts(id)
+        )");
+
         // Check if data already seeded
         $count = $pdo->query("SELECT COUNT(*) FROM products")->fetchColumn();
         if ($count == 0) {
