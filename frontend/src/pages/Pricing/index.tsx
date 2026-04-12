@@ -87,7 +87,7 @@ const Pricing: React.FC = () => {
         open={modalOpen}
         onOpenChange={setModalOpen}
         initialValues={currentRow}
-        modalProps={{ destroyOnClose: true }}
+        modalProps={{ destroyOnClose: true, styles: { body: { paddingTop: 24 } } }}
         onFinish={async (values) => {
           await saveProduct({ ...values, id: currentRow?.id });
           message.success(intl.formatMessage({ id: 'common.saveSuccess' }));

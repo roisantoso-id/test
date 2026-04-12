@@ -144,6 +144,9 @@ try {
         case 'deleteCustomer':
             handleDeleteCustomer($pdo, $input);
             break;
+        case 'importCustomers':
+            handleImportCustomers($pdo, $input);
+            break;
 
         // --- Leads ---
         case 'getLeads':
@@ -365,6 +368,48 @@ function handleCreateCustomer($pdo, $input) {
     $customer = $stmt->fetch();
 
     jsonResponse(['success' => true, 'id' => $id, 'data' => $customer]);
+}
+
+function handleImportCustomers($pdo, $input) {
+    $customers = $input['customers'] ?? [];
+    if (empty($customers)) {
+        jsonResponse(['success' => false, 'errorMessage' => 'No customers to import'], 400);
+    }
+
+    $imported = 0;
+    $skipped = 0;
+    $stmt = $pdo->prepare("INSERT INTO customers (name, short_name, contact_person, email, phone, wechat, type, industry, country, address, level, group_id, group_name, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+
+    foreach ($customers as $c) {
+        $groupId = $c['group_id'] ?? '';
+        $shortName = $c['short_name'] ?? '';
+        $groupName = $groupId ? ('[斑兔企服' . $groupId . '] ' . $shortName) : $shortName;
+
+        try {
+            $stmt->execute([
+                $c['name'] ?? '',
+                $shortName,
+                $c['contact_person'] ?? '',
+                $c['email'] ?? '',
+                $c['phone'] ?? '',
+                $c['wechat'] ?? '',
+                $c['type'] ?? 'corporate',
+                $c['industry'] ?? '',
+                $c['country'] ?? '',
+                $c['address'] ?? '',
+                $c['level'] ?? 'L5',
+                $groupId,
+                $groupName,
+                $c['notes'] ?? '',
+                $c['created_at'] ?? date('Y-m-d H:i:s'),
+            ]);
+            $imported++;
+        } catch (PDOException $e) {
+            $skipped++;
+        }
+    }
+
+    jsonResponse(['success' => true, 'imported' => $imported, 'skipped' => $skipped, 'total' => count($customers)]);
 }
 
 function handleUpdateCustomer($pdo, $input) {

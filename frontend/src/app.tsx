@@ -6,6 +6,7 @@ import {
   LogoutOutlined,
   UserOutlined,
 } from '@ant-design/icons';
+import { API_BASE_URL } from '@/services/config';
 import React from 'react';
 
 // Get current user info
@@ -13,7 +14,7 @@ async function fetchUserInfo(): Promise<API.CurrentUser | undefined> {
   try {
     const token = localStorage.getItem('token');
     if (!token) return undefined;
-    const res = await fetch('/api/handler.php?action=currentUser', {
+    const res = await fetch(`${API_BASE_URL}?action=currentUser`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     const data = await res.json();
@@ -142,7 +143,7 @@ export const layout: RunTimeLayoutConfig = ({ initialState, setInitialState }) =
 };
 
 export const request: RequestConfig = {
-  baseURL: '/api/handler.php',
+  baseURL: API_BASE_URL,
   timeout: 10000,
   requestInterceptors: [
     (config: any) => {

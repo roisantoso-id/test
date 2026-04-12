@@ -1,4 +1,4 @@
-import { getOpportunities, saveOpportunity, getQuotationItems, saveQuotationItems } from '@/services/api';
+import { getOpportunities, saveOpportunity, getQuotationItems, saveQuotationItems, getCustomers } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDigit } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
@@ -238,7 +238,10 @@ const Opportunities: React.FC = () => {
         open={modalOpen}
         onOpenChange={setModalOpen}
         initialValues={currentRow}
-        modalProps={{ destroyOnClose: true }}
+        modalProps={{ destroyOnClose: true, width: 700, styles: { body: { paddingTop: 24 } } }}
+        grid={true}
+        rowProps={{ gutter: [24, 16] }}
+        colProps={{ span: 12 }}
         onFinish={async (values) => {
           await saveOpportunity({ ...values, id: currentRow?.id });
           message.success(intl.formatMessage({ id: 'common.saveSuccess' }));
@@ -248,15 +251,26 @@ const Opportunities: React.FC = () => {
         }}
       >
         <ProFormText name="name" label={intl.formatMessage({ id: 'opportunities.name' })} rules={[{ required: true }]} />
-        <ProFormText name="customer_name" label={intl.formatMessage({ id: 'contracts.customer' })} />
+        <ProFormSelect
+          name="customer_id"
+          label={intl.formatMessage({ id: 'contracts.customer' })}
+          showSearch
+          request={async () => {
+            const res = await getCustomers({ pageSize: 999 });
+            return (res.data || []).map((c: API.Customer) => ({
+              label: c.short_name || c.name,
+              value: c.id,
+            }));
+          }}
+        />
         <ProFormText name="contact_person" label={intl.formatMessage({ id: 'leads.contact' })} />
         <ProFormText name="phone" label={intl.formatMessage({ id: 'leads.phone' })} />
-        <ProFormTextArea name="requirement" label={intl.formatMessage({ id: 'opportunities.requirement' })} />
+        <ProFormTextArea colProps={{ span: 24 }} name="requirement" label={intl.formatMessage({ id: 'opportunities.requirement' })} />
         <ProFormSelect name="status" label={intl.formatMessage({ id: 'opportunities.status' })} options={statusOptions.map((o) => ({ label: o.label, value: o.value }))} />
         <ProFormSelect name="currency" label={intl.formatMessage({ id: 'opportunities.currency' })} options={currencyOptions} />
         <ProFormDigit name="total_amount" label={intl.formatMessage({ id: 'opportunities.totalAmount' })} />
         <ProFormText name="owner" label={intl.formatMessage({ id: 'opportunities.owner' })} />
-        <ProFormTextArea name="notes" label={intl.formatMessage({ id: 'common.notes' })} />
+        <ProFormTextArea colProps={{ span: 24 }} name="notes" label={intl.formatMessage({ id: 'common.notes' })} />
       </ModalForm>
 
       <Drawer

@@ -1,6 +1,6 @@
-import { getCustomers, saveCustomer, deleteCustomer } from '@/services/api';
+import { getCustomers, saveCustomer, deleteCustomer, saveOpportunity } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
-import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProForm } from '@ant-design/pro-components';
+import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDigit } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
 import { Button, message, Popconfirm, Space } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
@@ -38,20 +38,46 @@ const Customers: React.FC = () => {
   const actionRef = useRef<ActionType>();
   const [modalOpen, setModalOpen] = useState(false);
   const [currentRow, setCurrentRow] = useState<API.Customer | undefined>();
+  const [oppModalOpen, setOppModalOpen] = useState(false);
+  const [oppCustomer, setOppCustomer] = useState<API.Customer | undefined>();
+
+  const statusOptions = [
+    { label: '报价中', value: 'quoting' },
+    { label: '已报价', value: 'quoted' },
+    { label: '谈判中', value: 'negotiating' },
+    { label: '已成交', value: 'won' },
+    { label: '已失败', value: 'lost' },
+  ];
+
+  const currencyOptions = [
+    { label: 'IDR', value: 'IDR' },
+    { label: 'USD', value: 'USD' },
+    { label: 'CNY', value: 'CNY' },
+  ];
 
   const columns: ProColumns<API.Customer>[] = [
     {
       title: intl.formatMessage({ id: 'customers.groupName' }),
       dataIndex: 'group_name',
-      ellipsis: true,
+      width: 240,
+      search: false,
       render: (_, record) => (
-        <span style={{ color: '#1677ff', fontWeight: 'bold' }}>{record.group_name}</span>
+        <span
+          style={{ color: '#1677ff', fontWeight: 'bold', cursor: 'pointer' }}
+          onClick={() => {
+            navigator.clipboard.writeText(record.group_name || '');
+            message.success('已复制');
+          }}
+          title="点击复制"
+        >
+          {record.group_name}
+        </span>
       ),
     },
-    { title: intl.formatMessage({ id: 'customers.shortName' }), dataIndex: 'short_name', ellipsis: true },
+    { title: intl.formatMessage({ id: 'customers.shortName' }), dataIndex: 'short_name', ellipsis: true, search: false },
     { title: intl.formatMessage({ id: 'customers.companyName' }), dataIndex: 'name', ellipsis: true },
-    { title: intl.formatMessage({ id: 'customers.wechat' }), dataIndex: 'wechat', search: false },
-    { title: 'Email', dataIndex: 'email', search: false },
+    { title: intl.formatMessage({ id: 'customers.wechat' }), dataIndex: 'wechat', search: false, hideInTable: true },
+    { title: 'Email', dataIndex: 'email', search: false, hideInTable: true },
     {
       title: intl.formatMessage({ id: 'customers.industry' }),
       dataIndex: 'industry',
@@ -63,7 +89,7 @@ const Customers: React.FC = () => {
       valueEnum: Object.fromEntries(levelOptions.map((o) => [o.value, { text: o.label }])),
     },
     { title: intl.formatMessage({ id: 'leads.contact' }), dataIndex: 'contact_person', search: false },
-    { title: intl.formatMessage({ id: 'leads.phone' }), dataIndex: 'phone', search: false },
+    { title: intl.formatMessage({ id: 'leads.phone' }), dataIndex: 'phone', search: false, hideInTable: true },
     {
       title: intl.formatMessage({ id: 'common.time' }),
       dataIndex: 'created_at',
@@ -75,6 +101,9 @@ const Customers: React.FC = () => {
       valueType: 'option',
       render: (_, record) => (
         <Space>
+          <a onClick={() => { setOppCustomer(record); setOppModalOpen(true); }}>
+            新增商机
+          </a>
           <a onClick={() => { setCurrentRow(record); setModalOpen(true); }}>
             {intl.formatMessage({ id: 'common.edit' })}
           </a>
@@ -100,6 +129,7 @@ const Customers: React.FC = () => {
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
+        scroll={{ x: 900 }}
         request={async (params) => {
           const res = await getCustomers(params);
           return { data: res.data, total: res.total, success: res.success };
@@ -120,8 +150,9 @@ const Customers: React.FC = () => {
         open={modalOpen}
         onOpenChange={setModalOpen}
         initialValues={currentRow}
-        modalProps={{ destroyOnClose: true, width: 700 }}
+        modalProps={{ destroyOnClose: true, width: 700, styles: { body: { paddingTop: 24 } } }}
         grid={true}
+        rowProps={{ gutter: [24, 16] }}
         colProps={{ span: 12 }}
         onFinish={async (values) => {
           await saveCustomer({ ...values, id: currentRow?.id });
@@ -139,6 +170,38 @@ const Customers: React.FC = () => {
         <ProFormText name="email" label="Email" />
         <ProFormSelect name="industry" label={intl.formatMessage({ id: 'customers.industry' })} options={industryOptions} />
         <ProFormSelect name="level" label={intl.formatMessage({ id: 'customers.level' })} options={levelOptions} />
+        <ProFormTextArea colProps={{ span: 24 }} name="notes" label={intl.formatMessage({ id: 'common.notes' })} />
+      </ModalForm>
+      <ModalForm
+        title="新增商机"
+        open={oppModalOpen}
+        onOpenChange={setOppModalOpen}
+        initialValues={oppCustomer ? {
+          customer_id: oppCustomer.id,
+          customer_name: oppCustomer.short_name || oppCustomer.name,
+          contact_person: oppCustomer.contact_person,
+          phone: oppCustomer.phone,
+        } : undefined}
+        modalProps={{ destroyOnClose: true, width: 700, styles: { body: { paddingTop: 24 } } }}
+        grid={true}
+        rowProps={{ gutter: [24, 16] }}
+        colProps={{ span: 12 }}
+        onFinish={async (values) => {
+          await saveOpportunity({ ...values, customer_id: oppCustomer?.id });
+          message.success(intl.formatMessage({ id: 'common.saveSuccess' }));
+          setOppModalOpen(false);
+          return true;
+        }}
+      >
+        <ProFormText name="customer_name" label={intl.formatMessage({ id: 'contracts.customer' })} disabled />
+        <ProFormText name="name" label={intl.formatMessage({ id: 'opportunities.name' })} rules={[{ required: true }]} />
+        <ProFormText name="contact_person" label={intl.formatMessage({ id: 'leads.contact' })} />
+        <ProFormText name="phone" label={intl.formatMessage({ id: 'leads.phone' })} />
+        <ProFormTextArea colProps={{ span: 24 }} name="requirement" label={intl.formatMessage({ id: 'opportunities.requirement' })} />
+        <ProFormSelect name="status" label={intl.formatMessage({ id: 'opportunities.status' })} options={statusOptions} initialValue="quoting" />
+        <ProFormSelect name="currency" label={intl.formatMessage({ id: 'opportunities.currency' })} options={currencyOptions} initialValue="IDR" />
+        <ProFormDigit name="total_amount" label={intl.formatMessage({ id: 'opportunities.totalAmount' })} />
+        <ProFormText name="owner" label={intl.formatMessage({ id: 'opportunities.owner' })} />
         <ProFormTextArea colProps={{ span: 24 }} name="notes" label={intl.formatMessage({ id: 'common.notes' })} />
       </ModalForm>
     </>

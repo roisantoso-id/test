@@ -1,7 +1,7 @@
 import { login } from '@/services/api';
 import { LockOutlined, UserOutlined } from '@ant-design/icons';
 import { LoginForm, ProFormText } from '@ant-design/pro-components';
-import { history, useModel, useIntl } from '@umijs/max';
+import { useModel, useIntl } from '@umijs/max';
 import { message } from 'antd';
 import React from 'react';
 
@@ -15,9 +15,8 @@ const Login: React.FC = () => {
       if (res.success && res.token) {
         localStorage.setItem('token', res.token);
         message.success(intl.formatMessage({ id: 'pages.login.success' }));
-        await setInitialState((s: any) => ({ ...s, currentUser: res.user }));
         const urlParams = new URL(window.location.href).searchParams;
-        history.push(urlParams.get('redirect') || '/');
+        window.location.href = urlParams.get('redirect') || '/dashboard';
         return;
       }
       message.error(res.message || intl.formatMessage({ id: 'pages.login.failure' }));
