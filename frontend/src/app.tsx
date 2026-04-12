@@ -77,52 +77,60 @@ export const layout: RunTimeLayoutConfig = ({ initialState, setInitialState }) =
   return {
     title: '斑兔企服',
     logo: '/bantu_logo.png',
+    layout: 'mix',
+    fixedHeader: true,
+    splitMenus: false,
     menu: {
       locale: true,
     },
-    // Right side content: language switcher + user avatar dropdown
-    rightContentRender: () => (
-      <Space size={0} style={{ marginRight: 16 }}>
-        <SelectLang />
-        <Dropdown
-          menu={{
-            items: [
-              {
-                key: 'userinfo',
-                icon: <UserOutlined />,
-                label: initialState?.currentUser?.name || 'User',
-                disabled: true,
+    token: {
+      header: {
+        colorBgHeader: '#fff',
+        heightLayoutHeader: 48,
+      },
+      sider: {
+        colorMenuBackground: '#fff',
+      },
+    },
+    actionsRender: () => [
+      <SelectLang key="lang" />,
+      <Dropdown
+        key="user"
+        menu={{
+          items: [
+            {
+              key: 'userinfo',
+              icon: <UserOutlined />,
+              label: initialState?.currentUser?.name || 'User',
+              disabled: true,
+            },
+            { type: 'divider' },
+            {
+              key: 'logout',
+              icon: <LogoutOutlined />,
+              label: '退出登录',
+              onClick: () => {
+                localStorage.removeItem('token');
+                setInitialState({ currentUser: undefined });
+                history.push('/user/login');
               },
-              { type: 'divider' },
-              {
-                key: 'logout',
-                icon: <LogoutOutlined />,
-                label: '退出登录',
-                onClick: () => {
-                  localStorage.removeItem('token');
-                  setInitialState({ currentUser: undefined });
-                  history.push('/user/login');
-                },
-              },
-            ],
-          }}
-          placement="bottomRight"
-        >
-          <span style={{ cursor: 'pointer', padding: '0 12px' }}>
-            <Space>
-              <Avatar
-                size="small"
-                style={{ backgroundColor: '#0052D9' }}
-                icon={<UserOutlined />}
-              />
-              <span style={{ fontSize: 14 }}>
-                {initialState?.currentUser?.name || 'User'}
-              </span>
-            </Space>
+            },
+          ],
+        }}
+        placement="bottomRight"
+      >
+        <span style={{ cursor: 'pointer', padding: '0 12px', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Avatar
+            size="small"
+            style={{ backgroundColor: '#0052D9' }}
+            icon={<UserOutlined />}
+          />
+          <span style={{ fontSize: 14 }}>
+            {initialState?.currentUser?.name || 'User'}
           </span>
-        </Dropdown>
-      </Space>
-    ),
+        </span>
+      </Dropdown>,
+    ],
     avatarProps: false as any,
     onPageChange: () => {
       const { location } = history;

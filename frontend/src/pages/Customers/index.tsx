@@ -1,6 +1,6 @@
 import { getCustomers, saveCustomer, deleteCustomer } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
-import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea } from '@ant-design/pro-components';
+import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProForm } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
 import { Button, message, Popconfirm, Space } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
@@ -120,7 +120,7 @@ const Customers: React.FC = () => {
         open={modalOpen}
         onOpenChange={setModalOpen}
         initialValues={currentRow}
-        modalProps={{ destroyOnClose: true }}
+        modalProps={{ destroyOnClose: true, width: 700 }}
         onFinish={async (values) => {
           await saveCustomer({ ...values, id: currentRow?.id });
           message.success(intl.formatMessage({ id: 'common.saveSuccess' }));
@@ -129,22 +129,26 @@ const Customers: React.FC = () => {
           return true;
         }}
       >
-        <ProFormText name="group_name" label={intl.formatMessage({ id: 'customers.groupName' })} rules={[{ required: true }]} />
-        <ProFormText name="group_id" label="Group ID" />
-        <ProFormText name="short_name" label={intl.formatMessage({ id: 'customers.shortName' })} rules={[{ required: true }]} />
-        <ProFormText name="name" label={intl.formatMessage({ id: 'customers.companyName' })} rules={[{ required: true }]} />
-        <ProFormText name="contact_person" label={intl.formatMessage({ id: 'leads.contact' })} />
-        <ProFormText name="email" label="Email" />
-        <ProFormText name="phone" label={intl.formatMessage({ id: 'leads.phone' })} />
-        <ProFormText name="wechat" label={intl.formatMessage({ id: 'customers.wechat' })} />
-        <ProFormSelect name="type" label="Type" options={[
-          { label: '企业', value: '企业' },
-          { label: '个人', value: '个人' },
-        ]} />
-        <ProFormSelect name="industry" label={intl.formatMessage({ id: 'customers.industry' })} options={industryOptions} />
-        <ProFormSelect name="level" label={intl.formatMessage({ id: 'customers.level' })} options={levelOptions} />
-        <ProFormText name="country" label="Country" />
-        <ProFormText name="address" label="Address" />
+        <ProForm.Group>
+          <ProFormText width="sm" name="short_name" label={intl.formatMessage({ id: 'customers.shortName' })} rules={[{ required: true }]} />
+          <ProFormText width="sm" name="name" label={intl.formatMessage({ id: 'customers.companyName' })} rules={[{ required: true }]} />
+        </ProForm.Group>
+        <ProForm.Group>
+          <ProFormText width="sm" name="contact_person" label={intl.formatMessage({ id: 'leads.contact' })} />
+          <ProFormText width="sm" name="phone" label={intl.formatMessage({ id: 'leads.phone' })} />
+        </ProForm.Group>
+        <ProForm.Group>
+          <ProFormText width="sm" name="wechat" label={intl.formatMessage({ id: 'customers.wechat' })} />
+          <ProFormText width="sm" name="email" label="Email" />
+        </ProForm.Group>
+        <ProForm.Group>
+          <ProFormSelect width="sm" name="industry" label={intl.formatMessage({ id: 'customers.industry' })} options={industryOptions} />
+          <ProFormSelect width="sm" name="level" label={intl.formatMessage({ id: 'customers.level' })} options={levelOptions} />
+        </ProForm.Group>
+        <ProForm.Group>
+          <ProFormText width="sm" name="country" label="Country" />
+          <ProFormText width="sm" name="address" label="Address" />
+        </ProForm.Group>
         <ProFormTextArea name="notes" label={intl.formatMessage({ id: 'common.notes' })} />
       </ModalForm>
     </>

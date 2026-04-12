@@ -19,8 +19,9 @@ export default defineConfig({
   },
   proxy: {
     '/api': {
-      target: 'http://localhost:8080',
+      target: 'https://os.bantuqifu.com',
       changeOrigin: true,
+      secure: false,
     },
   },
   routes: [
@@ -46,12 +47,6 @@ export default defineConfig({
       icon: 'UserOutlined',
       path: '/customers',
       component: './Customers',
-    },
-    {
-      name: 'leads',
-      icon: 'TeamOutlined',
-      path: '/leads',
-      component: './Leads',
     },
     {
       name: 'opportunities',
