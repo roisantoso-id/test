@@ -816,7 +816,7 @@ function handleGetOpportunities($pdo) {
     $total = (int)$countStmt->fetchColumn();
 
     // Fetch page
-    $sql = "SELECT o.*, COALESCE(c.company_name, c.short_name, c.name) as customer_name FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id $where ORDER BY o.created_at DESC LIMIT $pageSize OFFSET $offset";
+    $sql = "SELECT o.*, COALESCE(c.short_name, c.name) as customer_name FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id $where ORDER BY o.created_at DESC LIMIT $pageSize OFFSET $offset";
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     $data = $stmt->fetchAll();
