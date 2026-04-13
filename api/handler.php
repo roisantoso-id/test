@@ -243,6 +243,17 @@ try {
             handleDeleteOpportunityPayment($pdo, $input);
             break;
 
+        // --- Customer Sources ---
+        case 'getCustomerSources':
+            handleGetCustomerSources($pdo);
+            break;
+        case 'saveCustomerSource':
+            handleSaveCustomerSource($pdo, $input);
+            break;
+        case 'deleteCustomerSource':
+            handleDeleteCustomerSource($pdo, $input);
+            break;
+
         // --- Channels ---
         case 'getChannels':
             handleGetChannels($pdo);
@@ -1327,6 +1338,36 @@ function handleDeleteOpportunityFile($pdo, $input) {
     $stmt = $pdo->prepare("DELETE FROM opportunity_files WHERE id = ?");
     $stmt->execute([$id]);
 
+    jsonResponse(['success' => true]);
+}
+
+// ==================== CUSTOMER SOURCES ====================
+
+function handleGetCustomerSources($pdo) {
+    $stmt = $pdo->query("SELECT * FROM customer_sources ORDER BY sort_order ASC, id ASC");
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+}
+
+function handleSaveCustomerSource($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    $inputType = $input['input_type'] ?? '';
+    if ($inputType === 'none') $inputType = '';
+    if ($id) {
+        $stmt = $pdo->prepare("UPDATE customer_sources SET name = ?, code = ?, input_type = ?, sort_order = ?, status = ? WHERE id = ?");
+        $stmt->execute([$input['name'] ?? '', $input['code'] ?? '', $inputType, $input['sort_order'] ?? 0, $input['status'] ?? 'active', $id]);
+    } else {
+        $stmt = $pdo->prepare("INSERT INTO customer_sources (name, code, input_type, sort_order, status) VALUES (?, ?, ?, ?, ?)");
+        $stmt->execute([$input['name'] ?? '', $input['code'] ?? '', $inputType, $input['sort_order'] ?? 0, $input['status'] ?? 'active']);
+        $id = (int)$pdo->lastInsertId();
+    }
+    jsonResponse(['success' => true, 'id' => $id]);
+}
+
+function handleDeleteCustomerSource($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) { jsonResponse(['success' => false, 'errorMessage' => 'id is required'], 400); }
+    $stmt = $pdo->prepare("DELETE FROM customer_sources WHERE id = ?");
+    $stmt->execute([$id]);
     jsonResponse(['success' => true]);
 }
 

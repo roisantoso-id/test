@@ -360,6 +360,37 @@ class Database {
             FOREIGN KEY (product_id) REFERENCES products(id)
         )");
 
+        // Customer Sources (客户来源设置)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS customer_sources (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            code TEXT DEFAULT '',
+            input_type TEXT DEFAULT '',
+            sort_order INTEGER DEFAULT 0,
+            status TEXT DEFAULT 'active',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+
+        // Seed default customer sources if empty
+        try {
+            $count = $pdo->query("SELECT COUNT(*) FROM customer_sources")->fetchColumn();
+            if ($count == 0) {
+                $sources = [
+                    ['官网', 'website', ''],
+                    ['外部投放扫码', 'ads_scan', ''],
+                    ['客户转介绍', 'referral', ''],
+                    ['渠道推荐', 'channel', 'channel'],
+                    ['其他', 'other', 'text'],
+                ];
+                $stmt = $pdo->prepare("INSERT INTO customer_sources (name, code, input_type, sort_order, status) VALUES (?, ?, ?, ?, 'active')");
+                foreach ($sources as $i => $s) { $stmt->execute([$s[0], $s[1], $s[2], $i + 1]); }
+            }
+        } catch (PDOException $e) {}
+
+        // Migration: add source fields to customers
+        try { $pdo->exec("ALTER TABLE customers ADD COLUMN source TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE customers ADD COLUMN source_detail TEXT DEFAULT ''"); } catch (PDOException $e) {}
+
         // Channels (渠道管理)
         $pdo->exec("CREATE TABLE IF NOT EXISTS channels (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

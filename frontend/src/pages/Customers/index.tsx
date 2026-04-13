@@ -1,10 +1,10 @@
-import { getCustomers, saveCustomer, deleteCustomer, saveOpportunity } from '@/services/api';
+import { getCustomers, saveCustomer, deleteCustomer, saveOpportunity, getCustomerSources, getChannels } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
-import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDigit } from '@ant-design/pro-components';
+import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDigit, ProFormDependency } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
 import { Button, message, Popconfirm, Space } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 
 const industryOptions = [
   { label: '跨境电商', value: '跨境电商' },
@@ -40,6 +40,13 @@ const Customers: React.FC = () => {
   const [currentRow, setCurrentRow] = useState<API.Customer | undefined>();
   const [oppModalOpen, setOppModalOpen] = useState(false);
   const [oppCustomer, setOppCustomer] = useState<API.Customer | undefined>();
+  const [customerSources, setCustomerSources] = useState<any[]>([]);
+  const [channels, setChannels] = useState<any[]>([]);
+
+  useEffect(() => {
+    getCustomerSources().then((res) => setCustomerSources((res.data || []).filter((s: any) => s.status === 'active')));
+    getChannels({ pageSize: 999, status: 'active' }).then((res) => setChannels(res.data || []));
+  }, []);
 
   const statusOptions = [
     { label: '报价中', value: 'quoting' },
@@ -87,6 +94,21 @@ const Customers: React.FC = () => {
       title: intl.formatMessage({ id: 'customers.level' }),
       dataIndex: 'level',
       valueEnum: Object.fromEntries(levelOptions.map((o) => [o.value, { text: o.label }])),
+    },
+    {
+      title: '客户来源', dataIndex: 'source', width: 140, search: false,
+      render: (_, record) => {
+        const src = customerSources.find((s) => s.code === record.source);
+        if (!src) return record.source || '-';
+        let detail = '';
+        if (src.input_type === 'channel' && record.source_detail) {
+          const ch = channels.find((c) => String(c.id) === String(record.source_detail));
+          detail = ch ? ` (${ch.name})` : ` (${record.source_detail})`;
+        } else if (src.input_type === 'text' && record.source_detail) {
+          detail = ` (${record.source_detail})`;
+        }
+        return `${src.name}${detail}`;
+      },
     },
     { title: intl.formatMessage({ id: 'leads.contact' }), dataIndex: 'contact_person', search: false },
     { title: intl.formatMessage({ id: 'leads.phone' }), dataIndex: 'phone', search: false, hideInTable: true },
@@ -170,6 +192,29 @@ const Customers: React.FC = () => {
         <ProFormText name="email" label="Email" />
         <ProFormSelect name="industry" label={intl.formatMessage({ id: 'customers.industry' })} options={industryOptions} />
         <ProFormSelect name="level" label={intl.formatMessage({ id: 'customers.level' })} options={levelOptions} />
+        <ProFormSelect name="source" label="客户来源"
+          options={customerSources.map((s) => ({ label: s.name, value: s.code }))}
+        />
+        <ProFormDependency name={['source']}>
+          {({ source }) => {
+            const src = customerSources.find((s) => s.code === source);
+            if (!src) return null;
+            if (src.input_type === 'channel') {
+              return (
+                <ProFormSelect name="source_detail" label="推荐渠道"
+                  options={channels.map((c) => ({ label: `${c.channel_no} - ${c.name}`, value: String(c.id) }))}
+                  rules={[{ required: true, message: '请选择推荐渠道' }]}
+                />
+              );
+            }
+            if (src.input_type === 'text') {
+              return (
+                <ProFormText name="source_detail" label="来源说明" placeholder="请填写具体来源" />
+              );
+            }
+            return null;
+          }}
+        </ProFormDependency>
         <ProFormTextArea colProps={{ span: 24 }} name="notes" label={intl.formatMessage({ id: 'common.notes' })} />
       </ModalForm>
       <ModalForm

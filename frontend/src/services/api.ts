@@ -156,6 +156,17 @@ export async function updateProductDocuments(data: { id: number; required_docume
   return request('', { method: 'POST', params: { action: 'updateProductDocuments' }, data });
 }
 
+// Customer Sources
+export async function getCustomerSources() {
+  return request('', { params: { action: 'getCustomerSources' } });
+}
+export async function saveCustomerSource(data: any) {
+  return request('', { method: 'POST', params: { action: 'saveCustomerSource' }, data });
+}
+export async function deleteCustomerSource(id: number) {
+  return request('', { method: 'POST', params: { action: 'deleteCustomerSource' }, data: { id } });
+}
+
 // Channels
 export async function getChannels(params?: any) {
   return request('', { params: { action: 'getChannels', ...params } });
