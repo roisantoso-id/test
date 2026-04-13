@@ -54,17 +54,17 @@ export default defineConfig({
       path: '/opportunities',
       component: './Opportunities',
     },
-{
-      name: 'pricing',
-      icon: 'DollarOutlined',
-      path: '/pricing',
-      component: './Pricing',
-    },
     {
       name: 'delivery',
       icon: 'SendOutlined',
       path: '/delivery',
       component: './Delivery',
+    },
+    {
+      name: 'pricing',
+      icon: 'DollarOutlined',
+      path: '/pricing',
+      component: './Pricing',
     },
     {
       name: 'channels',
