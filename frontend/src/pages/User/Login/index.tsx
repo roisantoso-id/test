@@ -72,56 +72,65 @@ const Login: React.FC = () => {
           background: 'rgba(255,255,255,0.02)',
         }} />
 
-        <div style={{ textAlign: 'center', zIndex: 1 }}>
+        <div style={{ textAlign: 'center', zIndex: 1, padding: '0 40px' }}>
           <img
             src="/bantu_logo.png"
             alt="Bantu Logo"
             style={{
-              width: 100,
-              height: 100,
-              marginBottom: 32,
+              width: 88,
+              height: 88,
+              marginBottom: 28,
               filter: 'brightness(0) invert(1)',
             }}
           />
           <h1 style={{
             color: '#fff',
-            fontSize: 42,
+            fontSize: 34,
             fontWeight: 700,
             margin: 0,
-            letterSpacing: 2,
+            letterSpacing: 3,
+            lineHeight: 1.3,
           }}>
-            Bantu Sales Hub
+            斑兔企服内部协同系统
           </h1>
           <p style={{
-            color: 'rgba(255,255,255,0.7)',
-            fontSize: 18,
-            marginTop: 16,
-            fontWeight: 300,
-            letterSpacing: 1,
+            color: 'rgba(255,255,255,0.55)',
+            fontSize: 15,
+            marginTop: 10,
+            fontWeight: 400,
+            letterSpacing: 2,
+            fontFamily: "'Segoe UI', Arial, sans-serif",
           }}>
-            Enterprise CRM for Professional Sales Management
+            Bantu Team Group System
           </p>
           <div style={{
-            marginTop: 48,
+            width: 40,
+            height: 3,
+            background: 'rgba(255,255,255,0.25)',
+            borderRadius: 2,
+            margin: '28px auto 0',
+          }} />
+          <div style={{
+            marginTop: 44,
             display: 'flex',
-            gap: 40,
+            gap: 48,
             justifyContent: 'center',
           }}>
             <div style={{ textAlign: 'center' }}>
-              <div style={{ color: '#fff', fontSize: 28, fontWeight: 700 }}>1000+</div>
-              <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13, marginTop: 4 }}>
+              <div style={{ color: '#fff', fontSize: 26, fontWeight: 700, fontFamily: "'Segoe UI', Arial, sans-serif" }}>1000+</div>
+              <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12, marginTop: 6, letterSpacing: 1 }}>
                 {intl.formatMessage({ id: 'pages.login.stat.customers', defaultMessage: '服务客户' })}
               </div>
             </div>
             <div style={{ textAlign: 'center' }}>
-              <div style={{ color: '#fff', fontSize: 28, fontWeight: 700 }}>50+</div>
-              <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13, marginTop: 4 }}>
+              <div style={{ color: '#fff', fontSize: 26, fontWeight: 700, fontFamily: "'Segoe UI', Arial, sans-serif" }}>50+</div>
+              <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12, marginTop: 6, letterSpacing: 1 }}>
                 {intl.formatMessage({ id: 'pages.login.stat.services', defaultMessage: '服务项目' })}
               </div>
             </div>
             <div style={{ textAlign: 'center' }}>
-              <div style={{ color: '#fff', fontSize: 28, fontWeight: 700 }}>5+</div>
-              <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13, marginTop: 4 }}>
+              <div style={{ color: '#fff', fontSize: 26, fontWeight: 700, fontFamily: "'Segoe UI', Arial, sans-serif" }}>5+</div>
+              <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12, marginTop: 6, letterSpacing: 1 }}>
                 {intl.formatMessage({ id: 'pages.login.stat.years', defaultMessage: '年行业经验' })}
               </div>
             </div>
@@ -143,23 +152,25 @@ const Login: React.FC = () => {
         <div style={{ width: '100%', maxWidth: 360 }}>
           <div style={{ marginBottom: 40 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
-              <img src="/bantu_logo.png" alt="Logo" style={{ width: 40, height: 40 }} />
-              <span style={{ fontSize: 22, fontWeight: 700, color: '#1a1a1a' }}>
+              <img src="/bantu_logo.png" alt="Logo" style={{ width: 36, height: 36 }} />
+              <span style={{ fontSize: 20, fontWeight: 700, color: '#1a1a1a', letterSpacing: 1 }}>
                 {intl.formatMessage({ id: 'pages.login.title', defaultMessage: '斑兔企服' })}
               </span>
             </div>
             <h2 style={{
-              fontSize: 26,
-              fontWeight: 600,
+              fontSize: 28,
+              fontWeight: 700,
               color: '#1a1a1a',
-              margin: '24px 0 8px',
+              margin: '28px 0 8px',
+              letterSpacing: 1,
             }}>
               {intl.formatMessage({ id: 'pages.login.welcome', defaultMessage: '欢迎回来' })}
             </h2>
             <p style={{
-              color: '#999',
+              color: '#aaa',
               fontSize: 14,
               margin: 0,
+              letterSpacing: 0.5,
             }}>
               {intl.formatMessage({ id: 'pages.login.subtitle', defaultMessage: '请登录您的账户以继续' })}
             </p>
@@ -182,6 +193,7 @@ const Login: React.FC = () => {
                   fontSize: 16,
                   fontWeight: 600,
                   background: '#0052D9',
+                  letterSpacing: 2,
                 },
               },
             }}
@@ -231,8 +243,9 @@ const Login: React.FC = () => {
           <div style={{
             textAlign: 'center',
             marginTop: 40,
-            color: '#ccc',
-            fontSize: 12,
+            color: '#d0d0d0',
+            fontSize: 11,
+            letterSpacing: 0.5,
           }}>
             &copy; {new Date().getFullYear()} BANTUQIFU. All rights reserved.
           </div>
