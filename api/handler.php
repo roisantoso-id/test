@@ -430,7 +430,7 @@ function handleCreateCustomer($pdo, $input) {
     $shortName = $input['short_name'] ?? '';
     $groupName = '[斑兔企服' . $groupId . '] ' . $shortName;
 
-    $stmt = $pdo->prepare("INSERT INTO customers (name, short_name, contact_person, email, phone, wechat, type, industry, country, address, level, group_id, group_name, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt = $pdo->prepare("INSERT INTO customers (name, short_name, contact_person, email, phone, wechat, type, industry, country, address, level, group_id, group_name, source, source_detail, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     $stmt->execute([
         $input['name'] ?? '',
         $shortName,
@@ -445,6 +445,8 @@ function handleCreateCustomer($pdo, $input) {
         $input['level'] ?? 'L5',
         $groupId,
         $groupName,
+        $input['source'] ?? '',
+        $input['source_detail'] ?? '',
         $input['notes'] ?? '',
     ]);
 
@@ -523,7 +525,7 @@ function handleUpdateCustomer($pdo, $input) {
         }
     }
 
-    $stmt = $pdo->prepare("UPDATE customers SET name=?, short_name=?, contact_person=?, email=?, phone=?, wechat=?, type=?, industry=?, country=?, address=?, level=?, group_id=?, group_name=?, notes=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt = $pdo->prepare("UPDATE customers SET name=?, short_name=?, contact_person=?, email=?, phone=?, wechat=?, type=?, industry=?, country=?, address=?, level=?, group_id=?, group_name=?, source=?, source_detail=?, notes=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
     $stmt->execute([
         $input['name'] ?? '',
         $shortName,
@@ -538,6 +540,8 @@ function handleUpdateCustomer($pdo, $input) {
         $input['level'] ?? 'L5',
         $groupId,
         $groupName,
+        $input['source'] ?? '',
+        $input['source_detail'] ?? '',
         $input['notes'] ?? '',
         $id,
     ]);
