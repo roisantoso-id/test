@@ -519,6 +519,51 @@ function handleGetDashboard($pdo) {
     // Recent activities (last 10)
     $recentActivities = $pdo->query("SELECT * FROM activities ORDER BY created_at DESC LIMIT 10")->fetchAll();
 
+    // --- Enhanced stats ---
+
+    // Opportunity counts by status
+    $oppByStatus = $pdo->query("SELECT status, COUNT(*) as count FROM opportunities GROUP BY status")->fetchAll();
+    $oppStatusMap = [];
+    $oppTotal = 0;
+    foreach ($oppByStatus as $row) {
+        $oppStatusMap[$row['status']] = (int)$row['count'];
+        $oppTotal += (int)$row['count'];
+    }
+
+    // Opportunity counts by pool
+    $oppByPool = $pdo->query("SELECT pool, COUNT(*) as count FROM opportunities GROUP BY pool")->fetchAll();
+    $oppPoolMap = [];
+    foreach ($oppByPool as $row) { $oppPoolMap[$row['pool']] = (int)$row['count']; }
+
+    // Monthly revenue trend (last 6 months)
+    $monthlyRevenue = [];
+    for ($i = 5; $i >= 0; $i--) {
+        $monthStart = date('Y-m-01', strtotime("-{$i} months"));
+        $monthEnd = date('Y-m-t', strtotime("-{$i} months"));
+        $label = date('Y-m', strtotime("-{$i} months"));
+        $stmt = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM finance WHERE type='income' AND record_date BETWEEN ? AND ?");
+        $stmt->execute([$monthStart, $monthEnd]);
+        $monthlyRevenue[] = ['month' => $label, 'amount' => (float)$stmt->fetchColumn()];
+    }
+
+    // This month stats
+    $thisMonthStart = date('Y-m-01');
+    $thisMonthEnd = date('Y-m-t');
+    $newCustomersThisMonth = (int)$pdo->prepare("SELECT COUNT(*) FROM customers WHERE created_at >= ?")->execute([$thisMonthStart]) ? $pdo->query("SELECT COUNT(*) FROM customers WHERE created_at >= '$thisMonthStart'")->fetchColumn() : 0;
+    $newOppsThisMonth = (int)$pdo->query("SELECT COUNT(*) FROM opportunities WHERE created_at >= '$thisMonthStart'")->fetchColumn();
+    $newLeadsThisMonth = (int)$pdo->query("SELECT COUNT(*) FROM leads WHERE created_at >= '$thisMonthStart'")->fetchColumn();
+
+    // Delivery tasks summary
+    $deliveryByStatus = $pdo->query("SELECT status, COUNT(*) as count FROM delivery_tasks GROUP BY status")->fetchAll();
+    $deliveryMap = [];
+    foreach ($deliveryByStatus as $row) { $deliveryMap[$row['status']] = (int)$row['count']; }
+
+    // Top sales (by opportunity count, private pool)
+    $topSales = $pdo->query("SELECT owner, COUNT(*) as opp_count, SUM(total_amount) as total_amount FROM opportunities WHERE owner != '' AND pool='private' GROUP BY owner ORDER BY opp_count DESC LIMIT 5")->fetchAll();
+
+    // Pending payments (opportunities in pending_payment status)
+    $pendingPayments = $pdo->query("SELECT o.id, o.name, o.total_amount, o.owner, c.name as customer_name FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id WHERE o.status = 'pending_payment' ORDER BY o.updated_at DESC LIMIT 5")->fetchAll();
+
     jsonResponse([
         'success' => true,
         'data' => [
@@ -528,6 +573,17 @@ function handleGetDashboard($pdo) {
             'totalRevenue' => $totalRevenue,
             'recentLeads' => $recentLeads,
             'recentActivities' => $recentActivities,
+            // Enhanced
+            'oppTotal' => $oppTotal,
+            'oppByStatus' => $oppStatusMap,
+            'oppByPool' => $oppPoolMap,
+            'monthlyRevenue' => $monthlyRevenue,
+            'newCustomersThisMonth' => (int)$newCustomersThisMonth,
+            'newOppsThisMonth' => (int)$newOppsThisMonth,
+            'newLeadsThisMonth' => (int)$newLeadsThisMonth,
+            'deliveryByStatus' => $deliveryMap,
+            'topSales' => $topSales,
+            'pendingPayments' => $pendingPayments,
         ],
     ]);
 }
