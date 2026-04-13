@@ -1972,7 +1972,7 @@ function handleCreateUser($pdo, $input) {
         $input['phone'] ?? '',
         $input['status'] ?? 'active',
         $input['lang'] ?? 'zh',
-        $input['team_id'] ?? 0,
+        intval($input['team_id'] ?? 0),
     ]);
 
     jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
@@ -2003,7 +2003,7 @@ function handleUpdateUser($pdo, $input) {
         $input['phone'] ?? '',
         $input['status'] ?? 'active',
         $input['lang'] ?? 'zh',
-        $input['team_id'] ?? 0,
+        intval($input['team_id'] ?? 0),
         $id,
     ]);
 
@@ -2182,15 +2182,18 @@ function handleCreateSalesTeam($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => '分组名称必填'], 400);
     }
 
-    $managerId = $input['manager_id'] ?? 0;
+    $managerId = intval($input['manager_id'] ?? 0);
     $notes = $input['notes'] ?? '';
     $status = $input['status'] ?? 'active';
 
-    $stmt = $pdo->prepare("INSERT INTO sales_teams (name, manager_id, notes, status) VALUES (?, ?, ?, ?)");
-    $stmt->execute([$name, $managerId, $notes, $status]);
-    $teamId = (int)$pdo->lastInsertId();
-
-    jsonResponse(['success' => true, 'id' => $teamId]);
+    try {
+        $stmt = $pdo->prepare("INSERT INTO sales_teams (name, manager_id, notes, status) VALUES (?, ?, ?, ?)");
+        $stmt->execute([$name, $managerId, $notes, $status]);
+        $teamId = (int)$pdo->lastInsertId();
+        jsonResponse(['success' => true, 'id' => $teamId]);
+    } catch (PDOException $e) {
+        jsonResponse(['success' => false, 'errorMessage' => 'DB error: ' . $e->getMessage()], 500);
+    }
 }
 
 function handleUpdateSalesTeam($pdo, $input) {
@@ -2204,7 +2207,7 @@ function handleUpdateSalesTeam($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => '分组名称必填'], 400);
     }
 
-    $managerId = $input['manager_id'] ?? 0;
+    $managerId = intval($input['manager_id'] ?? 0);
     $notes = $input['notes'] ?? '';
     $status = $input['status'] ?? 'active';
 
