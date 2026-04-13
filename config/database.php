@@ -464,6 +464,20 @@ class Database {
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )");
 
+        // Sales Teams (销售分组)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS sales_teams (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            manager_id INTEGER DEFAULT 0,
+            notes TEXT DEFAULT '',
+            status TEXT DEFAULT 'active',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+
+        // Migration: add team_id to users
+        try { $pdo->exec("ALTER TABLE users ADD COLUMN team_id INTEGER DEFAULT 0"); } catch (PDOException $e) {}
+
         // Check if data already seeded
         $count = $pdo->query("SELECT COUNT(*) FROM products")->fetchColumn();
         if ($count == 0) {

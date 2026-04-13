@@ -2,13 +2,14 @@ import {
   getPaymentAccounts, savePaymentAccount, deletePaymentAccount,
   getCustomerSources, saveCustomerSource, deleteCustomerSource,
   getChannels, getUsers, saveUser, deleteUser, resetUserPassword,
+  getSalesTeams, saveSalesTeam, deleteSalesTeam,
 } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDigit, ProFormDependency } from '@ant-design/pro-components';
-import { Button, message, Popconfirm, Tag, Card, Tabs, Upload } from 'antd';
-import { PlusOutlined, UploadOutlined } from '@ant-design/icons';
+import { Button, message, Popconfirm, Tag, Card, Tabs, Upload, Space, Tooltip } from 'antd';
+import { PlusOutlined, UploadOutlined, TeamOutlined, UserOutlined, CrownOutlined } from '@ant-design/icons';
 import { API_BASE_URL } from '@/services/config';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 const typeOptions = [
   { label: '人民币对公', value: 'rmb_public', color: 'blue' },
@@ -294,6 +295,11 @@ const UserManagementTab: React.FC = () => {
   const [currentRow, setCurrentRow] = useState<any>(undefined);
   const [pwdModalOpen, setPwdModalOpen] = useState(false);
   const [pwdUserId, setPwdUserId] = useState<number>(0);
+  const [teams, setTeams] = useState<any[]>([]);
+
+  useEffect(() => {
+    getSalesTeams().then((res) => setTeams(res.data || []));
+  }, []);
 
   const columns: ProColumns[] = [
     { title: '用户名', dataIndex: 'username', width: 120 },
@@ -305,6 +311,12 @@ const UserManagementTab: React.FC = () => {
         return <Tag color={opt?.color || 'default'}>{opt?.label || record.role}</Tag>;
       },
       valueEnum: Object.fromEntries(roleOptions.map((o) => [o.value, { text: o.label }])),
+    },
+    {
+      title: '所属分组', dataIndex: 'team_name', width: 120, search: false,
+      render: (_, record) => record.team_name
+        ? <Tag icon={<TeamOutlined />} color="purple">{record.team_name}</Tag>
+        : <span style={{ color: '#ccc' }}>-</span>,
     },
     { title: '邮箱', dataIndex: 'email', ellipsis: true, search: false },
     { title: '手机', dataIndex: 'phone', width: 130, search: false },
@@ -383,6 +395,12 @@ const UserManagementTab: React.FC = () => {
         )}
         <ProFormSelect name="role" label="角色" rules={[{ required: true }]}
           options={roleOptions.map((o) => ({ label: o.label, value: o.value }))} />
+        <ProFormSelect name="team_id" label="所属分组" placeholder="选择分组（可选）"
+          options={[
+            { label: '无分组', value: 0 },
+            ...teams.filter((t: any) => t.status === 'active').map((t: any) => ({ label: t.name, value: t.id })),
+          ]}
+        />
         <ProFormText name="email" label="邮箱" placeholder="邮箱地址" />
         <ProFormText name="phone" label="手机" placeholder="手机号码" />
         <ProFormSelect name="status" label="状态"
@@ -425,6 +443,133 @@ const UserManagementTab: React.FC = () => {
   );
 };
 
+// ==================== 销售分组 ====================
+const SalesTeamTab: React.FC = () => {
+  const actionRef = useRef<ActionType>();
+  const [modalOpen, setModalOpen] = useState(false);
+  const [currentRow, setCurrentRow] = useState<any>(undefined);
+  const [allUsers, setAllUsers] = useState<any[]>([]);
+
+  const loadUsers = async () => {
+    const res = await getUsers({ status: 'active' });
+    setAllUsers(res.data || []);
+  };
+
+  useEffect(() => { loadUsers(); }, []);
+
+  const managerOptions = allUsers
+    .filter((u: any) => u.role === 'sales_manager')
+    .map((u: any) => ({ label: `${u.name} (${u.username})`, value: u.id }));
+
+  const columns: ProColumns[] = [
+    { title: '分组名称', dataIndex: 'name', search: false, width: 150 },
+    {
+      title: '销售经理', dataIndex: 'manager_name', width: 130, search: false,
+      render: (_, record) => record.manager_name
+        ? <Tag icon={<CrownOutlined />} color="blue">{record.manager_name}</Tag>
+        : <Tag color="default">未指定</Tag>,
+    },
+    {
+      title: '组员', dataIndex: 'members', search: false,
+      render: (_, record) => {
+        const members = record.members || [];
+        if (members.length === 0) return <span style={{ color: '#999' }}>暂无成员，请在账户管理中分配</span>;
+        return (
+          <Space size={4} wrap>
+            {members.map((m: any) => (
+              <Tooltip key={m.id} title={m.role === 'sales_manager' ? '销售经理' : '销售'}>
+                <Tag
+                  icon={m.role === 'sales_manager' ? <CrownOutlined /> : <UserOutlined />}
+                  color={m.role === 'sales_manager' ? 'blue' : 'cyan'}
+                >
+                  {m.name}
+                </Tag>
+              </Tooltip>
+            ))}
+          </Space>
+        );
+      },
+    },
+    {
+      title: '人数', dataIndex: 'member_count', width: 70, search: false,
+      render: (_, record) => <Tag>{record.member_count || 0}人</Tag>,
+    },
+    {
+      title: '状态', dataIndex: 'status', width: 80, search: false,
+      render: (_, record) => (
+        <Tag color={record.status === 'active' ? 'green' : 'red'}>
+          {record.status === 'active' ? '启用' : '停用'}
+        </Tag>
+      ),
+    },
+    { title: '备注', dataIndex: 'notes', ellipsis: true, search: false },
+    {
+      title: '操作', valueType: 'option', width: 120,
+      render: (_, record) => [
+        <a key="edit" onClick={() => { setCurrentRow(record); setModalOpen(true); }}>编辑</a>,
+        <Popconfirm key="del" title="删除分组后，组内成员将变为无分组状态" onConfirm={async () => {
+          await deleteSalesTeam(record.id);
+          message.success('已删除');
+          actionRef.current?.reload();
+        }}>
+          <a style={{ color: 'red' }}>删除</a>
+        </Popconfirm>,
+      ],
+    },
+  ];
+
+  return (
+    <>
+      <ProTable
+        actionRef={actionRef}
+        rowKey="id"
+        columns={columns}
+        search={false}
+        request={async () => {
+          const res = await getSalesTeams();
+          return { data: res.data || [], total: (res.data || []).length, success: true };
+        }}
+        toolBarRender={() => [
+          <Button key="add" type="primary" icon={<PlusOutlined />}
+            onClick={() => { setCurrentRow(undefined); setModalOpen(true); }}>
+            新建分组
+          </Button>,
+        ]}
+        pagination={false}
+      />
+      <ModalForm
+        title={currentRow ? '编辑销售分组' : '新建销售分组'}
+        open={modalOpen}
+        onOpenChange={(open) => { if (!open) setCurrentRow(undefined); setModalOpen(open); }}
+        initialValues={currentRow || { status: 'active' }}
+        modalProps={{ destroyOnClose: true, width: 500, styles: { body: { paddingTop: 24 } } }}
+        grid={true}
+        rowProps={{ gutter: [24, 16] }}
+        colProps={{ span: 12 }}
+        onFinish={async (values) => {
+          const res = await saveSalesTeam({ ...values, id: currentRow?.id });
+          if (res.success) {
+            message.success('保存成功');
+            setModalOpen(false);
+            actionRef.current?.reload();
+            return true;
+          } else {
+            message.error(res.errorMessage || '保存失败');
+            return false;
+          }
+        }}
+      >
+        <ProFormText name="name" label="分组名称" rules={[{ required: true, message: '请输入分组名称' }]} placeholder="如：华南销售组" />
+        <ProFormSelect name="manager_id" label="销售经理" placeholder="选择销售经理"
+          options={managerOptions} />
+        <ProFormSelect name="status" label="状态"
+          options={[{ label: '启用', value: 'active' }, { label: '停用', value: 'inactive' }]} />
+        <ProFormTextArea colProps={{ span: 24 }} name="notes" label="备注" />
+      </ModalForm>
+    </>
+  );
+};
+
 // ==================== 主页面 ====================
 const Settings: React.FC = () => {
   return (
@@ -433,6 +578,7 @@ const Settings: React.FC = () => {
         defaultActiveKey="users"
         items={[
           { key: 'users', label: '账户管理', children: <UserManagementTab /> },
+          { key: 'teams', label: '销售分组', children: <SalesTeamTab /> },
           { key: 'payment', label: '收款账户', children: <PaymentAccountTab /> },
           { key: 'source', label: '客户来源', children: <CustomerSourceTab /> },
         ]}

@@ -222,3 +222,14 @@ export async function deleteDeliveryTask(id: number) {
 export async function updateOpportunityStage(data: { id: number; stage: string }) {
   return request('', { method: 'POST', params: { action: 'updateOpportunityStage' }, data });
 }
+
+// Sales Teams
+export async function getSalesTeams() {
+  return request('', { params: { action: 'getSalesTeams' } });
+}
+export async function saveSalesTeam(data: any) {
+  return request('', { method: 'POST', params: { action: data.id ? 'updateSalesTeam' : 'createSalesTeam' }, data });
+}
+export async function deleteSalesTeam(id: number) {
+  return request('', { method: 'POST', params: { action: 'deleteSalesTeam' }, data: { id } });
+}

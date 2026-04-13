@@ -192,6 +192,18 @@ declare namespace API {
     created_at: string;
   }
 
+  interface SalesTeam {
+    id: number;
+    name: string;
+    manager_id: number;
+    manager_name?: string;
+    member_count?: number;
+    members?: { id: number; name: string; role: string; username: string }[];
+    notes: string;
+    status: string;
+    created_at: string;
+  }
+
   interface OpportunityPayment {
     id: number;
     opportunity_id: number;

@@ -157,6 +157,20 @@ try {
             handleResetPassword($pdo, $input);
             break;
 
+        // --- Sales Teams ---
+        case 'getSalesTeams':
+            handleGetSalesTeams($pdo);
+            break;
+        case 'createSalesTeam':
+            handleCreateSalesTeam($pdo, $input);
+            break;
+        case 'updateSalesTeam':
+            handleUpdateSalesTeam($pdo, $input);
+            break;
+        case 'deleteSalesTeam':
+            handleDeleteSalesTeam($pdo, $input);
+            break;
+
         // --- Dashboard ---
         case 'getDashboard':
             handleGetDashboard($pdo);
@@ -1007,7 +1021,7 @@ function handleGetTransferLogs($pdo) {
 }
 
 function handleGetSalesUsers($pdo) {
-    $stmt = $pdo->query("SELECT id, name, role FROM users WHERE status='active' ORDER BY name");
+    $stmt = $pdo->query("SELECT u.id, u.name, u.role, u.team_id, t.name as team_name FROM users u LEFT JOIN sales_teams t ON u.team_id = t.id WHERE u.status='active' ORDER BY u.name");
     $data = $stmt->fetchAll();
     jsonResponse(['success' => true, 'data' => $data]);
 }
@@ -1900,25 +1914,27 @@ function handleGetUsers($pdo) {
     $status = $_GET['status'] ?? '';
     $keyword = $_GET['keyword'] ?? '';
 
-    $sql = "SELECT id, username, name, role, email, phone, status, lang, created_at FROM users WHERE 1=1";
+    $sql = "SELECT u.id, u.username, u.name, u.role, u.email, u.phone, u.status, u.lang, u.team_id, u.created_at,
+            t.name as team_name
+            FROM users u LEFT JOIN sales_teams t ON u.team_id = t.id WHERE 1=1";
     $params = [];
 
     if ($role) {
-        $sql .= " AND role = ?";
+        $sql .= " AND u.role = ?";
         $params[] = $role;
     }
     if ($status) {
-        $sql .= " AND status = ?";
+        $sql .= " AND u.status = ?";
         $params[] = $status;
     }
     if ($keyword) {
-        $sql .= " AND (name LIKE ? OR username LIKE ? OR email LIKE ?)";
+        $sql .= " AND (u.name LIKE ? OR u.username LIKE ? OR u.email LIKE ?)";
         $params[] = "%$keyword%";
         $params[] = "%$keyword%";
         $params[] = "%$keyword%";
     }
 
-    $sql .= " ORDER BY id ASC";
+    $sql .= " ORDER BY u.id ASC";
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
@@ -1946,7 +1962,7 @@ function handleCreateUser($pdo, $input) {
 
     $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
 
-    $stmt = $pdo->prepare("INSERT INTO users (username, password, name, role, email, phone, status, lang) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt = $pdo->prepare("INSERT INTO users (username, password, name, role, email, phone, status, lang, team_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
     $stmt->execute([
         $username,
         $hashedPassword,
@@ -1956,6 +1972,7 @@ function handleCreateUser($pdo, $input) {
         $input['phone'] ?? '',
         $input['status'] ?? 'active',
         $input['lang'] ?? 'zh',
+        $input['team_id'] ?? 0,
     ]);
 
     jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
@@ -1977,7 +1994,7 @@ function handleUpdateUser($pdo, $input) {
         }
     }
 
-    $stmt = $pdo->prepare("UPDATE users SET username=?, name=?, role=?, email=?, phone=?, status=?, lang=? WHERE id=?");
+    $stmt = $pdo->prepare("UPDATE users SET username=?, name=?, role=?, email=?, phone=?, status=?, lang=?, team_id=? WHERE id=?");
     $stmt->execute([
         $username,
         $input['name'] ?? '',
@@ -1986,6 +2003,7 @@ function handleUpdateUser($pdo, $input) {
         $input['phone'] ?? '',
         $input['status'] ?? 'active',
         $input['lang'] ?? 'zh',
+        $input['team_id'] ?? 0,
         $id,
     ]);
 
@@ -2132,6 +2150,80 @@ function handleDeleteDeliveryTask($pdo, $input) {
     }
 
     $stmt = $pdo->prepare("DELETE FROM delivery_tasks WHERE id = ?");
+    $stmt->execute([$id]);
+
+    jsonResponse(['success' => true]);
+}
+
+// ==================== Sales Teams ====================
+
+function handleGetSalesTeams($pdo) {
+    $sql = "SELECT t.*, m.name as manager_name,
+            (SELECT COUNT(*) FROM users u WHERE u.team_id = t.id AND u.status = 'active') as member_count
+            FROM sales_teams t
+            LEFT JOIN users m ON t.manager_id = m.id
+            ORDER BY t.id ASC";
+    $stmt = $pdo->query($sql);
+    $teams = $stmt->fetchAll();
+
+    // For each team, get members
+    foreach ($teams as &$team) {
+        $mStmt = $pdo->prepare("SELECT id, name, role, username FROM users WHERE team_id = ? AND status = 'active' ORDER BY role DESC, name ASC");
+        $mStmt->execute([$team['id']]);
+        $team['members'] = $mStmt->fetchAll();
+    }
+
+    jsonResponse(['success' => true, 'data' => $teams]);
+}
+
+function handleCreateSalesTeam($pdo, $input) {
+    $name = $input['name'] ?? '';
+    if (!$name) {
+        jsonResponse(['success' => false, 'errorMessage' => '分组名称必填'], 400);
+    }
+
+    $managerId = $input['manager_id'] ?? 0;
+    $notes = $input['notes'] ?? '';
+    $status = $input['status'] ?? 'active';
+
+    $stmt = $pdo->prepare("INSERT INTO sales_teams (name, manager_id, notes, status) VALUES (?, ?, ?, ?)");
+    $stmt->execute([$name, $managerId, $notes, $status]);
+    $teamId = (int)$pdo->lastInsertId();
+
+    jsonResponse(['success' => true, 'id' => $teamId]);
+}
+
+function handleUpdateSalesTeam($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
+    }
+
+    $name = $input['name'] ?? '';
+    if (!$name) {
+        jsonResponse(['success' => false, 'errorMessage' => '分组名称必填'], 400);
+    }
+
+    $managerId = $input['manager_id'] ?? 0;
+    $notes = $input['notes'] ?? '';
+    $status = $input['status'] ?? 'active';
+
+    $stmt = $pdo->prepare("UPDATE sales_teams SET name=?, manager_id=?, notes=?, status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt->execute([$name, $managerId, $notes, $status, $id]);
+
+    jsonResponse(['success' => true]);
+}
+
+function handleDeleteSalesTeam($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
+    }
+
+    // Clear team_id for all members of this team
+    $pdo->prepare("UPDATE users SET team_id = 0 WHERE team_id = ?")->execute([$id]);
+
+    $stmt = $pdo->prepare("DELETE FROM sales_teams WHERE id = ?");
     $stmt->execute([$id]);
 
     jsonResponse(['success' => true]);
