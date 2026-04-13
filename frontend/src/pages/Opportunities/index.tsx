@@ -849,6 +849,23 @@ const Opportunities: React.FC = () => {
                           <List.Item
                             actions={[
                               <a key="preview" onClick={() => { setReceiptPreviewData(p); setReceiptPreviewOpen(true); }}>预览</a>,
+                              p.billing_company ? (
+                                <a key="billing" onClick={() => {
+                                  Modal.info({
+                                    title: '开票信息',
+                                    width: 500,
+                                    content: (
+                                      <Descriptions column={1} size="small" style={{ marginTop: 16 }}>
+                                        <Descriptions.Item label="公司抬头">{p.billing_company || '-'}</Descriptions.Item>
+                                        <Descriptions.Item label="税号">{p.billing_tax_number || '-'}</Descriptions.Item>
+                                        <Descriptions.Item label="公司地址">{p.billing_address || '-'}</Descriptions.Item>
+                                        <Descriptions.Item label="公司电话">{p.billing_phone || '-'}</Descriptions.Item>
+                                        <Descriptions.Item label="开户行及账号">{p.billing_bank_info || '-'}</Descriptions.Item>
+                                      </Descriptions>
+                                    ),
+                                  });
+                                }}>开票信息</a>
+                              ) : null,
                               <Popconfirm key="del" title="确认删除该收据?" onConfirm={async () => {
                                 await deleteOpportunityPayment(p.id);
                                 message.success('已删除');
@@ -856,7 +873,7 @@ const Opportunities: React.FC = () => {
                               }}>
                                 <a style={{ color: 'red' }}>删除</a>
                               </Popconfirm>,
-                            ]}
+                            ].filter(Boolean)}
                           >
                             <div style={{ width: '100%' }}>
                               <Descriptions column={3} size="small" style={{ width: '100%' }}>
