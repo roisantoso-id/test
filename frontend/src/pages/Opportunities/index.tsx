@@ -423,7 +423,7 @@ const Opportunities: React.FC = () => {
       width: poolTab === 'public' ? 200 : 180,
       render: (_, record) => (
         <Space>
-          {poolTab === 'public' && (
+          {poolTab === 'public' && currentUser?.role && ['sales', 'sales_manager'].includes(currentUser.role) && (
             <a onClick={async () => {
               await claimOpportunity(record.id);
               message.success('认领成功');

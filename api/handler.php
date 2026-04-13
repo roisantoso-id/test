@@ -929,6 +929,11 @@ function handleClaimOpportunity($pdo, $input) {
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
+    // 只有销售和销售经理可以认领
+    $role = getCurrentUserRole($pdo);
+    if (!in_array($role, ['sales', 'sales_manager'])) {
+        jsonResponse(['success' => false, 'errorMessage' => '只有销售和销售经理可以认领商机'], 403);
+    }
     $currentUserName = getCurrentUserName($pdo);
     if (!$currentUserName) {
         jsonResponse(['success' => false, 'errorMessage' => 'Unauthorized'], 401);
