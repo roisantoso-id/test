@@ -3,7 +3,111 @@ import { LockOutlined, UserOutlined } from '@ant-design/icons';
 import { LoginForm, ProFormText } from '@ant-design/pro-components';
 import { useModel, useIntl, history } from '@umijs/max';
 import { message } from 'antd';
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+
+/** Animated tech background using Canvas */
+const TechBackground: React.FC = () => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let animId = 0;
+    let w = 0;
+    let h = 0;
+
+    // Particles
+    interface Particle {
+      x: number; y: number; vx: number; vy: number; r: number; opacity: number;
+    }
+    const particles: Particle[] = [];
+    const PARTICLE_COUNT = 60;
+
+    const resize = () => {
+      w = canvas.width = canvas.offsetWidth * (window.devicePixelRatio || 1);
+      h = canvas.height = canvas.offsetHeight * (window.devicePixelRatio || 1);
+      ctx.scale(window.devicePixelRatio || 1, window.devicePixelRatio || 1);
+    };
+
+    const init = () => {
+      resize();
+      const cw = canvas.offsetWidth;
+      const ch = canvas.offsetHeight;
+      particles.length = 0;
+      for (let i = 0; i < PARTICLE_COUNT; i++) {
+        particles.push({
+          x: Math.random() * cw,
+          y: Math.random() * ch,
+          vx: (Math.random() - 0.5) * 0.5,
+          vy: (Math.random() - 0.5) * 0.5,
+          r: Math.random() * 2 + 1,
+          opacity: Math.random() * 0.4 + 0.1,
+        });
+      }
+    };
+
+    const draw = () => {
+      const cw = canvas.offsetWidth;
+      const ch = canvas.offsetHeight;
+      ctx.clearRect(0, 0, cw, ch);
+
+      // Draw connecting lines
+      for (let i = 0; i < particles.length; i++) {
+        for (let j = i + 1; j < particles.length; j++) {
+          const dx = particles[i].x - particles[j].x;
+          const dy = particles[i].y - particles[j].y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist < 150) {
+            const alpha = (1 - dist / 150) * 0.15;
+            ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
+            ctx.lineWidth = 0.5;
+            ctx.beginPath();
+            ctx.moveTo(particles[i].x, particles[i].y);
+            ctx.lineTo(particles[j].x, particles[j].y);
+            ctx.stroke();
+          }
+        }
+      }
+
+      // Draw particles
+      for (const p of particles) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255,255,255,${p.opacity})`;
+        ctx.fill();
+
+        // Move
+        p.x += p.vx;
+        p.y += p.vy;
+
+        // Bounce
+        if (p.x < 0 || p.x > cw) p.vx *= -1;
+        if (p.y < 0 || p.y > ch) p.vy *= -1;
+      }
+
+      animId = requestAnimationFrame(draw);
+    };
+
+    init();
+    draw();
+    window.addEventListener('resize', () => { resize(); });
+
+    return () => {
+      cancelAnimationFrame(animId);
+      window.removeEventListener('resize', resize);
+    };
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }}
+    />
+  );
+};
 
 const Login: React.FC = () => {
   const { setInitialState } = useModel('@@initialState');
@@ -43,36 +147,49 @@ const Login: React.FC = () => {
         position: 'relative',
         overflow: 'hidden',
       }}>
-        {/* Decorative circles */}
+        {/* Animated tech background */}
+        <TechBackground />
+
+        {/* Floating gradient orbs */}
         <div style={{
-          position: 'absolute',
-          top: -100,
-          left: -100,
-          width: 400,
-          height: 400,
-          borderRadius: '50%',
-          background: 'rgba(255,255,255,0.03)',
+          position: 'absolute', top: -80, left: -80,
+          width: 350, height: 350, borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(100,180,255,0.12) 0%, transparent 70%)',
+          animation: 'floatOrb1 12s ease-in-out infinite',
         }} />
         <div style={{
-          position: 'absolute',
-          bottom: -150,
-          right: -150,
-          width: 500,
-          height: 500,
-          borderRadius: '50%',
-          background: 'rgba(255,255,255,0.03)',
+          position: 'absolute', bottom: -120, right: -100,
+          width: 450, height: 450, borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(0,200,255,0.08) 0%, transparent 70%)',
+          animation: 'floatOrb2 15s ease-in-out infinite',
         }} />
         <div style={{
-          position: 'absolute',
-          top: '30%',
-          right: -50,
-          width: 200,
-          height: 200,
-          borderRadius: '50%',
-          background: 'rgba(255,255,255,0.02)',
+          position: 'absolute', top: '40%', right: -30,
+          width: 200, height: 200, borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(120,140,255,0.1) 0%, transparent 70%)',
+          animation: 'floatOrb3 10s ease-in-out infinite',
         }} />
 
-        <div style={{ textAlign: 'center', zIndex: 1, padding: '0 40px' }}>
+        <style>{`
+          @keyframes floatOrb1 {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            50% { transform: translate(30px, 40px) scale(1.1); }
+          }
+          @keyframes floatOrb2 {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            50% { transform: translate(-40px, -30px) scale(1.08); }
+          }
+          @keyframes floatOrb3 {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            50% { transform: translate(-20px, 30px) scale(1.15); }
+          }
+          @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+          }
+        `}</style>
+
+        <div style={{ textAlign: 'center', zIndex: 1, padding: '0 40px', animation: 'fadeInUp 0.8s ease-out' }}>
           <img
             src="/bantu_logo.png"
             alt="Bantu Logo"
