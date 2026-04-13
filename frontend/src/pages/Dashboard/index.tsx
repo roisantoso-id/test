@@ -11,20 +11,6 @@ import React from 'react';
 
 const { Text, Title } = Typography;
 
-const statusLabels: Record<string, { label: string; color: string }> = {
-  developing: { label: '开发中', color: '#1890ff' },
-  delivering: { label: '交付中', color: '#faad14' },
-  pending_payment: { label: '待收尾款', color: '#fa8c16' },
-  completed: { label: '已完结', color: '#52c41a' },
-};
-
-const deliveryLabels: Record<string, { label: string; color: string }> = {
-  pending: { label: '待分配', color: 'default' },
-  assigned: { label: '已分配', color: 'processing' },
-  in_progress: { label: '进行中', color: 'warning' },
-  completed: { label: '已完成', color: 'success' },
-};
-
 const Dashboard: React.FC = () => {
   const intl = useIntl();
   const { data, loading } = useRequest(getDashboardStats);
@@ -40,6 +26,20 @@ const Dashboard: React.FC = () => {
   const pendingPayments = stats?.pendingPayments || [];
   const maxMonthly = Math.max(...monthlyRevenue.map((m: any) => m.amount), 1);
 
+  const statusLabels: Record<string, { label: string; color: string }> = {
+    developing: { label: intl.formatMessage({ id: 'dashboard.developing' }), color: '#1890ff' },
+    delivering: { label: intl.formatMessage({ id: 'dashboard.delivering' }), color: '#faad14' },
+    pending_payment: { label: intl.formatMessage({ id: 'dashboard.pendingPayment' }), color: '#fa8c16' },
+    completed: { label: intl.formatMessage({ id: 'dashboard.completed' }), color: '#52c41a' },
+  };
+
+  const deliveryLabels: Record<string, { label: string; color: string }> = {
+    pending: { label: intl.formatMessage({ id: 'dashboard.tasksPending' }), color: 'default' },
+    assigned: { label: intl.formatMessage({ id: 'dashboard.tasksAssigned' }), color: 'processing' },
+    in_progress: { label: intl.formatMessage({ id: 'dashboard.tasksInProgress' }), color: 'warning' },
+    completed: { label: intl.formatMessage({ id: 'dashboard.tasksCompleted' }), color: 'success' },
+  };
+
   return (
     <div>
       {/* Row 1: Key Stats */}
@@ -48,7 +48,7 @@ const Dashboard: React.FC = () => {
           <Card hoverable bodyStyle={{ padding: '20px 24px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
-                <Text type="secondary" style={{ fontSize: 13 }}>商机总数</Text>
+                <Text type="secondary" style={{ fontSize: 13 }}>{intl.formatMessage({ id: 'dashboard.oppTotal' })}</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: '#1890ff' }}>{oppTotal}</Title>
               </div>
               <div style={{ width: 48, height: 48, borderRadius: 12, background: '#e6f4ff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -56,8 +56,8 @@ const Dashboard: React.FC = () => {
               </div>
             </div>
             <div style={{ marginTop: 12, display: 'flex', gap: 8 }}>
-              <Tag color="blue">{oppByStatus.developing || 0} 开发中</Tag>
-              <Tag color="orange">{oppByStatus.delivering || 0} 交付中</Tag>
+              <Tag color="blue">{oppByStatus.developing || 0} {intl.formatMessage({ id: 'dashboard.developing' })}</Tag>
+              <Tag color="orange">{oppByStatus.delivering || 0} {intl.formatMessage({ id: 'dashboard.delivering' })}</Tag>
             </div>
           </Card>
         </Col>
@@ -65,7 +65,7 @@ const Dashboard: React.FC = () => {
           <Card hoverable bodyStyle={{ padding: '20px 24px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
-                <Text type="secondary" style={{ fontSize: 13 }}>客户总数</Text>
+                <Text type="secondary" style={{ fontSize: 13 }}>{intl.formatMessage({ id: 'dashboard.customerTotal' })}</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: '#722ed1' }}>{stats?.customerCount || 0}</Title>
               </div>
               <div style={{ width: 48, height: 48, borderRadius: 12, background: '#f9f0ff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -73,7 +73,7 @@ const Dashboard: React.FC = () => {
               </div>
             </div>
             <div style={{ marginTop: 12 }}>
-              <Tag icon={<UserAddOutlined />} color="purple">本月新增 {stats?.newCustomersThisMonth || 0}</Tag>
+              <Tag icon={<UserAddOutlined />} color="purple">{intl.formatMessage({ id: 'dashboard.newThisMonth' })} {stats?.newCustomersThisMonth || 0}</Tag>
             </div>
           </Card>
         </Col>
@@ -81,7 +81,7 @@ const Dashboard: React.FC = () => {
           <Card hoverable bodyStyle={{ padding: '20px 24px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
-                <Text type="secondary" style={{ fontSize: 13 }}>线索总数</Text>
+                <Text type="secondary" style={{ fontSize: 13 }}>{intl.formatMessage({ id: 'dashboard.leadTotal' })}</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: '#13c2c2' }}>{stats?.leadCount || 0}</Title>
               </div>
               <div style={{ width: 48, height: 48, borderRadius: 12, background: '#e6fffb', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -89,7 +89,7 @@ const Dashboard: React.FC = () => {
               </div>
             </div>
             <div style={{ marginTop: 12 }}>
-              <Tag icon={<RiseOutlined />} color="cyan">本月新增 {stats?.newLeadsThisMonth || 0}</Tag>
+              <Tag icon={<RiseOutlined />} color="cyan">{intl.formatMessage({ id: 'dashboard.newThisMonth' })} {stats?.newLeadsThisMonth || 0}</Tag>
             </div>
           </Card>
         </Col>
@@ -97,7 +97,7 @@ const Dashboard: React.FC = () => {
           <Card hoverable bodyStyle={{ padding: '20px 24px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
-                <Text type="secondary" style={{ fontSize: 13 }}>总收入</Text>
+                <Text type="secondary" style={{ fontSize: 13 }}>{intl.formatMessage({ id: 'dashboard.totalRevenue' })}</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: '#faad14' }}>
                   {((stats?.totalRevenue || 0) / 1000000).toFixed(1)}M
                 </Title>
@@ -116,7 +116,7 @@ const Dashboard: React.FC = () => {
       {/* Row 2: Pipeline + Revenue Trend */}
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col xs={24} lg={10}>
-          <ProCard title={<><FundProjectionScreenOutlined /> 商机管道</>} bordered bodyStyle={{ padding: '16px 24px' }}>
+          <ProCard title={<><FundProjectionScreenOutlined /> {intl.formatMessage({ id: 'dashboard.oppPipeline' })}</>} bordered bodyStyle={{ padding: '16px 24px' }}>
             {Object.entries(statusLabels).map(([key, { label, color }]) => {
               const count = oppByStatus[key] || 0;
               const pct = oppTotal > 0 ? Math.round((count / oppTotal) * 100) : 0;
@@ -131,17 +131,17 @@ const Dashboard: React.FC = () => {
               );
             })}
             <div style={{ borderTop: '1px solid #f0f0f0', paddingTop: 12, marginTop: 4, display: 'flex', justifyContent: 'space-between' }}>
-              <Text type="secondary">公海商机</Text>
+              <Text type="secondary">{intl.formatMessage({ id: 'dashboard.publicPool' })}</Text>
               <Tag color="blue">{stats?.oppByPool?.public || 0}</Tag>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
-              <Text type="secondary">私海商机</Text>
+              <Text type="secondary">{intl.formatMessage({ id: 'dashboard.privatePool' })}</Text>
               <Tag color="green">{stats?.oppByPool?.private || 0}</Tag>
             </div>
           </ProCard>
         </Col>
         <Col xs={24} lg={14}>
-          <ProCard title={<><DollarOutlined /> 近6个月收入趋势</>} bordered bodyStyle={{ padding: '16px 24px' }}>
+          <ProCard title={<><DollarOutlined /> {intl.formatMessage({ id: 'dashboard.revenueTrend' })}</>} bordered bodyStyle={{ padding: '16px 24px' }}>
             <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, height: 180 }}>
               {monthlyRevenue.map((m: any, i: number) => {
                 const h = maxMonthly > 0 ? Math.max((m.amount / maxMonthly) * 160, 4) : 4;
@@ -163,7 +163,7 @@ const Dashboard: React.FC = () => {
                         transition: 'height 0.5s ease',
                       }} />
                       <Text style={{ fontSize: 11, color: '#999', marginTop: 6 }}>
-                        {m.month.slice(5)}月
+                        {m.month.slice(5)}{intl.formatMessage({ id: 'dashboard.month' })}
                       </Text>
                     </div>
                   </Tooltip>
@@ -177,7 +177,7 @@ const Dashboard: React.FC = () => {
       {/* Row 3: Delivery + Top Sales + Pending */}
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col xs={24} lg={8}>
-          <ProCard title={<><CarryOutOutlined /> 交付任务</>} bordered bodyStyle={{ padding: '16px 24px' }}>
+          <ProCard title={<><CarryOutOutlined /> {intl.formatMessage({ id: 'dashboard.deliveryTasks' })}</>} bordered bodyStyle={{ padding: '16px 24px' }}>
             {Object.entries(deliveryLabels).map(([key, { label, color }]) => {
               const count = deliveryByStatus[key] || 0;
               return (
@@ -189,15 +189,15 @@ const Dashboard: React.FC = () => {
             })}
             <div style={{ textAlign: 'center', marginTop: 12 }}>
               <Text type="secondary" style={{ fontSize: 12 }}>
-                合计 {Object.values(deliveryByStatus).reduce((a: number, b: number) => a + b, 0)} 个任务
+                {intl.formatMessage({ id: 'dashboard.totalTasks' }, { count: Object.values(deliveryByStatus).reduce((a: number, b: number) => a + b, 0) })}
               </Text>
             </div>
           </ProCard>
         </Col>
         <Col xs={24} lg={8}>
-          <ProCard title={<><TrophyOutlined /> 销售排行（商机数）</>} bordered bodyStyle={{ padding: '16px 24px' }}>
+          <ProCard title={<><TrophyOutlined /> {intl.formatMessage({ id: 'dashboard.salesRanking' })}</>} bordered bodyStyle={{ padding: '16px 24px' }}>
             {topSales.length === 0 ? (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无数据" />
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={intl.formatMessage({ id: 'common.noData' })} />
             ) : (
               topSales.map((s: any, i: number) => {
                 const medals = ['#FFD700', '#C0C0C0', '#CD7F32'];
@@ -217,7 +217,7 @@ const Dashboard: React.FC = () => {
                     </div>
                     <div style={{ textAlign: 'right' }}>
                       <Text strong>{s.opp_count}</Text>
-                      <Text type="secondary" style={{ fontSize: 11, marginLeft: 4 }}>单</Text>
+                      <Text type="secondary" style={{ fontSize: 11, marginLeft: 4 }}>{intl.formatMessage({ id: 'dashboard.deals' })}</Text>
                     </div>
                   </div>
                 );
@@ -226,9 +226,9 @@ const Dashboard: React.FC = () => {
           </ProCard>
         </Col>
         <Col xs={24} lg={8}>
-          <ProCard title={<><AlertOutlined style={{ color: '#fa8c16' }} /> 待收尾款</>} bordered bodyStyle={{ padding: '16px 24px' }}>
+          <ProCard title={<><AlertOutlined style={{ color: '#fa8c16' }} /> {intl.formatMessage({ id: 'dashboard.pendingPayments' })}</>} bordered bodyStyle={{ padding: '16px 24px' }}>
             {pendingPayments.length === 0 ? (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无待收尾款" />
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={intl.formatMessage({ id: 'dashboard.noPendingPayments' })} />
             ) : (
               pendingPayments.map((p: any) => (
                 <div key={p.id} style={{ padding: '8px 0', borderBottom: '1px solid #fafafa' }}>
