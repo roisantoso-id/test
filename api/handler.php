@@ -211,6 +211,9 @@ try {
         case 'uploadFile':
             handleUploadFile($pdo, $input);
             break;
+        case 'uploadQrCode':
+            handleUploadQrCode();
+            break;
         case 'getOpportunityFiles':
             handleGetOpportunityFiles($pdo);
             break;
@@ -1296,6 +1299,48 @@ function handleUploadFile($pdo, $input) {
     ]);
 }
 
+function handleUploadQrCode() {
+    if (empty($_FILES['file'])) {
+        jsonResponse(['success' => false, 'errorMessage' => 'No file uploaded'], 400);
+    }
+
+    $file = $_FILES['file'];
+    if ($file['error'] !== UPLOAD_ERR_OK) {
+        jsonResponse(['success' => false, 'errorMessage' => 'File upload error: ' . $file['error']], 400);
+    }
+
+    // Validate image type
+    $allowedTypes = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+    if (!in_array($file['type'], $allowedTypes)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅支持 PNG/JPG/GIF/WEBP 图片格式'], 400);
+    }
+
+    // Create upload directory
+    $uploadDir = __DIR__ . '/../data/uploads/qrcode';
+    if (!is_dir($uploadDir)) {
+        mkdir($uploadDir, 0755, true);
+    }
+
+    // Generate unique filename
+    $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
+    $uniqueName = 'qr_' . time() . '_' . mt_rand(1000, 9999) . '.' . $ext;
+    $filePath = $uploadDir . '/' . $uniqueName;
+
+    if (!move_uploaded_file($file['tmp_name'], $filePath)) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Failed to save file'], 500);
+    }
+
+    $relativePath = 'data/uploads/qrcode/' . $uniqueName;
+
+    jsonResponse([
+        'success' => true,
+        'data' => [
+            'url' => '/api/' . $relativePath,
+            'path' => $relativePath,
+        ],
+    ]);
+}
+
 function handleGetOpportunityFiles($pdo) {
     $opportunityId = $_GET['opportunity_id'] ?? 0;
     if (!$opportunityId) {
@@ -1587,7 +1632,7 @@ function handleGetPaymentAccounts($pdo) {
 }
 
 function handleCreatePaymentAccount($pdo, $input) {
-    $stmt = $pdo->prepare("INSERT INTO payment_accounts (type, company_name, bank_name, account_number, account_name, branch, notes, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt = $pdo->prepare("INSERT INTO payment_accounts (type, company_name, bank_name, account_number, account_name, branch, qr_code_url, notes, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
     $stmt->execute([
         $input['type'] ?? '',
         $input['company_name'] ?? '',
@@ -1595,6 +1640,7 @@ function handleCreatePaymentAccount($pdo, $input) {
         $input['account_number'] ?? '',
         $input['account_name'] ?? '',
         $input['branch'] ?? '',
+        $input['qr_code_url'] ?? '',
         $input['notes'] ?? '',
         $input['status'] ?? 'active',
     ]);
@@ -1608,7 +1654,7 @@ function handleUpdatePaymentAccount($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
 
-    $stmt = $pdo->prepare("UPDATE payment_accounts SET type=?, company_name=?, bank_name=?, account_number=?, account_name=?, branch=?, notes=?, status=? WHERE id=?");
+    $stmt = $pdo->prepare("UPDATE payment_accounts SET type=?, company_name=?, bank_name=?, account_number=?, account_name=?, branch=?, qr_code_url=?, notes=?, status=? WHERE id=?");
     $stmt->execute([
         $input['type'] ?? '',
         $input['company_name'] ?? '',
@@ -1616,6 +1662,7 @@ function handleUpdatePaymentAccount($pdo, $input) {
         $input['account_number'] ?? '',
         $input['account_name'] ?? '',
         $input['branch'] ?? '',
+        $input['qr_code_url'] ?? '',
         $input['notes'] ?? '',
         $input['status'] ?? 'active',
         $id,

@@ -168,12 +168,13 @@ declare namespace API {
 
   interface PaymentAccount {
     id: number;
-    type: string; // rmb_public, rmb_private, idr_public, idr_private
+    type: string; // rmb_public, rmb_private, idr_public, idr_private, rmb_qr, idr_qr
     company_name: string;
     bank_name: string;
     account_number: string;
     account_name: string;
     branch: string;
+    qr_code_url: string;
     notes: string;
     status: string;
     created_at: string;

@@ -40,6 +40,8 @@ const paymentMethodLabels: Record<string, string> = {
   rmb_private: '人民币对私',
   idr_public: '印尼盾对公',
   idr_private: '印尼盾对私',
+  rmb_qr: '人民币二维码',
+  idr_qr: '印尼盾二维码',
 };
 
 const Opportunities: React.FC = () => {
@@ -583,8 +585,10 @@ const Opportunities: React.FC = () => {
                         <Radio.Group onChange={(e) => setSelectedMethod(e.target.value)}>
                           <Radio.Button value="rmb_public" disabled={quotationCurrency === 'IDR'}>人民币对公</Radio.Button>
                           <Radio.Button value="rmb_private" disabled={quotationCurrency === 'IDR'}>人民币对私</Radio.Button>
+                          <Radio.Button value="rmb_qr" disabled={quotationCurrency === 'IDR'}>人民币二维码</Radio.Button>
                           <Radio.Button value="idr_public" disabled={quotationCurrency === 'CNY'}>印尼盾对公</Radio.Button>
                           <Radio.Button value="idr_private" disabled={quotationCurrency === 'CNY'}>印尼盾对私</Radio.Button>
+                          <Radio.Button value="idr_qr" disabled={quotationCurrency === 'CNY'}>印尼盾二维码</Radio.Button>
                         </Radio.Group>
                       </Form.Item>
                       <Form.Item name="payment_ratio" label="付款比例" rules={[{ required: true }]}>
@@ -620,12 +624,26 @@ const Opportunities: React.FC = () => {
                           <Select placeholder="选择收款账户">
                             {filteredAccounts.map((a) => (
                               <Select.Option key={a.id} value={a.id}>
-                                {a.company_name} - {a.bank_name} ({a.account_number})
+                                {(selectedMethod === 'rmb_qr' || selectedMethod === 'idr_qr')
+                                  ? `${a.company_name} - ${a.account_name || '二维码'}`
+                                  : `${a.company_name} - ${a.bank_name} (${a.account_number})`}
                               </Select.Option>
                             ))}
                           </Select>
                         </Form.Item>
                       )}
+                      <Form.Item shouldUpdate={(prev, cur) => prev.account_id !== cur.account_id} noStyle>
+                        {() => {
+                          const accId = paymentForm.getFieldValue('account_id');
+                          const acc = paymentAccounts.find((a) => a.id === accId);
+                          if (!acc?.qr_code_url) return null;
+                          return (
+                            <Form.Item label="收款二维码">
+                              <img src={acc.qr_code_url} alt="收款二维码" style={{ maxWidth: 200, border: '1px solid #eee', borderRadius: 8, padding: 4 }} />
+                            </Form.Item>
+                          );
+                        }}
+                      </Form.Item>
                       {selectedMethod === 'rmb_public' && (
                         <>
                           <Divider>客户开票信息</Divider>
@@ -681,17 +699,21 @@ const Opportunities: React.FC = () => {
                             ]}
                           >
                             <div style={{ width: '100%' }}>
-                              <Descriptions column={2} size="small" style={{ width: '100%' }}>
+                              <Descriptions column={3} size="small" style={{ width: '100%' }}>
                                 <Descriptions.Item label="付款方式">{paymentMethodLabels[p.payment_method]}</Descriptions.Item>
-                                <Descriptions.Item label="比例">{p.payment_ratio}</Descriptions.Item>
                                 <Descriptions.Item label="金额">{quotationCurrency === 'CNY' ? '¥' : 'Rp'} {p.amount?.toLocaleString()}</Descriptions.Item>
+                                <Descriptions.Item label="时间">{p.created_at}</Descriptions.Item>
+                                <Descriptions.Item label="收款账户">
+                                  {p.account_company ? `${p.account_company} - ${p.account_bank || ''}` : '-'}
+                                  {p.account_number ? ` (${p.account_number})` : ''}
+                                </Descriptions.Item>
                                 <Descriptions.Item label="状态">
                                   <Tag color={p.status === 'confirmed' ? 'green' : 'orange'}>
                                     {p.status === 'confirmed' ? '已确认' : '待确认'}
                                   </Tag>
                                 </Descriptions.Item>
                                 {p.billing_company && (
-                                  <Descriptions.Item label="开票抬头" span={2}>{p.billing_company}</Descriptions.Item>
+                                  <Descriptions.Item label="开票抬头">{p.billing_company}</Descriptions.Item>
                                 )}
                               </Descriptions>
                               {quotationItems.length > 0 && (
@@ -1270,18 +1292,31 @@ const Opportunities: React.FC = () => {
             </div>
 
             {/* ===== Payment Info ===== */}
-            {receiptPreviewData.account_company && (
+            {receiptPreviewData.account_company && (() => {
+              const isQr = receiptPreviewData.payment_method?.includes('_qr');
+              const acc = paymentAccounts.find((a) => a.id === receiptPreviewData.account_id);
+              return (
               <div style={{ marginTop: 30, padding: '14px 16px', background: '#f5f7fa', borderRadius: 6, border: '1px solid #e8e8e8' }}>
                 <div style={{ fontSize: 12, fontWeight: 'bold', marginBottom: 8, color: '#0052D9' }}>
                   {receiptLang === 'zh' ? '付款信息 Payment Information' : receiptLang === 'en' ? 'Payment Information' : 'Informasi Pembayaran'}
                 </div>
-                <div style={{ fontSize: 12, lineHeight: 2 }}>
-                  <span style={{ color: '#999' }}>ACCOUNT:</span> <strong>{receiptPreviewData.account_number}</strong><br />
-                  <span style={{ color: '#999' }}>BANK:</span> <strong>{receiptPreviewData.account_bank}</strong><br />
-                  <span style={{ color: '#999' }}>NAME:</span> <strong>{receiptPreviewData.account_company}</strong>
-                </div>
+                {isQr && acc?.qr_code_url ? (
+                  <div style={{ textAlign: 'center', padding: '10px 0' }}>
+                    <img src={acc.qr_code_url} alt="QR Code" style={{ maxWidth: 220, border: '1px solid #e8e8e8', borderRadius: 8, padding: 6 }} />
+                    <div style={{ fontSize: 12, color: '#666', marginTop: 8 }}>
+                      <strong>{receiptPreviewData.account_company}</strong>
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 12, lineHeight: 2 }}>
+                    <span style={{ color: '#999' }}>ACCOUNT:</span> <strong>{receiptPreviewData.account_number}</strong><br />
+                    <span style={{ color: '#999' }}>BANK:</span> <strong>{receiptPreviewData.account_bank}</strong><br />
+                    <span style={{ color: '#999' }}>NAME:</span> <strong>{receiptPreviewData.account_company}</strong>
+                  </div>
+                )}
               </div>
-            )}
+              );
+            })()}
 
             {/* ===== Billing info for rmb_public ===== */}
             {receiptPreviewData.billing_company && (

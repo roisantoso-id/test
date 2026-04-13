@@ -4,16 +4,19 @@ import {
   getChannels,
 } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
-import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDigit } from '@ant-design/pro-components';
-import { Button, message, Popconfirm, Tag, Card, Tabs } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDigit, ProFormDependency } from '@ant-design/pro-components';
+import { Button, message, Popconfirm, Tag, Card, Tabs, Upload } from 'antd';
+import { PlusOutlined, UploadOutlined } from '@ant-design/icons';
+import { API_BASE_URL } from '@/services/config';
 import React, { useRef, useState } from 'react';
 
 const typeOptions = [
   { label: '人民币对公', value: 'rmb_public', color: 'blue' },
   { label: '人民币对私', value: 'rmb_private', color: 'cyan' },
+  { label: '人民币二维码', value: 'rmb_qr', color: 'purple' },
   { label: '印尼盾对公', value: 'idr_public', color: 'green' },
   { label: '印尼盾对私', value: 'idr_private', color: 'lime' },
+  { label: '印尼盾二维码', value: 'idr_qr', color: 'orange' },
 ];
 
 // ==================== 收款账户 ====================
@@ -21,6 +24,7 @@ const PaymentAccountTab: React.FC = () => {
   const actionRef = useRef<ActionType>();
   const [modalOpen, setModalOpen] = useState(false);
   const [currentRow, setCurrentRow] = useState<API.PaymentAccount | undefined>();
+  const [qrUrl, setQrUrl] = useState<string>('');
 
   const columns: ProColumns<API.PaymentAccount>[] = [
     {
@@ -37,6 +41,12 @@ const PaymentAccountTab: React.FC = () => {
     { title: '账号', dataIndex: 'account_number', ellipsis: true, search: false },
     { title: '支行', dataIndex: 'branch', ellipsis: true, search: false },
     {
+      title: '二维码', dataIndex: 'qr_code_url', width: 70, search: false,
+      render: (_, record) => record.qr_code_url
+        ? <img src={record.qr_code_url} alt="QR" style={{ width: 40, height: 40, objectFit: 'contain' }} />
+        : '-',
+    },
+    {
       title: '状态', dataIndex: 'status', width: 80,
       render: (_, record) => (
         <Tag color={record.status === 'active' ? 'green' : 'red'}>
@@ -49,7 +59,7 @@ const PaymentAccountTab: React.FC = () => {
     {
       title: '操作', valueType: 'option', width: 120,
       render: (_, record) => [
-        <a key="edit" onClick={() => { setCurrentRow(record); setModalOpen(true); }}>编辑</a>,
+        <a key="edit" onClick={() => { setCurrentRow(record); setQrUrl(record.qr_code_url || ''); setModalOpen(true); }}>编辑</a>,
         <Popconfirm key="del" title="确认删除该账户?" onConfirm={async () => {
           await deletePaymentAccount(record.id);
           message.success('已删除');
@@ -83,14 +93,23 @@ const PaymentAccountTab: React.FC = () => {
       <ModalForm
         title={currentRow ? '编辑收款账户' : '新增收款账户'}
         open={modalOpen}
-        onOpenChange={(open) => { if (!open) setCurrentRow(undefined); setModalOpen(open); }}
+        onOpenChange={(open) => {
+          if (!open) { setCurrentRow(undefined); setQrUrl(''); }
+          else { setQrUrl(currentRow?.qr_code_url || ''); }
+          setModalOpen(open);
+        }}
         initialValues={currentRow}
         modalProps={{ destroyOnClose: true, width: 600, styles: { body: { paddingTop: 24 } } }}
         grid={true}
         rowProps={{ gutter: [24, 16] }}
         colProps={{ span: 12 }}
         onFinish={async (values) => {
-          await savePaymentAccount({ ...values, id: currentRow?.id });
+          const isQrType = values.type === 'rmb_qr' || values.type === 'idr_qr';
+          if (isQrType && !qrUrl) {
+            message.error('请上传二维码图片');
+            return false;
+          }
+          await savePaymentAccount({ ...values, id: currentRow?.id, qr_code_url: isQrType ? qrUrl : '' });
           message.success('保存成功');
           setModalOpen(false);
           actionRef.current?.reload();
@@ -102,10 +121,54 @@ const PaymentAccountTab: React.FC = () => {
         <ProFormSelect name="status" label="状态" initialValue="active"
           options={[{ label: '启用', value: 'active' }, { label: '停用', value: 'inactive' }]} />
         <ProFormText name="company_name" label="公司主体" rules={[{ required: true }]} />
-        <ProFormText name="bank_name" label="开户行" rules={[{ required: true }]} />
-        <ProFormText name="account_name" label="账户名称" rules={[{ required: true }]} />
-        <ProFormText name="account_number" label="账号" rules={[{ required: true }]} />
-        <ProFormText name="branch" label="支行" />
+        <ProFormDependency name={['type']}>
+          {({ type }) => {
+            const isQr = type === 'rmb_qr' || type === 'idr_qr';
+            return (
+              <>
+                {!isQr && <ProFormText name="bank_name" label="开户行" rules={[{ required: true }]} />}
+                <ProFormText name="account_name" label="账户名称" rules={[{ required: !isQr }]} />
+                {!isQr && <ProFormText name="account_number" label="账号" rules={[{ required: true }]} />}
+                {!isQr && <ProFormText name="branch" label="支行" />}
+                {isQr && (
+                  <div style={{ gridColumn: 'span 2', marginBottom: 24 }}>
+                    <div style={{ marginBottom: 8, fontWeight: 500 }}>
+                      <span style={{ color: '#ff4d4f', marginRight: 4 }}>*</span>二维码图片
+                    </div>
+                    <Upload
+                      name="file"
+                      action={`${API_BASE_URL}?action=uploadQrCode`}
+                      listType="picture-card"
+                      showUploadList={false}
+                      accept="image/*"
+                      headers={{ Authorization: `Bearer ${localStorage.getItem('token') || ''}` }}
+                      onChange={(info) => {
+                        if (info.file.status === 'done') {
+                          const url = info.file.response?.data?.url;
+                          if (url) {
+                            setQrUrl(url);
+                            message.success('二维码上传成功');
+                          }
+                        } else if (info.file.status === 'error') {
+                          message.error('上传失败');
+                        }
+                      }}
+                    >
+                      {qrUrl ? (
+                        <img src={qrUrl} alt="QR" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                      ) : (
+                        <div>
+                          <UploadOutlined />
+                          <div style={{ marginTop: 8 }}>上传二维码</div>
+                        </div>
+                      )}
+                    </Upload>
+                  </div>
+                )}
+              </>
+            );
+          }}
+        </ProFormDependency>
         <ProFormTextArea colProps={{ span: 24 }} name="notes" label="备注" />
       </ModalForm>
     </>
