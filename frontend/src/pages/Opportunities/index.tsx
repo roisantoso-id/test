@@ -1158,12 +1158,6 @@ const Opportunities: React.FC = () => {
             <div>* 以上报价有效期为 30 天</div>
             <div>* 本报价单由斑兔企服出具，最终以签约合同为准</div>
           </div>
-          <div style={{ marginTop: 30, display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-            <div style={{ textAlign: 'right' }}>
-              <div>签章: _______________</div>
-              <div style={{ marginTop: 8 }}>日期: _______________</div>
-            </div>
-          </div>
           <div style={{ borderTop: '2px solid #1677ff', marginTop: 30, paddingTop: 12, display: 'flex', alignItems: 'center' }}>
             <img src="/bantu_logo.png" alt="斑兔企服" style={{ height: 36, marginRight: 10 }} />
             <div>
