@@ -844,31 +844,7 @@ const Opportunities: React.FC = () => {
                   {payments.length > 0 && (() => {
                     const latestPayment = payments[0]; // payments已按created_at DESC排序
                     return (
-                    <Card title={`最新收据${payments.length > 1 ? ` (共${payments.length}笔)` : ''}`}
-                      extra={payments.length > 1 ? <a onClick={() => {
-                        Modal.info({
-                          title: '全部收据记录',
-                          width: 700,
-                          content: (
-                            <List
-                              dataSource={payments}
-                              renderItem={(p) => (
-                                <List.Item actions={[
-                                  <a key="preview" onClick={() => { setReceiptPreviewData(p); setReceiptPreviewOpen(true); }}>预览</a>,
-                                ]}>
-                                  <Descriptions column={2} size="small" style={{ width: '100%' }}>
-                                    <Descriptions.Item label="付款比例">{p.payment_ratio || '100%'}</Descriptions.Item>
-                                    <Descriptions.Item label="金额">{p.payment_method?.startsWith('idr') ? 'Rp' : '¥'} {p.amount?.toLocaleString()}</Descriptions.Item>
-                                    <Descriptions.Item label="付款方式">{paymentMethodLabels[p.payment_method]}</Descriptions.Item>
-                                    <Descriptions.Item label="时间">{p.created_at}</Descriptions.Item>
-                                  </Descriptions>
-                                </List.Item>
-                              )}
-                            />
-                          ),
-                        });
-                      }}>查看全部</a> : undefined}
-                    >
+                    <Card title="最新收据">
                       {(() => {
                         const p = latestPayment;
                         const pCs = p.payment_method?.startsWith('idr') ? 'Rp' : '¥';
