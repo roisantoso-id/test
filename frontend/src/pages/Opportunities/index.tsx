@@ -1443,7 +1443,7 @@ const Opportunities: React.FC = () => {
                 <div style={{ fontSize: 18, fontWeight: 'bold', color: '#0052D9' }}>{invNo}</div>
               </div>
               <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: 15, fontWeight: 'bold' }}>{detailOpp?.customer_name || '-'}</div>
+                <div style={{ fontSize: 15, fontWeight: 'bold' }}>{(detailOpp as any)?.customer_full_name || detailOpp?.customer_name || '-'}</div>
               </div>
             </div>
 
@@ -1518,17 +1518,9 @@ const Opportunities: React.FC = () => {
                     taxLabel = receiptLang === 'zh' ? '税金' : 'Tax';
                   }
                   return (
-                    <div style={{ padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <span>{taxLabel}</span>
-                        <span>{taxAmt > 0 ? `${cs}${taxAmt.toLocaleString()}` : '-'}</span>
-                      </div>
-                      {taxAmt > 0 && (
-                        <div style={{ fontSize: 11, color: '#999', marginTop: 2 }}>
-                          {taxFormula && <span>{taxFormula} = {cs}{taxAmt.toLocaleString()}</span>}
-                          {taxNote && <span style={{ marginLeft: 8 }}>({taxNote})</span>}
-                        </div>
-                      )}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13 }}>
+                      <span>{taxLabel}</span>
+                      <span>{taxAmt > 0 ? `${cs}${taxAmt.toLocaleString()}` : '-'}</span>
                     </div>
                   );
                 })()}
