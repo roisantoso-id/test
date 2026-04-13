@@ -882,36 +882,45 @@ function handleUpdateOpportunity($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
 
+    // 先读取现有数据，只覆盖传入的字段
+    $existing = $pdo->prepare("SELECT * FROM opportunities WHERE id = ?");
+    $existing->execute([$id]);
+    $old = $existing->fetch();
+    if (!$old) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Opportunity not found'], 404);
+    }
+
+    // 合并: 传入的字段覆盖旧值，未传入的保持不变
+    $merged = [];
+    $fields = ['lead_id', 'customer_id', 'name', 'contact_person', 'phone', 'requirement', 'status', 'currency', 'owner', 'notes', 'pool'];
+    foreach ($fields as $f) {
+        $merged[$f] = array_key_exists($f, $input) ? $input[$f] : $old[$f];
+    }
+
     // Recalculate total_amount from quotation_items
     $totalStmt = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM quotation_items WHERE opportunity_id = ?");
     $totalStmt->execute([$id]);
     $totalAmount = (float)$totalStmt->fetchColumn();
-
-    // If no quotation items, use input total_amount
     if ($totalAmount == 0) {
-        $totalAmount = $input['total_amount'] ?? 0;
+        $totalAmount = array_key_exists('total_amount', $input) ? $input['total_amount'] : $old['total_amount'];
     }
 
-    $stmt = $pdo->prepare("UPDATE opportunities SET lead_id=?, customer_id=?, name=?, contact_person=?, phone=?, requirement=?, status=?, currency=?, total_amount=?, owner=?, notes=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt = $pdo->prepare("UPDATE opportunities SET lead_id=?, customer_id=?, name=?, contact_person=?, phone=?, requirement=?, status=?, currency=?, total_amount=?, owner=?, notes=?, pool=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
     $stmt->execute([
-        $input['lead_id'] ?? null,
-        $input['customer_id'] ?? null,
-        $input['name'] ?? '',
-        $input['contact_person'] ?? '',
-        $input['phone'] ?? '',
-        $input['requirement'] ?? '',
-        $input['status'] ?? 'developing',
-        $input['currency'] ?? 'IDR',
+        $merged['lead_id'],
+        $merged['customer_id'],
+        $merged['name'],
+        $merged['contact_person'],
+        $merged['phone'],
+        $merged['requirement'],
+        $merged['status'],
+        $merged['currency'],
         $totalAmount,
-        $input['owner'] ?? '',
-        $input['notes'] ?? '',
+        $merged['owner'],
+        $merged['notes'],
+        $merged['pool'],
         $id,
     ]);
-    // 如果传了pool字段，也更新pool
-    if (isset($input['pool']) && $input['pool'] !== '') {
-        $stmt = $pdo->prepare("UPDATE opportunities SET pool=? WHERE id=?");
-        $stmt->execute([$input['pool'], $id]);
-    }
     jsonResponse(['success' => true]);
 }
 
