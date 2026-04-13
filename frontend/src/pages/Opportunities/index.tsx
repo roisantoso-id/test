@@ -1547,6 +1547,7 @@ const Opportunities: React.FC = () => {
         open={receiptPreviewOpen}
         onCancel={() => setReceiptPreviewOpen(false)}
         width={800}
+        zIndex={1100}
         footer={[
           <Select key="lang" value={receiptLang} onChange={setReceiptLang} style={{ width: 120, marginRight: 8 }}>
             <Select.Option value="zh">中文</Select.Option>
