@@ -91,7 +91,7 @@ function generateNo($prefix, $pdo, $table, $field) {
 
 function generateNextGroupId($pdo) {
     $result = $pdo->query("SELECT MAX(CAST(group_id AS INTEGER)) as max_id FROM customers WHERE group_id != ''")->fetch();
-    $nextId = ($result && $result['max_id']) ? intval($result['max_id']) + 1 : 20001;
+    $nextId = ($result && $result['max_id']) ? intval($result['max_id']) + 1 : 12001;
     while (strpos(strval($nextId), '4') !== false) {
         $nextId++;
     }
