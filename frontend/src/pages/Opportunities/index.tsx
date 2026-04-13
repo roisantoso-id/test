@@ -344,10 +344,11 @@ const Opportunities: React.FC = () => {
       let taxAmount = 0;
       if (taxCfg) {
         if (taxCfg.formula === 'customer') {
-          // 客户承担PPh23: values.amount = 原价 (客户付原价)
-          const baseAmt = values.amount;
-          taxAmount = Math.round((baseAmt / 0.98) * 0.02);
-          untaxedAmount = baseAmt;
+          // 客户承担PPh23: values.amount = DPP - PPh23
+          // DPP = amount / 0.98, PPh23 = DPP × 0.02
+          const dpp = Math.round(values.amount / 0.98);
+          taxAmount = Math.round(dpp * 0.02);
+          untaxedAmount = dpp; // DPP
         } else if (taxCfg.formula === 'customer_rmb') {
           // 客户承担增值税1%: values.amount = 原价 (客户付原价)
           const baseAmt = values.amount;
@@ -712,14 +713,18 @@ const Opportunities: React.FC = () => {
                           let totalWithTax = baseAmount;
                           if (taxCfg) {
                             if (taxCfg.formula === 'customer') {
-                              taxAmt = Math.round((baseAmount / 0.98) * 0.02);
-                              untaxedAmt = baseAmount;
-                              totalWithTax = baseAmount;
+                              // 客户承担PPh23: 每项/0.98得DPP, PPh23=DPP×2%, 客户付=DPP-PPh23
+                              const dpp = Math.round(baseAmount / 0.98);
+                              taxAmt = Math.round(dpp * 0.02);
+                              untaxedAmt = dpp; // DPP (含税基数)
+                              totalWithTax = dpp - taxAmt; // 客户最终付款
                             } else if (taxCfg.formula === 'customer_rmb') {
+                              // 客户承担增值税1%: 客户付原价
                               taxAmt = Math.round(baseAmount * 0.01);
                               untaxedAmt = baseAmount;
                               totalWithTax = baseAmount;
                             } else if (taxCfg.type === 'idr_company_tax') {
+                              // 斑兔承担PPh23: 客户付原价×0.98
                               taxAmt = Math.round(baseAmount * 0.02);
                               untaxedAmt = baseAmount;
                               totalWithTax = baseAmount - taxAmt;
@@ -746,11 +751,21 @@ const Opportunities: React.FC = () => {
                               )}
                               {showAmount && taxAmt > 0 && (
                                 <div style={{ marginTop: 8, fontSize: 13, color: '#666' }}>
-                                  <div>报价金额: {payCs} {untaxedAmt.toLocaleString()}</div>
-                                  <div>税金: {payCs} {taxAmt.toLocaleString()}
-                                    {taxCfg?.formula === 'customer' ? ' (客户承担)' : taxCfg?.type === 'idr_company_tax' ? ' (斑兔承担)' : taxCfg?.formula === 'customer_rmb' ? ' (客户承担)' : ''}
-                                  </div>
-                                  <div style={{ fontWeight: 'bold' }}>客户付款: {payCs} {totalWithTax.toLocaleString()}</div>
+                                  {taxCfg?.formula === 'customer' ? (
+                                    <>
+                                      <div>DPP (原价/0.98): {payCs} {untaxedAmt.toLocaleString()}</div>
+                                      <div>PPh23 (DPP×2%): -{payCs} {taxAmt.toLocaleString()}</div>
+                                      <div style={{ fontWeight: 'bold' }}>客户付款 (DPP-PPh23): {payCs} {totalWithTax.toLocaleString()}</div>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <div>报价金额: {payCs} {untaxedAmt.toLocaleString()}</div>
+                                      <div>税金: {payCs} {taxAmt.toLocaleString()}
+                                        {taxCfg?.type === 'idr_company_tax' ? ' (斑兔承担)' : taxCfg?.formula === 'customer_rmb' ? ' (客户承担)' : ''}
+                                      </div>
+                                      <div style={{ fontWeight: 'bold' }}>客户付款: {payCs} {totalWithTax.toLocaleString()}</div>
+                                    </>
+                                  )}
                                 </div>
                               )}
                             </Form.Item>
@@ -1446,10 +1461,10 @@ const Opportunities: React.FC = () => {
           // Fallback for old records without tax data
           if (!taxAmt && !untaxedAmt && grandTotal > 0 && storedTaxType && storedTaxType !== 'none') {
             if (storedTaxType === 'idr_customer_tax') {
-              // 客户承担: customer pays 原价, tax = 原价/0.98×0.02
-              taxAmt = Math.round((grandTotal / 0.98) * 0.02);
-              untaxedAmt = grandTotal;
-              // grandTotal stays same — customer pays 原价
+              // 客户承担PPh23: amount=DPP-PPh23, DPP=amount/0.98
+              const dpp = Math.round(grandTotal / 0.98);
+              taxAmt = Math.round(dpp * 0.02);
+              untaxedAmt = dpp; // DPP
             } else if (storedTaxType === 'idr_company_tax') {
               // 斑兔承担: reconstruct — stored amount is 原价×0.98
               untaxedAmt = Math.round(grandTotal / 0.98);
@@ -1525,14 +1540,32 @@ const Opportunities: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {quotationItems.map((item, idx) => (
+                {quotationItems.map((item, idx) => {
+                  // 客户承担PPh23: 每项价格/0.98显示DPP; 跨币种时先换算再/0.98
+                  const isDppMode = storedTaxType === 'idr_customer_tax';
+                  let displayPrice = item.unit_price || 0;
+                  let displayAmount = item.amount || 0;
+                  let displayCs = quotCcy === 'CNY' ? '¥' : 'Rp';
+                  if (rxRate > 0) {
+                    // Cross-currency: convert to payment currency
+                    displayPrice = Math.round(displayPrice * rxRate);
+                    displayAmount = Math.round(displayAmount * rxRate);
+                    displayCs = cs;
+                  }
+                  if (isDppMode) {
+                    displayPrice = Math.round(displayPrice / 0.98);
+                    displayAmount = Math.round(displayAmount / 0.98);
+                    displayCs = cs; // DPP always in payment currency
+                  }
+                  return (
                   <tr key={idx} style={{ borderBottom: '1px solid #e8e8e8', background: idx % 2 === 0 ? '#fafbfc' : '#fff' }}>
                     <td style={{ padding: '10px 12px' }}>{item.service_name}</td>
                     <td style={{ padding: '10px 12px', textAlign: 'center' }}>{Number(item.quantity).toFixed(2)}</td>
-                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>{quotCcy === 'CNY' ? '¥' : 'Rp'}{(item.unit_price || 0).toLocaleString()}</td>
-                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>{quotCcy === 'CNY' ? '¥' : 'Rp'}{(item.amount || 0).toLocaleString()}</td>
+                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>{displayCs}{displayPrice.toLocaleString()}</td>
+                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>{displayCs}{displayAmount.toLocaleString()}</td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
 
@@ -1552,24 +1585,21 @@ const Opportunities: React.FC = () => {
                     <span>1 {quotCcy} = {rxRate} {pm.startsWith('idr') ? 'IDR' : 'CNY'}</span>
                   </div>
                 )}
+                {/* 报价金额 / DPP */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13 }}>
-                  <span>{receiptLang === 'zh' ? (rxRate > 0 ? '折算金额' : '报价金额') : receiptLang === 'en' ? 'Service Amount' : 'Jumlah Layanan'}</span>
+                  <span>{storedTaxType === 'idr_customer_tax' ? 'DPP' : (receiptLang === 'zh' ? (rxRate > 0 ? '折算金额' : '报价金额') : 'Service Amount')}</span>
                   <span>{cs}{untaxedAmt.toLocaleString()}</span>
                 </div>
-                {/* 税金 — 完整显示 */}
+                {/* 税金 */}
                 {(() => {
                   const tt = storedTaxType;
                   let taxLabel = '';
-                  let taxFormula = '';
-                  let taxNote = '';
+                  let isDeduction = false; // PPh23 客户承担时显示为扣减
                   if (tt === 'idr_customer_tax') {
-                    taxLabel = 'PPh23';
-                    taxFormula = `${untaxedAmt.toLocaleString()} / 0.98 × 0.02`;
-                    taxNote = receiptLang === 'zh' ? '客户承担' : 'Client bears';
+                    taxLabel = 'PPh23 (2%)';
+                    isDeduction = true;
                   } else if (tt === 'idr_company_tax') {
-                    taxLabel = 'PPh23';
-                    taxFormula = `${untaxedAmt.toLocaleString()} × 2%`;
-                    taxNote = receiptLang === 'zh' ? '斑兔承担' : 'Company bears';
+                    taxLabel = 'PPh23 (2%)';
                   } else if (tt === 'rmb_1pct') {
                     taxLabel = receiptLang === 'zh' ? '增值税 1%' : 'VAT 1%';
                   } else {
@@ -1578,7 +1608,7 @@ const Opportunities: React.FC = () => {
                   return (
                     <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13 }}>
                       <span>{taxLabel}</span>
-                      <span>{taxAmt > 0 ? `${cs}${taxAmt.toLocaleString()}` : '-'}</span>
+                      <span>{taxAmt > 0 ? `${isDeduction ? '-' : ''}${cs}${taxAmt.toLocaleString()}` : '-'}</span>
                     </div>
                   );
                 })()}
