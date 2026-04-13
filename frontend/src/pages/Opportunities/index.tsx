@@ -141,6 +141,24 @@ const Opportunities: React.FC = () => {
     }
   };
 
+  // Pre-load logo as base64 for printing
+  const [logoBase64, setLogoBase64] = useState<string>('');
+  useEffect(() => {
+    const img = new window.Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        const ctx = canvas.getContext('2d');
+        ctx?.drawImage(img, 0, 0);
+        setLogoBase64(canvas.toDataURL('image/png'));
+      } catch (e) { /* ignore */ }
+    };
+    img.src = '/bantu_logo.png';
+  }, []);
+
   // Load products and sales users on mount
   useEffect(() => {
     getSalesUsers().then((res) => setSalesUsers(res.data || [])).catch(() => {});
@@ -1360,18 +1378,6 @@ const Opportunities: React.FC = () => {
           <Button key="print" type="primary" onClick={async () => {
             const el = document.getElementById('quotation-preview');
             if (!el) return;
-            const logoImg = el.querySelector('img') as HTMLImageElement;
-            let logoBase64 = '';
-            if (logoImg) {
-              try {
-                const canvas = document.createElement('canvas');
-                canvas.width = logoImg.naturalWidth;
-                canvas.height = logoImg.naturalHeight;
-                const ctx = canvas.getContext('2d');
-                ctx?.drawImage(logoImg, 0, 0);
-                logoBase64 = canvas.toDataURL('image/png');
-              } catch (e) { /* ignore */ }
-            }
             const html = el.innerHTML.replace(/src="\/bantu_logo\.png"/g, `src="${logoBase64 || '/bantu_logo.png'}"`);
             const win = window.open('', '_blank');
             if (!win) return;
@@ -1557,18 +1563,6 @@ const Opportunities: React.FC = () => {
           <Button key="print" type="primary" onClick={() => {
             const el = document.getElementById('receipt-preview');
             if (!el) return;
-            const logoImg = el.querySelector('img') as HTMLImageElement;
-            let logoBase64 = '';
-            if (logoImg) {
-              try {
-                const canvas = document.createElement('canvas');
-                canvas.width = logoImg.naturalWidth;
-                canvas.height = logoImg.naturalHeight;
-                const ctx = canvas.getContext('2d');
-                ctx?.drawImage(logoImg, 0, 0);
-                logoBase64 = canvas.toDataURL('image/png');
-              } catch (e) { /* ignore */ }
-            }
             const html = el.innerHTML.replace(/src="\/bantu_logo\.png"/g, `src="${logoBase64 || '/bantu_logo.png'}"`);
             const win = window.open('', '_blank');
             if (!win) return;
