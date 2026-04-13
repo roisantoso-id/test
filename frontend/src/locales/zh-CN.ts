@@ -6,6 +6,7 @@ export default {
   'menu.contracts': '方案管理',
   'menu.pricing': '服务管理',
   'menu.channels': '渠道管理',
+  'menu.delivery': '交付管理',
   'menu.settings': '系统设置',
 
   // Login

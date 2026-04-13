@@ -291,6 +291,20 @@ try {
             handleDeleteChannel($pdo, $input);
             break;
 
+        // --- Delivery Tasks ---
+        case 'getDeliveryTasks':
+            handleGetDeliveryTasks($pdo);
+            break;
+        case 'createDeliveryTasks':
+            handleCreateDeliveryTasks($pdo, $input);
+            break;
+        case 'updateDeliveryTask':
+            handleUpdateDeliveryTask($pdo, $input);
+            break;
+        case 'deleteDeliveryTask':
+            handleDeleteDeliveryTask($pdo, $input);
+            break;
+
         // --- Payment Accounts ---
         case 'getPaymentAccounts':
             handleGetPaymentAccounts($pdo);
@@ -1864,6 +1878,118 @@ function handleResetPassword($pdo, $input) {
     $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
     $stmt = $pdo->prepare("UPDATE users SET password = ? WHERE id = ?");
     $stmt->execute([$hashedPassword, $id]);
+
+    jsonResponse(['success' => true]);
+}
+
+// ==================== DELIVERY TASKS ====================
+
+function handleGetDeliveryTasks($pdo) {
+    $status = $_GET['status'] ?? '';
+    $assigned_team = $_GET['assigned_team'] ?? '';
+    $assigned_to = $_GET['assigned_to'] ?? '';
+    $keyword = $_GET['keyword'] ?? '';
+    $opportunity_id = $_GET['opportunity_id'] ?? '';
+
+    $sql = "SELECT * FROM delivery_tasks WHERE 1=1";
+    $params = [];
+
+    if ($opportunity_id) {
+        $sql .= " AND opportunity_id = ?";
+        $params[] = $opportunity_id;
+    }
+    if ($status) {
+        $sql .= " AND status = ?";
+        $params[] = $status;
+    }
+    if ($assigned_team) {
+        $sql .= " AND assigned_team = ?";
+        $params[] = $assigned_team;
+    }
+    if ($assigned_to) {
+        $sql .= " AND assigned_to = ?";
+        $params[] = $assigned_to;
+    }
+    if ($keyword) {
+        $sql .= " AND (service_name LIKE ? OR opportunity_name LIKE ? OR customer_name LIKE ?)";
+        $params[] = "%$keyword%";
+        $params[] = "%$keyword%";
+        $params[] = "%$keyword%";
+    }
+
+    $sql .= " ORDER BY CASE status WHEN 'pending' THEN 1 WHEN 'assigned' THEN 2 WHEN 'in_progress' THEN 3 WHEN 'completed' THEN 4 END, created_at DESC";
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    $data = $stmt->fetchAll();
+
+    jsonResponse(['success' => true, 'data' => $data]);
+}
+
+function handleCreateDeliveryTasks($pdo, $input) {
+    $opportunityId = $input['opportunity_id'] ?? 0;
+    $opportunityName = $input['opportunity_name'] ?? '';
+    $customerName = $input['customer_name'] ?? '';
+    $items = $input['items'] ?? [];
+
+    if (!$opportunityId || empty($items)) {
+        jsonResponse(['success' => false, 'errorMessage' => '商机ID和服务项目不能为空'], 400);
+    }
+
+    $userId = verifyToken();
+    $count = 0;
+
+    foreach ($items as $item) {
+        // Check if task already exists for this opportunity + product
+        $check = $pdo->prepare("SELECT id FROM delivery_tasks WHERE opportunity_id = ? AND product_id = ?");
+        $check->execute([$opportunityId, $item['product_id'] ?? 0]);
+        if ($check->fetch()) continue; // skip duplicates
+
+        $stmt = $pdo->prepare("INSERT INTO delivery_tasks (opportunity_id, opportunity_name, customer_name, product_id, service_name, service_code, status, created_by) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)");
+        $stmt->execute([
+            $opportunityId,
+            $opportunityName,
+            $customerName,
+            $item['product_id'] ?? 0,
+            $item['service_name'] ?? '',
+            $item['service_code'] ?? '',
+            $userId,
+        ]);
+        $count++;
+    }
+
+    jsonResponse(['success' => true, 'created' => $count]);
+}
+
+function handleUpdateDeliveryTask($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
+    }
+
+    $stmt = $pdo->prepare("UPDATE delivery_tasks SET assigned_team=?, assigned_to=?, assigned_to_name=?, status=?, priority=?, due_date=?, notes=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt->execute([
+        $input['assigned_team'] ?? '',
+        $input['assigned_to'] ?? 0,
+        $input['assigned_to_name'] ?? '',
+        $input['status'] ?? 'pending',
+        $input['priority'] ?? 'normal',
+        $input['due_date'] ?? '',
+        $input['notes'] ?? '',
+        $id,
+    ]);
+
+    jsonResponse(['success' => true]);
+}
+
+function handleDeleteDeliveryTask($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
+    }
+
+    $stmt = $pdo->prepare("DELETE FROM delivery_tasks WHERE id = ?");
+    $stmt->execute([$id]);
 
     jsonResponse(['success' => true]);
 }

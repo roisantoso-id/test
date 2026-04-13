@@ -4,7 +4,7 @@ import {
   getOpportunityPayments, createOpportunityPayment, deleteOpportunityPayment,
   getPaymentAccounts, updateOpportunityStage,
   getOpportunityDocuments, saveOpportunityDocument, deleteOpportunityDocument,
-  updateProductDocuments,
+  updateProductDocuments, createDeliveryTasks,
 } from '@/services/api';
 import { API_BASE_URL } from '@/services/config';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
@@ -946,6 +946,46 @@ const Opportunities: React.FC = () => {
                       );
                     });
                   })()}
+                  <div style={{ marginTop: 24, textAlign: 'center' }}>
+                    <Button
+                      type="primary"
+                      size="large"
+                      onClick={async () => {
+                        if (!quotationItems.length) {
+                          message.warning('暂无报价服务项目');
+                          return;
+                        }
+                        const items = quotationItems
+                          .filter((item) => item.product_id)
+                          .map((item) => ({
+                            product_id: item.product_id,
+                            service_name: item.service_name,
+                            service_code: item.product_code || '',
+                          }));
+                        if (!items.length) {
+                          message.warning('无可分配的服务项目');
+                          return;
+                        }
+                        const res = await createDeliveryTasks({
+                          opportunity_id: currentRow?.id,
+                          opportunity_name: currentRow?.name,
+                          customer_name: currentRow?.customer_name,
+                          items,
+                        });
+                        if (res.success) {
+                          if (res.created > 0) {
+                            message.success(`已生成 ${res.created} 个交付任务`);
+                          } else {
+                            message.info('交付任务已存在，无需重复生成');
+                          }
+                        } else {
+                          message.error(res.errorMessage || '生成失败');
+                        }
+                      }}
+                    >
+                      生成交付任务
+                    </Button>
+                  </div>
                 </div>
           )}
           </>

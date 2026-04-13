@@ -192,6 +192,20 @@ export async function resetUserPassword(data: { id: number; password: string }) 
   return request('', { method: 'POST', params: { action: 'resetPassword' }, data });
 }
 
+// Delivery Tasks
+export async function getDeliveryTasks(params?: any) {
+  return request('', { params: { action: 'getDeliveryTasks', ...params } });
+}
+export async function createDeliveryTasks(data: any) {
+  return request('', { method: 'POST', params: { action: 'createDeliveryTasks' }, data });
+}
+export async function updateDeliveryTask(data: any) {
+  return request('', { method: 'POST', params: { action: 'updateDeliveryTask' }, data });
+}
+export async function deleteDeliveryTask(id: number) {
+  return request('', { method: 'POST', params: { action: 'deleteDeliveryTask' }, data: { id } });
+}
+
 // Opportunity Stage
 export async function updateOpportunityStage(data: { id: number; stage: string }) {
   return request('', { method: 'POST', params: { action: 'updateOpportunityStage' }, data });

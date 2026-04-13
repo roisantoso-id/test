@@ -414,6 +414,27 @@ class Database {
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )");
 
+        // Delivery Tasks (交付管理)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS delivery_tasks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            opportunity_id INTEGER NOT NULL,
+            opportunity_name TEXT DEFAULT '',
+            customer_name TEXT DEFAULT '',
+            product_id INTEGER,
+            service_name TEXT NOT NULL,
+            service_code TEXT DEFAULT '',
+            assigned_team TEXT DEFAULT '',
+            assigned_to INTEGER DEFAULT 0,
+            assigned_to_name TEXT DEFAULT '',
+            status TEXT DEFAULT 'pending',
+            priority TEXT DEFAULT 'normal',
+            due_date TEXT DEFAULT '',
+            notes TEXT DEFAULT '',
+            created_by INTEGER DEFAULT 0,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+
         // Check if data already seeded
         $count = $pdo->query("SELECT COUNT(*) FROM products")->fetchColumn();
         if ($count == 0) {

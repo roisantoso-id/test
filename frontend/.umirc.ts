@@ -67,6 +67,12 @@ export default defineConfig({
       component: './Pricing',
     },
     {
+      name: 'delivery',
+      icon: 'SendOutlined',
+      path: '/delivery',
+      component: './Delivery',
+    },
+    {
       name: 'channels',
       icon: 'TeamOutlined',
       path: '/channels',
