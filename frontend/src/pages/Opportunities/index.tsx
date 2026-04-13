@@ -85,6 +85,7 @@ const Opportunities: React.FC = () => {
   const [receiptPreviewOpen, setReceiptPreviewOpen] = useState(false);
   const [receiptPreviewData, setReceiptPreviewData] = useState<API.OpportunityPayment | undefined>();
   const [receiptLang, setReceiptLang] = useState<'zh' | 'en' | 'id'>('zh');
+  const [quotLang, setQuotLang] = useState<'zh' | 'en' | 'id'>('zh');
 
   // Documents state
   const [oppDocuments, setOppDocuments] = useState<API.OpportunityDocument[]>([]);
@@ -1043,10 +1044,14 @@ const Opportunities: React.FC = () => {
         onCancel={() => setPreviewOpen(false)}
         width={800}
         footer={[
+          <Select key="lang" value={quotLang} onChange={(v) => setQuotLang(v)} style={{ width: 120, marginRight: 8 }}>
+            <Select.Option value="zh">中文</Select.Option>
+            <Select.Option value="en">English</Select.Option>
+            <Select.Option value="id">Bahasa</Select.Option>
+          </Select>,
           <Button key="print" type="primary" onClick={async () => {
             const el = document.getElementById('quotation-preview');
             if (!el) return;
-            // Convert logo to base64 for print window
             const logoImg = el.querySelector('img') as HTMLImageElement;
             let logoBase64 = '';
             if (logoImg) {
@@ -1062,67 +1067,99 @@ const Opportunities: React.FC = () => {
             const html = el.innerHTML.replace(/src="\/bantu_logo\.png"/g, `src="${logoBase64 || '/bantu_logo.png'}"`);
             const win = window.open('', '_blank');
             if (!win) return;
-            win.document.write(`<html><head><title>斑兔企服 报价单</title><style>
+            const title = quotLang === 'zh' ? '斑兔企服 报价单' : quotLang === 'en' ? 'PT BANTU - Quotation' : 'PT BANTU - Penawaran Harga';
+            win.document.write(`<html><head><title>${title}</title><style>
               body{font-family:Arial,sans-serif;padding:40px;color:#333}
-              .header{text-align:center;margin-bottom:30px}
-              .logo-title{font-size:22px;font-weight:bold;color:#1677ff}
-              .sub-title{font-size:14px;color:#666;margin-top:4px}
-              .info-row{display:flex;justify-content:space-between;margin-bottom:16px;font-size:13px}
               table{width:100%;border-collapse:collapse;margin:16px 0}
               th,td{border:1px solid #333;padding:8px 10px;text-align:left;font-size:13px}
               th{background:#f5f5f5;font-weight:bold}
-              td.num{text-align:right}
-              .total-row td{font-weight:bold;background:#fafafa}
-              .footer-note{margin-top:20px;font-size:12px;color:#666;line-height:1.8}
               @media print{body{padding:20px}}
             </style></head><body>${html}</body></html>`);
             win.document.close();
             win.print();
-          }}>打印 / 导出PDF</Button>,
-          <Button key="close" onClick={() => setPreviewOpen(false)}>关闭</Button>,
+          }}>{quotLang === 'zh' ? '打印 / 导出PDF' : 'Print / Export PDF'}</Button>,
+          <Button key="close" onClick={() => setPreviewOpen(false)}>{quotLang === 'zh' ? '关闭' : 'Close'}</Button>,
         ]}
       >
+        {(() => {
+          const L = quotLang;
+          const t = {
+            companyName: L === 'zh' ? '斑兔企服' : 'PT BANTU BUSINESS SERVICES',
+            companySlogan: L === 'zh' ? '斑兔企服，让出海印尼更轻松' : L === 'en' ? 'PT BANTU - Your Business Partner in Indonesia' : 'PT BANTU - Mitra Bisnis Anda di Indonesia',
+            title: L === 'zh' ? '服务报价单' : L === 'en' ? 'QUOTATION' : 'PENAWARAN HARGA',
+            subtitle: L === 'zh' ? 'QUOTATION' : '',
+            customer: L === 'zh' ? '客户' : L === 'en' ? 'Client' : 'Klien',
+            date: L === 'zh' ? '日期' : L === 'en' ? 'Date' : 'Tanggal',
+            currency: L === 'zh' ? '货币' : L === 'en' ? 'Currency' : 'Mata Uang',
+            no: L === 'zh' ? '序号' : 'No',
+            service: L === 'zh' ? '服务内容' : L === 'en' ? 'Description' : 'Deskripsi Layanan',
+            duration: L === 'zh' ? '办理时效' : L === 'en' ? 'Processing Time' : 'Waktu Proses',
+            qty: L === 'zh' ? '数量' : L === 'en' ? 'Qty' : 'Jumlah',
+            unitPrice: L === 'zh' ? '单价' : L === 'en' ? 'Unit Price' : 'Harga Satuan',
+            subtotal: L === 'zh' ? '小计' : L === 'en' ? 'Subtotal' : 'Subtotal',
+            remarks: L === 'zh' ? '备注' : L === 'en' ? 'Remarks' : 'Catatan',
+            total: L === 'zh' ? '合计' : L === 'en' ? 'TOTAL' : 'TOTAL',
+            currencyLabel: quotationCurrency === 'CNY' ? (L === 'zh' ? '人民币' : 'CNY') : (L === 'zh' ? '印尼盾' : 'IDR'),
+            notes: [
+              L === 'zh' ? (quotationCurrency === 'CNY' ? '人民币，国内对国内付款' : '印尼盾，印尼对印尼付款')
+                : L === 'en' ? (quotationCurrency === 'CNY' ? 'Payment in CNY, domestic transfer' : 'Payment in IDR, local transfer in Indonesia')
+                : (quotationCurrency === 'CNY' ? 'Pembayaran dalam CNY, transfer domestik' : 'Pembayaran dalam IDR, transfer lokal di Indonesia'),
+              L === 'zh' ? '以上报价有效期为 30 天' : L === 'en' ? 'This quotation is valid for 30 days' : 'Penawaran ini berlaku selama 30 hari',
+              L === 'zh' ? '本报价单由斑兔企服出具，最终以签约合同为准'
+                : L === 'en' ? 'This quotation is issued by PT BANTU BUSINESS SERVICES, subject to final contract'
+                : 'Penawaran ini diterbitkan oleh PT BANTU BUSINESS SERVICES, tunduk pada kontrak akhir',
+            ],
+          };
+          return (
         <div id="quotation-preview">
           <div style={{ display: 'flex', alignItems: 'center', marginBottom: 20 }}>
-            <img src="/bantu_logo.png" alt="斑兔企服" style={{ height: 50, marginRight: 12 }} />
+            <img src="/bantu_logo.png" alt="BANTU" style={{ height: 50, marginRight: 12 }} />
             <div>
-              <div style={{ fontSize: 20, fontWeight: 'bold', letterSpacing: 2 }}>斑兔企服</div>
-              <div style={{ fontSize: 11, color: '#666', letterSpacing: 1 }}>BANTUQIFU</div>
+              <div style={{ fontSize: 20, fontWeight: 'bold', letterSpacing: 2 }}>{t.companyName}</div>
+              {L === 'zh' && <div style={{ fontSize: 11, color: '#666', letterSpacing: 1 }}>BANTUQIFU</div>}
             </div>
             <div style={{ flex: 1, textAlign: 'right' }}>
-              <div style={{ fontSize: 20, fontWeight: 'bold' }}>服务报价单</div>
-              <div style={{ fontSize: 12, color: '#666' }}>QUOTATION</div>
+              <div style={{ fontSize: 20, fontWeight: 'bold' }}>{t.title}</div>
+              {t.subtitle && <div style={{ fontSize: 12, color: '#666' }}>{t.subtitle}</div>}
             </div>
           </div>
           <div style={{ borderTop: '2px solid #1677ff', marginBottom: 16 }} />
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, fontSize: 13 }}>
-            <span>客户: {detailOpp?.customer_name || '-'}</span>
-            <span>日期: {new Date().toLocaleDateString('zh-CN')}</span>
+            <span>{t.customer}: {detailOpp?.customer_name || '-'}</span>
+            <span>{t.date}: {new Date().toLocaleDateString(L === 'zh' ? 'zh-CN' : L === 'id' ? 'id-ID' : 'en-US')}</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16, fontSize: 13 }}>
-            <span>货币: {quotationCurrency}</span>
+            <span>{t.currency}: {quotationCurrency}</span>
           </div>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr>
-                <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 40 }}>序号</th>
-                <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5' }}>服务内容</th>
-                <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 90 }}>办理时效</th>
-                <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 60 }}>数量</th>
+                <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 40 }}>{t.no}</th>
+                <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5' }}>{t.service}</th>
+                <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 90 }}>{t.duration}</th>
+                <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 60 }}>{t.qty}</th>
                 <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 110, textAlign: 'right' }}>
-                  单价({quotationCurrency === 'CNY' ? '人民币' : '印尼盾'})
+                  {t.unitPrice}({t.currencyLabel})
                 </th>
                 <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 110, textAlign: 'right' }}>
-                  小计
+                  {t.subtotal}
                 </th>
-                <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5' }}>备注</th>
+                <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5' }}>{t.remarks}</th>
               </tr>
             </thead>
             <tbody>
               {quotationItems.map((item, idx) => (
                 <tr key={idx}>
                   <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'center' }}>{idx + 1}</td>
-                  <td style={{ border: '1px solid #333', padding: '8px 10px' }}>{item.service_name}</td>
+                  <td style={{ border: '1px solid #333', padding: '8px 10px' }}>
+                    {(() => {
+                      if (L === 'zh') return item.service_name;
+                      if (!item.product_id) return item.service_name;
+                      const p = products.find((x) => x.id === item.product_id);
+                      if (!p) return item.service_name;
+                      return L === 'en' ? (p.name_en || item.service_name) : (p.name_id || item.service_name);
+                    })()}
+                  </td>
                   <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'center' }}>
                     {(() => {
                       if (!item.product_id) return '-';
@@ -1144,7 +1181,7 @@ const Opportunities: React.FC = () => {
               ))}
               <tr>
                 <td colSpan={5} style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#fafafa' }}>
-                  合计
+                  {t.total}
                 </td>
                 <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#fafafa' }}>
                   {totalAmount.toLocaleString()}
@@ -1154,18 +1191,18 @@ const Opportunities: React.FC = () => {
             </tbody>
           </table>
           <div style={{ marginTop: 20, fontSize: 12, color: '#666', lineHeight: 1.8 }}>
-            <div>* {quotationCurrency === 'CNY' ? '人民币，国内对国内付款' : '印尼盾，印尼对印尼付款'}</div>
-            <div>* 以上报价有效期为 30 天</div>
-            <div>* 本报价单由斑兔企服出具，最终以签约合同为准</div>
+            {t.notes.map((n, i) => <div key={i}>* {n}</div>)}
           </div>
           <div style={{ borderTop: '2px solid #1677ff', marginTop: 30, paddingTop: 12, display: 'flex', alignItems: 'center' }}>
-            <img src="/bantu_logo.png" alt="斑兔企服" style={{ height: 36, marginRight: 10 }} />
+            <img src="/bantu_logo.png" alt="BANTU" style={{ height: 36, marginRight: 10 }} />
             <div>
-              <div style={{ fontSize: 13, fontWeight: 'bold' }}>斑兔企服，让出海印尼更轻松</div>
+              <div style={{ fontSize: 13, fontWeight: 'bold' }}>{t.companySlogan}</div>
               <div style={{ fontSize: 12, color: '#666' }}>www.bantuqifu.com</div>
             </div>
           </div>
         </div>
+          );
+        })()}
       </Modal>
 
       {/* Receipt Preview Modal */}
