@@ -400,6 +400,21 @@ class Database {
         // Migration: add pool field to opportunities (公海/私海)
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN pool TEXT DEFAULT 'private'"); } catch (PDOException $e) {}
 
+        // Opportunity transfer logs (商机流转记录)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS opportunity_transfers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            opportunity_id INTEGER NOT NULL,
+            action TEXT NOT NULL,
+            from_owner TEXT DEFAULT '',
+            to_owner TEXT DEFAULT '',
+            from_pool TEXT DEFAULT '',
+            to_pool TEXT DEFAULT '',
+            operator TEXT DEFAULT '',
+            notes TEXT DEFAULT '',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (opportunity_id) REFERENCES opportunities(id)
+        )");
+
         // Migration: add exchange_rate and quotation_currency to opportunity_payments
         try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN exchange_rate REAL DEFAULT 0"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN quotation_currency TEXT DEFAULT ''"); } catch (PDOException $e) {}

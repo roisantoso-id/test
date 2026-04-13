@@ -5,7 +5,7 @@ import {
   getPaymentAccounts, updateOpportunityStage,
   getOpportunityDocuments, saveOpportunityDocument, deleteOpportunityDocument,
   updateProductDocuments, createDeliveryTasks,
-  claimOpportunity, transferOpportunity, getSalesUsers,
+  claimOpportunity, transferOpportunity, getSalesUsers, getTransferLogs,
 } from '@/services/api';
 import { API_BASE_URL } from '@/services/config';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
@@ -420,25 +420,58 @@ const Opportunities: React.FC = () => {
     {
       title: '操作',
       valueType: 'option',
-      width: poolTab === 'public' ? 200 : 180,
-      render: (_, record) => (
+      width: 220,
+      render: (_, record) => {
+        const isDeveloping = record.status === 'developing';
+        return (
         <Space>
-          {poolTab === 'public' && currentUser?.role && ['sales', 'sales_manager'].includes(currentUser.role) && (
+          {poolTab === 'public' && isDeveloping && currentUser?.role && ['sales', 'sales_manager'].includes(currentUser.role) && (
             <a onClick={async () => {
               await claimOpportunity(record.id);
               message.success('认领成功');
               actionRef.current?.reload();
             }}><UserAddOutlined /> 认领</a>
           )}
-          <a onClick={() => {
-            setTransferOppId(record.id);
-            setTransferTarget('');
-            setTransferModalOpen(true);
-          }}><SwapOutlined /> 转移</a>
+          {isDeveloping && (
+            <a onClick={() => {
+              setTransferOppId(record.id);
+              setTransferTarget('');
+              setTransferModalOpen(true);
+            }}><SwapOutlined /> 转移</a>
+          )}
           <a onClick={() => { setCurrentRow(record); setModalOpen(true); }}>编辑</a>
           <a onClick={() => openDetail(record)}>详情</a>
+          <a onClick={async () => {
+            const res = await getTransferLogs(record.id);
+            const logs = res.data || [];
+            Modal.info({
+              title: '流转记录',
+              width: 600,
+              content: logs.length === 0 ? <div style={{ padding: 16, color: '#999' }}>暂无流转记录</div> : (
+                <List
+                  size="small"
+                  dataSource={logs}
+                  style={{ marginTop: 16, maxHeight: 400, overflow: 'auto' }}
+                  renderItem={(log: any) => (
+                    <List.Item>
+                      <div>
+                        <Tag color={log.action === 'claim' ? 'green' : log.action === 'release' ? 'orange' : 'blue'}>
+                          {log.action === 'claim' ? '认领' : log.action === 'release' ? '退回公海' : '转移'}
+                        </Tag>
+                        <span>{log.notes}</span>
+                        <span style={{ color: '#999', marginLeft: 8, fontSize: 12 }}>
+                          操作人: {log.operator} | {log.created_at}
+                        </span>
+                      </div>
+                    </List.Item>
+                  )}
+                />
+              ),
+            });
+          }}>流转</a>
         </Space>
-      ),
+        );
+      },
     },
   ];
 
@@ -517,19 +550,27 @@ const Opportunities: React.FC = () => {
         open={transferModalOpen}
         onCancel={() => setTransferModalOpen(false)}
         onOk={async () => {
-          if (!transferTarget) { message.warning('请选择转移目标'); return; }
-          await transferOpportunity(transferOppId, transferTarget);
-          message.success('转移成功');
+          if (transferTarget === '__public__') {
+            await transferOpportunity({ id: transferOppId, to_pool: 'public' });
+            message.success('已退回公海');
+          } else {
+            if (!transferTarget) { message.warning('请选择转移目标'); return; }
+            await transferOpportunity({ id: transferOppId, new_owner: transferTarget });
+            message.success('转移成功');
+          }
           setTransferModalOpen(false);
           actionRef.current?.reload();
         }}
       >
         <Select
           style={{ width: '100%', marginTop: 16 }}
-          placeholder="选择转移目标"
+          placeholder="选择转移目标或退回公海"
           value={transferTarget || undefined}
           onChange={(v) => setTransferTarget(v)}
-          options={salesUsers.map((u) => ({ label: `${u.name} (${u.role === 'admin' ? '管理员' : '销售'})`, value: u.name }))}
+          options={[
+            { label: '🌐 退回公海', value: '__public__' },
+            ...salesUsers.map((u) => ({ label: `${u.name} (${u.role === 'admin' ? '管理员' : u.role === 'sales_manager' ? '销售经理' : '销售'})`, value: u.name })),
+          ]}
         />
       </Modal>
 

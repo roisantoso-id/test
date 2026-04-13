@@ -227,6 +227,9 @@ try {
         case 'getSalesUsers':
             handleGetSalesUsers($pdo);
             break;
+        case 'getTransferLogs':
+            handleGetTransferLogs($pdo);
+            break;
         case 'getQuotationItems':
             handleGetQuotationItems($pdo);
             break;
@@ -924,12 +927,16 @@ function handleUpdateOpportunity($pdo, $input) {
     jsonResponse(['success' => true]);
 }
 
+function logTransfer($pdo, $oppId, $action, $fromOwner, $toOwner, $fromPool, $toPool, $operator, $notes = '') {
+    $stmt = $pdo->prepare("INSERT INTO opportunity_transfers (opportunity_id, action, from_owner, to_owner, from_pool, to_pool, operator, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt->execute([$oppId, $action, $fromOwner, $toOwner, $fromPool, $toPool, $operator, $notes]);
+}
+
 function handleClaimOpportunity($pdo, $input) {
     $id = $input['id'] ?? 0;
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
-    // 只有销售和销售经理可以认领
     $role = getCurrentUserRole($pdo);
     if (!in_array($role, ['sales', 'sales_manager'])) {
         jsonResponse(['success' => false, 'errorMessage' => '只有销售和销售经理可以认领商机'], 403);
@@ -938,27 +945,65 @@ function handleClaimOpportunity($pdo, $input) {
     if (!$currentUserName) {
         jsonResponse(['success' => false, 'errorMessage' => 'Unauthorized'], 401);
     }
-    // 只能认领公海商机
-    $stmt = $pdo->prepare("SELECT pool FROM opportunities WHERE id = ?");
+    $stmt = $pdo->prepare("SELECT pool, owner, status FROM opportunities WHERE id = ?");
     $stmt->execute([$id]);
     $opp = $stmt->fetch();
     if (!$opp || $opp['pool'] !== 'public') {
         jsonResponse(['success' => false, 'errorMessage' => '只能认领公海商机'], 400);
     }
+    if ($opp['status'] !== 'developing') {
+        jsonResponse(['success' => false, 'errorMessage' => '只有开发中的商机可以认领'], 400);
+    }
     $stmt = $pdo->prepare("UPDATE opportunities SET pool='private', owner=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
     $stmt->execute([$currentUserName, $id]);
+    logTransfer($pdo, $id, 'claim', $opp['owner'] ?? '', $currentUserName, 'public', 'private', $currentUserName, '从公海认领');
     jsonResponse(['success' => true]);
 }
 
 function handleTransferOpportunity($pdo, $input) {
     $id = $input['id'] ?? 0;
     $newOwner = $input['new_owner'] ?? '';
-    if (!$id || !$newOwner) {
-        jsonResponse(['success' => false, 'errorMessage' => 'ID and new_owner are required'], 400);
+    $toPool = $input['to_pool'] ?? ''; // 可选: 'public' 表示退回公海
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
-    $stmt = $pdo->prepare("UPDATE opportunities SET owner=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
-    $stmt->execute([$newOwner, $id]);
+    $currentUserName = getCurrentUserName($pdo);
+    $stmt = $pdo->prepare("SELECT pool, owner, status FROM opportunities WHERE id = ?");
+    $stmt->execute([$id]);
+    $opp = $stmt->fetch();
+    if (!$opp) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Opportunity not found'], 404);
+    }
+    if ($opp['status'] !== 'developing') {
+        jsonResponse(['success' => false, 'errorMessage' => '只有开发中的商机可以转移'], 400);
+    }
+
+    if ($toPool === 'public') {
+        // 退回公海
+        $stmt = $pdo->prepare("UPDATE opportunities SET pool='public', owner='', updated_at=CURRENT_TIMESTAMP WHERE id=?");
+        $stmt->execute([$id]);
+        logTransfer($pdo, $id, 'release', $opp['owner'] ?? '', '', $opp['pool'] ?? 'private', 'public', $currentUserName, '退回公海');
+    } else {
+        // 转移给指定人
+        if (!$newOwner) {
+            jsonResponse(['success' => false, 'errorMessage' => '请选择转移目标'], 400);
+        }
+        $stmt = $pdo->prepare("UPDATE opportunities SET owner=?, pool='private', updated_at=CURRENT_TIMESTAMP WHERE id=?");
+        $stmt->execute([$newOwner, $id]);
+        logTransfer($pdo, $id, 'transfer', $opp['owner'] ?? '', $newOwner, $opp['pool'] ?? 'private', 'private', $currentUserName, "转移给{$newOwner}");
+    }
     jsonResponse(['success' => true]);
+}
+
+function handleGetTransferLogs($pdo) {
+    $oppId = $_GET['opportunity_id'] ?? 0;
+    if (!$oppId) {
+        jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id is required'], 400);
+    }
+    $stmt = $pdo->prepare("SELECT * FROM opportunity_transfers WHERE opportunity_id = ? ORDER BY created_at DESC");
+    $stmt->execute([$oppId]);
+    $data = $stmt->fetchAll();
+    jsonResponse(['success' => true, 'data' => $data]);
 }
 
 function handleGetSalesUsers($pdo) {

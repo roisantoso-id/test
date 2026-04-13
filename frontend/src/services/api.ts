@@ -108,8 +108,11 @@ export async function saveOpportunity(data: Partial<API.Opportunity>) {
 export async function claimOpportunity(id: number) {
   return request('', { method: 'POST', params: { action: 'claimOpportunity' }, data: { id } });
 }
-export async function transferOpportunity(id: number, new_owner: string) {
-  return request('', { method: 'POST', params: { action: 'transferOpportunity' }, data: { id, new_owner } });
+export async function transferOpportunity(data: { id: number; new_owner?: string; to_pool?: string }) {
+  return request('', { method: 'POST', params: { action: 'transferOpportunity' }, data });
+}
+export async function getTransferLogs(opportunity_id: number) {
+  return request('', { params: { action: 'getTransferLogs', opportunity_id } });
 }
 export async function getSalesUsers() {
   return request('', { params: { action: 'getSalesUsers' } });
