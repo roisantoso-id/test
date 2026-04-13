@@ -1152,132 +1152,163 @@ const Opportunities: React.FC = () => {
           <Button key="close" onClick={() => setReceiptPreviewOpen(false)}>关闭</Button>,
         ]}
       >
-        {receiptPreviewData && (
-          <div id="receipt-preview">
-            {/* Header */}
-            <div style={{ display: 'flex', alignItems: 'center', marginBottom: 20 }}>
-              <img src="/bantu_logo.png" alt="斑兔企服" style={{ height: 50, marginRight: 12 }} />
+        {receiptPreviewData && (() => {
+          const invDate = receiptPreviewData.created_at?.split(' ')[0] || new Date().toISOString().split('T')[0];
+          const invDateFmt = (() => {
+            const d = new Date(invDate);
+            const months = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+            return `${String(d.getDate()).padStart(2,'0')} ${months[d.getMonth()]} ${d.getFullYear()}`;
+          })();
+          const invNo = `INV/${new Date(invDate).getFullYear()}/${String(receiptPreviewData.id).padStart(4, '0')}`;
+          const cs = quotationCurrency === 'CNY' ? '¥' : 'Rp';
+          const taxRate = quotationCurrency === 'IDR' ? 0.02 : 0;
+          const untaxedAmt = taxRate > 0 ? Math.round((receiptPreviewData.amount || 0) / (1 + taxRate)) : (receiptPreviewData.amount || 0);
+          const taxAmt = (receiptPreviewData.amount || 0) - untaxedAmt;
+          const grandTotal = receiptPreviewData.amount || 0;
+
+          return (
+          <div id="receipt-preview" style={{ fontFamily: 'Arial, sans-serif', color: '#333', fontSize: 13 }}>
+            {/* ===== Header ===== */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start' }}>
+                <img src="/bantu_logo.png" alt="Bantu" style={{ height: 60, marginRight: 14 }} />
+                <div>
+                  <div style={{ fontSize: 16, fontWeight: 'bold', color: '#1a1a1a' }}>PT BANTU BUSINESS SERVICES</div>
+                  <div style={{ fontSize: 11, color: '#666', lineHeight: 1.6 }}>
+                    APL TOWER LANTAI 09 UNIT T6<br />JAKARTA BARAT DKI JAKARTA
+                  </div>
+                </div>
+              </div>
+              <div style={{ textAlign: 'right', fontSize: 12, color: '#666', lineHeight: 1.6 }}>
+                Focus landing services in<br />Indonesia
+              </div>
+            </div>
+            <div style={{ borderTop: '3px solid #0052D9', marginBottom: 20 }} />
+
+            {/* ===== Invoice Title & Client ===== */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 20 }}>
               <div>
-                <div style={{ fontSize: 20, fontWeight: 'bold', letterSpacing: 2 }}>斑兔企服</div>
-                <div style={{ fontSize: 11, color: '#666', letterSpacing: 1 }}>BANTUQIFU</div>
+                <div style={{ fontSize: 11, color: '#999', marginBottom: 2 }}>
+                  {receiptLang === 'zh' ? '发票' : receiptLang === 'en' ? 'INVOICE' : 'FAKTUR'}
+                </div>
+                <div style={{ fontSize: 18, fontWeight: 'bold', color: '#0052D9' }}>{invNo}</div>
               </div>
-              <div style={{ flex: 1, textAlign: 'right' }}>
-                <div style={{ fontSize: 20, fontWeight: 'bold' }}>
-                  {receiptLang === 'zh' ? '收据' : receiptLang === 'en' ? 'RECEIPT' : 'KWITANSI'}
-                </div>
-                <div style={{ fontSize: 12, color: '#666' }}>
-                  {receiptLang === 'zh' ? 'RECEIPT' : receiptLang === 'en' ? '收据' : 'Receipt'}
-                </div>
+              <div style={{ textAlign: 'right' }}>
+                <div style={{ fontSize: 15, fontWeight: 'bold' }}>{detailOpp?.customer_name || '-'}</div>
               </div>
             </div>
-            <div style={{ borderTop: '2px solid #1677ff', marginBottom: 16 }} />
 
-            {/* Info */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: 13 }}>
-              <span>{receiptLang === 'zh' ? '客户' : receiptLang === 'en' ? 'Client' : 'Klien'}: {detailOpp?.customer_name || '-'}</span>
-              <span>{receiptLang === 'zh' ? '收据编号' : receiptLang === 'en' ? 'Receipt No.' : 'No. Kwitansi'}: R-{detailOpp?.id}-{receiptPreviewData.id}</span>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: 13 }}>
-              <span>{receiptLang === 'zh' ? '付款方式' : receiptLang === 'en' ? 'Payment Method' : 'Metode Pembayaran'}: {paymentMethodLabels[receiptPreviewData.payment_method]}</span>
-              <span>{receiptLang === 'zh' ? '日期' : receiptLang === 'en' ? 'Date' : 'Tanggal'}: {receiptPreviewData.created_at?.split(' ')[0] || new Date().toLocaleDateString('zh-CN')}</span>
+            {/* ===== Dates ===== */}
+            <div style={{ display: 'flex', gap: 40, marginBottom: 20, fontSize: 12, color: '#555' }}>
+              <div>
+                <span style={{ color: '#999' }}>{receiptLang === 'zh' ? '发票日期' : receiptLang === 'en' ? 'Invoice Date' : 'Tanggal Faktur'}:</span>{' '}
+                <span style={{ fontWeight: 'bold', color: '#333' }}>{invDate}</span>
+              </div>
+              <div>
+                <span style={{ color: '#999' }}>{receiptLang === 'zh' ? '应付日期' : receiptLang === 'en' ? 'Due Date' : 'Jatuh Tempo'}:</span>{' '}
+                <span style={{ fontWeight: 'bold', color: '#333' }}>{invDate}</span>
+              </div>
             </div>
 
-            {/* Service Items Table */}
-            <div style={{ fontSize: 14, fontWeight: 'bold', marginBottom: 8 }}>
-              {receiptLang === 'zh' ? '服务内容' : receiptLang === 'en' ? 'Services' : 'Layanan'}
-            </div>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            {/* ===== Items Table ===== */}
+            <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 0 }}>
               <thead>
-                <tr>
-                  <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 40 }}>
-                    {receiptLang === 'zh' ? '序号' : 'No.'}
+                <tr style={{ background: '#0052D9', color: '#fff' }}>
+                  <th style={{ padding: '10px 12px', textAlign: 'left', fontSize: 12, fontWeight: 600 }}>
+                    {receiptLang === 'zh' ? '项目名称 Description' : receiptLang === 'en' ? 'Description' : 'Deskripsi'}
                   </th>
-                  <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5' }}>
-                    {receiptLang === 'zh' ? '服务内容' : receiptLang === 'en' ? 'Description' : 'Deskripsi'}
-                  </th>
-                  <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 60 }}>
+                  <th style={{ padding: '10px 12px', textAlign: 'center', width: 70, fontSize: 12, fontWeight: 600 }}>
                     {receiptLang === 'zh' ? '数量' : receiptLang === 'en' ? 'Qty' : 'Jumlah'}
                   </th>
-                  <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 120, textAlign: 'right' }}>
-                    {receiptLang === 'zh' ? '单价' : receiptLang === 'en' ? 'Unit Price' : 'Harga Satuan'}({quotationCurrency})
+                  <th style={{ padding: '10px 12px', textAlign: 'right', width: 140, fontSize: 12, fontWeight: 600 }}>
+                    {receiptLang === 'zh' ? '价格 Unit Price' : receiptLang === 'en' ? 'Unit Price' : 'Harga Satuan'}
                   </th>
-                  <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 120, textAlign: 'right' }}>
-                    {receiptLang === 'zh' ? '小计' : receiptLang === 'en' ? 'Subtotal' : 'Subtotal'}
+                  <th style={{ padding: '10px 12px', textAlign: 'right', width: 140, fontSize: 12, fontWeight: 600 }}>
+                    {receiptLang === 'zh' ? '总数 Total' : receiptLang === 'en' ? 'Total' : 'Total'}
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {quotationItems.map((item, idx) => (
-                  <tr key={idx}>
-                    <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'center' }}>{idx + 1}</td>
-                    <td style={{ border: '1px solid #333', padding: '8px 10px' }}>{item.service_name}</td>
-                    <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'center' }}>{item.quantity}</td>
-                    <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right' }}>{(item.unit_price || 0).toLocaleString()}</td>
-                    <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right' }}>{(item.amount || 0).toLocaleString()}</td>
+                  <tr key={idx} style={{ borderBottom: '1px solid #e8e8e8', background: idx % 2 === 0 ? '#fafbfc' : '#fff' }}>
+                    <td style={{ padding: '10px 12px' }}>{item.service_name}</td>
+                    <td style={{ padding: '10px 12px', textAlign: 'center' }}>{Number(item.quantity).toFixed(2)}</td>
+                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>{cs}{(item.unit_price || 0).toLocaleString()}</td>
+                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>{cs}{(item.amount || 0).toLocaleString()}</td>
                   </tr>
                 ))}
-                <tr>
-                  <td colSpan={4} style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#fafafa' }}>
-                    {receiptLang === 'zh' ? '合计' : receiptLang === 'en' ? 'Total' : 'Total'}
-                  </td>
-                  <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#fafafa' }}>
-                    {quotationCurrency === 'CNY' ? '¥' : 'Rp'} {totalAmount.toLocaleString()}
-                  </td>
-                </tr>
               </tbody>
             </table>
 
-            {/* Payment Summary */}
-            <div style={{ marginTop: 16, padding: '12px 16px', background: '#f6f8fa', borderRadius: 6, fontSize: 14 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold', fontSize: 18 }}>
-                <span>{receiptLang === 'zh' ? '实收金额' : receiptLang === 'en' ? 'Amount Received' : 'Jumlah Diterima'}</span>
-                <span>{quotationCurrency === 'CNY' ? '¥' : 'Rp'} {(receiptPreviewData.amount || 0).toLocaleString()}</span>
+            {/* ===== Totals ===== */}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
+              <div style={{ width: 320 }}>
+                {taxRate > 0 && (
+                  <>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13 }}>
+                      <span>Untaxed Amount</span>
+                      <span>{cs}{untaxedAmt.toLocaleString()}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13 }}>
+                      <span>Tax pph23(2%)</span>
+                      <span>{cs}{taxAmt.toLocaleString()}</span>
+                    </div>
+                  </>
+                )}
+                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', fontSize: 16, fontWeight: 'bold', borderTop: taxRate > 0 ? '2px solid #333' : 'none' }}>
+                  <span>GRAND TOTAL</span>
+                  <span>{cs}{grandTotal.toLocaleString()}</span>
+                </div>
               </div>
             </div>
 
-            {/* Billing info for rmb_public */}
+            {/* ===== Signature ===== */}
+            <div style={{ marginTop: 40, fontSize: 12, color: '#555' }}>
+              <div>Jakarta, {invDateFmt}</div>
+              <div style={{ marginTop: 60, fontWeight: 'bold', fontSize: 13 }}>Finance</div>
+              <div style={{ borderTop: '1px solid #333', width: 150, marginTop: 4 }} />
+            </div>
+
+            {/* ===== Payment Info ===== */}
+            {receiptPreviewData.account_company && (
+              <div style={{ marginTop: 30, padding: '14px 16px', background: '#f5f7fa', borderRadius: 6, border: '1px solid #e8e8e8' }}>
+                <div style={{ fontSize: 12, fontWeight: 'bold', marginBottom: 8, color: '#0052D9' }}>
+                  {receiptLang === 'zh' ? '付款信息 Payment Information' : receiptLang === 'en' ? 'Payment Information' : 'Informasi Pembayaran'}
+                </div>
+                <div style={{ fontSize: 12, lineHeight: 2 }}>
+                  <span style={{ color: '#999' }}>ACCOUNT:</span> <strong>{receiptPreviewData.account_number}</strong><br />
+                  <span style={{ color: '#999' }}>BANK:</span> <strong>{receiptPreviewData.account_bank}</strong><br />
+                  <span style={{ color: '#999' }}>NAME:</span> <strong>{receiptPreviewData.account_company}</strong>
+                </div>
+              </div>
+            )}
+
+            {/* ===== Billing info for rmb_public ===== */}
             {receiptPreviewData.billing_company && (
-              <div style={{ marginTop: 16, fontSize: 13 }}>
-                <div style={{ fontWeight: 'bold', marginBottom: 6 }}>
+              <div style={{ marginTop: 16, padding: '14px 16px', background: '#f5f7fa', borderRadius: 6, border: '1px solid #e8e8e8' }}>
+                <div style={{ fontSize: 12, fontWeight: 'bold', marginBottom: 8, color: '#0052D9' }}>
                   {receiptLang === 'zh' ? '开票信息' : receiptLang === 'en' ? 'Invoice Information' : 'Informasi Faktur'}
                 </div>
-                <div>{receiptLang === 'zh' ? '公司抬头' : receiptLang === 'en' ? 'Company' : 'Perusahaan'}: {receiptPreviewData.billing_company}</div>
-                {receiptPreviewData.billing_tax_number && <div>{receiptLang === 'zh' ? '税号' : receiptLang === 'en' ? 'Tax ID' : 'NPWP'}: {receiptPreviewData.billing_tax_number}</div>}
-                {receiptPreviewData.billing_address && <div>{receiptLang === 'zh' ? '地址' : receiptLang === 'en' ? 'Address' : 'Alamat'}: {receiptPreviewData.billing_address}</div>}
-                {receiptPreviewData.billing_phone && <div>{receiptLang === 'zh' ? '电话' : receiptLang === 'en' ? 'Phone' : 'Telepon'}: {receiptPreviewData.billing_phone}</div>}
-                {receiptPreviewData.billing_bank_info && <div>{receiptLang === 'zh' ? '开户行及账号' : receiptLang === 'en' ? 'Bank Account' : 'Rekening Bank'}: {receiptPreviewData.billing_bank_info}</div>}
+                <div style={{ fontSize: 12, lineHeight: 2 }}>
+                  <span style={{ color: '#999' }}>{receiptLang === 'zh' ? '公司:' : 'Company:'}</span> <strong>{receiptPreviewData.billing_company}</strong><br />
+                  {receiptPreviewData.billing_tax_number && <><span style={{ color: '#999' }}>{receiptLang === 'zh' ? '税号:' : 'Tax ID:'}</span> <strong>{receiptPreviewData.billing_tax_number}</strong><br /></>}
+                  {receiptPreviewData.billing_address && <><span style={{ color: '#999' }}>{receiptLang === 'zh' ? '地址:' : 'Address:'}</span> <strong>{receiptPreviewData.billing_address}</strong><br /></>}
+                  {receiptPreviewData.billing_phone && <><span style={{ color: '#999' }}>{receiptLang === 'zh' ? '电话:' : 'Phone:'}</span> <strong>{receiptPreviewData.billing_phone}</strong><br /></>}
+                  {receiptPreviewData.billing_bank_info && <><span style={{ color: '#999' }}>{receiptLang === 'zh' ? '开户行:' : 'Bank:'}</span> <strong>{receiptPreviewData.billing_bank_info}</strong></>}
+                </div>
               </div>
             )}
 
-            {/* Account info */}
-            {receiptPreviewData.account_company && (
-              <div style={{ marginTop: 16, fontSize: 13 }}>
-                <div style={{ fontWeight: 'bold', marginBottom: 6 }}>
-                  {receiptLang === 'zh' ? '收款账户' : receiptLang === 'en' ? 'Receiving Account' : 'Rekening Penerima'}
-                </div>
-                <div>{receiptPreviewData.account_company} - {receiptPreviewData.account_bank}</div>
-                <div>{receiptLang === 'zh' ? '账号' : receiptLang === 'en' ? 'Account No.' : 'No. Rekening'}: {receiptPreviewData.account_number}</div>
-              </div>
-            )}
-
-            {/* Footer */}
-            <div style={{ marginTop: 30, display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-              <div>
-                <div>{receiptLang === 'zh' ? '签章' : receiptLang === 'en' ? 'Signature' : 'Tanda Tangan'}: _______________</div>
-                <div style={{ marginTop: 8 }}>{receiptLang === 'zh' ? '日期' : receiptLang === 'en' ? 'Date' : 'Tanggal'}: _______________</div>
-              </div>
-            </div>
-            <div style={{ borderTop: '2px solid #1677ff', marginTop: 30, paddingTop: 12, display: 'flex', alignItems: 'center' }}>
-              <img src="/bantu_logo.png" alt="斑兔企服" style={{ height: 36, marginRight: 10 }} />
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 'bold' }}>
-                  {receiptLang === 'zh' ? '斑兔企服，让出海印尼更轻松' : receiptLang === 'en' ? 'Bantu Qifu - Making Indonesia Expansion Easier' : 'Bantu Qifu - Memudahkan Ekspansi ke Indonesia'}
-                </div>
-                <div style={{ fontSize: 12, color: '#666' }}>www.bantuqifu.com</div>
+            {/* ===== Footer ===== */}
+            <div style={{ borderTop: '3px solid #0052D9', marginTop: 30, paddingTop: 10, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <img src="/bantu_logo.png" alt="Bantu" style={{ height: 30, marginRight: 10 }} />
+              <div style={{ fontSize: 11, color: '#999' }}>
+                PT BANTU BUSINESS SERVICES | www.bantuqifu.com
               </div>
             </div>
           </div>
-        )}
+          );
+        })()}
       </Modal>
     </>
   );
