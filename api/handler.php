@@ -214,6 +214,9 @@ try {
         case 'uploadQrCode':
             handleUploadQrCode();
             break;
+        case 'serveFile':
+            handleServeFile();
+            break;
         case 'getOpportunityFiles':
             handleGetOpportunityFiles($pdo);
             break;
@@ -1332,13 +1335,41 @@ function handleUploadQrCode() {
 
     $relativePath = 'data/uploads/qrcode/' . $uniqueName;
 
+    $url = '/api/handler.php?action=serveFile&path=' . urlencode($relativePath);
+
     jsonResponse([
         'success' => true,
         'data' => [
-            'url' => '/api/' . $relativePath,
+            'url' => $url,
             'path' => $relativePath,
         ],
     ]);
+}
+
+function handleServeFile() {
+    $path = $_GET['path'] ?? '';
+    if (!$path) {
+        http_response_code(400);
+        echo 'Missing path';
+        exit;
+    }
+
+    // Prevent directory traversal
+    $path = str_replace('..', '', $path);
+    $fullPath = __DIR__ . '/../' . $path;
+
+    if (!file_exists($fullPath)) {
+        http_response_code(404);
+        echo 'File not found';
+        exit;
+    }
+
+    $mime = mime_content_type($fullPath) ?: 'application/octet-stream';
+    header('Content-Type: ' . $mime);
+    header('Content-Length: ' . filesize($fullPath));
+    header('Cache-Control: public, max-age=86400');
+    readfile($fullPath);
+    exit;
 }
 
 function handleGetOpportunityFiles($pdo) {
