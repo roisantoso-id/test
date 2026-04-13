@@ -1548,14 +1548,28 @@ const Opportunities: React.FC = () => {
               </thead>
               <tbody>
                 {quotationItems.map((item, idx) => {
-                  // 明细项始终显示原始报价币种和价格，不做DPP/换算
-                  const itemCs = quotCcy === 'CNY' ? '¥' : 'Rp';
+                  // 印尼盾对公 + 客户承担税费: 单价和小计按 /0.98 显示DPP（含汇率换算）
+                  const isDppMode = storedTaxType === 'idr_customer_tax';
+                  let displayUnitPrice = item.unit_price || 0;
+                  let displayAmount = item.amount || 0;
+                  let itemCs = quotCcy === 'CNY' ? '¥' : 'Rp';
+                  if (isDppMode) {
+                    // 如果跨币种，先换算为IDR
+                    if (rxRate > 0 && quotCcy !== 'IDR') {
+                      displayUnitPrice = Math.round(displayUnitPrice * rxRate);
+                      displayAmount = Math.round(displayAmount * rxRate);
+                      itemCs = 'Rp';
+                    }
+                    // 再除以0.98得到DPP
+                    displayUnitPrice = Math.round(displayUnitPrice / 0.98);
+                    displayAmount = Math.round(displayAmount / 0.98);
+                  }
                   return (
                   <tr key={idx} style={{ borderBottom: '1px solid #e8e8e8', background: idx % 2 === 0 ? '#fafbfc' : '#fff' }}>
                     <td style={{ padding: '10px 12px' }}>{item.service_name}</td>
                     <td style={{ padding: '10px 12px', textAlign: 'center' }}>{Number(item.quantity).toFixed(2)}</td>
-                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>{itemCs}{(item.unit_price || 0).toLocaleString()}</td>
-                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>{itemCs}{(item.amount || 0).toLocaleString()}</td>
+                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>{itemCs}{displayUnitPrice.toLocaleString()}</td>
+                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>{itemCs}{displayAmount.toLocaleString()}</td>
                   </tr>
                   );
                 })}
