@@ -79,7 +79,7 @@ const Login: React.FC = () => {
             style={{
               width: 88,
               height: 88,
-              marginBottom: 28,
+              marginBottom: 16,
               filter: 'brightness(0) invert(1)',
             }}
           />
