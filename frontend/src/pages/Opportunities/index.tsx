@@ -1650,15 +1650,13 @@ const Opportunities: React.FC = () => {
           return (
           <div id="receipt-preview" style={{ fontFamily: 'Arial, sans-serif', color: '#333', fontSize: 13 }}>
             {/* ===== Header ===== */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
-              <div style={{ display: 'flex', alignItems: 'flex-start' }}>
-                <img src="/bantu_logo.png" alt="Bantu" style={{ height: 60, marginRight: 14 }} />
-                <div>
-                  <div style={{ fontSize: 16, fontWeight: 'bold', color: '#1a1a1a' }}>{headerCompanyName}</div>
-                </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <div style={{ display: 'flex', alignItems: 'center' }}>
+                <img src="/bantu_logo.png" alt="Bantu" style={{ height: 52, marginRight: 16 }} />
+                <div style={{ fontSize: 18, fontWeight: 700, color: '#1a1a1a', letterSpacing: 1 }}>{headerCompanyName}</div>
               </div>
-              <div style={{ textAlign: 'right', fontSize: 12, color: '#666', lineHeight: 1.6 }}>
-                Focus landing services in<br />Indonesia
+              <div style={{ fontSize: 11, color: '#999', textAlign: 'right', lineHeight: 1.5, fontStyle: 'italic' }}>
+                Focus landing services in Indonesia
               </div>
             </div>
             <div style={{ borderTop: '3px solid #0052D9', marginBottom: 20 }} />
