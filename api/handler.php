@@ -1364,7 +1364,12 @@ function handleServeFile() {
         exit;
     }
 
-    $mime = mime_content_type($fullPath) ?: 'application/octet-stream';
+    $extMap = [
+        'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg',
+        'gif' => 'image/gif', 'webp' => 'image/webp', 'pdf' => 'application/pdf',
+    ];
+    $ext = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION));
+    $mime = $extMap[$ext] ?? 'application/octet-stream';
     header('Content-Type: ' . $mime);
     header('Content-Length: ' . filesize($fullPath));
     header('Cache-Control: public, max-age=86400');
