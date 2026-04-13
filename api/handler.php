@@ -443,11 +443,33 @@ function handleLogin($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => 'Username and password are required'], 400);
     }
 
+    // Rate limiting: max 5 attempts per IP per 5 minutes
+    $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+    $rateLimitFile = __DIR__ . '/../data/login_attempts.json';
+    $attempts = [];
+    if (file_exists($rateLimitFile)) {
+        $attempts = json_decode(file_get_contents($rateLimitFile), true) ?: [];
+    }
+    $now = time();
+    // Clean old entries (older than 5 min)
+    $attempts = array_filter($attempts, function($a) use ($now) { return ($now - $a['time']) < 300; });
+    // Count this IP's attempts
+    $ipAttempts = array_filter($attempts, function($a) use ($ip) { return $a['ip'] === $ip; });
+    if (count($ipAttempts) >= 5) {
+        $oldest = min(array_column($ipAttempts, 'time'));
+        $waitSec = 300 - ($now - $oldest);
+        jsonResponse(['success' => false, 'errorMessage' => "登录尝试过于频繁，请 {$waitSec} 秒后再试"], 429);
+    }
+
     $stmt = $pdo->prepare("SELECT * FROM users WHERE username = ?");
     $stmt->execute([$username]);
     $user = $stmt->fetch();
 
     if ($user && password_verify($password, $user['password'])) {
+        // Clear this IP's attempts on success
+        $attempts = array_values(array_filter($attempts, function($a) use ($ip) { return $a['ip'] !== $ip; }));
+        file_put_contents($rateLimitFile, json_encode($attempts));
+
         $token = generateToken($user['id']);
         jsonResponse([
             'success' => true,
@@ -461,6 +483,10 @@ function handleLogin($pdo, $input) {
             ],
         ]);
     } else {
+        // Record failed attempt
+        $attempts[] = ['ip' => $ip, 'time' => $now];
+        file_put_contents($rateLimitFile, json_encode(array_values($attempts)));
+
         jsonResponse(['success' => false, 'errorMessage' => 'Invalid username or password'], 401);
     }
 }

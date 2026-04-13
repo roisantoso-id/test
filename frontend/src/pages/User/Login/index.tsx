@@ -3,7 +3,8 @@ import { LockOutlined, UserOutlined } from '@ant-design/icons';
 import { LoginForm, ProFormText } from '@ant-design/pro-components';
 import { useModel, useIntl, history } from '@umijs/max';
 import { message } from 'antd';
-import React, { useEffect, useRef } from 'react';
+import SliderCaptcha from '@/components/SliderCaptcha';
+import React, { useEffect, useRef, useState } from 'react';
 
 /** Animated tech background using Canvas */
 const TechBackground: React.FC = () => {
@@ -112,8 +113,13 @@ const TechBackground: React.FC = () => {
 const Login: React.FC = () => {
   const { setInitialState } = useModel('@@initialState');
   const intl = useIntl();
+  const [captchaVerified, setCaptchaVerified] = useState(false);
 
   const handleSubmit = async (values: API.LoginParams) => {
+    if (!captchaVerified) {
+      message.warning('请先完成滑块验证');
+      return;
+    }
     try {
       const res = await login(values);
       if (res.success && res.token) {
@@ -125,8 +131,10 @@ const Login: React.FC = () => {
         return;
       }
       message.error(res.message || intl.formatMessage({ id: 'pages.login.failure' }));
+      setCaptchaVerified(false);
     } catch (error) {
       message.error(intl.formatMessage({ id: 'pages.login.failure' }));
+      setCaptchaVerified(false);
     }
   };
 
@@ -355,6 +363,12 @@ const Login: React.FC = () => {
                 },
               ]}
             />
+            <div style={{ marginTop: 8, display: 'flex', justifyContent: 'center' }}>
+              <SliderCaptcha
+                onSuccess={() => setCaptchaVerified(true)}
+                onReset={() => setCaptchaVerified(false)}
+              />
+            </div>
           </LoginForm>
 
           <div style={{
