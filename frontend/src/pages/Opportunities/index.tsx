@@ -1419,19 +1419,19 @@ const Opportunities: React.FC = () => {
             {/* ===== Totals ===== */}
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
               <div style={{ width: 320 }}>
-                {taxRate > 0 && (
+                {taxAmt > 0 && (
                   <>
                     <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13 }}>
                       <span>Untaxed Amount</span>
                       <span>{cs}{untaxedAmt.toLocaleString()}</span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13 }}>
-                      <span>Tax pph23(2%)</span>
+                      <span>Tax ({receiptPreviewData.tax_type === 'idr_customer_tax' ? '客户承担' : receiptPreviewData.tax_type === 'idr_company_tax' ? 'pph23 2%' : `${((receiptPreviewData.tax_rate || 0) * 100)}%`})</span>
                       <span>{cs}{taxAmt.toLocaleString()}</span>
                     </div>
                   </>
                 )}
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', fontSize: 16, fontWeight: 'bold', borderTop: taxRate > 0 ? '2px solid #333' : 'none' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', fontSize: 16, fontWeight: 'bold', borderTop: taxAmt > 0 ? '2px solid #333' : 'none' }}>
                   <span>GRAND TOTAL</span>
                   <span>{cs}{grandTotal.toLocaleString()}</span>
                 </div>
