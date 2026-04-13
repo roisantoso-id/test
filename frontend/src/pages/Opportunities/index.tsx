@@ -1529,8 +1529,8 @@ const Opportunities: React.FC = () => {
                   <tr key={idx} style={{ borderBottom: '1px solid #e8e8e8', background: idx % 2 === 0 ? '#fafbfc' : '#fff' }}>
                     <td style={{ padding: '10px 12px' }}>{item.service_name}</td>
                     <td style={{ padding: '10px 12px', textAlign: 'center' }}>{Number(item.quantity).toFixed(2)}</td>
-                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>{cs}{(item.unit_price || 0).toLocaleString()}</td>
-                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>{cs}{(item.amount || 0).toLocaleString()}</td>
+                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>{quotCcy === 'CNY' ? '¥' : 'Rp'}{(item.unit_price || 0).toLocaleString()}</td>
+                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>{quotCcy === 'CNY' ? '¥' : 'Rp'}{(item.amount || 0).toLocaleString()}</td>
                   </tr>
                 ))}
               </tbody>
@@ -1540,8 +1540,20 @@ const Opportunities: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
               <div style={{ width: 380 }}>
                 {/* 报价金额 */}
+                {rxRate > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13, color: '#666' }}>
+                    <span>{receiptLang === 'zh' ? '报价金额' : 'Quotation Amount'}</span>
+                    <span>{quotCcy === 'CNY' ? '¥' : 'Rp'}{totalAmount.toLocaleString()}</span>
+                  </div>
+                )}
+                {rxRate > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 12, color: '#999' }}>
+                    <span>{receiptLang === 'zh' ? '汇率' : 'Exchange Rate'}</span>
+                    <span>1 {quotCcy} = {rxRate} {pm.startsWith('idr') ? 'IDR' : 'CNY'}</span>
+                  </div>
+                )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13 }}>
-                  <span>{receiptLang === 'zh' ? '报价金额' : receiptLang === 'en' ? 'Service Amount' : 'Jumlah Layanan'}</span>
+                  <span>{receiptLang === 'zh' ? (rxRate > 0 ? '折算金额' : '报价金额') : receiptLang === 'en' ? 'Service Amount' : 'Jumlah Layanan'}</span>
                   <span>{cs}{untaxedAmt.toLocaleString()}</span>
                 </div>
                 {/* 税金 — 完整显示 */}
