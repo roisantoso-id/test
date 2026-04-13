@@ -432,7 +432,7 @@ const Opportunities: React.FC = () => {
               actionRef.current?.reload();
             }}><UserAddOutlined /> 认领</a>
           )}
-          {isDeveloping && (
+          {isDeveloping && poolTab === 'private' && (
             <a onClick={() => {
               setTransferOppId(record.id);
               setTransferTarget('');
