@@ -110,7 +110,7 @@ function getCurrentUserName($pdo) {
 // ==================== AUTH CHECK ====================
 
 // Public endpoints
-$publicActions = ['login'];
+$publicActions = ['login', 'serveFile'];
 
 if (!in_array($action, $publicActions)) {
     $userId = verifyToken();
