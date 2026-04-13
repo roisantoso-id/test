@@ -1548,19 +1548,12 @@ const Opportunities: React.FC = () => {
               </thead>
               <tbody>
                 {quotationItems.map((item, idx) => {
-                  // 印尼盾对公 + 客户承担税费: 单价和小计按 /0.98 显示DPP（含汇率换算）
+                  // 印尼盾对公 + 客户承担税费: 单价和小计按 /0.98 显示DPP，保持原币种不换算汇率
                   const isDppMode = storedTaxType === 'idr_customer_tax';
                   let displayUnitPrice = item.unit_price || 0;
                   let displayAmount = item.amount || 0;
-                  let itemCs = quotCcy === 'CNY' ? '¥' : 'Rp';
+                  const itemCs = quotCcy === 'CNY' ? '¥' : 'Rp';
                   if (isDppMode) {
-                    // 如果跨币种，先换算为IDR
-                    if (rxRate > 0 && quotCcy !== 'IDR') {
-                      displayUnitPrice = Math.round(displayUnitPrice * rxRate);
-                      displayAmount = Math.round(displayAmount * rxRate);
-                      itemCs = 'Rp';
-                    }
-                    // 再除以0.98得到DPP
                     displayUnitPrice = Math.round(displayUnitPrice / 0.98);
                     displayAmount = Math.round(displayAmount / 0.98);
                   }
