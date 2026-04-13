@@ -1629,6 +1629,24 @@ const Opportunities: React.FC = () => {
           // 是否跨币种（报价币种 ≠ 支付币种）
           const isCrossCurrency = rxRate > 0 && ((quotCcy === 'CNY' && pm.startsWith('idr')) || (quotCcy === 'IDR' && pm.startsWith('rmb')));
 
+          // 收据抬头公司名：对公→选中账户的公司主体；对私→随机取同币种对公账户的公司主体
+          const headerCompanyName = (() => {
+            const isPublic = pm.includes('_public') && !pm.includes('_qr');
+            if (isPublic) {
+              // 对公：用选中的收款账户公司名
+              return receiptPreviewData.account_company || 'PT BANTU BUSINESS SERVICES';
+            }
+            // 对私/二维码：随机取同币种对公账户的公司主体
+            const currencyPrefix = pm.startsWith('rmb') ? 'rmb_public' : 'idr_public';
+            const publicAccounts = paymentAccounts.filter((a) => a.type === currencyPrefix && a.status === 'active');
+            if (publicAccounts.length > 0) {
+              // 用收据ID取模，确保同一收据始终显示同一公司名
+              const idx = (receiptPreviewData.id || 0) % publicAccounts.length;
+              return publicAccounts[idx].company_name;
+            }
+            return receiptPreviewData.account_company || 'PT BANTU BUSINESS SERVICES';
+          })();
+
           return (
           <div id="receipt-preview" style={{ fontFamily: 'Arial, sans-serif', color: '#333', fontSize: 13 }}>
             {/* ===== Header ===== */}
@@ -1636,10 +1654,7 @@ const Opportunities: React.FC = () => {
               <div style={{ display: 'flex', alignItems: 'flex-start' }}>
                 <img src="/bantu_logo.png" alt="Bantu" style={{ height: 60, marginRight: 14 }} />
                 <div>
-                  <div style={{ fontSize: 16, fontWeight: 'bold', color: '#1a1a1a' }}>PT BANTU BUSINESS SERVICES</div>
-                  <div style={{ fontSize: 11, color: '#666', lineHeight: 1.6 }}>
-                    APL TOWER LANTAI 09 UNIT T6<br />JAKARTA BARAT DKI JAKARTA
-                  </div>
+                  <div style={{ fontSize: 16, fontWeight: 'bold', color: '#1a1a1a' }}>{headerCompanyName}</div>
                 </div>
               </div>
               <div style={{ textAlign: 'right', fontSize: 12, color: '#666', lineHeight: 1.6 }}>
@@ -1830,7 +1845,7 @@ const Opportunities: React.FC = () => {
             <div style={{ borderTop: '3px solid #0052D9', marginTop: 30, paddingTop: 10, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <img src="/bantu_logo.png" alt="Bantu" style={{ height: 30, marginRight: 10 }} />
               <div style={{ fontSize: 11, color: '#999' }}>
-                PT BANTU BUSINESS SERVICES | www.bantuqifu.com
+                {headerCompanyName} | www.bantuqifu.com
               </div>
             </div>
           </div>
