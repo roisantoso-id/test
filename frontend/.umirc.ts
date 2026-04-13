@@ -67,6 +67,12 @@ export default defineConfig({
       component: './Pricing',
     },
     {
+      name: 'channels',
+      icon: 'TeamOutlined',
+      path: '/channels',
+      component: './Channels',
+    },
+    {
       name: 'settings',
       icon: 'SettingOutlined',
       path: '/settings',

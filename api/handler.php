@@ -243,6 +243,20 @@ try {
             handleDeleteOpportunityPayment($pdo, $input);
             break;
 
+        // --- Channels ---
+        case 'getChannels':
+            handleGetChannels($pdo);
+            break;
+        case 'createChannel':
+            handleCreateChannel($pdo, $input);
+            break;
+        case 'updateChannel':
+            handleUpdateChannel($pdo, $input);
+            break;
+        case 'deleteChannel':
+            handleDeleteChannel($pdo, $input);
+            break;
+
         // --- Payment Accounts ---
         case 'getPaymentAccounts':
             handleGetPaymentAccounts($pdo);
@@ -1313,6 +1327,84 @@ function handleDeleteOpportunityFile($pdo, $input) {
     $stmt = $pdo->prepare("DELETE FROM opportunity_files WHERE id = ?");
     $stmt->execute([$id]);
 
+    jsonResponse(['success' => true]);
+}
+
+// ==================== CHANNELS ====================
+
+function handleGetChannels($pdo) {
+    $current = max(1, (int)($_GET['current'] ?? 1));
+    $pageSize = max(1, min(100, (int)($_GET['pageSize'] ?? 20)));
+    $offset = ($current - 1) * $pageSize;
+
+    $where = "WHERE 1=1";
+    $params = [];
+
+    if (!empty($_GET['name'])) {
+        $where .= " AND (name LIKE ? OR channel_no LIKE ?)";
+        $params[] = '%' . $_GET['name'] . '%';
+        $params[] = '%' . $_GET['name'] . '%';
+    }
+    if (!empty($_GET['status'])) {
+        $where .= " AND status = ?";
+        $params[] = $_GET['status'];
+    }
+
+    $countStmt = $pdo->prepare("SELECT COUNT(*) FROM channels $where");
+    $countStmt->execute($params);
+    $total = (int)$countStmt->fetchColumn();
+
+    $stmt = $pdo->prepare("SELECT * FROM channels $where ORDER BY id DESC LIMIT $pageSize OFFSET $offset");
+    $stmt->execute($params);
+    $data = $stmt->fetchAll();
+
+    jsonResponse(['success' => true, 'data' => $data, 'total' => $total]);
+}
+
+function handleCreateChannel($pdo, $input) {
+    $stmt = $pdo->prepare("INSERT INTO channels (channel_no, name, profit_ratio, settlement_cycle, contact_person, contact_phone, contact_email, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt->execute([
+        $input['channel_no'] ?? '',
+        $input['name'] ?? '',
+        $input['profit_ratio'] ?? 0,
+        $input['settlement_cycle'] ?? 'monthly',
+        $input['contact_person'] ?? '',
+        $input['contact_phone'] ?? '',
+        $input['contact_email'] ?? '',
+        $input['status'] ?? 'active',
+        $input['notes'] ?? '',
+    ]);
+    jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
+}
+
+function handleUpdateChannel($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'id is required'], 400);
+    }
+    $stmt = $pdo->prepare("UPDATE channels SET channel_no = ?, name = ?, profit_ratio = ?, settlement_cycle = ?, contact_person = ?, contact_phone = ?, contact_email = ?, status = ?, notes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
+    $stmt->execute([
+        $input['channel_no'] ?? '',
+        $input['name'] ?? '',
+        $input['profit_ratio'] ?? 0,
+        $input['settlement_cycle'] ?? 'monthly',
+        $input['contact_person'] ?? '',
+        $input['contact_phone'] ?? '',
+        $input['contact_email'] ?? '',
+        $input['status'] ?? 'active',
+        $input['notes'] ?? '',
+        $id,
+    ]);
+    jsonResponse(['success' => true]);
+}
+
+function handleDeleteChannel($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'id is required'], 400);
+    }
+    $stmt = $pdo->prepare("DELETE FROM channels WHERE id = ?");
+    $stmt->execute([$id]);
     jsonResponse(['success' => true]);
 }
 

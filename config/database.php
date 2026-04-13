@@ -360,6 +360,22 @@ class Database {
             FOREIGN KEY (product_id) REFERENCES products(id)
         )");
 
+        // Channels (渠道管理)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS channels (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            channel_no TEXT UNIQUE NOT NULL,
+            name TEXT NOT NULL,
+            profit_ratio REAL DEFAULT 0,
+            settlement_cycle TEXT DEFAULT 'monthly',
+            contact_person TEXT DEFAULT '',
+            contact_phone TEXT DEFAULT '',
+            contact_email TEXT DEFAULT '',
+            status TEXT DEFAULT 'active',
+            notes TEXT DEFAULT '',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+
         // Check if data already seeded
         $count = $pdo->query("SELECT COUNT(*) FROM products")->fetchColumn();
         if ($count == 0) {

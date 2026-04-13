@@ -156,6 +156,17 @@ export async function updateProductDocuments(data: { id: number; required_docume
   return request('', { method: 'POST', params: { action: 'updateProductDocuments' }, data });
 }
 
+// Channels
+export async function getChannels(params?: any) {
+  return request('', { params: { action: 'getChannels', ...params } });
+}
+export async function saveChannel(data: Partial<API.Channel>) {
+  return request('', { method: 'POST', params: { action: data.id ? 'updateChannel' : 'createChannel' }, data });
+}
+export async function deleteChannel(id: number) {
+  return request('', { method: 'POST', params: { action: 'deleteChannel' }, data: { id } });
+}
+
 // Opportunity Stage
 export async function updateOpportunityStage(data: { id: number; stage: string }) {
   return request('', { method: 'POST', params: { action: 'updateOpportunityStage' }, data });

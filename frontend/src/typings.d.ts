@@ -149,6 +149,21 @@ declare namespace API {
     created_at: string;
   }
 
+  interface Channel {
+    id: number;
+    channel_no: string;
+    name: string;
+    profit_ratio: number;
+    settlement_cycle: string;
+    contact_person: string;
+    contact_phone: string;
+    contact_email: string;
+    status: string;
+    notes: string;
+    created_at: string;
+    updated_at: string;
+  }
+
   interface PaymentAccount {
     id: number;
     type: string; // rmb_public, rmb_private, idr_public, idr_private
