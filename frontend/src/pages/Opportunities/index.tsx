@@ -629,6 +629,88 @@ const Opportunities: React.FC = () => {
                       />
                     </Card>
                   )}
+                  {payments.length > 0 && (() => {
+                    const latestPayment = payments[0];
+                    const p = latestPayment;
+                    const pCs = p.payment_method?.startsWith('idr') ? 'Rp' : '¥';
+                    return (
+                    <Card title="收据信息" style={{ marginBottom: 16 }}>
+                      <div>
+                        <div style={{ marginBottom: 8, display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
+                          <a onClick={() => { setReceiptPreviewData(p); setReceiptPreviewOpen(true); }}>预览</a>
+                          {p.billing_company && (
+                            <a onClick={() => {
+                              Modal.info({
+                                title: '开票信息',
+                                width: 500,
+                                content: (
+                                  <Descriptions column={1} size="small" style={{ marginTop: 16 }}>
+                                    <Descriptions.Item label="公司抬头">{p.billing_company || '-'}</Descriptions.Item>
+                                    <Descriptions.Item label="税号">{p.billing_tax_number || '-'}</Descriptions.Item>
+                                    <Descriptions.Item label="公司地址">{p.billing_address || '-'}</Descriptions.Item>
+                                    <Descriptions.Item label="公司电话">{p.billing_phone || '-'}</Descriptions.Item>
+                                    <Descriptions.Item label="开户行及账号">{p.billing_bank_info || '-'}</Descriptions.Item>
+                                  </Descriptions>
+                                ),
+                              });
+                            }}>开票信息</a>
+                          )}
+                          <Popconfirm title="确认删除该收据?" onConfirm={async () => {
+                            await deleteOpportunityPayment(p.id);
+                            message.success('已删除');
+                            loadTabData('invoice');
+                          }}>
+                            <a style={{ color: 'red' }}>删除</a>
+                          </Popconfirm>
+                        </div>
+                        <Descriptions column={3} size="small" style={{ width: '100%' }}>
+                          <Descriptions.Item label="付款比例">
+                            <Tag color={p.payment_ratio === '100%' ? 'green' : 'blue'}>{p.payment_ratio || '100%'}</Tag>
+                          </Descriptions.Item>
+                          <Descriptions.Item label="金额">{pCs} {p.amount?.toLocaleString()}</Descriptions.Item>
+                          <Descriptions.Item label="付款方式">{paymentMethodLabels[p.payment_method]}</Descriptions.Item>
+                          <Descriptions.Item label="税率">
+                            {(() => {
+                              const taxTypeLabels: Record<string, string> = {
+                                none: '0%', rmb_1pct: '增值税1% (客户承担)',
+                                idr_customer_tax: '客户承担税费',
+                                idr_company_tax: '斑兔承担 2%',
+                              };
+                              return <span>{taxTypeLabels[p.tax_type] || '0%'}{p.tax_amount ? ` (税额: ${pCs}${p.tax_amount.toLocaleString()})` : ''}</span>;
+                            })()}
+                          </Descriptions.Item>
+                          <Descriptions.Item label="收款账户">
+                            {p.payment_method?.includes('_qr')
+                              ? `${p.account_company || '-'} - ${p.account_name || '二维码'}`
+                              : <>
+                                  {p.account_company ? `${p.account_company} - ${p.account_bank || ''}` : '-'}
+                                  {p.account_number ? ` (${p.account_number})` : ''}
+                                </>
+                            }
+                          </Descriptions.Item>
+                          <Descriptions.Item label="状态">
+                            <Tag color={p.status === 'confirmed' ? 'green' : 'orange'}>
+                              {p.status === 'confirmed' ? '已确认' : '待确认'}
+                            </Tag>
+                          </Descriptions.Item>
+                          {p.billing_company && (
+                            <Descriptions.Item label="开票抬头">{p.billing_company}</Descriptions.Item>
+                          )}
+                          <Descriptions.Item label="时间">{p.created_at}</Descriptions.Item>
+                          {(p as any).exchange_rate > 0 && (
+                            <Descriptions.Item label="汇率">1 {(p as any).quotation_currency} = {(p as any).exchange_rate} {p.payment_method?.startsWith('idr') ? 'IDR' : 'CNY'}</Descriptions.Item>
+                          )}
+                        </Descriptions>
+                        {quotationItems.length > 0 && (
+                          <div style={{ marginTop: 8 }}>
+                            <Text type="secondary">服务内容: </Text>
+                            <Text>{quotationItems.map((item) => item.service_name).join('、')}</Text>
+                          </div>
+                        )}
+                      </div>
+                    </Card>
+                    );
+                  })()}
                   <Card title="新建收据" style={{ marginBottom: 16 }}>
                     <Form form={paymentForm} layout="vertical"
                       initialValues={{ receipt_customer_name: (detailOpp as any)?.customer_full_name || detailOpp?.customer_name || '' }}
@@ -841,92 +923,6 @@ const Opportunities: React.FC = () => {
                       </Form.Item>
                     </Form>
                   </Card>
-                  {payments.length > 0 && (() => {
-                    const latestPayment = payments[0]; // payments已按created_at DESC排序
-                    return (
-                    <Card title="最新收据">
-                      {(() => {
-                        const p = latestPayment;
-                        const pCs = p.payment_method?.startsWith('idr') ? 'Rp' : '¥';
-                        return (
-                          <div>
-                            <div style={{ marginBottom: 8, display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
-                              <a onClick={() => { setReceiptPreviewData(p); setReceiptPreviewOpen(true); }}>预览</a>
-                              {p.billing_company && (
-                                <a onClick={() => {
-                                  Modal.info({
-                                    title: '开票信息',
-                                    width: 500,
-                                    content: (
-                                      <Descriptions column={1} size="small" style={{ marginTop: 16 }}>
-                                        <Descriptions.Item label="公司抬头">{p.billing_company || '-'}</Descriptions.Item>
-                                        <Descriptions.Item label="税号">{p.billing_tax_number || '-'}</Descriptions.Item>
-                                        <Descriptions.Item label="公司地址">{p.billing_address || '-'}</Descriptions.Item>
-                                        <Descriptions.Item label="公司电话">{p.billing_phone || '-'}</Descriptions.Item>
-                                        <Descriptions.Item label="开户行及账号">{p.billing_bank_info || '-'}</Descriptions.Item>
-                                      </Descriptions>
-                                    ),
-                                  });
-                                }}>开票信息</a>
-                              )}
-                              <Popconfirm title="确认删除该收据?" onConfirm={async () => {
-                                await deleteOpportunityPayment(p.id);
-                                message.success('已删除');
-                                loadTabData('invoice');
-                              }}>
-                                <a style={{ color: 'red' }}>删除</a>
-                              </Popconfirm>
-                            </div>
-                            <Descriptions column={3} size="small" style={{ width: '100%' }}>
-                              <Descriptions.Item label="付款比例">
-                                <Tag color={p.payment_ratio === '100%' ? 'green' : 'blue'}>{p.payment_ratio || '100%'}</Tag>
-                              </Descriptions.Item>
-                              <Descriptions.Item label="金额">{pCs} {p.amount?.toLocaleString()}</Descriptions.Item>
-                              <Descriptions.Item label="付款方式">{paymentMethodLabels[p.payment_method]}</Descriptions.Item>
-                              <Descriptions.Item label="税率">
-                                {(() => {
-                                  const taxTypeLabels: Record<string, string> = {
-                                    none: '0%', rmb_1pct: '增值税1% (客户承担)',
-                                    idr_customer_tax: '客户承担税费',
-                                    idr_company_tax: '斑兔承担 2%',
-                                  };
-                                  return <span>{taxTypeLabels[p.tax_type] || '0%'}{p.tax_amount ? ` (税额: ${pCs}${p.tax_amount.toLocaleString()})` : ''}</span>;
-                                })()}
-                              </Descriptions.Item>
-                              <Descriptions.Item label="收款账户">
-                                {p.payment_method?.includes('_qr')
-                                  ? `${p.account_company || '-'} - ${p.account_name || '二维码'}`
-                                  : <>
-                                      {p.account_company ? `${p.account_company} - ${p.account_bank || ''}` : '-'}
-                                      {p.account_number ? ` (${p.account_number})` : ''}
-                                    </>
-                                }
-                              </Descriptions.Item>
-                              <Descriptions.Item label="状态">
-                                <Tag color={p.status === 'confirmed' ? 'green' : 'orange'}>
-                                  {p.status === 'confirmed' ? '已确认' : '待确认'}
-                                </Tag>
-                              </Descriptions.Item>
-                              {p.billing_company && (
-                                <Descriptions.Item label="开票抬头">{p.billing_company}</Descriptions.Item>
-                              )}
-                              <Descriptions.Item label="时间">{p.created_at}</Descriptions.Item>
-                              {(p as any).exchange_rate > 0 && (
-                                <Descriptions.Item label="汇率">1 {(p as any).quotation_currency} = {(p as any).exchange_rate} {p.payment_method?.startsWith('idr') ? 'IDR' : 'CNY'}</Descriptions.Item>
-                              )}
-                            </Descriptions>
-                            {quotationItems.length > 0 && (
-                              <div style={{ marginTop: 8 }}>
-                                <Text type="secondary">服务内容: </Text>
-                                <Text>{quotationItems.map((item) => item.service_name).join('、')}</Text>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })()}
-                    </Card>
-                    );
-                  })()}
                 </div>
           )}
           {activeTab === 'payment' && (
