@@ -1483,6 +1483,12 @@ const Opportunities: React.FC = () => {
             }
           }
           if (!untaxedAmt) untaxedAmt = grandTotal;
+          // 人民币增值税：客户承担，GRAND TOTAL = 原价 + 增值税
+          if (storedTaxType === 'rmb_1pct' && taxAmt > 0) {
+            grandTotal = untaxedAmt + taxAmt;
+          }
+          // 是否跨币种（报价币种 ≠ 支付币种）
+          const isCrossCurrency = rxRate > 0 && ((quotCcy === 'CNY' && pm.startsWith('idr')) || (quotCcy === 'IDR' && pm.startsWith('rmb')));
 
           return (
           <div id="receipt-preview" style={{ fontFamily: 'Arial, sans-serif', color: '#333', fontSize: 13 }}>
@@ -1578,13 +1584,13 @@ const Opportunities: React.FC = () => {
                   const quotSubtotal = isDppMode ? Math.round(totalAmount / 0.98) : totalAmount;
                   return (
                     <>
-                      {rxRate > 0 && (
+                      {isCrossCurrency && (
                         <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13, color: '#666' }}>
                           <span>{receiptLang === 'zh' ? '报价金额' : 'Quotation Amount'}</span>
                           <span>{quotCcy === 'CNY' ? '¥' : 'Rp'}{quotSubtotal.toLocaleString()}</span>
                         </div>
                       )}
-                      {rxRate > 0 && (
+                      {isCrossCurrency && (
                         <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 12, color: '#999' }}>
                           <span>{receiptLang === 'zh' ? '汇率' : 'Exchange Rate'}</span>
                           <span>1 {quotCcy} = {rxRate} {pm.startsWith('idr') ? 'IDR' : 'CNY'}</span>
@@ -1592,7 +1598,7 @@ const Opportunities: React.FC = () => {
                       )}
                       {/* 折算金额 / 报价金额 */}
                       <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13 }}>
-                        <span>{receiptLang === 'zh' ? (rxRate > 0 ? '折算金额' : '报价金额') : receiptLang === 'en' ? 'Service Amount' : 'Jumlah Layanan'}</span>
+                        <span>{receiptLang === 'zh' ? (isCrossCurrency ? '折算金额' : '小计') : receiptLang === 'en' ? 'Subtotal' : 'Subtotal'}</span>
                         <span>{cs}{untaxedAmt.toLocaleString()}</span>
                       </div>
                     </>
