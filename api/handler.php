@@ -1628,7 +1628,7 @@ function handleGetOpportunityPayments($pdo) {
         jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id is required'], 400);
     }
 
-    $stmt = $pdo->prepare("SELECT op.*, pa.company_name as account_company, pa.bank_name as account_bank, pa.account_number as account_no FROM opportunity_payments op LEFT JOIN payment_accounts pa ON op.account_id = pa.id WHERE op.opportunity_id = ? ORDER BY op.created_at DESC");
+    $stmt = $pdo->prepare("SELECT op.*, pa.company_name as account_company, pa.bank_name as account_bank, pa.account_number as account_number, pa.account_name as account_name, pa.qr_code_url as account_qr_code_url FROM opportunity_payments op LEFT JOIN payment_accounts pa ON op.account_id = pa.id WHERE op.opportunity_id = ? ORDER BY op.created_at DESC");
     $stmt->execute([$opportunityId]);
     $data = $stmt->fetchAll();
 

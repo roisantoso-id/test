@@ -704,8 +704,13 @@ const Opportunities: React.FC = () => {
                                 <Descriptions.Item label="金额">{quotationCurrency === 'CNY' ? '¥' : 'Rp'} {p.amount?.toLocaleString()}</Descriptions.Item>
                                 <Descriptions.Item label="时间">{p.created_at}</Descriptions.Item>
                                 <Descriptions.Item label="收款账户">
-                                  {p.account_company ? `${p.account_company} - ${p.account_bank || ''}` : '-'}
-                                  {p.account_number ? ` (${p.account_number})` : ''}
+                                  {p.payment_method?.includes('_qr')
+                                    ? `${p.account_company || '-'} - ${p.account_name || '二维码'}`
+                                    : <>
+                                        {p.account_company ? `${p.account_company} - ${p.account_bank || ''}` : '-'}
+                                        {p.account_number ? ` (${p.account_number})` : ''}
+                                      </>
+                                  }
                                 </Descriptions.Item>
                                 <Descriptions.Item label="状态">
                                   <Tag color={p.status === 'confirmed' ? 'green' : 'orange'}>
@@ -1294,17 +1299,20 @@ const Opportunities: React.FC = () => {
             {/* ===== Payment Info ===== */}
             {receiptPreviewData.account_company && (() => {
               const isQr = receiptPreviewData.payment_method?.includes('_qr');
-              const acc = paymentAccounts.find((a) => a.id === receiptPreviewData.account_id);
+              const qrUrl = receiptPreviewData.account_qr_code_url;
               return (
               <div style={{ marginTop: 30, padding: '14px 16px', background: '#f5f7fa', borderRadius: 6, border: '1px solid #e8e8e8' }}>
                 <div style={{ fontSize: 12, fontWeight: 'bold', marginBottom: 8, color: '#0052D9' }}>
                   {receiptLang === 'zh' ? '付款信息 Payment Information' : receiptLang === 'en' ? 'Payment Information' : 'Informasi Pembayaran'}
                 </div>
-                {isQr && acc?.qr_code_url ? (
+                {isQr && qrUrl ? (
                   <div style={{ textAlign: 'center', padding: '10px 0' }}>
-                    <img src={acc.qr_code_url} alt="QR Code" style={{ maxWidth: 220, border: '1px solid #e8e8e8', borderRadius: 8, padding: 6 }} />
+                    <img src={qrUrl} alt="QR Code" style={{ maxWidth: 220, border: '1px solid #e8e8e8', borderRadius: 8, padding: 6 }} />
                     <div style={{ fontSize: 12, color: '#666', marginTop: 8 }}>
                       <strong>{receiptPreviewData.account_company}</strong>
+                      {receiptPreviewData.account_name && (
+                        <span style={{ marginLeft: 8 }}>({receiptPreviewData.account_name})</span>
+                      )}
                     </div>
                   </div>
                 ) : (

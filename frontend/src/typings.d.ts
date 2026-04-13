@@ -210,5 +210,7 @@ declare namespace API {
     account_company?: string;
     account_bank?: string;
     account_number?: string;
+    account_name?: string;
+    account_qr_code_url?: string;
   }
 }
