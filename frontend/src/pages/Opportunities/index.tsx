@@ -123,6 +123,8 @@ const Opportunities: React.FC = () => {
     setDetailOpp(record);
     setActiveTab('quotation');
     setDetailOpen(true);
+    // Set default receipt customer name
+    paymentForm.setFieldValue('receipt_customer_name', (record as any).customer_full_name || record.customer_name || '');
     // Load quotation items
     setQuotationLoading(true);
     try {
@@ -628,7 +630,12 @@ const Opportunities: React.FC = () => {
                     </Card>
                   )}
                   <Card title="新建收据" style={{ marginBottom: 16 }}>
-                    <Form form={paymentForm} layout="vertical">
+                    <Form form={paymentForm} layout="vertical"
+                      initialValues={{ receipt_customer_name: (detailOpp as any)?.customer_full_name || detailOpp?.customer_name || '' }}
+                    >
+                      <Form.Item name="receipt_customer_name" label="客户公司名称">
+                        <Input placeholder="默认取客户资料中的公司名称，可修改为其他主体" />
+                      </Form.Item>
                       <Form.Item name="payment_method" label="付款方式" rules={[{ required: true }]}>
                         <Radio.Group onChange={(e) => {
                           const m = e.target.value;
@@ -1505,7 +1512,7 @@ const Opportunities: React.FC = () => {
                 <div style={{ fontSize: 18, fontWeight: 'bold', color: '#0052D9' }}>{invNo}</div>
               </div>
               <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: 15, fontWeight: 'bold' }}>{(detailOpp as any)?.customer_full_name || detailOpp?.customer_name || '-'}</div>
+                <div style={{ fontSize: 15, fontWeight: 'bold' }}>{(receiptPreviewData as any)?.receipt_customer_name || (detailOpp as any)?.customer_full_name || detailOpp?.customer_name || '-'}</div>
               </div>
             </div>
 

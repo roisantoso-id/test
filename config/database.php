@@ -400,6 +400,7 @@ class Database {
         // Migration: add exchange_rate and quotation_currency to opportunity_payments
         try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN exchange_rate REAL DEFAULT 0"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN quotation_currency TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN receipt_customer_name TEXT DEFAULT ''"); } catch (PDOException $e) {}
 
         // Migration: add qr_code_url to payment_accounts
         try { $pdo->exec("ALTER TABLE payment_accounts ADD COLUMN qr_code_url TEXT DEFAULT ''"); } catch (PDOException $e) {}
