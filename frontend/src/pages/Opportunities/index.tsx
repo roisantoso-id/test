@@ -335,7 +335,7 @@ const Opportunities: React.FC = () => {
     if (!detailOpp) return;
     try {
       const values = await paymentForm.validateFields();
-      // Calculate tax for submission
+      // Calculate tax for submission — use values.amount (set by form) to avoid stale closure
       const configs = taxConfigs[values.payment_method] || [];
       const taxCfg = configs.find((c) => c.type === values.tax_type);
       let taxRate = taxCfg?.rate || 0;
@@ -343,18 +343,17 @@ const Opportunities: React.FC = () => {
       let taxAmount = 0;
       if (taxCfg) {
         if (taxCfg.formula === 'customer') {
-          // 客户承担PPh23: 客户付原价
-          const baseAmt = values.payment_ratio === '70%' ? totalAmount * 0.7 : totalAmount;
+          // 客户承担PPh23: values.amount = 原价 (客户付原价)
+          const baseAmt = values.amount;
           taxAmount = Math.round((baseAmt / 0.98) * 0.02);
           untaxedAmount = baseAmt;
-          // values.amount = baseAmt (from form)
         } else if (taxCfg.type === 'idr_company_tax') {
-          // 斑兔承担PPh23: 客户付原价×0.98
-          const baseAmt = values.payment_ratio === '70%' ? totalAmount * 0.7 : totalAmount;
-          taxAmount = Math.round(baseAmt * 0.02);
+          // 斑兔承担PPh23: values.amount = 原价×0.98 → 原价 = amount/0.98
+          const baseAmt = Math.round(values.amount / 0.98);
+          taxAmount = baseAmt - values.amount;
           untaxedAmount = baseAmt;
-          // values.amount = baseAmt - taxAmount (from form)
         } else if (taxCfg.rate > 0) {
+          // 人民币等: 含税价拆分
           untaxedAmount = Math.round(values.amount / (1 + taxCfg.rate));
           taxAmount = values.amount - untaxedAmount;
           taxRate = taxCfg.rate;
