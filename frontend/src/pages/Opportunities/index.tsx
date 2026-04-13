@@ -411,7 +411,7 @@ const Opportunities: React.FC = () => {
     },
     { title: '负责人', dataIndex: 'owner', width: 100 },
     {
-      title: '时间',
+      title: '创建时间',
       dataIndex: 'created_at',
       valueType: 'dateTime',
       width: 170,
