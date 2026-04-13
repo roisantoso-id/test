@@ -1541,28 +1541,14 @@ const Opportunities: React.FC = () => {
               </thead>
               <tbody>
                 {quotationItems.map((item, idx) => {
-                  // 客户承担PPh23: 每项价格/0.98显示DPP; 跨币种时先换算再/0.98
-                  const isDppMode = storedTaxType === 'idr_customer_tax';
-                  let displayPrice = item.unit_price || 0;
-                  let displayAmount = item.amount || 0;
-                  let displayCs = quotCcy === 'CNY' ? '¥' : 'Rp';
-                  if (rxRate > 0) {
-                    // Cross-currency: convert to payment currency
-                    displayPrice = Math.round(displayPrice * rxRate);
-                    displayAmount = Math.round(displayAmount * rxRate);
-                    displayCs = cs;
-                  }
-                  if (isDppMode) {
-                    displayPrice = Math.round(displayPrice / 0.98);
-                    displayAmount = Math.round(displayAmount / 0.98);
-                    displayCs = cs; // DPP always in payment currency
-                  }
+                  // 明细项始终显示原始报价币种和价格
+                  const quotCs2 = quotCcy === 'CNY' ? '¥' : 'Rp';
                   return (
                   <tr key={idx} style={{ borderBottom: '1px solid #e8e8e8', background: idx % 2 === 0 ? '#fafbfc' : '#fff' }}>
                     <td style={{ padding: '10px 12px' }}>{item.service_name}</td>
                     <td style={{ padding: '10px 12px', textAlign: 'center' }}>{Number(item.quantity).toFixed(2)}</td>
-                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>{displayCs}{displayPrice.toLocaleString()}</td>
-                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>{displayCs}{displayAmount.toLocaleString()}</td>
+                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>{quotCs2}{(item.unit_price || 0).toLocaleString()}</td>
+                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>{quotCs2}{(item.amount || 0).toLocaleString()}</td>
                   </tr>
                   );
                 })}
@@ -1587,7 +1573,7 @@ const Opportunities: React.FC = () => {
                 )}
                 {/* 报价金额 / DPP */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13 }}>
-                  <span>{storedTaxType === 'idr_customer_tax' ? 'DPP' : (receiptLang === 'zh' ? (rxRate > 0 ? '折算金额' : '报价金额') : 'Service Amount')}</span>
+                  <span>{receiptLang === 'zh' ? (rxRate > 0 ? '折算金额' : '报价金额') : receiptLang === 'en' ? 'Service Amount' : 'Jumlah Layanan'}</span>
                   <span>{cs}{untaxedAmt.toLocaleString()}</span>
                 </div>
                 {/* 税金 */}
