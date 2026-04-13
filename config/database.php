@@ -391,6 +391,12 @@ class Database {
         try { $pdo->exec("ALTER TABLE users ADD COLUMN phone TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE users ADD COLUMN status TEXT DEFAULT 'active'"); } catch (PDOException $e) {}
 
+        // Migration: add tax fields to opportunity_payments
+        try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN tax_type TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN tax_rate REAL DEFAULT 0"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN tax_amount REAL DEFAULT 0"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN untaxed_amount REAL DEFAULT 0"); } catch (PDOException $e) {}
+
         // Migration: add qr_code_url to payment_accounts
         try { $pdo->exec("ALTER TABLE payment_accounts ADD COLUMN qr_code_url TEXT DEFAULT ''"); } catch (PDOException $e) {}
 

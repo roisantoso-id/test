@@ -1634,13 +1634,17 @@ function handleCreateOpportunityPayment($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id is required'], 400);
     }
 
-    $stmt = $pdo->prepare("INSERT INTO opportunity_payments (opportunity_id, payment_method, payment_ratio, account_id, amount, billing_company, billing_tax_number, billing_address, billing_phone, billing_bank_info, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt = $pdo->prepare("INSERT INTO opportunity_payments (opportunity_id, payment_method, payment_ratio, account_id, amount, tax_type, tax_rate, tax_amount, untaxed_amount, billing_company, billing_tax_number, billing_address, billing_phone, billing_bank_info, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     $stmt->execute([
         $opportunityId,
         $input['payment_method'] ?? '',
         $input['payment_ratio'] ?? '100%',
         $input['account_id'] ?? null,
         $input['amount'] ?? 0,
+        $input['tax_type'] ?? '',
+        $input['tax_rate'] ?? 0,
+        $input['tax_amount'] ?? 0,
+        $input['untaxed_amount'] ?? 0,
         $input['billing_company'] ?? '',
         $input['billing_tax_number'] ?? '',
         $input['billing_address'] ?? '',

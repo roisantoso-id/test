@@ -13,7 +13,8 @@ import React, { useRef, useState } from 'react';
 const typeOptions = [
   { label: '人民币对公', value: 'rmb_public', color: 'blue' },
   { label: '人民币对私', value: 'rmb_private', color: 'cyan' },
-  { label: '人民币二维码', value: 'rmb_qr', color: 'purple' },
+  { label: '人民币对公二维码', value: 'rmb_public_qr', color: 'purple' },
+  { label: '人民币对私二维码', value: 'rmb_private_qr', color: 'magenta' },
   { label: '印尼盾对公', value: 'idr_public', color: 'green' },
   { label: '印尼盾对私', value: 'idr_private', color: 'lime' },
   { label: '印尼盾二维码', value: 'idr_qr', color: 'orange' },
@@ -104,7 +105,7 @@ const PaymentAccountTab: React.FC = () => {
         rowProps={{ gutter: [24, 16] }}
         colProps={{ span: 12 }}
         onFinish={async (values) => {
-          const isQrType = values.type === 'rmb_qr' || values.type === 'idr_qr';
+          const isQrType = values.type?.includes('_qr');
           if (isQrType && !qrUrl) {
             message.error('请上传二维码图片');
             return false;
@@ -123,7 +124,7 @@ const PaymentAccountTab: React.FC = () => {
         <ProFormText name="company_name" label="公司主体" rules={[{ required: true }]} />
         <ProFormDependency name={['type']}>
           {({ type }) => {
-            const isQr = type === 'rmb_qr' || type === 'idr_qr';
+            const isQr = type?.includes('_qr');
             return (
               <>
                 {!isQr && <ProFormText name="bank_name" label="开户行" rules={[{ required: true }]} />}

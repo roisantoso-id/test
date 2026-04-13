@@ -198,6 +198,10 @@ declare namespace API {
     payment_ratio: string;
     account_id: number;
     amount: number;
+    tax_type: string;
+    tax_rate: number;
+    tax_amount: number;
+    untaxed_amount: number;
     billing_company: string;
     billing_tax_number: string;
     billing_address: string;

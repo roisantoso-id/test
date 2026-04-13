@@ -38,10 +38,25 @@ const stageLabels: Record<string, string> = {
 const paymentMethodLabels: Record<string, string> = {
   rmb_public: '人民币对公',
   rmb_private: '人民币对私',
+  rmb_public_qr: '人民币对公二维码',
+  rmb_private_qr: '人民币对私二维码',
   idr_public: '印尼盾对公',
   idr_private: '印尼盾对私',
-  rmb_qr: '人民币二维码',
   idr_qr: '印尼盾二维码',
+};
+
+// Tax config per payment method
+const taxConfigs: Record<string, { label: string; rate: number; type: string; formula?: string }[]> = {
+  rmb_public: [{ label: '1% 税率', rate: 0.01, type: 'rmb_1pct' }],
+  rmb_private: [{ label: '0 税率', rate: 0, type: 'none' }],
+  rmb_public_qr: [{ label: '1% 税率', rate: 0.01, type: 'rmb_1pct' }],
+  rmb_private_qr: [{ label: '0 税率', rate: 0, type: 'none' }],
+  idr_public: [
+    { label: '客户承担税费 (报价/0.98×0.02)', rate: 0, type: 'idr_customer_tax', formula: 'customer' },
+    { label: '斑兔承担税费 2%', rate: 0.02, type: 'idr_company_tax' },
+  ],
+  idr_private: [{ label: '0 税率', rate: 0, type: 'none' }],
+  idr_qr: [{ label: '0 税率', rate: 0, type: 'none' }],
 };
 
 const Opportunities: React.FC = () => {
@@ -320,9 +335,30 @@ const Opportunities: React.FC = () => {
     if (!detailOpp) return;
     try {
       const values = await paymentForm.validateFields();
+      // Calculate tax for submission
+      const configs = taxConfigs[values.payment_method] || [];
+      const taxCfg = configs.find((c) => c.type === values.tax_type);
+      let taxRate = taxCfg?.rate || 0;
+      let untaxedAmount = values.amount;
+      let taxAmount = 0;
+      if (taxCfg) {
+        if (taxCfg.formula === 'customer') {
+          const baseAmt = values.payment_ratio === '70%' ? totalAmount * 0.7 : totalAmount;
+          taxAmount = Math.round((baseAmt / 0.98) * 0.02);
+          untaxedAmount = baseAmt;
+        } else if (taxCfg.rate > 0) {
+          untaxedAmount = Math.round(values.amount / (1 + taxCfg.rate));
+          taxAmount = values.amount - untaxedAmount;
+          taxRate = taxCfg.rate;
+        }
+      }
       await createOpportunityPayment({
         ...values,
         opportunity_id: detailOpp.id,
+        tax_type: values.tax_type || '',
+        tax_rate: taxRate,
+        tax_amount: taxAmount,
+        untaxed_amount: untaxedAmount,
       });
       message.success('收据已创建');
       paymentForm.resetFields();
@@ -583,15 +619,28 @@ const Opportunities: React.FC = () => {
                   <Card title="新建收据" style={{ marginBottom: 16 }}>
                     <Form form={paymentForm} layout="vertical">
                       <Form.Item name="payment_method" label="付款方式" rules={[{ required: true }]}>
-                        <Radio.Group onChange={(e) => setSelectedMethod(e.target.value)}>
+                        <Radio.Group onChange={(e) => { setSelectedMethod(e.target.value); paymentForm.setFieldValue('tax_type', undefined); }}>
                           <Radio.Button value="rmb_public" disabled={quotationCurrency === 'IDR'}>人民币对公</Radio.Button>
                           <Radio.Button value="rmb_private" disabled={quotationCurrency === 'IDR'}>人民币对私</Radio.Button>
-                          <Radio.Button value="rmb_qr" disabled={quotationCurrency === 'IDR'}>人民币二维码</Radio.Button>
+                          <Radio.Button value="rmb_public_qr" disabled={quotationCurrency === 'IDR'}>人民币对公二维码</Radio.Button>
+                          <Radio.Button value="rmb_private_qr" disabled={quotationCurrency === 'IDR'}>人民币对私二维码</Radio.Button>
                           <Radio.Button value="idr_public" disabled={quotationCurrency === 'CNY'}>印尼盾对公</Radio.Button>
                           <Radio.Button value="idr_private" disabled={quotationCurrency === 'CNY'}>印尼盾对私</Radio.Button>
                           <Radio.Button value="idr_qr" disabled={quotationCurrency === 'CNY'}>印尼盾二维码</Radio.Button>
                         </Radio.Group>
                       </Form.Item>
+                      {/* Tax type selector */}
+                      {selectedMethod && taxConfigs[selectedMethod] && (
+                        <Form.Item name="tax_type" label="税率" rules={[{ required: true, message: '请选择税率' }]}
+                          initialValue={taxConfigs[selectedMethod]?.length === 1 ? taxConfigs[selectedMethod][0].type : undefined}
+                        >
+                          <Radio.Group>
+                            {taxConfigs[selectedMethod].map((tc) => (
+                              <Radio key={tc.type} value={tc.type}>{tc.label}</Radio>
+                            ))}
+                          </Radio.Group>
+                        </Form.Item>
+                      )}
                       <Form.Item name="payment_ratio" label="付款比例" rules={[{ required: true }]}>
                         <Radio.Group onChange={() => paymentForm.setFieldsValue({})}>
                           <Radio value="100%">全款 100%</Radio>
@@ -599,22 +648,52 @@ const Opportunities: React.FC = () => {
                         </Radio.Group>
                       </Form.Item>
                       <Form.Item name="amount" hidden><Input /></Form.Item>
-                      <Form.Item shouldUpdate={(prev, cur) => prev.payment_ratio !== cur.payment_ratio} noStyle>
+                      <Form.Item shouldUpdate={(prev, cur) => prev.payment_ratio !== cur.payment_ratio || prev.tax_type !== cur.tax_type} noStyle>
                         {() => {
                           const ratio = paymentForm.getFieldValue('payment_ratio');
-                          const calcAmount = ratio === '70%' ? totalAmount * 0.7 : totalAmount;
-                          if (ratio) {
-                            paymentForm.setFieldValue('amount', calcAmount);
+                          const taxType = paymentForm.getFieldValue('tax_type');
+                          const baseAmount = ratio === '70%' ? totalAmount * 0.7 : totalAmount;
+                          // Calculate tax
+                          const configs = taxConfigs[selectedMethod] || [];
+                          const taxCfg = configs.find((c) => c.type === taxType);
+                          let untaxedAmt = baseAmount;
+                          let taxAmt = 0;
+                          let totalWithTax = baseAmount;
+                          if (taxCfg) {
+                            if (taxCfg.formula === 'customer') {
+                              // 客户承担: tax = (报价/0.98)*0.02
+                              taxAmt = Math.round((baseAmount / 0.98) * 0.02);
+                              untaxedAmt = baseAmount;
+                              totalWithTax = baseAmount + taxAmt;
+                            } else if (taxCfg.rate > 0) {
+                              // 普通税率: 含税价拆分
+                              untaxedAmt = Math.round(baseAmount / (1 + taxCfg.rate));
+                              taxAmt = baseAmount - untaxedAmt;
+                              totalWithTax = baseAmount;
+                            }
                           }
+                          if (ratio) {
+                            paymentForm.setFieldValue('amount', totalWithTax);
+                          }
+                          const cs = quotationCurrency === 'CNY' ? '¥' : 'Rp';
                           return (
                             <Form.Item label="收款金额">
                               <Text strong style={{ fontSize: 16 }}>
-                                {quotationCurrency === 'CNY' ? '¥' : 'Rp'} {ratio ? calcAmount.toLocaleString() : '-'}
+                                {cs} {ratio ? totalWithTax.toLocaleString() : '-'}
                               </Text>
                               {ratio === '70%' && (
                                 <Text type="secondary" style={{ marginLeft: 8 }}>
                                   (报价总额 {totalAmount.toLocaleString()} × 70%)
                                 </Text>
+                              )}
+                              {ratio && taxAmt > 0 && (
+                                <div style={{ marginTop: 8, fontSize: 13, color: '#666' }}>
+                                  <div>未税金额: {cs} {untaxedAmt.toLocaleString()}</div>
+                                  <div>税额: {cs} {taxAmt.toLocaleString()}
+                                    {taxCfg?.formula === 'customer' && ' (客户承担)'}
+                                  </div>
+                                  <div style={{ fontWeight: 'bold' }}>合计: {cs} {totalWithTax.toLocaleString()}</div>
+                                </div>
                               )}
                             </Form.Item>
                           );
@@ -625,7 +704,7 @@ const Opportunities: React.FC = () => {
                           <Select placeholder="选择收款账户">
                             {filteredAccounts.map((a) => (
                               <Select.Option key={a.id} value={a.id}>
-                                {(selectedMethod === 'rmb_qr' || selectedMethod === 'idr_qr')
+                                {selectedMethod?.includes('_qr')
                                   ? `${a.company_name} - ${a.account_name || '二维码'}`
                                   : `${a.company_name} - ${a.bank_name} (${a.account_number})`}
                               </Select.Option>
@@ -645,7 +724,7 @@ const Opportunities: React.FC = () => {
                           );
                         }}
                       </Form.Item>
-                      {selectedMethod === 'rmb_public' && (
+                      {(selectedMethod === 'rmb_public' || selectedMethod === 'rmb_public_qr') && (
                         <>
                           <Divider>客户开票信息</Divider>
                           <Row gutter={24}>
@@ -1259,9 +1338,8 @@ const Opportunities: React.FC = () => {
           })();
           const invNo = `INV/${new Date(invDate).getFullYear()}/${String(receiptPreviewData.id).padStart(4, '0')}`;
           const cs = quotationCurrency === 'CNY' ? '¥' : 'Rp';
-          const taxRate = quotationCurrency === 'IDR' ? 0.02 : 0;
-          const untaxedAmt = taxRate > 0 ? Math.round((receiptPreviewData.amount || 0) / (1 + taxRate)) : (receiptPreviewData.amount || 0);
-          const taxAmt = (receiptPreviewData.amount || 0) - untaxedAmt;
+          const taxAmt = receiptPreviewData.tax_amount || 0;
+          const untaxedAmt = receiptPreviewData.untaxed_amount || receiptPreviewData.amount || 0;
           const grandTotal = receiptPreviewData.amount || 0;
 
           return (
