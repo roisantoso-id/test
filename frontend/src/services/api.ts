@@ -105,6 +105,15 @@ export async function getOpportunities(params?: any) {
 export async function saveOpportunity(data: Partial<API.Opportunity>) {
   return request('', { method: 'POST', params: { action: data.id ? 'updateOpportunity' : 'createOpportunity' }, data });
 }
+export async function claimOpportunity(id: number) {
+  return request('', { method: 'POST', params: { action: 'claimOpportunity' }, data: { id } });
+}
+export async function transferOpportunity(id: number, new_owner: string) {
+  return request('', { method: 'POST', params: { action: 'transferOpportunity' }, data: { id, new_owner } });
+}
+export async function getSalesUsers() {
+  return request('', { params: { action: 'getSalesUsers' } });
+}
 export async function getQuotationItems(opportunity_id: number) {
   return request('', { params: { action: 'getQuotationItems', opportunity_id } });
 }

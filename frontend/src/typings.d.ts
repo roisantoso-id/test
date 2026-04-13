@@ -84,6 +84,7 @@ declare namespace API {
     total_amount: number;
     owner?: string;
     notes?: string;
+    pool?: string; // 'private' | 'public'
     created_at: string;
     updated_at: string;
   }

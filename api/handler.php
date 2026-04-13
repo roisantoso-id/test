@@ -107,6 +107,15 @@ function getCurrentUserName($pdo) {
     return $user ? $user['name'] : '';
 }
 
+function getCurrentUserRole($pdo) {
+    $userId = verifyToken();
+    if (!$userId) return 'staff';
+    $stmt = $pdo->prepare("SELECT role FROM users WHERE id = ?");
+    $stmt->execute([$userId]);
+    $user = $stmt->fetch();
+    return $user ? $user['role'] : 'staff';
+}
+
 // ==================== AUTH CHECK ====================
 
 // Public endpoints
@@ -208,6 +217,15 @@ try {
             break;
         case 'updateOpportunity':
             handleUpdateOpportunity($pdo, $input);
+            break;
+        case 'claimOpportunity':
+            handleClaimOpportunity($pdo, $input);
+            break;
+        case 'transferOpportunity':
+            handleTransferOpportunity($pdo, $input);
+            break;
+        case 'getSalesUsers':
+            handleGetSalesUsers($pdo);
             break;
         case 'getQuotationItems':
             handleGetQuotationItems($pdo);
@@ -790,6 +808,9 @@ function handleConvertToOpportunity($pdo, $input) {
 // ==================== OPPORTUNITIES ====================
 
 function handleGetOpportunities($pdo) {
+    // 自动掉公海: 开发中超过7天 → pool='public'
+    $pdo->exec("UPDATE opportunities SET pool='public' WHERE pool='private' AND status='developing' AND created_at <= datetime('now', '-7 days')");
+
     $current = max(1, (int)($_GET['current'] ?? 1));
     $pageSize = max(1, min(100, (int)($_GET['pageSize'] ?? 10)));
     $offset = ($current - 1) * $pageSize;
@@ -809,6 +830,10 @@ function handleGetOpportunities($pdo) {
         $where .= " AND o.owner LIKE ?";
         $params[] = '%' . $_GET['owner'] . '%';
     }
+    if (isset($_GET['pool']) && $_GET['pool'] !== '') {
+        $where .= " AND o.pool = ?";
+        $params[] = $_GET['pool'];
+    }
 
     // Count total
     $countStmt = $pdo->prepare("SELECT COUNT(*) FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id $where");
@@ -825,7 +850,15 @@ function handleGetOpportunities($pdo) {
 }
 
 function handleCreateOpportunity($pdo, $input) {
-    $stmt = $pdo->prepare("INSERT INTO opportunities (lead_id, customer_id, name, contact_person, phone, requirement, status, currency, total_amount, owner, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    // 根据当前用户角色决定公海/私海
+    $role = getCurrentUserRole($pdo);
+    $pool = ($role === 'admin') ? 'public' : 'private';
+    // 允许前端指定 pool（管理员可以创建到私海）
+    if (isset($input['pool']) && $input['pool'] !== '') {
+        $pool = $input['pool'];
+    }
+
+    $stmt = $pdo->prepare("INSERT INTO opportunities (lead_id, customer_id, name, contact_person, phone, requirement, status, currency, total_amount, owner, notes, pool) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     $stmt->execute([
         $input['lead_id'] ?? null,
         $input['customer_id'] ?? null,
@@ -833,11 +866,12 @@ function handleCreateOpportunity($pdo, $input) {
         $input['contact_person'] ?? '',
         $input['phone'] ?? '',
         $input['requirement'] ?? '',
-        $input['status'] ?? 'quoting',
+        $input['status'] ?? 'developing',
         $input['currency'] ?? 'IDR',
         $input['total_amount'] ?? 0,
         $input['owner'] ?? '',
         $input['notes'] ?? '',
+        $pool,
     ]);
     jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
 }
@@ -866,14 +900,57 @@ function handleUpdateOpportunity($pdo, $input) {
         $input['contact_person'] ?? '',
         $input['phone'] ?? '',
         $input['requirement'] ?? '',
-        $input['status'] ?? 'quoting',
+        $input['status'] ?? 'developing',
         $input['currency'] ?? 'IDR',
         $totalAmount,
         $input['owner'] ?? '',
         $input['notes'] ?? '',
         $id,
     ]);
+    // 如果传了pool字段，也更新pool
+    if (isset($input['pool']) && $input['pool'] !== '') {
+        $stmt = $pdo->prepare("UPDATE opportunities SET pool=? WHERE id=?");
+        $stmt->execute([$input['pool'], $id]);
+    }
     jsonResponse(['success' => true]);
+}
+
+function handleClaimOpportunity($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
+    }
+    $currentUserName = getCurrentUserName($pdo);
+    if (!$currentUserName) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Unauthorized'], 401);
+    }
+    // 只能认领公海商机
+    $stmt = $pdo->prepare("SELECT pool FROM opportunities WHERE id = ?");
+    $stmt->execute([$id]);
+    $opp = $stmt->fetch();
+    if (!$opp || $opp['pool'] !== 'public') {
+        jsonResponse(['success' => false, 'errorMessage' => '只能认领公海商机'], 400);
+    }
+    $stmt = $pdo->prepare("UPDATE opportunities SET pool='private', owner=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt->execute([$currentUserName, $id]);
+    jsonResponse(['success' => true]);
+}
+
+function handleTransferOpportunity($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    $newOwner = $input['new_owner'] ?? '';
+    if (!$id || !$newOwner) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID and new_owner are required'], 400);
+    }
+    $stmt = $pdo->prepare("UPDATE opportunities SET owner=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt->execute([$newOwner, $id]);
+    jsonResponse(['success' => true]);
+}
+
+function handleGetSalesUsers($pdo) {
+    $stmt = $pdo->query("SELECT id, name, role FROM users WHERE status='active' ORDER BY name");
+    $data = $stmt->fetchAll();
+    jsonResponse(['success' => true, 'data' => $data]);
 }
 
 function handleGetQuotationItems($pdo) {

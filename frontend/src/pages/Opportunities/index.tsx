@@ -5,25 +5,27 @@ import {
   getPaymentAccounts, updateOpportunityStage,
   getOpportunityDocuments, saveOpportunityDocument, deleteOpportunityDocument,
   updateProductDocuments, createDeliveryTasks,
+  claimOpportunity, transferOpportunity, getSalesUsers,
 } from '@/services/api';
 import { API_BASE_URL } from '@/services/config';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea } from '@ant-design/pro-components';
-import { useIntl } from '@umijs/max';
+import { useIntl, useModel } from '@umijs/max';
 import {
   Button, message, Space, Tag, Drawer, Table, InputNumber, Input, Select, Modal, Steps,
   Popconfirm, Upload, Card, Descriptions, Form, Radio, Divider, List, Typography, Row, Col,
 } from 'antd';
-import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined } from '@ant-design/icons';
+import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined } from '@ant-design/icons';
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 
 const { Dragger } = Upload;
 const { Text } = Typography;
 
 const statusOptions = [
-  { label: '已报价', value: 'quoted', color: 'blue' },
-  { label: '已成交', value: 'won', color: 'success' },
-  { label: '已流失', value: 'lost', color: 'error' },
+  { label: '开发中', value: 'developing', color: 'processing' },
+  { label: '交付中', value: 'delivering', color: 'warning' },
+  { label: '待收尾款', value: 'pending_payment', color: 'orange' },
+  { label: '已完结', value: 'completed', color: 'success' },
 ];
 
 const stageLabels: Record<string, string> = {
@@ -61,9 +63,16 @@ const taxConfigs: Record<string, { label: string; rate: number; type: string; fo
 
 const Opportunities: React.FC = () => {
   const intl = useIntl();
+  const { initialState } = useModel('@@initialState');
+  const currentUser = initialState?.currentUser;
   const actionRef = useRef<ActionType>();
   const [modalOpen, setModalOpen] = useState(false);
   const [currentRow, setCurrentRow] = useState<API.Opportunity | undefined>();
+  const [poolTab, setPoolTab] = useState<string>('private');
+  const [salesUsers, setSalesUsers] = useState<{ id: number; name: string; role: string }[]>([]);
+  const [transferModalOpen, setTransferModalOpen] = useState(false);
+  const [transferTarget, setTransferTarget] = useState<string>('');
+  const [transferOppId, setTransferOppId] = useState<number>(0);
 
   // Detail drawer state
   const [detailOpen, setDetailOpen] = useState(false);
@@ -112,8 +121,9 @@ const Opportunities: React.FC = () => {
   // Payment proof state
   const [proofFiles, setProofFiles] = useState<API.OpportunityFile[]>([]);
 
-  // Load products on mount
+  // Load products and sales users on mount
   useEffect(() => {
+    getSalesUsers().then((res) => setSalesUsers(res.data || [])).catch(() => {});
     getProducts({ pageSize: 999, status: 'active' }).then((res) => {
       setProducts(res.data || []);
     });
@@ -390,47 +400,41 @@ const Opportunities: React.FC = () => {
     { title: '商机名称', dataIndex: 'name', ellipsis: true },
     { title: '客户', dataIndex: 'customer_name', ellipsis: true },
     {
-      title: '进展阶段',
-      dataIndex: 'stage',
-      width: 100,
-      render: (_, record) => {
-        const s = (record as any).stage || 'quotation';
-        const colorMap: Record<string, string> = {
-          quotation: 'default', contract: 'processing', invoice: 'warning', payment: 'orange', completed: 'success',
-        };
-        return <Tag color={colorMap[s] || 'default'}>{stageLabels[s] || s}</Tag>;
-      },
-      valueEnum: {
-        quotation: { text: '报价表' },
-        contract: { text: '签约' },
-        invoice: { text: '收款' },
-        payment: { text: '付款凭证' },
-        completed: { text: '已完成' },
-      },
-    },
-    {
       title: '状态',
       dataIndex: 'status',
-      width: 80,
+      width: 100,
       render: (_, record) => {
         const opt = statusOptions.find((o) => o.value === record.status);
-        return opt ? <Tag color={opt.color}>{opt.label}</Tag> : null;
+        return opt ? <Tag color={opt.color}>{opt.label}</Tag> : <Tag>{record.status}</Tag>;
       },
       valueEnum: Object.fromEntries(statusOptions.map((o) => [o.value, { text: o.label }])),
     },
-    { title: '负责人', dataIndex: 'owner' },
+    { title: '负责人', dataIndex: 'owner', width: 100 },
     {
       title: '时间',
       dataIndex: 'created_at',
       valueType: 'dateTime',
+      width: 170,
       search: false,
     },
     {
       title: '操作',
       valueType: 'option',
-      width: 120,
+      width: poolTab === 'public' ? 200 : 180,
       render: (_, record) => (
         <Space>
+          {poolTab === 'public' && (
+            <a onClick={async () => {
+              await claimOpportunity(record.id);
+              message.success('认领成功');
+              actionRef.current?.reload();
+            }}><UserAddOutlined /> 认领</a>
+          )}
+          <a onClick={() => {
+            setTransferOppId(record.id);
+            setTransferTarget('');
+            setTransferModalOpen(true);
+          }}><SwapOutlined /> 转移</a>
           <a onClick={() => { setCurrentRow(record); setModalOpen(true); }}>编辑</a>
           <a onClick={() => openDetail(record)}>详情</a>
         </Space>
@@ -446,9 +450,21 @@ const Opportunities: React.FC = () => {
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
+        params={{ pool: poolTab }}
         request={async (params) => {
           const res = await getOpportunities(params);
           return { data: res.data, total: res.total, success: res.success };
+        }}
+        toolbar={{
+          menu: {
+            type: 'tab',
+            activeKey: poolTab,
+            items: [
+              { key: 'private', label: '🔒 私海' },
+              { key: 'public', label: '🌐 公海' },
+            ],
+            onChange: (key) => { setPoolTab(key as string); },
+          },
         }}
         toolBarRender={() => [
           <Button key="add" type="primary" icon={<PlusOutlined />}
@@ -491,9 +507,31 @@ const Opportunities: React.FC = () => {
         />
         <ProFormText name="contact_person" label="联系人" />
         <ProFormTextArea colProps={{ span: 24 }} name="requirement" label="需求描述" />
-        <ProFormSelect name="status" label="状态" options={statusOptions.map((o) => ({ label: o.label, value: o.value }))} />
-        <ProFormText name="owner" label="负责人" />
+        <ProFormSelect name="status" label="状态" options={statusOptions.map((o) => ({ label: o.label, value: o.value }))} initialValue="developing" />
+        <ProFormSelect name="owner" label="负责人" options={salesUsers.map((u) => ({ label: u.name, value: u.name }))} showSearch />
       </ModalForm>
+
+      {/* Transfer Modal */}
+      <Modal
+        title="转移商机"
+        open={transferModalOpen}
+        onCancel={() => setTransferModalOpen(false)}
+        onOk={async () => {
+          if (!transferTarget) { message.warning('请选择转移目标'); return; }
+          await transferOpportunity(transferOppId, transferTarget);
+          message.success('转移成功');
+          setTransferModalOpen(false);
+          actionRef.current?.reload();
+        }}
+      >
+        <Select
+          style={{ width: '100%', marginTop: 16 }}
+          placeholder="选择转移目标"
+          value={transferTarget || undefined}
+          onChange={(v) => setTransferTarget(v)}
+          options={salesUsers.map((u) => ({ label: `${u.name} (${u.role === 'admin' ? '管理员' : '销售'})`, value: u.name }))}
+        />
+      </Modal>
 
       {/* Detail Drawer with Stage Tabs */}
       <Drawer

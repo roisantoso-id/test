@@ -397,6 +397,9 @@ class Database {
         try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN tax_amount REAL DEFAULT 0"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN untaxed_amount REAL DEFAULT 0"); } catch (PDOException $e) {}
 
+        // Migration: add pool field to opportunities (公海/私海)
+        try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN pool TEXT DEFAULT 'private'"); } catch (PDOException $e) {}
+
         // Migration: add exchange_rate and quotation_currency to opportunity_payments
         try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN exchange_rate REAL DEFAULT 0"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN quotation_currency TEXT DEFAULT ''"); } catch (PDOException $e) {}
