@@ -1403,11 +1403,11 @@ function handleGetChannels($pdo) {
 }
 
 function handleCreateChannel($pdo, $input) {
-    $stmt = $pdo->prepare("INSERT INTO channels (channel_no, name, profit_ratio, settlement_cycle, contact_person, contact_phone, contact_email, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $channelNo = 'CH-' . time();
+    $stmt = $pdo->prepare("INSERT INTO channels (channel_no, name, settlement_cycle, contact_person, contact_phone, contact_email, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
     $stmt->execute([
-        $input['channel_no'] ?? '',
+        $channelNo,
         $input['name'] ?? '',
-        $input['profit_ratio'] ?? 0,
         $input['settlement_cycle'] ?? 'monthly',
         $input['contact_person'] ?? '',
         $input['contact_phone'] ?? '',
@@ -1423,11 +1423,9 @@ function handleUpdateChannel($pdo, $input) {
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'id is required'], 400);
     }
-    $stmt = $pdo->prepare("UPDATE channels SET channel_no = ?, name = ?, profit_ratio = ?, settlement_cycle = ?, contact_person = ?, contact_phone = ?, contact_email = ?, status = ?, notes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
+    $stmt = $pdo->prepare("UPDATE channels SET name = ?, settlement_cycle = ?, contact_person = ?, contact_phone = ?, contact_email = ?, status = ?, notes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
     $stmt->execute([
-        $input['channel_no'] ?? '',
         $input['name'] ?? '',
-        $input['profit_ratio'] ?? 0,
         $input['settlement_cycle'] ?? 'monthly',
         $input['contact_person'] ?? '',
         $input['contact_phone'] ?? '',
