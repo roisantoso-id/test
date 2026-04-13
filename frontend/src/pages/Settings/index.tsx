@@ -373,8 +373,7 @@ const UserManagementTab: React.FC = () => {
           }
         }}
       >
-        <ProFormText name="username" label="用户名" rules={[{ required: true }]}
-          disabled={!!currentRow} placeholder="登录用户名" />
+        <ProFormText name="username" label="用户名" rules={[{ required: true }]} placeholder="登录用户名" />
         <ProFormText name="name" label="姓名" rules={[{ required: true }]} placeholder="真实姓名" />
         {!currentRow && (
           <ProFormText.Password name="password" label="密码" rules={[{ required: true, min: 6, message: '密码至少6位' }]}

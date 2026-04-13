@@ -1810,8 +1810,19 @@ function handleUpdateUser($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
 
-    $stmt = $pdo->prepare("UPDATE users SET name=?, role=?, email=?, phone=?, status=?, lang=? WHERE id=?");
+    // Check duplicate username
+    $username = $input['username'] ?? '';
+    if ($username) {
+        $check = $pdo->prepare("SELECT id FROM users WHERE username = ? AND id != ?");
+        $check->execute([$username, $id]);
+        if ($check->fetch()) {
+            jsonResponse(['success' => false, 'errorMessage' => '用户名已存在'], 400);
+        }
+    }
+
+    $stmt = $pdo->prepare("UPDATE users SET username=?, name=?, role=?, email=?, phone=?, status=?, lang=? WHERE id=?");
     $stmt->execute([
+        $username,
         $input['name'] ?? '',
         $input['role'] ?? 'sales',
         $input['email'] ?? '',
