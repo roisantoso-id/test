@@ -783,6 +783,16 @@ const Opportunities: React.FC = () => {
                                 <Descriptions.Item label="付款方式">{paymentMethodLabels[p.payment_method]}</Descriptions.Item>
                                 <Descriptions.Item label="金额">{quotationCurrency === 'CNY' ? '¥' : 'Rp'} {p.amount?.toLocaleString()}</Descriptions.Item>
                                 <Descriptions.Item label="时间">{p.created_at}</Descriptions.Item>
+                                <Descriptions.Item label="税率">
+                                  {(() => {
+                                    const taxTypeLabels: Record<string, string> = {
+                                      none: '0%', rmb_1pct: '1%',
+                                      idr_customer_tax: '客户承担税费',
+                                      idr_company_tax: '斑兔承担 2%',
+                                    };
+                                    return <span>{taxTypeLabels[p.tax_type] || '0%'}{p.tax_amount ? ` (税额: ${quotationCurrency === 'CNY' ? '¥' : 'Rp'}${p.tax_amount.toLocaleString()})` : ''}</span>;
+                                  })()}
+                                </Descriptions.Item>
                                 <Descriptions.Item label="收款账户">
                                   {p.payment_method?.includes('_qr')
                                     ? `${p.account_company || '-'} - ${p.account_name || '二维码'}`
@@ -1418,20 +1428,44 @@ const Opportunities: React.FC = () => {
 
             {/* ===== Totals ===== */}
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
-              <div style={{ width: 320 }}>
-                {taxAmt > 0 && (
-                  <>
+              <div style={{ width: 380 }}>
+                {/* 报价金额 */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13 }}>
+                  <span>{receiptLang === 'zh' ? '报价金额' : 'Subtotal'}</span>
+                  <span>{cs}{untaxedAmt.toLocaleString()}</span>
+                </div>
+                {/* 税金 */}
+                {(() => {
+                  const tt = receiptPreviewData.tax_type;
+                  const tr = receiptPreviewData.tax_rate || 0;
+                  let taxLabel = '';
+                  let taxFormula = '';
+                  if (tt === 'idr_customer_tax') {
+                    taxLabel = receiptLang === 'zh' ? '税金 (客户承担 PPh23)' : 'Tax (PPh23 - Client bears)';
+                    taxFormula = `${cs}${untaxedAmt.toLocaleString()} / 0.98 × 0.02`;
+                  } else if (tt === 'idr_company_tax') {
+                    taxLabel = receiptLang === 'zh' ? '税金 (PPh23 2%)' : 'Tax (PPh23 2%)';
+                    taxFormula = `${cs}${untaxedAmt.toLocaleString()} × 2%`;
+                  } else if (tt === 'rmb_1pct') {
+                    taxLabel = receiptLang === 'zh' ? '税金 (1%)' : 'Tax (1%)';
+                    taxFormula = `${cs}${grandTotal.toLocaleString()} / 1.01 → tax`;
+                  } else {
+                    taxLabel = receiptLang === 'zh' ? '税金' : 'Tax';
+                  }
+                  return (
                     <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13 }}>
-                      <span>Untaxed Amount</span>
-                      <span>{cs}{untaxedAmt.toLocaleString()}</span>
+                      <span>
+                        {taxLabel}
+                        {taxAmt > 0 && taxFormula && (
+                          <span style={{ fontSize: 11, color: '#999', marginLeft: 6 }}>({taxFormula})</span>
+                        )}
+                      </span>
+                      <span>{taxAmt > 0 ? `${cs}${taxAmt.toLocaleString()}` : '-'}</span>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13 }}>
-                      <span>Tax ({receiptPreviewData.tax_type === 'idr_customer_tax' ? '客户承担' : receiptPreviewData.tax_type === 'idr_company_tax' ? 'pph23 2%' : `${((receiptPreviewData.tax_rate || 0) * 100)}%`})</span>
-                      <span>{cs}{taxAmt.toLocaleString()}</span>
-                    </div>
-                  </>
-                )}
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', fontSize: 16, fontWeight: 'bold', borderTop: taxAmt > 0 ? '2px solid #333' : 'none' }}>
+                  );
+                })()}
+                {/* GRAND TOTAL */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', fontSize: 16, fontWeight: 'bold', borderTop: '2px solid #333' }}>
                   <span>GRAND TOTAL</span>
                   <span>{cs}{grandTotal.toLocaleString()}</span>
                 </div>
