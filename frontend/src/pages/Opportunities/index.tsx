@@ -1572,24 +1572,32 @@ const Opportunities: React.FC = () => {
             {/* ===== Totals ===== */}
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
               <div style={{ width: 380 }}>
-                {/* 报价金额 */}
-                {rxRate > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13, color: '#666' }}>
-                    <span>{receiptLang === 'zh' ? '报价金额' : 'Quotation Amount'}</span>
-                    <span>{quotCcy === 'CNY' ? '¥' : 'Rp'}{totalAmount.toLocaleString()}</span>
-                  </div>
-                )}
-                {rxRate > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 12, color: '#999' }}>
-                    <span>{receiptLang === 'zh' ? '汇率' : 'Exchange Rate'}</span>
-                    <span>1 {quotCcy} = {rxRate} {pm.startsWith('idr') ? 'IDR' : 'CNY'}</span>
-                  </div>
-                )}
-                {/* 报价金额 / DPP */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13 }}>
-                  <span>{receiptLang === 'zh' ? (rxRate > 0 ? '折算金额' : '报价金额') : receiptLang === 'en' ? 'Service Amount' : 'Jumlah Layanan'}</span>
-                  <span>{cs}{untaxedAmt.toLocaleString()}</span>
-                </div>
+                {/* 报价金额: DPP模式下显示DPP合计（和items一致），否则显示原价 */}
+                {(() => {
+                  const isDppMode = storedTaxType === 'idr_customer_tax';
+                  const quotSubtotal = isDppMode ? Math.round(totalAmount / 0.98) : totalAmount;
+                  return (
+                    <>
+                      {rxRate > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13, color: '#666' }}>
+                          <span>{receiptLang === 'zh' ? '报价金额' : 'Quotation Amount'}</span>
+                          <span>{quotCcy === 'CNY' ? '¥' : 'Rp'}{quotSubtotal.toLocaleString()}</span>
+                        </div>
+                      )}
+                      {rxRate > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 12, color: '#999' }}>
+                          <span>{receiptLang === 'zh' ? '汇率' : 'Exchange Rate'}</span>
+                          <span>1 {quotCcy} = {rxRate} {pm.startsWith('idr') ? 'IDR' : 'CNY'}</span>
+                        </div>
+                      )}
+                      {/* 折算金额 / 报价金额 */}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13 }}>
+                        <span>{receiptLang === 'zh' ? (rxRate > 0 ? '折算金额' : '报价金额') : receiptLang === 'en' ? 'Service Amount' : 'Jumlah Layanan'}</span>
+                        <span>{cs}{untaxedAmt.toLocaleString()}</span>
+                      </div>
+                    </>
+                  );
+                })()}
                 {/* 税金 */}
                 {(() => {
                   const tt = storedTaxType;
