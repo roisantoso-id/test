@@ -98,6 +98,53 @@ function generateNextGroupId($pdo) {
     return strval($nextId);
 }
 
+/**
+ * Generate group_id based on team's group_number_prefix.
+ * Rules:
+ *   - Numbers start with the prefix, default 5 digits total
+ *   - Skip any number containing digit "4"
+ *   - When 5-digit range exhausted, overflow to 6 digits, etc.
+ * Example: prefix "200" → 20001, 20002, 20003, 20005, ..., 20999, 200001, ...
+ */
+function generateGroupIdForTeam($pdo, $prefix) {
+    if (!$prefix) return generateNextGroupId($pdo);
+
+    $prefixStr = strval($prefix);
+    $prefixLen = strlen($prefixStr);
+
+    // Find max existing group_id starting with this prefix
+    $stmt = $pdo->prepare("SELECT group_id FROM customers WHERE group_id LIKE ? AND group_id != '' ORDER BY CAST(group_id AS INTEGER) DESC LIMIT 1");
+    $stmt->execute([$prefixStr . '%']);
+    $row = $stmt->fetch();
+
+    if ($row) {
+        $nextId = intval($row['group_id']) + 1;
+    } else {
+        // First number: prefix + padded to 5 digits minimum, ending with 1
+        // e.g. prefix "200" → "20001", prefix "30" → "30001", prefix "5" → "50001"
+        $totalDigits = max(5, $prefixLen + 1);
+        $nextId = intval($prefixStr . str_repeat('0', $totalDigits - $prefixLen - 1) . '1');
+    }
+
+    // Skip numbers containing '4'
+    while (strpos(strval($nextId), '4') !== false) {
+        $nextId++;
+    }
+
+    // If nextId no longer starts with prefix (overflowed the digit range), jump to next digit count
+    // e.g. prefix "200", nextId became 21000 → jump to 200001
+    $nextStr = strval($nextId);
+    if (strpos($nextStr, $prefixStr) !== 0) {
+        $newDigits = strlen($nextStr) + 1;
+        $nextId = intval($prefixStr . str_repeat('0', $newDigits - $prefixLen - 1) . '1');
+        while (strpos(strval($nextId), '4') !== false) {
+            $nextId++;
+        }
+    }
+
+    return strval($nextId);
+}
+
 function getCurrentUserName($pdo) {
     $userId = verifyToken();
     if (!$userId) return '';
@@ -498,7 +545,18 @@ function handleGetCustomers($pdo) {
 }
 
 function handleCreateCustomer($pdo, $input) {
-    $groupId = generateNextGroupId($pdo);
+    // Determine group_id prefix based on current user's team
+    $userId = verifyToken();
+    $teamPrefix = '';
+    if ($userId) {
+        $tStmt = $pdo->prepare("SELECT t.group_number_prefix FROM users u JOIN sales_teams t ON u.team_id = t.id WHERE u.id = ? AND t.group_number_prefix != ''");
+        $tStmt->execute([$userId]);
+        $tRow = $tStmt->fetch();
+        if ($tRow) {
+            $teamPrefix = $tRow['group_number_prefix'];
+        }
+    }
+    $groupId = $teamPrefix ? generateGroupIdForTeam($pdo, $teamPrefix) : generateNextGroupId($pdo);
     $shortName = $input['short_name'] ?? '';
     $groupName = '[斑兔企服' . $groupId . '] ' . $shortName;
 
@@ -2179,16 +2237,18 @@ function handleGetSalesTeams($pdo) {
 function handleCreateSalesTeam($pdo, $input) {
     $name = $input['name'] ?? '';
     if (!$name) {
-        jsonResponse(['success' => false, 'errorMessage' => '分组名称必填', 'debug_input' => $input], 400);
+        jsonResponse(['success' => false, 'errorMessage' => '分组名称必填'], 400);
     }
 
     $managerId = intval($input['manager_id'] ?? 0);
     $notes = $input['notes'] ?? '';
     $status = $input['status'] ?? 'active';
 
+    $groupPrefix = $input['group_number_prefix'] ?? '';
+
     try {
-        $stmt = $pdo->prepare("INSERT INTO sales_teams (name, manager_id, notes, status) VALUES (?, ?, ?, ?)");
-        $stmt->execute([$name, $managerId, $notes, $status]);
+        $stmt = $pdo->prepare("INSERT INTO sales_teams (name, manager_id, notes, status, group_number_prefix) VALUES (?, ?, ?, ?, ?)");
+        $stmt->execute([$name, $managerId, $notes, $status, $groupPrefix]);
         $teamId = (int)$pdo->lastInsertId();
         jsonResponse(['success' => true, 'id' => $teamId]);
     } catch (PDOException $e) {
@@ -2211,8 +2271,10 @@ function handleUpdateSalesTeam($pdo, $input) {
     $notes = $input['notes'] ?? '';
     $status = $input['status'] ?? 'active';
 
-    $stmt = $pdo->prepare("UPDATE sales_teams SET name=?, manager_id=?, notes=?, status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
-    $stmt->execute([$name, $managerId, $notes, $status, $id]);
+    $groupPrefix = $input['group_number_prefix'] ?? '';
+
+    $stmt = $pdo->prepare("UPDATE sales_teams SET name=?, manager_id=?, notes=?, status=?, group_number_prefix=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt->execute([$name, $managerId, $notes, $status, $groupPrefix, $id]);
 
     jsonResponse(['success' => true]);
 }

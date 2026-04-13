@@ -478,6 +478,9 @@ class Database {
         // Migration: add team_id to users
         try { $pdo->exec("ALTER TABLE users ADD COLUMN team_id INTEGER DEFAULT 0"); } catch (PDOException $e) {}
 
+        // Migration: add group_number_prefix to sales_teams
+        try { $pdo->exec("ALTER TABLE sales_teams ADD COLUMN group_number_prefix TEXT DEFAULT ''"); } catch (PDOException $e) {}
+
         // Check if data already seeded
         $count = $pdo->query("SELECT COUNT(*) FROM products")->fetchColumn();
         if ($count == 0) {

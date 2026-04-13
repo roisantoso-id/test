@@ -470,6 +470,12 @@ const SalesTeamTab: React.FC = () => {
         : <Tag color="default">未指定</Tag>,
     },
     {
+      title: '客户群编号前缀', dataIndex: 'group_number_prefix', width: 130, search: false,
+      render: (_, record) => record.group_number_prefix
+        ? <Tag color="volcano">{record.group_number_prefix}xxx</Tag>
+        : <span style={{ color: '#ccc' }}>未设置</span>,
+    },
+    {
       title: '组员', dataIndex: 'members', search: false,
       render: (_, record) => {
         const members = record.members || [];
@@ -562,6 +568,10 @@ const SalesTeamTab: React.FC = () => {
         <ProFormText name="name" label="分组名称" rules={[{ required: true, message: '请输入分组名称' }]} placeholder="如：华南销售组" />
         <ProFormSelect name="manager_id" label="销售经理" placeholder="选择销售经理"
           options={managerOptions} />
+        <ProFormText name="group_number_prefix" label="客户群编号前缀" placeholder="如：200、301、50"
+          extra="该组销售创建客户时，群编号以此开头，默认5位数，含4自动跳过"
+          rules={[{ pattern: /^\d{1,4}$/, message: '请输入1-4位数字' }]}
+        />
         <ProFormSelect name="status" label="状态"
           options={[{ label: '启用', value: 'active' }, { label: '停用', value: 'inactive' }]} />
         <ProFormTextArea colProps={{ span: 24 }} name="notes" label="备注" />
