@@ -1541,14 +1541,28 @@ const Opportunities: React.FC = () => {
               </thead>
               <tbody>
                 {quotationItems.map((item, idx) => {
-                  // 明细项始终显示原始报价币种和价格
-                  const quotCs2 = quotCcy === 'CNY' ? '¥' : 'Rp';
+                  const isDpp = storedTaxType === 'idr_customer_tax';
+                  let price = item.unit_price || 0;
+                  let amount = item.amount || 0;
+                  let itemCs = quotCcy === 'CNY' ? '¥' : 'Rp';
+                  // 跨币种先换算
+                  if (rxRate > 0) {
+                    price = Math.round(price * rxRate);
+                    amount = Math.round(amount * rxRate);
+                    itemCs = cs;
+                  }
+                  // 客户承担PPh23: 每项单价/0.98
+                  if (isDpp) {
+                    price = Math.round(price / 0.98);
+                    amount = Math.round(price * (item.quantity || 1));
+                    if (!rxRate) itemCs = cs; // 非跨币种IDR报价
+                  }
                   return (
                   <tr key={idx} style={{ borderBottom: '1px solid #e8e8e8', background: idx % 2 === 0 ? '#fafbfc' : '#fff' }}>
                     <td style={{ padding: '10px 12px' }}>{item.service_name}</td>
                     <td style={{ padding: '10px 12px', textAlign: 'center' }}>{Number(item.quantity).toFixed(2)}</td>
-                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>{quotCs2}{(item.unit_price || 0).toLocaleString()}</td>
-                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>{quotCs2}{(item.amount || 0).toLocaleString()}</td>
+                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>{itemCs}{price.toLocaleString()}</td>
+                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>{itemCs}{amount.toLocaleString()}</td>
                   </tr>
                   );
                 })}
