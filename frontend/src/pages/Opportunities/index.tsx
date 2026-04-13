@@ -380,7 +380,7 @@ const Opportunities: React.FC = () => {
     } catch (e) {
       // validation error
     }
-  }, [detailOpp, paymentForm, loadTabData]);
+  }, [detailOpp, paymentForm, loadTabData, exchangeRate, quotationCurrency]);
 
   const filteredAccounts = paymentAccounts.filter((a) => a.type === selectedMethod && a.status === 'active');
 
@@ -1512,7 +1512,7 @@ const Opportunities: React.FC = () => {
                 <div style={{ fontSize: 18, fontWeight: 'bold', color: '#0052D9' }}>{invNo}</div>
               </div>
               <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: 15, fontWeight: 'bold' }}>{(receiptPreviewData as any)?.receipt_customer_name || (detailOpp as any)?.customer_full_name || detailOpp?.customer_name || '-'}</div>
+                <div style={{ fontSize: 15, fontWeight: 'bold' }}>{((receiptPreviewData as any)?.receipt_customer_name && (receiptPreviewData as any).receipt_customer_name.trim() !== '') ? (receiptPreviewData as any).receipt_customer_name : ((detailOpp as any)?.customer_full_name || detailOpp?.customer_name || '-')}</div>
               </div>
             </div>
 
