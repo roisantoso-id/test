@@ -15,17 +15,9 @@ const Login: React.FC = () => {
       if (res.success && res.token) {
         localStorage.setItem('token', res.token);
         message.success(intl.formatMessage({ id: 'pages.login.success' }));
-        // Refresh initialState then redirect
-        const userRes = await fetch(`${location.origin}/api/handler.php?action=currentUser`, {
-          headers: { Authorization: `Bearer ${res.token}` },
-        });
-        const userData = await userRes.json();
-        if (userData.success) {
-          await setInitialState((s: any) => ({ ...s, currentUser: userData.data }));
-        }
         const urlParams = new URL(window.location.href).searchParams;
         const redirect = urlParams.get('redirect') || '/dashboard';
-        history.push(redirect);
+        window.location.href = redirect;
         return;
       }
       message.error(res.message || intl.formatMessage({ id: 'pages.login.failure' }));
