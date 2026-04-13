@@ -343,9 +343,17 @@ const Opportunities: React.FC = () => {
       let taxAmount = 0;
       if (taxCfg) {
         if (taxCfg.formula === 'customer') {
+          // 客户承担PPh23: 客户付原价
           const baseAmt = values.payment_ratio === '70%' ? totalAmount * 0.7 : totalAmount;
           taxAmount = Math.round((baseAmt / 0.98) * 0.02);
           untaxedAmount = baseAmt;
+          // values.amount = baseAmt (from form)
+        } else if (taxCfg.type === 'idr_company_tax') {
+          // 斑兔承担PPh23: 客户付原价×0.98
+          const baseAmt = values.payment_ratio === '70%' ? totalAmount * 0.7 : totalAmount;
+          taxAmount = Math.round(baseAmt * 0.02);
+          untaxedAmount = baseAmt;
+          // values.amount = baseAmt - taxAmount (from form)
         } else if (taxCfg.rate > 0) {
           untaxedAmount = Math.round(values.amount / (1 + taxCfg.rate));
           taxAmount = values.amount - untaxedAmount;
@@ -361,8 +369,7 @@ const Opportunities: React.FC = () => {
         untaxed_amount: untaxedAmount,
       });
       message.success('收据已创建');
-      paymentForm.resetFields();
-      setSelectedMethod('');
+      // 保留付款方式、税率、比例、收款账户等选项，不重置表单
       loadTabData('invoice');
     } catch (e) {
       // validation error
@@ -619,7 +626,12 @@ const Opportunities: React.FC = () => {
                   <Card title="新建收据" style={{ marginBottom: 16 }}>
                     <Form form={paymentForm} layout="vertical">
                       <Form.Item name="payment_method" label="付款方式" rules={[{ required: true }]}>
-                        <Radio.Group onChange={(e) => { setSelectedMethod(e.target.value); paymentForm.setFieldValue('tax_type', undefined); }}>
+                        <Radio.Group onChange={(e) => {
+                          const m = e.target.value;
+                          setSelectedMethod(m);
+                          const cfgs = taxConfigs[m] || [];
+                          paymentForm.setFieldValue('tax_type', cfgs.length === 1 ? cfgs[0].type : undefined);
+                        }}>
                           <Radio.Button value="rmb_public" disabled={quotationCurrency === 'IDR'}>人民币对公</Radio.Button>
                           <Radio.Button value="rmb_private" disabled={quotationCurrency === 'IDR'}>人民币对私</Radio.Button>
                           <Radio.Button value="rmb_public_qr" disabled={quotationCurrency === 'IDR'}>人民币对公二维码</Radio.Button>
@@ -661,12 +673,17 @@ const Opportunities: React.FC = () => {
                           let totalWithTax = baseAmount;
                           if (taxCfg) {
                             if (taxCfg.formula === 'customer') {
-                              // 客户承担: tax = (报价/0.98)*0.02
+                              // 客户承担PPh23: 客户付原价, tax仅显示
                               taxAmt = Math.round((baseAmount / 0.98) * 0.02);
                               untaxedAmt = baseAmount;
-                              totalWithTax = baseAmount + taxAmt;
+                              totalWithTax = baseAmount; // 客户付原价
+                            } else if (taxCfg.type === 'idr_company_tax') {
+                              // 斑兔承担PPh23: 客户付原价×0.98
+                              taxAmt = Math.round(baseAmount * 0.02);
+                              untaxedAmt = baseAmount;
+                              totalWithTax = baseAmount - taxAmt;
                             } else if (taxCfg.rate > 0) {
-                              // 普通税率: 含税价拆分
+                              // 人民币税率: 含税价拆分
                               untaxedAmt = Math.round(baseAmount / (1 + taxCfg.rate));
                               taxAmt = baseAmount - untaxedAmt;
                               totalWithTax = baseAmount;
@@ -688,11 +705,11 @@ const Opportunities: React.FC = () => {
                               )}
                               {ratio && taxAmt > 0 && (
                                 <div style={{ marginTop: 8, fontSize: 13, color: '#666' }}>
-                                  <div>未税金额: {cs} {untaxedAmt.toLocaleString()}</div>
-                                  <div>税额: {cs} {taxAmt.toLocaleString()}
-                                    {taxCfg?.formula === 'customer' && ' (客户承担)'}
+                                  <div>报价金额: {cs} {untaxedAmt.toLocaleString()}</div>
+                                  <div>税金 PPh23: {cs} {taxAmt.toLocaleString()}
+                                    {taxCfg?.formula === 'customer' ? ' (客户承担, 报价/0.98×0.02)' : taxCfg?.type === 'idr_company_tax' ? ' (斑兔承担, 报价×2%)' : ''}
                                   </div>
-                                  <div style={{ fontWeight: 'bold' }}>合计: {cs} {totalWithTax.toLocaleString()}</div>
+                                  <div style={{ fontWeight: 'bold' }}>客户付款: {cs} {totalWithTax.toLocaleString()}</div>
                                 </div>
                               )}
                             </Form.Item>
@@ -1187,7 +1204,9 @@ const Opportunities: React.FC = () => {
             unitPrice: L === 'zh' ? '单价' : L === 'en' ? 'Unit Price' : 'Harga Satuan',
             subtotal: L === 'zh' ? '小计' : L === 'en' ? 'Subtotal' : 'Subtotal',
             remarks: L === 'zh' ? '备注' : L === 'en' ? 'Remarks' : 'Catatan',
-            total: L === 'zh' ? '合计' : L === 'en' ? 'TOTAL' : 'TOTAL',
+            tax: L === 'zh' ? '税金' : L === 'en' ? 'Tax' : 'Pajak',
+            subtotalLabel: L === 'zh' ? '小计' : L === 'en' ? 'Subtotal' : 'Subtotal',
+            total: L === 'zh' ? '总金额' : L === 'en' ? 'Total' : 'Total',
             currencyLabel: quotationCurrency === 'CNY' ? (L === 'zh' ? '人民币' : 'CNY') : (L === 'zh' ? '印尼盾' : 'IDR'),
             notes: [
               L === 'zh' ? (quotationCurrency === 'CNY' ? '人民币，国内对国内付款' : '印尼盾，印尼对印尼付款')
@@ -1231,7 +1250,10 @@ const Opportunities: React.FC = () => {
                   {t.unitPrice}({t.currencyLabel})
                 </th>
                 <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 110, textAlign: 'right' }}>
-                  {t.subtotal}
+                  {t.subtotalLabel}
+                </th>
+                <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 90, textAlign: 'right' }}>
+                  {t.tax}
                 </th>
                 <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5' }}>{t.remarks}</th>
               </tr>
@@ -1265,17 +1287,40 @@ const Opportunities: React.FC = () => {
                   <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right' }}>
                     {(item.amount || 0).toLocaleString()}
                   </td>
+                  <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'center' }}>-</td>
                   <td style={{ border: '1px solid #333', padding: '8px 10px' }}>{item.notes || ''}</td>
                 </tr>
               ))}
+              {/* Subtotal row */}
               <tr>
                 <td colSpan={5} style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#fafafa' }}>
-                  {t.total}
+                  {t.subtotalLabel}
                 </td>
                 <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#fafafa' }}>
                   {totalAmount.toLocaleString()}
                 </td>
                 <td style={{ border: '1px solid #333', padding: '8px 10px', background: '#fafafa' }}></td>
+                <td style={{ border: '1px solid #333', padding: '8px 10px', background: '#fafafa' }}></td>
+              </tr>
+              {/* Tax row */}
+              <tr>
+                <td colSpan={5} style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#fafafa' }}>
+                  {t.tax}
+                </td>
+                <td colSpan={2} style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#fafafa' }}>
+                  {L === 'zh' ? '以实际收据为准' : L === 'en' ? 'Per actual receipt' : 'Sesuai kwitansi'}
+                </td>
+                <td style={{ border: '1px solid #333', padding: '8px 10px', background: '#fafafa' }}></td>
+              </tr>
+              {/* Grand total row */}
+              <tr>
+                <td colSpan={5} style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#f0f0f0', fontSize: 14 }}>
+                  {t.total}
+                </td>
+                <td colSpan={2} style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#f0f0f0', fontSize: 14 }}>
+                  {totalAmount.toLocaleString()}
+                </td>
+                <td style={{ border: '1px solid #333', padding: '8px 10px', background: '#f0f0f0' }}></td>
               </tr>
             </tbody>
           </table>
@@ -1348,9 +1393,28 @@ const Opportunities: React.FC = () => {
           })();
           const invNo = `INV/${new Date(invDate).getFullYear()}/${String(receiptPreviewData.id).padStart(4, '0')}`;
           const cs = quotationCurrency === 'CNY' ? '¥' : 'Rp';
-          const taxAmt = receiptPreviewData.tax_amount || 0;
-          const untaxedAmt = receiptPreviewData.untaxed_amount || receiptPreviewData.amount || 0;
-          const grandTotal = receiptPreviewData.amount || 0;
+          // Calculate tax display values
+          let taxAmt = receiptPreviewData.tax_amount || 0;
+          let untaxedAmt = receiptPreviewData.untaxed_amount || 0;
+          let grandTotal = receiptPreviewData.amount || 0;
+          const storedTaxType = receiptPreviewData.tax_type || '';
+          // Fallback for old records without tax data
+          if (!taxAmt && !untaxedAmt && grandTotal > 0 && storedTaxType && storedTaxType !== 'none') {
+            if (storedTaxType === 'idr_customer_tax') {
+              // 客户承担: customer pays 原价, tax = 原价/0.98×0.02
+              taxAmt = Math.round((grandTotal / 0.98) * 0.02);
+              untaxedAmt = grandTotal;
+              // grandTotal stays same — customer pays 原价
+            } else if (storedTaxType === 'idr_company_tax') {
+              // 斑兔承担: reconstruct — stored amount is 原价×0.98
+              untaxedAmt = Math.round(grandTotal / 0.98);
+              taxAmt = Math.round(untaxedAmt * 0.02);
+            } else if (storedTaxType === 'rmb_1pct') {
+              untaxedAmt = Math.round(grandTotal / 1.01);
+              taxAmt = grandTotal - untaxedAmt;
+            }
+          }
+          if (!untaxedAmt) untaxedAmt = grandTotal;
 
           return (
           <div id="receipt-preview" style={{ fontFamily: 'Arial, sans-serif', color: '#333', fontSize: 13 }}>
@@ -1431,43 +1495,48 @@ const Opportunities: React.FC = () => {
               <div style={{ width: 380 }}>
                 {/* 报价金额 */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13 }}>
-                  <span>{receiptLang === 'zh' ? '报价金额' : 'Subtotal'}</span>
+                  <span>{receiptLang === 'zh' ? '报价金额' : receiptLang === 'en' ? 'Service Amount' : 'Jumlah Layanan'}</span>
                   <span>{cs}{untaxedAmt.toLocaleString()}</span>
                 </div>
-                {/* 税金 */}
+                {/* 税金 — 完整显示 */}
                 {(() => {
-                  const tt = receiptPreviewData.tax_type;
-                  const tr = receiptPreviewData.tax_rate || 0;
+                  const tt = storedTaxType;
                   let taxLabel = '';
                   let taxFormula = '';
+                  let taxNote = '';
                   if (tt === 'idr_customer_tax') {
-                    taxLabel = receiptLang === 'zh' ? '税金 (客户承担 PPh23)' : 'Tax (PPh23 - Client bears)';
-                    taxFormula = `${cs}${untaxedAmt.toLocaleString()} / 0.98 × 0.02`;
+                    taxLabel = 'PPh23';
+                    taxFormula = `${untaxedAmt.toLocaleString()} / 0.98 × 0.02`;
+                    taxNote = receiptLang === 'zh' ? '客户承担' : 'Client bears';
                   } else if (tt === 'idr_company_tax') {
-                    taxLabel = receiptLang === 'zh' ? '税金 (PPh23 2%)' : 'Tax (PPh23 2%)';
-                    taxFormula = `${cs}${untaxedAmt.toLocaleString()} × 2%`;
+                    taxLabel = 'PPh23';
+                    taxFormula = `${untaxedAmt.toLocaleString()} × 2%`;
+                    taxNote = receiptLang === 'zh' ? '斑兔承担' : 'Company bears';
                   } else if (tt === 'rmb_1pct') {
-                    taxLabel = receiptLang === 'zh' ? '税金 (1%)' : 'Tax (1%)';
-                    taxFormula = `${cs}${grandTotal.toLocaleString()} / 1.01 → tax`;
+                    taxLabel = receiptLang === 'zh' ? '增值税 VAT' : 'VAT';
+                    taxFormula = `1%`;
                   } else {
                     taxLabel = receiptLang === 'zh' ? '税金' : 'Tax';
                   }
                   return (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13 }}>
-                      <span>
-                        {taxLabel}
-                        {taxAmt > 0 && taxFormula && (
-                          <span style={{ fontSize: 11, color: '#999', marginLeft: 6 }}>({taxFormula})</span>
-                        )}
-                      </span>
-                      <span>{taxAmt > 0 ? `${cs}${taxAmt.toLocaleString()}` : '-'}</span>
+                    <div style={{ padding: '6px 0', borderBottom: '1px solid #eee', fontSize: 13 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span>{taxLabel}</span>
+                        <span>{taxAmt > 0 ? `${cs}${taxAmt.toLocaleString()}` : '-'}</span>
+                      </div>
+                      {taxAmt > 0 && (
+                        <div style={{ fontSize: 11, color: '#999', marginTop: 2 }}>
+                          {taxFormula && <span>{taxFormula} = {cs}{taxAmt.toLocaleString()}</span>}
+                          {taxNote && <span style={{ marginLeft: 8 }}>({taxNote})</span>}
+                        </div>
+                      )}
                     </div>
                   );
                 })()}
                 {/* GRAND TOTAL */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', fontSize: 16, fontWeight: 'bold', borderTop: '2px solid #333' }}>
                   <span>GRAND TOTAL</span>
-                  <span>{cs}{grandTotal.toLocaleString()}</span>
+                  <span style={{ color: '#1677ff' }}>{cs}{grandTotal.toLocaleString()}</span>
                 </div>
               </div>
             </div>
