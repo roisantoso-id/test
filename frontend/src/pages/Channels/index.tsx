@@ -19,15 +19,7 @@ const Channels: React.FC = () => {
   const [currentRow, setCurrentRow] = useState<API.Channel | undefined>();
 
   const columns: ProColumns<API.Channel>[] = [
-    { title: '渠道编号', dataIndex: 'channel_no', width: 120, copyable: true },
     { title: '渠道名称', dataIndex: 'name', ellipsis: true },
-    {
-      title: '分润比例',
-      dataIndex: 'profit_ratio',
-      width: 100,
-      search: false,
-      render: (_, record) => `${record.profit_ratio}%`,
-    },
     {
       title: '结算周期',
       dataIndex: 'settlement_cycle',
@@ -95,7 +87,7 @@ const Channels: React.FC = () => {
         open={modalOpen}
         onOpenChange={(open) => { if (!open) { setCurrentRow(undefined); } setModalOpen(open); }}
         initialValues={currentRow || { status: 'active', settlement_cycle: 'monthly', profit_ratio: 0 }}
-        modalProps={{ destroyOnClose: true }}
+        modalProps={{ destroyOnClose: true, styles: { body: { paddingTop: 24 } } }}
         grid={true}
         onFinish={async (values) => {
           await saveChannel({ ...values, id: currentRow?.id });
@@ -105,9 +97,7 @@ const Channels: React.FC = () => {
           return true;
         }}
       >
-        <ProFormText name="channel_no" label="渠道编号" colProps={{ span: 12 }} rules={[{ required: true, message: '请输入渠道编号' }]} placeholder="如: CH-001" />
         <ProFormText name="name" label="渠道名称" colProps={{ span: 12 }} rules={[{ required: true, message: '请输入渠道名称' }]} />
-        <ProFormDigit name="profit_ratio" label="分润比例(%)" colProps={{ span: 12 }} min={0} max={100} fieldProps={{ precision: 1 }} rules={[{ required: true, message: '请输入分润比例' }]} />
         <ProFormSelect name="settlement_cycle" label="结算周期" colProps={{ span: 12 }} options={settlementCycleOptions} rules={[{ required: true }]} />
         <ProFormText name="contact_person" label="联系人" colProps={{ span: 12 }} />
         <ProFormText name="contact_phone" label="联系电话" colProps={{ span: 12 }} />

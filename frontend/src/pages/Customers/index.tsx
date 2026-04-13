@@ -202,7 +202,7 @@ const Customers: React.FC = () => {
             if (src.input_type === 'channel') {
               return (
                 <ProFormSelect name="source_detail" label="推荐渠道"
-                  options={channels.map((c) => ({ label: `${c.channel_no} - ${c.name}`, value: String(c.id) }))}
+                  options={channels.map((c) => ({ label: c.name, value: String(c.id) }))}
                   rules={[{ required: true, message: '请选择推荐渠道' }]}
                 />
               );
