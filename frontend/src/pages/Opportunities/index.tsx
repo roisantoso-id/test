@@ -439,8 +439,6 @@ const Opportunities: React.FC = () => {
               setTransferModalOpen(true);
             }}><SwapOutlined /> 转移</a>
           )}
-          <a onClick={() => { setCurrentRow(record); setModalOpen(true); }}>编辑</a>
-          <a onClick={() => openDetail(record)}>详情</a>
           <a onClick={async () => {
             const res = await getTransferLogs(record.id);
             const logs = res.data || [];
@@ -468,7 +466,9 @@ const Opportunities: React.FC = () => {
                 />
               ),
             });
-          }}>流转</a>
+          }}>流转记录</a>
+          <a onClick={() => { setCurrentRow(record); setModalOpen(true); }}>编辑</a>
+          <a onClick={() => openDetail(record)}>详情</a>
         </Space>
         );
       },
