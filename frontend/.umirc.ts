@@ -54,13 +54,7 @@ export default defineConfig({
       path: '/opportunities',
       component: './Opportunities',
     },
-    {
-      name: 'contracts',
-      icon: 'FileTextOutlined',
-      path: '/contracts',
-      component: './Contracts',
-    },
-    {
+{
       name: 'pricing',
       icon: 'DollarOutlined',
       path: '/pricing',
