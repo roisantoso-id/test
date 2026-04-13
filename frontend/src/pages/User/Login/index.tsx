@@ -151,8 +151,8 @@ const Login: React.FC = () => {
       }}>
         <div style={{ width: '100%', maxWidth: 360 }}>
           <div style={{ marginBottom: 40 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
-              <img src="/bantu_logo.png" alt="Logo" style={{ width: 36, height: 36 }} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+              <img src="/bantu_logo.png" alt="Logo" style={{ width: 32, height: 32 }} />
               <span style={{ fontSize: 20, fontWeight: 700, color: '#1a1a1a', letterSpacing: 1 }}>
                 {intl.formatMessage({ id: 'pages.login.title', defaultMessage: '斑兔企服' })}
               </span>
