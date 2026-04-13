@@ -97,6 +97,7 @@ const Opportunities: React.FC = () => {
   const [payments, setPayments] = useState<API.OpportunityPayment[]>([]);
   const [paymentForm] = Form.useForm();
   const [selectedMethod, setSelectedMethod] = useState<string>('');
+  const [exchangeRate, setExchangeRate] = useState<number>(0);
   const [receiptPreviewOpen, setReceiptPreviewOpen] = useState(false);
   const [receiptPreviewData, setReceiptPreviewData] = useState<API.OpportunityPayment | undefined>();
   const [receiptLang, setReceiptLang] = useState<'zh' | 'en' | 'id'>('zh');
@@ -367,6 +368,8 @@ const Opportunities: React.FC = () => {
         tax_rate: taxRate,
         tax_amount: taxAmount,
         untaxed_amount: untaxedAmount,
+        exchange_rate: exchangeRate || 0,
+        quotation_currency: quotationCurrency,
       });
       message.success('收据已创建');
       // 保留付款方式、税率、比例、收款账户等选项，不重置表单
@@ -632,13 +635,13 @@ const Opportunities: React.FC = () => {
                           const cfgs = taxConfigs[m] || [];
                           paymentForm.setFieldValue('tax_type', cfgs.length === 1 ? cfgs[0].type : undefined);
                         }}>
-                          <Radio.Button value="rmb_public" disabled={quotationCurrency === 'IDR'}>人民币对公</Radio.Button>
-                          <Radio.Button value="rmb_private" disabled={quotationCurrency === 'IDR'}>人民币对私</Radio.Button>
-                          <Radio.Button value="rmb_public_qr" disabled={quotationCurrency === 'IDR'}>人民币对公二维码</Radio.Button>
-                          <Radio.Button value="rmb_private_qr" disabled={quotationCurrency === 'IDR'}>人民币对私二维码</Radio.Button>
-                          <Radio.Button value="idr_public" disabled={quotationCurrency === 'CNY'}>印尼盾对公</Radio.Button>
-                          <Radio.Button value="idr_private" disabled={quotationCurrency === 'CNY'}>印尼盾对私</Radio.Button>
-                          <Radio.Button value="idr_qr" disabled={quotationCurrency === 'CNY'}>印尼盾二维码</Radio.Button>
+                          <Radio.Button value="rmb_public">人民币对公</Radio.Button>
+                          <Radio.Button value="rmb_private">人民币对私</Radio.Button>
+                          <Radio.Button value="rmb_public_qr">人民币对公二维码</Radio.Button>
+                          <Radio.Button value="rmb_private_qr">人民币对私二维码</Radio.Button>
+                          <Radio.Button value="idr_public">印尼盾对公</Radio.Button>
+                          <Radio.Button value="idr_private">印尼盾对私</Radio.Button>
+                          <Radio.Button value="idr_qr">印尼盾二维码</Radio.Button>
                         </Radio.Group>
                       </Form.Item>
                       {/* Tax type selector */}
@@ -660,11 +663,47 @@ const Opportunities: React.FC = () => {
                         </Radio.Group>
                       </Form.Item>
                       <Form.Item name="amount" hidden><Input /></Form.Item>
+                      <Form.Item name="exchange_rate" hidden><Input /></Form.Item>
+                      {/* 跨币种汇率输入 */}
+                      {(() => {
+                        const paymentCcy = selectedMethod?.startsWith('idr') ? 'IDR' : selectedMethod?.startsWith('rmb') ? 'CNY' : '';
+                        const isCross = paymentCcy && paymentCcy !== quotationCurrency;
+                        if (!isCross) return null;
+                        const fromLabel = quotationCurrency === 'CNY' ? '人民币' : '印尼盾';
+                        const toLabel = paymentCcy === 'IDR' ? '印尼盾' : '人民币';
+                        return (
+                          <Form.Item label={`汇率 (1 ${fromLabel} = ? ${toLabel})`} required>
+                            <InputNumber
+                              style={{ width: '100%' }}
+                              placeholder={`请输入 1 ${fromLabel} 兑换多少 ${toLabel}`}
+                              min={0}
+                              value={exchangeRate || undefined}
+                              onChange={(v) => {
+                                setExchangeRate(v || 0);
+                                paymentForm.setFieldValue('exchange_rate', v || 0);
+                              }}
+                            />
+                            {exchangeRate > 0 && (
+                              <Text type="secondary" style={{ fontSize: 12 }}>
+                                报价 {quotationCurrency === 'CNY' ? '¥' : 'Rp'}{totalAmount.toLocaleString()} ≈ {paymentCcy === 'IDR' ? 'Rp' : '¥'}{Math.round(totalAmount * exchangeRate).toLocaleString()}
+                              </Text>
+                            )}
+                          </Form.Item>
+                        );
+                      })()}
                       <Form.Item shouldUpdate={(prev, cur) => prev.payment_ratio !== cur.payment_ratio || prev.tax_type !== cur.tax_type} noStyle>
                         {() => {
                           const ratio = paymentForm.getFieldValue('payment_ratio');
                           const taxType = paymentForm.getFieldValue('tax_type');
-                          const baseAmount = ratio === '70%' ? totalAmount * 0.7 : totalAmount;
+                          // Determine if cross-currency
+                          const paymentCcy = selectedMethod?.startsWith('idr') ? 'IDR' : selectedMethod?.startsWith('rmb') ? 'CNY' : '';
+                          const isCross = paymentCcy && paymentCcy !== quotationCurrency;
+                          // Base amount in quotation currency
+                          const quotBase = ratio === '70%' ? totalAmount * 0.7 : totalAmount;
+                          // Convert to payment currency if cross-currency
+                          const baseAmount = isCross && exchangeRate > 0 ? Math.round(quotBase * exchangeRate) : quotBase;
+                          const payCs = paymentCcy === 'IDR' ? 'Rp' : paymentCcy === 'CNY' ? '¥' : (quotationCurrency === 'CNY' ? '¥' : 'Rp');
+                          const quotCs = quotationCurrency === 'CNY' ? '¥' : 'Rp';
                           // Calculate tax
                           const configs = taxConfigs[selectedMethod] || [];
                           const taxCfg = configs.find((c) => c.type === taxType);
@@ -673,43 +712,45 @@ const Opportunities: React.FC = () => {
                           let totalWithTax = baseAmount;
                           if (taxCfg) {
                             if (taxCfg.formula === 'customer') {
-                              // 客户承担PPh23: 客户付原价, tax = 原价/0.98×0.02
                               taxAmt = Math.round((baseAmount / 0.98) * 0.02);
                               untaxedAmt = baseAmount;
                               totalWithTax = baseAmount;
                             } else if (taxCfg.formula === 'customer_rmb') {
-                              // 客户承担增值税1%: 客户付原价, tax = 原价×1%
                               taxAmt = Math.round(baseAmount * 0.01);
                               untaxedAmt = baseAmount;
                               totalWithTax = baseAmount;
                             } else if (taxCfg.type === 'idr_company_tax') {
-                              // 斑兔承担PPh23: 客户付原价×0.98
                               taxAmt = Math.round(baseAmount * 0.02);
                               untaxedAmt = baseAmount;
                               totalWithTax = baseAmount - taxAmt;
                             }
                           }
-                          if (ratio) {
+                          if (ratio && (!isCross || exchangeRate > 0)) {
                             paymentForm.setFieldValue('amount', totalWithTax);
                           }
-                          const cs = quotationCurrency === 'CNY' ? '¥' : 'Rp';
+                          const showAmount = isCross && !exchangeRate ? false : !!ratio;
                           return (
                             <Form.Item label="收款金额">
                               <Text strong style={{ fontSize: 16 }}>
-                                {cs} {ratio ? totalWithTax.toLocaleString() : '-'}
+                                {payCs} {showAmount ? totalWithTax.toLocaleString() : '-'}
                               </Text>
                               {ratio === '70%' && (
                                 <Text type="secondary" style={{ marginLeft: 8 }}>
-                                  (报价总额 {totalAmount.toLocaleString()} × 70%)
+                                  (报价总额 {quotCs}{totalAmount.toLocaleString()} × 70%{isCross && exchangeRate > 0 ? ` × ${exchangeRate}` : ''})
                                 </Text>
                               )}
-                              {ratio && taxAmt > 0 && (
+                              {isCross && ratio && ratio !== '70%' && exchangeRate > 0 && (
+                                <Text type="secondary" style={{ marginLeft: 8 }}>
+                                  (报价 {quotCs}{quotBase.toLocaleString()} × 汇率 {exchangeRate})
+                                </Text>
+                              )}
+                              {showAmount && taxAmt > 0 && (
                                 <div style={{ marginTop: 8, fontSize: 13, color: '#666' }}>
-                                  <div>报价金额: {cs} {untaxedAmt.toLocaleString()}</div>
-                                  <div>税金 PPh23: {cs} {taxAmt.toLocaleString()}
-                                    {taxCfg?.formula === 'customer' ? ' (客户承担, 报价/0.98×0.02)' : taxCfg?.type === 'idr_company_tax' ? ' (斑兔承担, 报价×2%)' : ''}
+                                  <div>报价金额: {payCs} {untaxedAmt.toLocaleString()}</div>
+                                  <div>税金: {payCs} {taxAmt.toLocaleString()}
+                                    {taxCfg?.formula === 'customer' ? ' (客户承担)' : taxCfg?.type === 'idr_company_tax' ? ' (斑兔承担)' : taxCfg?.formula === 'customer_rmb' ? ' (客户承担)' : ''}
                                   </div>
-                                  <div style={{ fontWeight: 'bold' }}>客户付款: {cs} {totalWithTax.toLocaleString()}</div>
+                                  <div style={{ fontWeight: 'bold' }}>客户付款: {payCs} {totalWithTax.toLocaleString()}</div>
                                 </div>
                               )}
                             </Form.Item>
@@ -1392,7 +1433,11 @@ const Opportunities: React.FC = () => {
             return `${String(d.getDate()).padStart(2,'0')} ${months[d.getMonth()]} ${d.getFullYear()}`;
           })();
           const invNo = `INV/${new Date(invDate).getFullYear()}/${String(receiptPreviewData.id).padStart(4, '0')}`;
-          const cs = quotationCurrency === 'CNY' ? '¥' : 'Rp';
+          // Currency symbol based on payment method (not quotation currency)
+          const pm = receiptPreviewData.payment_method || '';
+          const cs = pm.startsWith('rmb') ? '¥' : pm.startsWith('idr') ? 'Rp' : (quotationCurrency === 'CNY' ? '¥' : 'Rp');
+          const rxRate = (receiptPreviewData as any).exchange_rate || 0;
+          const quotCcy = (receiptPreviewData as any).quotation_currency || quotationCurrency;
           // Calculate tax display values
           let taxAmt = receiptPreviewData.tax_amount || 0;
           let untaxedAmt = receiptPreviewData.untaxed_amount || 0;
