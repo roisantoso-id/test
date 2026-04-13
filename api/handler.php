@@ -2179,7 +2179,7 @@ function handleGetSalesTeams($pdo) {
 function handleCreateSalesTeam($pdo, $input) {
     $name = $input['name'] ?? '';
     if (!$name) {
-        jsonResponse(['success' => false, 'errorMessage' => '分组名称必填'], 400);
+        jsonResponse(['success' => false, 'errorMessage' => '分组名称必填', 'debug_input' => $input], 400);
     }
 
     $managerId = intval($input['manager_id'] ?? 0);
