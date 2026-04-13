@@ -47,9 +47,9 @@ const paymentMethodLabels: Record<string, string> = {
 
 // Tax config per payment method
 const taxConfigs: Record<string, { label: string; rate: number; type: string; formula?: string }[]> = {
-  rmb_public: [{ label: '1% 税率', rate: 0.01, type: 'rmb_1pct' }],
+  rmb_public: [{ label: '增值税 1% (客户承担)', rate: 0.01, type: 'rmb_1pct', formula: 'customer_rmb' }],
   rmb_private: [{ label: '0 税率', rate: 0, type: 'none' }],
-  rmb_public_qr: [{ label: '1% 税率', rate: 0.01, type: 'rmb_1pct' }],
+  rmb_public_qr: [{ label: '增值税 1% (客户承担)', rate: 0.01, type: 'rmb_1pct', formula: 'customer_rmb' }],
   rmb_private_qr: [{ label: '0 税率', rate: 0, type: 'none' }],
   idr_public: [
     { label: '客户承担税费 (报价/0.98×0.02)', rate: 0, type: 'idr_customer_tax', formula: 'customer' },
@@ -347,16 +347,17 @@ const Opportunities: React.FC = () => {
           const baseAmt = values.amount;
           taxAmount = Math.round((baseAmt / 0.98) * 0.02);
           untaxedAmount = baseAmt;
+        } else if (taxCfg.formula === 'customer_rmb') {
+          // 客户承担增值税1%: values.amount = 原价 (客户付原价)
+          const baseAmt = values.amount;
+          taxAmount = Math.round(baseAmt * 0.01);
+          untaxedAmount = baseAmt;
+          taxRate = 0.01;
         } else if (taxCfg.type === 'idr_company_tax') {
           // 斑兔承担PPh23: values.amount = 原价×0.98 → 原价 = amount/0.98
           const baseAmt = Math.round(values.amount / 0.98);
           taxAmount = baseAmt - values.amount;
           untaxedAmount = baseAmt;
-        } else if (taxCfg.rate > 0) {
-          // 人民币等: 含税价拆分
-          untaxedAmount = Math.round(values.amount / (1 + taxCfg.rate));
-          taxAmount = values.amount - untaxedAmount;
-          taxRate = taxCfg.rate;
         }
       }
       await createOpportunityPayment({
@@ -672,20 +673,20 @@ const Opportunities: React.FC = () => {
                           let totalWithTax = baseAmount;
                           if (taxCfg) {
                             if (taxCfg.formula === 'customer') {
-                              // 客户承担PPh23: 客户付原价, tax仅显示
+                              // 客户承担PPh23: 客户付原价, tax = 原价/0.98×0.02
                               taxAmt = Math.round((baseAmount / 0.98) * 0.02);
                               untaxedAmt = baseAmount;
-                              totalWithTax = baseAmount; // 客户付原价
+                              totalWithTax = baseAmount;
+                            } else if (taxCfg.formula === 'customer_rmb') {
+                              // 客户承担增值税1%: 客户付原价, tax = 原价×1%
+                              taxAmt = Math.round(baseAmount * 0.01);
+                              untaxedAmt = baseAmount;
+                              totalWithTax = baseAmount;
                             } else if (taxCfg.type === 'idr_company_tax') {
                               // 斑兔承担PPh23: 客户付原价×0.98
                               taxAmt = Math.round(baseAmount * 0.02);
                               untaxedAmt = baseAmount;
                               totalWithTax = baseAmount - taxAmt;
-                            } else if (taxCfg.rate > 0) {
-                              // 人民币税率: 含税价拆分
-                              untaxedAmt = Math.round(baseAmount / (1 + taxCfg.rate));
-                              taxAmt = baseAmount - untaxedAmt;
-                              totalWithTax = baseAmount;
                             }
                           }
                           if (ratio) {
@@ -802,7 +803,7 @@ const Opportunities: React.FC = () => {
                                 <Descriptions.Item label="税率">
                                   {(() => {
                                     const taxTypeLabels: Record<string, string> = {
-                                      none: '0%', rmb_1pct: '1%',
+                                      none: '0%', rmb_1pct: '增值税1% (客户承担)',
                                       idr_customer_tax: '客户承担税费',
                                       idr_company_tax: '斑兔承担 2%',
                                     };
@@ -1409,8 +1410,9 @@ const Opportunities: React.FC = () => {
               untaxedAmt = Math.round(grandTotal / 0.98);
               taxAmt = Math.round(untaxedAmt * 0.02);
             } else if (storedTaxType === 'rmb_1pct') {
-              untaxedAmt = Math.round(grandTotal / 1.01);
-              taxAmt = grandTotal - untaxedAmt;
+              // 客户承担增值税1%: 客户付原价, tax = 原价×1%
+              untaxedAmt = grandTotal;
+              taxAmt = Math.round(grandTotal * 0.01);
             }
           }
           if (!untaxedAmt) untaxedAmt = grandTotal;
@@ -1512,8 +1514,7 @@ const Opportunities: React.FC = () => {
                     taxFormula = `${untaxedAmt.toLocaleString()} × 2%`;
                     taxNote = receiptLang === 'zh' ? '斑兔承担' : 'Company bears';
                   } else if (tt === 'rmb_1pct') {
-                    taxLabel = receiptLang === 'zh' ? '增值税 VAT' : 'VAT';
-                    taxFormula = `1%`;
+                    taxLabel = receiptLang === 'zh' ? '增值税 1%' : 'VAT 1%';
                   } else {
                     taxLabel = receiptLang === 'zh' ? '税金' : 'Tax';
                   }
