@@ -131,6 +131,23 @@ try {
             handleCurrentUser($pdo);
             break;
 
+        // --- Users ---
+        case 'getUsers':
+            handleGetUsers($pdo);
+            break;
+        case 'createUser':
+            handleCreateUser($pdo, $input);
+            break;
+        case 'updateUser':
+            handleUpdateUser($pdo, $input);
+            break;
+        case 'deleteUser':
+            handleDeleteUser($pdo, $input);
+            break;
+        case 'resetPassword':
+            handleResetPassword($pdo, $input);
+            break;
+
         // --- Dashboard ---
         case 'getDashboard':
             handleGetDashboard($pdo);
@@ -1715,6 +1732,127 @@ function handleDeletePaymentAccount($pdo, $input) {
 
     $stmt = $pdo->prepare("DELETE FROM payment_accounts WHERE id = ?");
     $stmt->execute([$id]);
+
+    jsonResponse(['success' => true]);
+}
+
+// ==================== USERS ====================
+
+function handleGetUsers($pdo) {
+    $role = $_GET['role'] ?? '';
+    $status = $_GET['status'] ?? '';
+    $keyword = $_GET['keyword'] ?? '';
+
+    $sql = "SELECT id, username, name, role, email, phone, status, lang, created_at FROM users WHERE 1=1";
+    $params = [];
+
+    if ($role) {
+        $sql .= " AND role = ?";
+        $params[] = $role;
+    }
+    if ($status) {
+        $sql .= " AND status = ?";
+        $params[] = $status;
+    }
+    if ($keyword) {
+        $sql .= " AND (name LIKE ? OR username LIKE ? OR email LIKE ?)";
+        $params[] = "%$keyword%";
+        $params[] = "%$keyword%";
+        $params[] = "%$keyword%";
+    }
+
+    $sql .= " ORDER BY id ASC";
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    $data = $stmt->fetchAll();
+
+    jsonResponse(['success' => true, 'data' => $data]);
+}
+
+function handleCreateUser($pdo, $input) {
+    $username = $input['username'] ?? '';
+    $password = $input['password'] ?? '';
+    $name = $input['name'] ?? '';
+    $role = $input['role'] ?? 'sales';
+
+    if (!$username || !$password || !$name) {
+        jsonResponse(['success' => false, 'errorMessage' => '用户名、密码和姓名必填'], 400);
+    }
+
+    // Check duplicate username
+    $check = $pdo->prepare("SELECT id FROM users WHERE username = ?");
+    $check->execute([$username]);
+    if ($check->fetch()) {
+        jsonResponse(['success' => false, 'errorMessage' => '用户名已存在'], 400);
+    }
+
+    $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
+
+    $stmt = $pdo->prepare("INSERT INTO users (username, password, name, role, email, phone, status, lang) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt->execute([
+        $username,
+        $hashedPassword,
+        $name,
+        $role,
+        $input['email'] ?? '',
+        $input['phone'] ?? '',
+        $input['status'] ?? 'active',
+        $input['lang'] ?? 'zh',
+    ]);
+
+    jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
+}
+
+function handleUpdateUser($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
+    }
+
+    $stmt = $pdo->prepare("UPDATE users SET name=?, role=?, email=?, phone=?, status=?, lang=? WHERE id=?");
+    $stmt->execute([
+        $input['name'] ?? '',
+        $input['role'] ?? 'sales',
+        $input['email'] ?? '',
+        $input['phone'] ?? '',
+        $input['status'] ?? 'active',
+        $input['lang'] ?? 'zh',
+        $id,
+    ]);
+
+    jsonResponse(['success' => true]);
+}
+
+function handleDeleteUser($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
+    }
+
+    // Prevent deleting self
+    $userId = verifyToken();
+    if ($id == $userId) {
+        jsonResponse(['success' => false, 'errorMessage' => '不能删除自己的账户'], 400);
+    }
+
+    $stmt = $pdo->prepare("DELETE FROM users WHERE id = ?");
+    $stmt->execute([$id]);
+
+    jsonResponse(['success' => true]);
+}
+
+function handleResetPassword($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    $password = $input['password'] ?? '';
+
+    if (!$id || !$password) {
+        jsonResponse(['success' => false, 'errorMessage' => 'ID和新密码必填'], 400);
+    }
+
+    $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
+    $stmt = $pdo->prepare("UPDATE users SET password = ? WHERE id = ?");
+    $stmt->execute([$hashedPassword, $id]);
 
     jsonResponse(['success' => true]);
 }

@@ -178,6 +178,20 @@ export async function deleteChannel(id: number) {
   return request('', { method: 'POST', params: { action: 'deleteChannel' }, data: { id } });
 }
 
+// Users
+export async function getUsers(params?: any) {
+  return request('', { params: { action: 'getUsers', ...params } });
+}
+export async function saveUser(data: any) {
+  return request('', { method: 'POST', params: { action: data.id ? 'updateUser' : 'createUser' }, data });
+}
+export async function deleteUser(id: number) {
+  return request('', { method: 'POST', params: { action: 'deleteUser' }, data: { id } });
+}
+export async function resetUserPassword(data: { id: number; password: string }) {
+  return request('', { method: 'POST', params: { action: 'resetPassword' }, data });
+}
+
 // Opportunity Stage
 export async function updateOpportunityStage(data: { id: number; stage: string }) {
   return request('', { method: 'POST', params: { action: 'updateOpportunityStage' }, data });

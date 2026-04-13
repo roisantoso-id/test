@@ -387,6 +387,10 @@ class Database {
             }
         } catch (PDOException $e) {}
 
+        // Migration: add phone and status to users
+        try { $pdo->exec("ALTER TABLE users ADD COLUMN phone TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE users ADD COLUMN status TEXT DEFAULT 'active'"); } catch (PDOException $e) {}
+
         // Migration: add qr_code_url to payment_accounts
         try { $pdo->exec("ALTER TABLE payment_accounts ADD COLUMN qr_code_url TEXT DEFAULT ''"); } catch (PDOException $e) {}
 

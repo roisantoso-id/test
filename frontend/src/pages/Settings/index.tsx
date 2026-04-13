@@ -1,7 +1,7 @@
 import {
   getPaymentAccounts, savePaymentAccount, deletePaymentAccount,
   getCustomerSources, saveCustomerSource, deleteCustomerSource,
-  getChannels,
+  getChannels, getUsers, saveUser, deleteUser, resetUserPassword,
 } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDigit, ProFormDependency } from '@ant-design/pro-components';
@@ -275,13 +275,163 @@ const CustomerSourceTab: React.FC = () => {
   );
 };
 
+// ==================== 账户管理 ====================
+const roleOptions = [
+  { label: '管理员', value: 'admin', color: 'red' },
+  { label: '销售经理', value: 'sales_manager', color: 'blue' },
+  { label: '销售', value: 'sales', color: 'cyan' },
+  { label: '中台负责人', value: 'dispatcher', color: 'purple' },
+  { label: '签证组', value: 'visa_team', color: 'orange' },
+  { label: '法务组', value: 'legal_team', color: 'geekblue' },
+  { label: '财务组', value: 'finance_team', color: 'green' },
+];
+
+const UserManagementTab: React.FC = () => {
+  const actionRef = useRef<ActionType>();
+  const [modalOpen, setModalOpen] = useState(false);
+  const [currentRow, setCurrentRow] = useState<any>(undefined);
+  const [pwdModalOpen, setPwdModalOpen] = useState(false);
+  const [pwdUserId, setPwdUserId] = useState<number>(0);
+
+  const columns: ProColumns[] = [
+    { title: '用户名', dataIndex: 'username', width: 120 },
+    { title: '姓名', dataIndex: 'name', width: 100 },
+    {
+      title: '角色', dataIndex: 'role', width: 120,
+      render: (_, record) => {
+        const opt = roleOptions.find((o) => o.value === record.role);
+        return <Tag color={opt?.color || 'default'}>{opt?.label || record.role}</Tag>;
+      },
+      valueEnum: Object.fromEntries(roleOptions.map((o) => [o.value, { text: o.label }])),
+    },
+    { title: '邮箱', dataIndex: 'email', ellipsis: true, search: false },
+    { title: '手机', dataIndex: 'phone', width: 130, search: false },
+    {
+      title: '状态', dataIndex: 'status', width: 80,
+      render: (_, record) => (
+        <Tag color={record.status === 'active' ? 'green' : 'red'}>
+          {record.status === 'active' ? '启用' : '停用'}
+        </Tag>
+      ),
+      valueEnum: { active: { text: '启用' }, inactive: { text: '停用' } },
+    },
+    { title: '创建时间', dataIndex: 'created_at', width: 170, search: false },
+    {
+      title: '操作', valueType: 'option', width: 180,
+      render: (_, record) => [
+        <a key="edit" onClick={() => { setCurrentRow(record); setModalOpen(true); }}>编辑</a>,
+        <a key="pwd" onClick={() => { setPwdUserId(record.id); setPwdModalOpen(true); }}>重置密码</a>,
+        <Popconfirm key="del" title="确认删除该用户?" onConfirm={async () => {
+          const res = await deleteUser(record.id);
+          if (res.success) { message.success('已删除'); actionRef.current?.reload(); }
+          else { message.error(res.errorMessage || '删除失败'); }
+        }}>
+          <a style={{ color: 'red' }}>删除</a>
+        </Popconfirm>,
+      ],
+    },
+  ];
+
+  return (
+    <>
+      <ProTable
+        actionRef={actionRef}
+        rowKey="id"
+        columns={columns}
+        search={{ labelWidth: 80 }}
+        request={async (params) => {
+          const res = await getUsers(params);
+          return { data: res.data || [], total: (res.data || []).length, success: true };
+        }}
+        toolBarRender={() => [
+          <Button key="add" type="primary" icon={<PlusOutlined />}
+            onClick={() => { setCurrentRow(undefined); setModalOpen(true); }}>
+            新增用户
+          </Button>,
+        ]}
+        pagination={false}
+      />
+      <ModalForm
+        title={currentRow ? '编辑用户' : '新增用户'}
+        open={modalOpen}
+        onOpenChange={(open) => { if (!open) setCurrentRow(undefined); setModalOpen(open); }}
+        initialValues={currentRow || { status: 'active', role: 'sales', lang: 'zh' }}
+        modalProps={{ destroyOnClose: true, width: 600, styles: { body: { paddingTop: 24 } } }}
+        grid={true}
+        rowProps={{ gutter: [24, 16] }}
+        colProps={{ span: 12 }}
+        onFinish={async (values) => {
+          const res = await saveUser({ ...values, id: currentRow?.id });
+          if (res.success) {
+            message.success('保存成功');
+            setModalOpen(false);
+            actionRef.current?.reload();
+            return true;
+          } else {
+            message.error(res.errorMessage || '保存失败');
+            return false;
+          }
+        }}
+      >
+        <ProFormText name="username" label="用户名" rules={[{ required: true }]}
+          disabled={!!currentRow} placeholder="登录用户名" />
+        <ProFormText name="name" label="姓名" rules={[{ required: true }]} placeholder="真实姓名" />
+        {!currentRow && (
+          <ProFormText.Password name="password" label="密码" rules={[{ required: true, min: 6, message: '密码至少6位' }]}
+            placeholder="登录密码" />
+        )}
+        <ProFormSelect name="role" label="角色" rules={[{ required: true }]}
+          options={roleOptions.map((o) => ({ label: o.label, value: o.value }))} />
+        <ProFormText name="email" label="邮箱" placeholder="邮箱地址" />
+        <ProFormText name="phone" label="手机" placeholder="手机号码" />
+        <ProFormSelect name="status" label="状态"
+          options={[{ label: '启用', value: 'active' }, { label: '停用', value: 'inactive' }]} />
+        <ProFormSelect name="lang" label="语言"
+          options={[{ label: '中文', value: 'zh' }, { label: 'English', value: 'en' }, { label: 'Bahasa', value: 'id' }]} />
+      </ModalForm>
+      <ModalForm
+        title="重置密码"
+        open={pwdModalOpen}
+        onOpenChange={(open) => { if (!open) setPwdUserId(0); setPwdModalOpen(open); }}
+        modalProps={{ destroyOnClose: true, width: 400 }}
+        onFinish={async (values) => {
+          const res = await resetUserPassword({ id: pwdUserId, password: values.password });
+          if (res.success) {
+            message.success('密码已重置');
+            setPwdModalOpen(false);
+            return true;
+          } else {
+            message.error(res.errorMessage || '重置失败');
+            return false;
+          }
+        }}
+      >
+        <ProFormText.Password name="password" label="新密码" rules={[{ required: true, min: 6, message: '密码至少6位' }]} placeholder="输入新密码" />
+        <ProFormText.Password name="confirmPassword" label="确认密码"
+          rules={[
+            { required: true, message: '请确认密码' },
+            ({ getFieldValue }) => ({
+              validator(_, value) {
+                if (!value || getFieldValue('password') === value) return Promise.resolve();
+                return Promise.reject(new Error('两次密码输入不一致'));
+              },
+            }),
+          ]}
+          placeholder="再次输入新密码"
+        />
+      </ModalForm>
+    </>
+  );
+};
+
 // ==================== 主页面 ====================
 const Settings: React.FC = () => {
   return (
     <Card bordered={false}>
       <Tabs
-        defaultActiveKey="payment"
+        defaultActiveKey="users"
         items={[
+          { key: 'users', label: '账户管理', children: <UserManagementTab /> },
           { key: 'payment', label: '收款账户', children: <PaymentAccountTab /> },
           { key: 'source', label: '客户来源', children: <CustomerSourceTab /> },
         ]}
