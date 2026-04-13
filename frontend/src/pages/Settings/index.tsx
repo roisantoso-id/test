@@ -283,7 +283,8 @@ const roleOptions = [
   { label: '中台负责人', value: 'dispatcher', color: 'purple' },
   { label: '签证组', value: 'visa_team', color: 'orange' },
   { label: '法务组', value: 'legal_team', color: 'geekblue' },
-  { label: '财务组', value: 'finance_team', color: 'green' },
+  { label: '财税组', value: 'tax_team', color: 'green' },
+  { label: '内部财务组', value: 'finance_team', color: 'gold' },
 ];
 
 const UserManagementTab: React.FC = () => {
