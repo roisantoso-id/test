@@ -13,9 +13,9 @@ import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea } from
 import { useIntl, useModel } from '@umijs/max';
 import {
   Button, message, Space, Tag, Drawer, Table, InputNumber, Input, Select, Modal, Steps,
-  Popconfirm, Upload, Card, Descriptions, Form, Radio, Divider, List, Typography, Row, Col,
+  Popconfirm, Upload, Card, Descriptions, Form, Radio, Divider, List, Typography, Row, Col, Image,
 } from 'antd';
-import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined } from '@ant-design/icons';
+import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined } from '@ant-design/icons';
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 
 const { Dragger } = Upload;
@@ -120,6 +120,26 @@ const Opportunities: React.FC = () => {
 
   // Payment proof state
   const [proofFiles, setProofFiles] = useState<API.OpportunityFile[]>([]);
+  const [previewFileUrl, setPreviewFileUrl] = useState<string>('');
+  const [previewFileVisible, setPreviewFileVisible] = useState(false);
+  const [previewFileName, setPreviewFileName] = useState('');
+
+  const getFileUrl = (file: API.OpportunityFile) =>
+    `${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(file.file_path)}`;
+
+  const isImageFile = (name: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name);
+  const isPdfFile = (name: string) => /\.pdf$/i.test(name);
+
+  const handlePreviewFile = (file: API.OpportunityFile) => {
+    const url = getFileUrl(file);
+    if (isPdfFile(file.file_name)) {
+      window.open(url, '_blank');
+    } else {
+      setPreviewFileUrl(url);
+      setPreviewFileName(file.file_name);
+      setPreviewFileVisible(true);
+    }
+  };
 
   // Load products and sales users on mount
   useEffect(() => {
@@ -659,7 +679,7 @@ const Opportunities: React.FC = () => {
                       renderItem={(file) => (
                         <List.Item
                           actions={[
-                            <a key="download" href={`${API_BASE_URL}?action=downloadFile&id=${file.id}`} target="_blank" rel="noreferrer">下载</a>,
+                            <a key="preview" onClick={() => handlePreviewFile(file)}><EyeOutlined /> 查看</a>,
                             <Popconfirm key="del" title="确认删除?" onConfirm={async () => {
                               await deleteOpportunityFile(file.id);
                               message.success('已删除');
@@ -670,8 +690,12 @@ const Opportunities: React.FC = () => {
                           ]}
                         >
                           <List.Item.Meta
-                            avatar={<FileTextOutlined style={{ fontSize: 24 }} />}
-                            title={file.file_name}
+                            avatar={
+                              isImageFile(file.file_name)
+                                ? <img src={getFileUrl(file)} alt="" style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 4, cursor: 'pointer' }} onClick={() => handlePreviewFile(file)} />
+                                : <FileTextOutlined style={{ fontSize: 24 }} />
+                            }
+                            title={<a onClick={() => handlePreviewFile(file)} style={{ cursor: 'pointer' }}>{file.file_name}</a>}
                             description={`上传时间: ${file.created_at}`}
                           />
                         </List.Item>
@@ -1019,7 +1043,7 @@ const Opportunities: React.FC = () => {
                       renderItem={(file) => (
                         <List.Item
                           actions={[
-                            <a key="download" href={`${API_BASE_URL}?action=downloadFile&id=${file.id}`} target="_blank" rel="noreferrer">下载</a>,
+                            <a key="preview" onClick={() => handlePreviewFile(file)}><EyeOutlined /> 查看</a>,
                             <Popconfirm key="del" title="确认删除?" onConfirm={async () => {
                               await deleteOpportunityFile(file.id);
                               message.success('已删除');
@@ -1030,8 +1054,12 @@ const Opportunities: React.FC = () => {
                           ]}
                         >
                           <List.Item.Meta
-                            avatar={<FileTextOutlined style={{ fontSize: 24 }} />}
-                            title={file.file_name}
+                            avatar={
+                              isImageFile(file.file_name)
+                                ? <img src={getFileUrl(file)} alt="" style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 4, cursor: 'pointer' }} onClick={() => handlePreviewFile(file)} />
+                                : <FileTextOutlined style={{ fontSize: 24 }} />
+                            }
+                            title={<a onClick={() => handlePreviewFile(file)} style={{ cursor: 'pointer' }}>{file.file_name}</a>}
                             description={`上传时间: ${file.created_at}${file.amount ? ` | 金额: ${file.amount.toLocaleString()}` : ''}`}
                           />
                         </List.Item>
@@ -1260,6 +1288,18 @@ const Opportunities: React.FC = () => {
           </>
         )}
       </Drawer>
+
+      {/* File Preview Modal */}
+      <Modal
+        open={previewFileVisible}
+        title={previewFileName}
+        footer={null}
+        onCancel={() => setPreviewFileVisible(false)}
+        width={800}
+        styles={{ body: { textAlign: 'center', padding: 16 } }}
+      >
+        <img src={previewFileUrl} alt={previewFileName} style={{ maxWidth: '100%', maxHeight: '70vh' }} />
+      </Modal>
 
       {/* Edit Product Required Documents Modal */}
       <Modal
