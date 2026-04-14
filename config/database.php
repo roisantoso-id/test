@@ -531,9 +531,14 @@ class Database {
         } catch (PDOException $e) {}
 
         // Migration: add status_changed_at to opportunities for auto-recycle tracking
-        try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN status_changed_at DATETIME DEFAULT CURRENT_TIMESTAMP"); } catch (PDOException $e) {}
-        // Initialize status_changed_at for existing records that don't have it set
-        $pdo->exec("UPDATE opportunities SET status_changed_at = updated_at WHERE status_changed_at IS NULL OR status_changed_at = ''");
+        try {
+            $pdo->exec("ALTER TABLE opportunities ADD COLUMN status_changed_at DATETIME DEFAULT CURRENT_TIMESTAMP");
+            // Initialize status_changed_at for existing records
+            $pdo->exec("UPDATE opportunities SET status_changed_at = updated_at WHERE status_changed_at IS NULL OR status_changed_at = ''");
+        } catch (PDOException $e) {
+            // Column already exists, try to initialize any NULL values
+            try { $pdo->exec("UPDATE opportunities SET status_changed_at = updated_at WHERE status_changed_at IS NULL OR status_changed_at = ''"); } catch (PDOException $e2) {}
+        }
 
         // Check if data already seeded
         $count = $pdo->query("SELECT COUNT(*) FROM products")->fetchColumn();
