@@ -87,6 +87,8 @@ const Opportunities: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [products, setProducts] = useState<API.Product[]>([]);
   const [quotationCurrency, setQuotationCurrency] = useState<'CNY' | 'IDR'>('CNY');
+  const [discountType, setDiscountType] = useState<'' | 'percent' | 'amount'>('');
+  const [discountValue, setDiscountValue] = useState<number>(0);
   const [previewOpen, setPreviewOpen] = useState(false);
 
   const handleCurrencyChange = useCallback((currency: 'CNY' | 'IDR') => {
@@ -185,6 +187,11 @@ const Opportunities: React.FC = () => {
     } finally {
       setQuotationLoading(false);
     }
+    // Load discount from opportunity record
+    const dt = (record as any).quotation_discount_type || '';
+    const dv = Number((record as any).quotation_discount_value || 0);
+    setDiscountType(dt === 'percent' || dt === 'amount' ? dt : '');
+    setDiscountValue(isFinite(dv) ? dv : 0);
   }, []);
 
   const loadTabData = useCallback(async (tab: string) => {
@@ -254,19 +261,30 @@ const Opportunities: React.FC = () => {
     });
   }, [products, quotationCurrency]);
 
-  const totalAmount = quotationItems.reduce((sum, item) => sum + (item.amount || 0), 0);
+  const subtotalAmount = quotationItems.reduce((sum, item) => sum + (item.amount || 0), 0);
+  const discountAmount = (() => {
+    if (discountType === 'percent' && discountValue > 0) return subtotalAmount * Math.min(100, discountValue) / 100;
+    if (discountType === 'amount' && discountValue > 0) return Math.min(subtotalAmount, discountValue);
+    return 0;
+  })();
+  const totalAmount = Math.max(0, subtotalAmount - discountAmount);
 
   const handleSaveQuotation = useCallback(async () => {
     if (!detailOpp) return;
     setSaving(true);
     try {
-      await saveQuotationItems({ opportunity_id: detailOpp.id, items: quotationItems });
+      await saveQuotationItems({
+        opportunity_id: detailOpp.id,
+        items: quotationItems,
+        discount_type: discountType,
+        discount_value: discountValue,
+      } as any);
       message.success('保存成功');
       actionRef.current?.reload();
     } finally {
       setSaving(false);
     }
-  }, [detailOpp, quotationItems]);
+  }, [detailOpp, quotationItems, discountType, discountValue]);
 
   const quotationColumns = [
     {
@@ -344,18 +362,23 @@ const Opportunities: React.FC = () => {
     {
       title: '办理时效',
       dataIndex: 'duration',
-      width: 110,
+      width: 140,
       render: (_: any, __: any, index: number) => {
         const pid = quotationItems[index]?.product_id;
         if (!pid) return '-';
         const product = products.find((p) => p.id === pid) as any;
         if (!product) return '-';
-        if (product.delivery_time) return product.delivery_time;
-        if (product.description) {
-          const match = String(product.description).match(/办理时长:\s*(.+?)(\n|$)/);
-          if (match) return match[1];
+        const direct = product.delivery_time || '';
+        const channel = product.channel_delivery_time || '';
+        if (direct && channel && direct !== channel) {
+          return (
+            <div style={{ fontSize: 12, lineHeight: 1.4 }}>
+              <div>直客: {direct}</div>
+              <div style={{ color: '#888' }}>渠道: {channel}</div>
+            </div>
+          );
         }
-        return '-';
+        return direct || channel || '-';
       },
     },
     {
@@ -757,19 +780,60 @@ const Opportunities: React.FC = () => {
                     loading={quotationLoading}
                     size="small"
                     scroll={{ x: 900 }}
-                    footer={() => (
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    footer={() => {
+                      const cs = quotationCurrency === 'CNY' ? '¥' : 'Rp';
+                      return (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
                         <Button type="dashed" icon={<PlusOutlined />} onClick={handleAddItem}>
                           添加服务项目
                         </Button>
-                        <div>
-                          <Text style={{ fontSize: 16 }}>合计: </Text>
-                          <Text strong style={{ fontSize: 18, color: '#1677ff' }}>
-                            {quotationCurrency === 'CNY' ? '¥' : 'Rp'} {totalAmount.toLocaleString()}
-                          </Text>
+                        <div style={{ textAlign: 'right', minWidth: 320 }}>
+                          <div style={{ marginBottom: 6 }}>
+                            <Text type="secondary" style={{ marginRight: 8 }}>折扣:</Text>
+                            <Select
+                              size="small"
+                              style={{ width: 100 }}
+                              value={discountType}
+                              onChange={(v) => { setDiscountType(v); if (!v) setDiscountValue(0); }}
+                              options={[
+                                { label: '不设置', value: '' },
+                                { label: '打折(%)', value: 'percent' },
+                                { label: '满减', value: 'amount' },
+                              ]}
+                            />
+                            {discountType && (
+                              <InputNumber
+                                size="small"
+                                style={{ width: 120, marginLeft: 8 }}
+                                min={0}
+                                max={discountType === 'percent' ? 100 : undefined}
+                                value={discountValue}
+                                onChange={(v) => setDiscountValue(Number(v || 0))}
+                                addonAfter={discountType === 'percent' ? '%' : cs}
+                                placeholder={discountType === 'percent' ? '折扣百分比' : '优惠金额'}
+                              />
+                            )}
+                          </div>
+                          <div>
+                            <Text style={{ fontSize: 14 }}>小计: </Text>
+                            <Text style={{ fontSize: 14 }}>{cs} {subtotalAmount.toLocaleString()}</Text>
+                          </div>
+                          {discountAmount > 0 && (
+                            <div>
+                              <Text type="danger" style={{ fontSize: 14 }}>优惠: </Text>
+                              <Text type="danger" style={{ fontSize: 14 }}>-{cs} {discountAmount.toLocaleString()}</Text>
+                            </div>
+                          )}
+                          <div style={{ marginTop: 4 }}>
+                            <Text style={{ fontSize: 16 }}>{discountAmount > 0 ? '优惠价' : '合计'}: </Text>
+                            <Text strong style={{ fontSize: 18, color: '#1677ff' }}>
+                              {cs} {totalAmount.toLocaleString()}
+                            </Text>
+                          </div>
                         </div>
                       </div>
-                    )}
+                      );
+                    }}
                   />
                 </div>
           )}
@@ -1534,16 +1598,13 @@ const Opportunities: React.FC = () => {
               <tr>
                 <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 40 }}>{t.no}</th>
                 <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5' }}>{t.service}</th>
-                <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 90 }}>{t.duration}</th>
+                <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 110 }}>{t.duration}</th>
                 <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 60 }}>{t.qty}</th>
                 <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 110, textAlign: 'right' }}>
                   {t.unitPrice}({t.currencyLabel})
                 </th>
                 <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 110, textAlign: 'right' }}>
                   {t.subtotalLabel}
-                </th>
-                <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 90, textAlign: 'right' }}>
-                  {t.tax}
                 </th>
                 <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5' }}>{t.remarks}</th>
               </tr>
@@ -1564,10 +1625,12 @@ const Opportunities: React.FC = () => {
                   <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'center' }}>
                     {(() => {
                       if (!item.product_id) return '-';
-                      const p = products.find((x) => x.id === item.product_id);
-                      if (!p?.description) return '-';
-                      const m = p.description.match(/办理时长:\s*(.+?)(\n|$)/);
-                      return m ? m[1] : '-';
+                      const p = products.find((x) => x.id === item.product_id) as any;
+                      if (!p) return '-';
+                      const direct = p.delivery_time || '';
+                      const channel = p.channel_delivery_time || '';
+                      if (direct && channel && direct !== channel) return `${direct} / 渠道 ${channel}`;
+                      return direct || channel || '-';
                     })()}
                   </td>
                   <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'center' }}>{item.quantity}</td>
@@ -1577,7 +1640,6 @@ const Opportunities: React.FC = () => {
                   <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right' }}>
                     {(item.amount || 0).toLocaleString()}
                   </td>
-                  <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'center' }}>-</td>
                   <td style={{ border: '1px solid #333', padding: '8px 10px' }}>{item.notes || ''}</td>
                 </tr>
               ))}
@@ -1587,27 +1649,30 @@ const Opportunities: React.FC = () => {
                   {t.subtotalLabel}
                 </td>
                 <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#fafafa' }}>
-                  {totalAmount.toLocaleString()}
-                </td>
-                <td style={{ border: '1px solid #333', padding: '8px 10px', background: '#fafafa' }}></td>
-                <td style={{ border: '1px solid #333', padding: '8px 10px', background: '#fafafa' }}></td>
-              </tr>
-              {/* Tax row */}
-              <tr>
-                <td colSpan={5} style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#fafafa' }}>
-                  {t.tax}
-                </td>
-                <td colSpan={2} style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#fafafa' }}>
-                  {L === 'zh' ? '以实际收据为准' : L === 'en' ? 'Per actual receipt' : 'Sesuai kwitansi'}
+                  {subtotalAmount.toLocaleString()}
                 </td>
                 <td style={{ border: '1px solid #333', padding: '8px 10px', background: '#fafafa' }}></td>
               </tr>
+              {/* Discount row (only if set) */}
+              {discountAmount > 0 && (
+                <tr>
+                  <td colSpan={5} style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#fafafa', color: '#c41d7f' }}>
+                    {L === 'zh'
+                      ? (discountType === 'percent' ? `优惠 (${discountValue}%)` : '优惠金额')
+                      : L === 'en' ? 'Discount' : 'Diskon'}
+                  </td>
+                  <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#fafafa', color: '#c41d7f' }}>
+                    -{discountAmount.toLocaleString()}
+                  </td>
+                  <td style={{ border: '1px solid #333', padding: '8px 10px', background: '#fafafa' }}></td>
+                </tr>
+              )}
               {/* Grand total row */}
               <tr>
                 <td colSpan={5} style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#f0f0f0', fontSize: 14 }}>
-                  {t.total}
+                  {discountAmount > 0 ? (L === 'zh' ? '优惠价' : L === 'en' ? 'Final Price' : 'Harga Akhir') : t.total}
                 </td>
-                <td colSpan={2} style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#f0f0f0', fontSize: 14 }}>
+                <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#f0f0f0', fontSize: 14 }}>
                   {totalAmount.toLocaleString()}
                 </td>
                 <td style={{ border: '1px solid #333', padding: '8px 10px', background: '#f0f0f0' }}></td>

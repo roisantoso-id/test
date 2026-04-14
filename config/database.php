@@ -83,6 +83,7 @@ class Database {
         try { $pdo->exec("ALTER TABLE products ADD COLUMN delivery_documents TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE products ADD COLUMN sla TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE products ADD COLUMN commission_rate REAL DEFAULT 0"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE products ADD COLUMN channel_delivery_time TEXT DEFAULT ''"); } catch (PDOException $e) {}
 
         // Customers
         $pdo->exec("CREATE TABLE IF NOT EXISTS customers (
@@ -405,6 +406,10 @@ class Database {
 
         // Migration: add pool field to opportunities (公海/私海)
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN pool TEXT DEFAULT 'private'"); } catch (PDOException $e) {}
+
+        // Migration: quotation discount fields
+        try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN quotation_discount_type TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN quotation_discount_value REAL DEFAULT 0"); } catch (PDOException $e) {}
 
         // Opportunity transfer logs (商机流转记录)
         $pdo->exec("CREATE TABLE IF NOT EXISTS opportunity_transfers (

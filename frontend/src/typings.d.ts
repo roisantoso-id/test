@@ -142,6 +142,7 @@ declare namespace API {
     required_documents: string; // JSON array string
     subcategory?: string;
     delivery_time?: string;
+    channel_delivery_time?: string;
     sla?: string;
   }
 

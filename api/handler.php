@@ -1664,11 +1664,33 @@ function handleSaveQuotationItems($pdo, $input) {
         $totalAmount += $amount;
     }
 
-    // Update opportunity total_amount
-    $stmt = $pdo->prepare("UPDATE opportunities SET total_amount=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
-    $stmt->execute([$totalAmount, $opportunityId]);
+    // Compute discounted total
+    $discountType = $input['discount_type'] ?? '';
+    $discountValue = (float)($input['discount_value'] ?? 0);
+    $finalAmount = $totalAmount;
+    if ($discountType === 'percent' && $discountValue > 0) {
+        $finalAmount = max(0, $totalAmount * (1 - min(100, $discountValue) / 100));
+    } elseif ($discountType === 'amount' && $discountValue > 0) {
+        $finalAmount = max(0, $totalAmount - $discountValue);
+    }
 
-    jsonResponse(['success' => true, 'total_amount' => $totalAmount]);
+    // Update opportunity total_amount + discount (fallback if columns missing)
+    try {
+        $stmt = $pdo->prepare("UPDATE opportunities SET total_amount=?, quotation_discount_type=?, quotation_discount_value=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+        $stmt->execute([$finalAmount, $discountType, $discountValue, $opportunityId]);
+    } catch (PDOException $e) {
+        try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN quotation_discount_type TEXT DEFAULT ''"); } catch (PDOException $e2) {}
+        try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN quotation_discount_value REAL DEFAULT 0"); } catch (PDOException $e2) {}
+        try {
+            $stmt = $pdo->prepare("UPDATE opportunities SET total_amount=?, quotation_discount_type=?, quotation_discount_value=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+            $stmt->execute([$finalAmount, $discountType, $discountValue, $opportunityId]);
+        } catch (PDOException $e3) {
+            $stmt = $pdo->prepare("UPDATE opportunities SET total_amount=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+            $stmt->execute([$finalAmount, $opportunityId]);
+        }
+    }
+
+    jsonResponse(['success' => true, 'total_amount' => $finalAmount, 'subtotal' => $totalAmount]);
 }
 
 function handleGetQuotationPdf($pdo) {
@@ -1925,24 +1947,28 @@ function handleGetProducts($pdo) {
 }
 
 function handleCreateProduct($pdo, $input) {
-    $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, cost_price, channel_price_idr, channel_price_cny, price_idr, price_cny, price, unit, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-    $stmt->execute([
-        $input['code'] ?? '',
-        $input['name_zh'] ?? '',
-        $input['name_en'] ?? '',
-        $input['name_id'] ?? '',
-        $input['type'] ?? '',
-        $input['category'] ?? '',
-        $input['cost_price'] ?? 0,
-        $input['channel_price_idr'] ?? 0,
-        $input['channel_price_cny'] ?? 0,
-        $input['price_idr'] ?? 0,
-        $input['price_cny'] ?? 0,
-        $input['price_idr'] ?? 0,
-        'IDR',
-        $input['status'] ?? 'active',
-        $input['description'] ?? '',
-    ]);
+    try {
+        $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, subcategory, delivery_time, channel_delivery_time, required_documents, delivery_documents, sla, commission_rate, cost_price, channel_price_idr, channel_price_cny, price_idr, price_cny, price, unit, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->execute([
+            $input['code'] ?? '', $input['name_zh'] ?? '', $input['name_en'] ?? '', $input['name_id'] ?? '',
+            $input['type'] ?? '', $input['category'] ?? '',
+            $input['subcategory'] ?? '', $input['delivery_time'] ?? '', $input['channel_delivery_time'] ?? '',
+            $input['required_documents'] ?? '', $input['delivery_documents'] ?? '',
+            $input['sla'] ?? '', $input['commission_rate'] ?? 0,
+            $input['cost_price'] ?? 0, $input['channel_price_idr'] ?? 0, $input['channel_price_cny'] ?? 0,
+            $input['price_idr'] ?? 0, $input['price_cny'] ?? 0, $input['price_idr'] ?? 0,
+            'IDR', $input['status'] ?? 'active', $input['description'] ?? '',
+        ]);
+    } catch (PDOException $e) {
+        $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, cost_price, channel_price_idr, channel_price_cny, price_idr, price_cny, price, unit, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->execute([
+            $input['code'] ?? '', $input['name_zh'] ?? '', $input['name_en'] ?? '', $input['name_id'] ?? '',
+            $input['type'] ?? '', $input['category'] ?? '',
+            $input['cost_price'] ?? 0, $input['channel_price_idr'] ?? 0, $input['channel_price_cny'] ?? 0,
+            $input['price_idr'] ?? 0, $input['price_cny'] ?? 0, $input['price_idr'] ?? 0,
+            'IDR', $input['status'] ?? 'active', $input['description'] ?? '',
+        ]);
+    }
     jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
 }
 
@@ -1951,24 +1977,28 @@ function handleUpdateProduct($pdo, $input) {
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
-    $stmt = $pdo->prepare("UPDATE products SET code=?, name_zh=?, name_en=?, name_id=?, type=?, category=?, cost_price=?, channel_price_idr=?, channel_price_cny=?, price_idr=?, price_cny=?, price=?, status=?, description=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
-    $stmt->execute([
-        $input['code'] ?? '',
-        $input['name_zh'] ?? '',
-        $input['name_en'] ?? '',
-        $input['name_id'] ?? '',
-        $input['type'] ?? '',
-        $input['category'] ?? '',
-        $input['cost_price'] ?? 0,
-        $input['channel_price_idr'] ?? 0,
-        $input['channel_price_cny'] ?? 0,
-        $input['price_idr'] ?? 0,
-        $input['price_cny'] ?? 0,
-        $input['price_idr'] ?? 0,
-        $input['status'] ?? '',
-        $input['description'] ?? '',
-        $id,
-    ]);
+    try {
+        $stmt = $pdo->prepare("UPDATE products SET code=?, name_zh=?, name_en=?, name_id=?, type=?, category=?, subcategory=?, delivery_time=?, channel_delivery_time=?, required_documents=?, delivery_documents=?, sla=?, commission_rate=?, cost_price=?, channel_price_idr=?, channel_price_cny=?, price_idr=?, price_cny=?, price=?, status=?, description=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+        $stmt->execute([
+            $input['code'] ?? '', $input['name_zh'] ?? '', $input['name_en'] ?? '', $input['name_id'] ?? '',
+            $input['type'] ?? '', $input['category'] ?? '',
+            $input['subcategory'] ?? '', $input['delivery_time'] ?? '', $input['channel_delivery_time'] ?? '',
+            $input['required_documents'] ?? '', $input['delivery_documents'] ?? '',
+            $input['sla'] ?? '', $input['commission_rate'] ?? 0,
+            $input['cost_price'] ?? 0, $input['channel_price_idr'] ?? 0, $input['channel_price_cny'] ?? 0,
+            $input['price_idr'] ?? 0, $input['price_cny'] ?? 0, $input['price_idr'] ?? 0,
+            $input['status'] ?? '', $input['description'] ?? '', $id,
+        ]);
+    } catch (PDOException $e) {
+        $stmt = $pdo->prepare("UPDATE products SET code=?, name_zh=?, name_en=?, name_id=?, type=?, category=?, cost_price=?, channel_price_idr=?, channel_price_cny=?, price_idr=?, price_cny=?, price=?, status=?, description=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+        $stmt->execute([
+            $input['code'] ?? '', $input['name_zh'] ?? '', $input['name_en'] ?? '', $input['name_id'] ?? '',
+            $input['type'] ?? '', $input['category'] ?? '',
+            $input['cost_price'] ?? 0, $input['channel_price_idr'] ?? 0, $input['channel_price_cny'] ?? 0,
+            $input['price_idr'] ?? 0, $input['price_cny'] ?? 0, $input['price_idr'] ?? 0,
+            $input['status'] ?? '', $input['description'] ?? '', $id,
+        ]);
+    }
     jsonResponse(['success' => true]);
 }
 
