@@ -13,7 +13,7 @@ import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea } from
 import { useIntl, useModel } from '@umijs/max';
 import {
   Button, message, Space, Tag, Drawer, Table, InputNumber, Input, Select, Modal, Steps,
-  Popconfirm, Upload, Card, Descriptions, Form, Radio, Divider, List, Typography, Row, Col, Image,
+  Popconfirm, Upload, Card, Descriptions, Form, Radio, Divider, List, Typography, Row, Col, Image, Cascader,
 } from 'antd';
 import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined } from '@ant-design/icons';
 import React, { useRef, useState, useCallback, useEffect } from 'react';
@@ -277,66 +277,67 @@ const Opportunities: React.FC = () => {
     {
       title: '服务内容',
       dataIndex: 'service_name',
-      width: 460,
+      width: 320,
       render: (_: any, __: any, index: number) => {
         const currentPid = quotationItems[index]?.product_id;
         const currentProduct = currentPid ? products.find((p) => p.id === currentPid) : undefined;
-        const selectedCategory = (quotationItems[index] as any)?._category || currentProduct?.category || '';
-        const selectedSubcategory = (quotationItems[index] as any)?._subcategory
-          || (currentProduct as any)?.subcategory || currentProduct?.type || '';
 
-        const categories = Array.from(new Set(products.map((p) => p.category).filter(Boolean)));
-        const subcategories = Array.from(new Set(
-          products
-            .filter((p) => p.category === selectedCategory)
-            .map((p) => (p as any).subcategory || p.type)
-            .filter(Boolean)
-        ));
-        const filteredProducts = products.filter((p) => {
-          if (selectedCategory && p.category !== selectedCategory) return false;
-          if (selectedSubcategory && ((p as any).subcategory || p.type) !== selectedSubcategory) return false;
-          return true;
-        });
+        // Build cascader tree: category -> subcategory -> product
+        const catMap = new Map<string, Map<string, API.Product[]>>();
+        for (const p of products) {
+          const cat = p.category || '其他';
+          const sub = (p as any).subcategory || p.type || '默认';
+          if (!catMap.has(cat)) catMap.set(cat, new Map());
+          const subMap = catMap.get(cat)!;
+          if (!subMap.has(sub)) subMap.set(sub, []);
+          subMap.get(sub)!.push(p);
+        }
+        const options = Array.from(catMap.entries()).map(([cat, subMap]) => ({
+          value: cat,
+          label: cat,
+          children: Array.from(subMap.entries()).map(([sub, prods]) => ({
+            value: sub,
+            label: sub,
+            children: prods.map((p) => ({
+              value: p.id,
+              label: `${p.code} ${p.name_zh}`,
+            })),
+          })),
+        }));
 
-        const setMeta = (patch: any) => {
-          setQuotationItems((prev) => {
-            const next = [...prev];
-            next[index] = { ...next[index], ...patch };
-            return next;
-          });
-        };
+        const currentValue = currentProduct
+          ? [
+              currentProduct.category || '其他',
+              (currentProduct as any).subcategory || currentProduct.type || '默认',
+              currentProduct.id,
+            ]
+          : undefined;
 
         return (
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <Select
-              style={{ width: 120 }}
-              value={selectedCategory || undefined}
-              placeholder="分类"
-              allowClear
-              options={categories.map((c) => ({ label: c, value: c }))}
-              onChange={(v) => setMeta({ _category: v || '', _subcategory: '', product_id: null, service_name: '', unit_price: 0, amount: 0 })}
-            />
-            <Select
-              style={{ width: 160 }}
-              value={selectedSubcategory || undefined}
-              placeholder="子类"
-              allowClear
-              disabled={!selectedCategory}
-              options={subcategories.map((s) => ({ label: s, value: s }))}
-              onChange={(v) => setMeta({ _subcategory: v || '', product_id: null, service_name: '', unit_price: 0, amount: 0 })}
-            />
-            <Select
-              showSearch
-              style={{ width: 160, flex: 1, minWidth: 160 }}
-              value={currentPid || undefined}
-              placeholder="服务项目"
-              optionFilterProp="label"
-              onChange={(v) => handleSelectProduct(index, v)}
-              options={filteredProducts.map((p) => ({ label: `${p.code} ${p.name_zh}`, value: p.id }))}
-              allowClear
-              onClear={() => handleItemChange(index, 'service_name', '')}
-            />
-          </div>
+          <Cascader
+            style={{ width: '100%' }}
+            value={currentValue as any}
+            options={options}
+            placeholder="选择：分类 / 子类 / 服务项目"
+            showSearch={{
+              filter: (input, path) =>
+                path.some((o) => String(o.label).toLowerCase().includes(input.toLowerCase())),
+            }}
+            changeOnSelect={false}
+            displayRender={(labels) => {
+              // Show only the leaf (product) for compactness
+              return labels[labels.length - 1] || '';
+            }}
+            onChange={(val) => {
+              if (!val || val.length < 3) {
+                handleItemChange(index, 'service_name', '');
+                return;
+              }
+              const pid = val[2] as number;
+              handleSelectProduct(index, pid);
+            }}
+            allowClear
+          />
         );
       },
     },
