@@ -305,7 +305,7 @@ const DeliveryExec: React.FC = () => {
           <>
             <Descriptions column={2} size="small" bordered>
               <Descriptions.Item label="商机">{detail.data.opportunity_name}</Descriptions.Item>
-              <Descriptions.Item label="客户">{detail.data.customer_name}</Descriptions.Item>
+              <Descriptions.Item label="负责销售">{detail.data.opp_owner || '-'}</Descriptions.Item>
               <Descriptions.Item label="服务">{detail.data.service_name}</Descriptions.Item>
               <Descriptions.Item label="截止日期">{detail.data.due_date || '-'}</Descriptions.Item>
               <Descriptions.Item label="状态">
@@ -321,6 +321,41 @@ const DeliveryExec: React.FC = () => {
                 })()}
               </Descriptions.Item>
             </Descriptions>
+
+            <Typography.Title level={5} style={{ marginTop: 20 }}>客户信息</Typography.Title>
+            <Descriptions column={2} size="small" bordered>
+              <Descriptions.Item label="客户名称">{detail.data.cust_name || detail.data.customer_name || '-'}</Descriptions.Item>
+              <Descriptions.Item label="联系电话">{detail.data.cust_phone || '-'}</Descriptions.Item>
+              <Descriptions.Item label="微信">{detail.data.cust_wechat || '-'}</Descriptions.Item>
+              <Descriptions.Item label="邮箱">{detail.data.cust_email || '-'}</Descriptions.Item>
+              <Descriptions.Item label="地址" span={2}>{detail.data.cust_address || '-'}</Descriptions.Item>
+              {detail.data.cust_notes ? (
+                <Descriptions.Item label="客户备注" span={2}>
+                  <span style={{ whiteSpace: 'pre-wrap' }}>{detail.data.cust_notes}</span>
+                </Descriptions.Item>
+              ) : null}
+            </Descriptions>
+
+            {(detail.data.opp_requirement || detail.quotation_item?.notes || detail.quotation_item?.quantity > 1) ? (
+              <>
+                <Typography.Title level={5} style={{ marginTop: 20 }}>办理要求</Typography.Title>
+                <Descriptions column={1} size="small" bordered>
+                  {detail.quotation_item?.quantity && detail.quotation_item.quantity > 1 ? (
+                    <Descriptions.Item label="办理数量">{detail.quotation_item.quantity}</Descriptions.Item>
+                  ) : null}
+                  {detail.quotation_item?.notes ? (
+                    <Descriptions.Item label="服务备注">
+                      <span style={{ whiteSpace: 'pre-wrap' }}>{detail.quotation_item.notes}</span>
+                    </Descriptions.Item>
+                  ) : null}
+                  {detail.data.opp_requirement ? (
+                    <Descriptions.Item label="商机需求">
+                      <span style={{ whiteSpace: 'pre-wrap' }}>{detail.data.opp_requirement}</span>
+                    </Descriptions.Item>
+                  ) : null}
+                </Descriptions>
+              </>
+            ) : null}
 
             <Typography.Title level={5} style={{ marginTop: 24 }}>
               客户已提交资料

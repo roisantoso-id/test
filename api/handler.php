@@ -3491,25 +3491,42 @@ function handleGetDeliveryTaskDetail($pdo) {
     verifyToken();
     $id = (int)($_GET['id'] ?? 0);
     if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
-    $stmt = $pdo->prepare("SELECT dt.*, u.name as assigned_user_name, o.opp_no FROM delivery_tasks dt LEFT JOIN users u ON dt.assigned_to=u.id LEFT JOIN opportunities o ON dt.opportunity_id=o.id WHERE dt.id = ?");
+    $stmt = $pdo->prepare("SELECT dt.*, u.name as assigned_user_name, o.opp_no, o.requirement as opp_requirement, o.owner as opp_owner,
+        c.name as cust_name, c.phone as cust_phone, c.wechat as cust_wechat, c.email as cust_email, c.address as cust_address, c.notes as cust_notes
+        FROM delivery_tasks dt
+        LEFT JOIN users u ON dt.assigned_to=u.id
+        LEFT JOIN opportunities o ON dt.opportunity_id=o.id
+        LEFT JOIN customers c ON o.customer_id=c.id
+        WHERE dt.id = ?");
     $stmt->execute([$id]);
     $task = $stmt->fetch();
     if (!$task) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
 
-    // Attach customer-submitted docs
+    // Attach customer-submitted docs (opp + product)
     $d = $pdo->prepare("SELECT od.*, p.required_documents FROM opportunity_documents od LEFT JOIN products p ON od.product_id = p.id WHERE od.opportunity_id = ? AND od.product_id = ?");
     $d->execute([$task['opportunity_id'], $task['product_id']]);
     $customerDocs = $d->fetchAll();
 
-    // Also resolve product required doc template
+    // Also include docs without product_id (fallback for older records)
+    $d2 = $pdo->prepare("SELECT od.* FROM opportunity_documents od WHERE od.opportunity_id = ? AND (od.product_id IS NULL OR od.product_id = 0)");
+    $d2->execute([$task['opportunity_id']]);
+    foreach ($d2->fetchAll() as $r) { $customerDocs[] = $r; }
+
+    // Product required docs template
     $p = $pdo->prepare("SELECT required_documents, delivery_documents FROM products WHERE id = ?");
     $p->execute([$task['product_id']]);
     $prod = $p->fetch() ?: [];
+
+    // Quotation row for this product (service-specific notes / qty)
+    $q = $pdo->prepare("SELECT * FROM quotation_items WHERE opportunity_id=? AND product_id=? LIMIT 1");
+    $q->execute([$task['opportunity_id'], $task['product_id']]);
+    $quoteItem = $q->fetch() ?: null;
 
     jsonResponse([
         'success' => true,
         'data' => $task,
         'customer_docs' => $customerDocs,
+        'quotation_item' => $quoteItem,
         'required_customer_documents' => $prod['required_documents'] ?? '',
         'required_delivery_documents' => $prod['delivery_documents'] ?? ($task['required_delivery_documents'] ?? ''),
     ]);
