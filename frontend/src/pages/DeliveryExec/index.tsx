@@ -257,6 +257,18 @@ const DeliveryExec: React.FC = () => {
                     曾打回：{t.rejection_reason}
                   </div>
                 ) : null}
+                <div style={{ marginTop: 10, textAlign: 'right' }}>
+                  <Button
+                    type="primary"
+                    size="small"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openDetail(t.id);
+                    }}
+                  >
+                    查看详情 / 办理
+                  </Button>
+                </div>
               </Card>
             );
           })}
@@ -320,20 +332,6 @@ const DeliveryExec: React.FC = () => {
                   return <Tag color={p.color}>{p.label}</Tag>;
                 })()}
               </Descriptions.Item>
-            </Descriptions>
-
-            <Typography.Title level={5} style={{ marginTop: 20 }}>客户信息</Typography.Title>
-            <Descriptions column={2} size="small" bordered>
-              <Descriptions.Item label="客户名称">{detail.data.cust_name || detail.data.customer_name || '-'}</Descriptions.Item>
-              <Descriptions.Item label="联系电话">{detail.data.cust_phone || '-'}</Descriptions.Item>
-              <Descriptions.Item label="微信">{detail.data.cust_wechat || '-'}</Descriptions.Item>
-              <Descriptions.Item label="邮箱">{detail.data.cust_email || '-'}</Descriptions.Item>
-              <Descriptions.Item label="地址" span={2}>{detail.data.cust_address || '-'}</Descriptions.Item>
-              {detail.data.cust_notes ? (
-                <Descriptions.Item label="客户备注" span={2}>
-                  <span style={{ whiteSpace: 'pre-wrap' }}>{detail.data.cust_notes}</span>
-                </Descriptions.Item>
-              ) : null}
             </Descriptions>
 
             {(detail.data.opp_requirement || detail.quotation_item?.notes || detail.quotation_item?.quantity > 1) ? (
