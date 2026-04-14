@@ -3491,7 +3491,7 @@ function handleGetDeliveryTaskDetail($pdo) {
     verifyToken();
     $id = (int)($_GET['id'] ?? 0);
     if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
-    $stmt = $pdo->prepare("SELECT dt.*, u.name as assigned_user_name, o.opp_no, o.requirement as opp_requirement, o.owner as opp_owner,
+    $stmt = $pdo->prepare("SELECT dt.*, u.name as assigned_user_name, o.requirement as opp_requirement, o.owner as opp_owner,
         c.name as cust_name, c.phone as cust_phone, c.wechat as cust_wechat, c.email as cust_email, c.address as cust_address, c.notes as cust_notes
         FROM delivery_tasks dt
         LEFT JOIN users u ON dt.assigned_to=u.id
