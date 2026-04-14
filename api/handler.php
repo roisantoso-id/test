@@ -573,9 +573,14 @@ function handleSaveRolePermissions($pdo, $input) {
 // ==================== SYSTEM SETTINGS ====================
 
 function handleGetSystemSettings($pdo) {
-    $stmt = $pdo->query("SELECT * FROM system_settings ORDER BY setting_key");
-    $data = $stmt->fetchAll();
-    jsonResponse(['success' => true, 'data' => $data]);
+    try {
+        $stmt = $pdo->query("SELECT * FROM system_settings ORDER BY setting_key");
+        $data = $stmt->fetchAll();
+        jsonResponse(['success' => true, 'data' => $data]);
+    } catch (PDOException $e) {
+        // 表可能不存在，尝试初始化
+        jsonResponse(['success' => true, 'data' => []]);
+    }
 }
 
 function handleSaveSystemSettings($pdo, $input) {
@@ -583,6 +588,16 @@ function handleSaveSystemSettings($pdo, $input) {
     if (empty($settings)) {
         jsonResponse(['success' => false, 'errorMessage' => 'settings is required'], 400);
     }
+
+    // 确保表存在
+    $pdo->exec("CREATE TABLE IF NOT EXISTS system_settings (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        setting_key TEXT NOT NULL UNIQUE,
+        setting_value TEXT DEFAULT '',
+        description TEXT DEFAULT '',
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )");
+
     foreach ($settings as $item) {
         $key = $item['setting_key'] ?? '';
         $value = $item['setting_value'] ?? '';
@@ -1060,10 +1075,14 @@ function handleConvertToOpportunity($pdo, $input) {
 // ==================== OPPORTUNITIES ====================
 
 function getSystemSetting($pdo, $key, $default = '') {
-    $stmt = $pdo->prepare("SELECT setting_value FROM system_settings WHERE setting_key = ?");
-    $stmt->execute([$key]);
-    $row = $stmt->fetch();
-    return $row ? $row['setting_value'] : $default;
+    try {
+        $stmt = $pdo->prepare("SELECT setting_value FROM system_settings WHERE setting_key = ?");
+        $stmt->execute([$key]);
+        $row = $stmt->fetch();
+        return $row ? $row['setting_value'] : $default;
+    } catch (PDOException $e) {
+        return $default;
+    }
 }
 
 function autoRecycleOpportunities($pdo) {

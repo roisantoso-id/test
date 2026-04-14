@@ -723,13 +723,15 @@ const SalesConfigTab: React.FC = () => {
     setLoading(true);
     try {
       const res = await getSystemSettings();
-      const settings = res.data || [];
-      const map: Record<string, string> = {};
-      settings.forEach((s: any) => { map[s.setting_key] = s.setting_value; });
-      setRecycleEnabled(map['opp_auto_recycle_enabled'] !== '0');
-      setRecycleDays(map['opp_auto_recycle_days'] || '7');
-    } catch (e) {
-      message.error('加载配置失败');
+      if (res.success) {
+        const settings = res.data || [];
+        const map: Record<string, string> = {};
+        settings.forEach((s: any) => { map[s.setting_key] = s.setting_value; });
+        setRecycleEnabled(map['opp_auto_recycle_enabled'] !== '0');
+        setRecycleDays(map['opp_auto_recycle_days'] || '7');
+      }
+    } catch (e: any) {
+      message.error('加载配置失败: ' + (e?.message || '请确认服务器已更新'));
     }
     setLoading(false);
   };
@@ -739,13 +741,17 @@ const SalesConfigTab: React.FC = () => {
   const handleSave = async () => {
     setSaving(true);
     try {
-      await saveSystemSettings([
+      const res = await saveSystemSettings([
         { setting_key: 'opp_auto_recycle_enabled', setting_value: recycleEnabled ? '1' : '0' },
         { setting_key: 'opp_auto_recycle_days', setting_value: recycleDays },
       ]);
-      message.success('保存成功');
-    } catch (e) {
-      message.error('保存失败');
+      if (res.success) {
+        message.success('保存成功');
+      } else {
+        message.error(res.errorMessage || '保存失败');
+      }
+    } catch (e: any) {
+      message.error('保存失败: ' + (e?.message || '请检查服务器是否已更新'));
     }
     setSaving(false);
   };
