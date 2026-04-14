@@ -461,6 +461,23 @@ try {
         case 'seedProducts':
             handleSeedProducts($pdo, $input);
             break;
+
+        // --- Customer Portal (public, no auth) ---
+        case 'generateCustomerPortal':
+            handleGenerateCustomerPortal($pdo, $input);
+            break;
+        case 'getCustomerPortal':
+            handleGetCustomerPortal($pdo, $input);
+            break;
+        case 'portalInfo':
+            handlePortalInfo($pdo);
+            break;
+        case 'portalUpload':
+            handlePortalUpload($pdo);
+            break;
+        case 'portalSubmitText':
+            handlePortalSubmitText($pdo, $input);
+            break;
         case 'deleteProduct':
             handleDeleteProduct($pdo, $input);
             break;
@@ -2076,6 +2093,191 @@ function insertProducts($pdo, $products) {
         $imported++;
     }
     return $imported;
+}
+
+// ==================== CUSTOMER PORTAL ====================
+
+function portalRandomToken($len = 24) {
+    $bytes = random_bytes($len);
+    return substr(rtrim(strtr(base64_encode($bytes), '+/', '-_'), '='), 0, $len);
+}
+
+function portalRandomPassword() {
+    // 8 chars, letters+digits excluding ambiguous (0/O/1/l)
+    $alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    $out = '';
+    for ($i = 0; $i < 8; $i++) {
+        $out .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+    }
+    return $out;
+}
+
+function handleGenerateCustomerPortal($pdo, $input) {
+    verifyToken();
+    $id = $input['id'] ?? 0;
+    $regenerate = !empty($input['regenerate']);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+
+    $stmt = $pdo->prepare("SELECT customer_portal_token, customer_portal_password FROM opportunities WHERE id = ?");
+    $stmt->execute([$id]);
+    $row = $stmt->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Opportunity not found'], 404);
+
+    $token = $row['customer_portal_token'];
+    $password = $row['customer_portal_password'];
+    if (!$token || !$password || $regenerate) {
+        $token = portalRandomToken(24);
+        $password = portalRandomPassword();
+    }
+    $upd = $pdo->prepare("UPDATE opportunities SET customer_portal_token=?, customer_portal_password=?, customer_portal_enabled=1, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $upd->execute([$token, $password, $id]);
+
+    jsonResponse(['success' => true, 'token' => $token, 'password' => $password, 'enabled' => 1]);
+}
+
+function handleGetCustomerPortal($pdo, $input) {
+    verifyToken();
+    $id = $_GET['id'] ?? $input['id'] ?? 0;
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $stmt = $pdo->prepare("SELECT customer_portal_token, customer_portal_password, customer_portal_enabled FROM opportunities WHERE id = ?");
+    $stmt->execute([$id]);
+    $row = $stmt->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Opportunity not found'], 404);
+    jsonResponse(['success' => true, 'token' => $row['customer_portal_token'] ?: '', 'password' => $row['customer_portal_password'] ?: '', 'enabled' => (int)($row['customer_portal_enabled'] ?? 0)]);
+}
+
+function portalAuth($pdo) {
+    $token = $_GET['token'] ?? $_POST['token'] ?? '';
+    $password = $_GET['password'] ?? $_POST['password'] ?? '';
+    if (!$token || !$password) {
+        $raw = file_get_contents('php://input');
+        if ($raw) {
+            $j = json_decode($raw, true);
+            if (is_array($j)) {
+                $token = $token ?: ($j['token'] ?? '');
+                $password = $password ?: ($j['password'] ?? '');
+            }
+        }
+    }
+    if (!$token || !$password) {
+        jsonResponse(['success' => false, 'errorMessage' => '链接或密码不正确'], 401);
+    }
+    $stmt = $pdo->prepare("SELECT * FROM opportunities WHERE customer_portal_token = ? AND customer_portal_enabled = 1 LIMIT 1");
+    $stmt->execute([$token]);
+    $opp = $stmt->fetch();
+    if (!$opp || $opp['customer_portal_password'] !== $password) {
+        jsonResponse(['success' => false, 'errorMessage' => '链接或密码不正确'], 401);
+    }
+    return $opp;
+}
+
+function handlePortalInfo($pdo) {
+    $opp = portalAuth($pdo);
+
+    // Fetch customer
+    $cName = '';
+    if (!empty($opp['customer_id'])) {
+        $cs = $pdo->prepare("SELECT name FROM customers WHERE id = ?");
+        $cs->execute([$opp['customer_id']]);
+        $c = $cs->fetch();
+        if ($c) $cName = $c['name'];
+    }
+
+    // Fetch quotation items + products
+    $qs = $pdo->prepare("SELECT qi.product_id, qi.service_name, p.name_zh, p.required_documents FROM quotation_items qi LEFT JOIN products p ON qi.product_id = p.id WHERE qi.opportunity_id = ? ORDER BY qi.id ASC");
+    $qs->execute([$opp['id']]);
+    $items = $qs->fetchAll();
+
+    // Fetch existing submissions
+    $docsStmt = $pdo->prepare("SELECT * FROM opportunity_documents WHERE opportunity_id = ?");
+    $docsStmt->execute([$opp['id']]);
+    $existingDocs = $docsStmt->fetchAll();
+
+    jsonResponse([
+        'success' => true,
+        'opportunity' => [
+            'id' => (int)$opp['id'],
+            'opp_no' => $opp['opp_no'] ?? '',
+            'customer_name' => $cName,
+        ],
+        'items' => $items,
+        'documents' => $existingDocs,
+    ]);
+}
+
+function handlePortalUpload($pdo) {
+    $opp = portalAuth($pdo);
+    if (empty($_FILES['file'])) {
+        jsonResponse(['success' => false, 'errorMessage' => '未收到文件'], 400);
+    }
+    $productId = (int)($_POST['product_id'] ?? 0);
+    $docName = trim($_POST['doc_name'] ?? '');
+    if (!$productId || !$docName) {
+        jsonResponse(['success' => false, 'errorMessage' => '参数缺失'], 400);
+    }
+    $file = $_FILES['file'];
+    if ($file['error'] !== UPLOAD_ERR_OK) {
+        jsonResponse(['success' => false, 'errorMessage' => '上传错误: ' . $file['error']], 400);
+    }
+    // Size limit 20MB
+    if ($file['size'] > 20 * 1024 * 1024) {
+        jsonResponse(['success' => false, 'errorMessage' => '文件超过 20MB'], 400);
+    }
+    // Restrict extensions
+    $origName = basename($file['name']);
+    $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+    $allowed = ['jpg','jpeg','png','gif','bmp','webp','pdf','doc','docx','xls','xlsx','heic'];
+    if (!in_array($ext, $allowed)) {
+        jsonResponse(['success' => false, 'errorMessage' => '不支持的文件类型'], 400);
+    }
+
+    $uploadDir = __DIR__ . '/../data/uploads/' . (int)$opp['id'];
+    if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
+    $safeName = time() . '_portal_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $origName);
+    $filePath = $uploadDir . '/' . $safeName;
+    if (!move_uploaded_file($file['tmp_name'], $filePath)) {
+        jsonResponse(['success' => false, 'errorMessage' => '保存失败'], 500);
+    }
+    $relative = 'data/uploads/' . (int)$opp['id'] . '/' . $safeName;
+
+    // Upsert into opportunity_documents
+    $sel = $pdo->prepare("SELECT id FROM opportunity_documents WHERE opportunity_id = ? AND product_id = ? AND doc_name = ? LIMIT 1");
+    $sel->execute([$opp['id'], $productId, $docName]);
+    $ex = $sel->fetch();
+    if ($ex) {
+        $up = $pdo->prepare("UPDATE opportunity_documents SET doc_type='file', file_path=?, file_name=?, status='submitted' WHERE id=?");
+        $up->execute([$relative, $origName, $ex['id']]);
+        $docId = (int)$ex['id'];
+    } else {
+        $ins = $pdo->prepare("INSERT INTO opportunity_documents (opportunity_id, product_id, doc_name, doc_type, file_path, file_name, status) VALUES (?, ?, ?, 'file', ?, ?, 'submitted')");
+        $ins->execute([$opp['id'], $productId, $docName, $relative, $origName]);
+        $docId = (int)$pdo->lastInsertId();
+    }
+
+    jsonResponse(['success' => true, 'id' => $docId, 'file_name' => $origName, 'file_path' => $relative]);
+}
+
+function handlePortalSubmitText($pdo, $input) {
+    $opp = portalAuth($pdo);
+    $productId = (int)($input['product_id'] ?? 0);
+    $docName = trim($input['doc_name'] ?? '');
+    $textValue = trim($input['text_value'] ?? '');
+    if (!$productId || !$docName) {
+        jsonResponse(['success' => false, 'errorMessage' => '参数缺失'], 400);
+    }
+    $sel = $pdo->prepare("SELECT id FROM opportunity_documents WHERE opportunity_id = ? AND product_id = ? AND doc_name = ? LIMIT 1");
+    $sel->execute([$opp['id'], $productId, $docName]);
+    $ex = $sel->fetch();
+    if ($ex) {
+        $up = $pdo->prepare("UPDATE opportunity_documents SET doc_type='text', text_value=?, status='submitted' WHERE id=?");
+        $up->execute([$textValue, $ex['id']]);
+        $docId = (int)$ex['id'];
+    } else {
+        $ins = $pdo->prepare("INSERT INTO opportunity_documents (opportunity_id, product_id, doc_name, doc_type, text_value, status) VALUES (?, ?, ?, 'text', ?, 'submitted')");
+        $ins->execute([$opp['id'], $productId, $docName, $textValue]);
+        $docId = (int)$pdo->lastInsertId();
+    }
+    jsonResponse(['success' => true, 'id' => $docId]);
 }
 
 // ==================== OPPORTUNITY STAGE ====================

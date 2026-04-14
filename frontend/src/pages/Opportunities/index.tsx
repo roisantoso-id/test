@@ -6,6 +6,7 @@ import {
   getOpportunityDocuments, saveOpportunityDocument, deleteOpportunityDocument,
   updateProductDocuments, createDeliveryTasks,
   claimOpportunity, transferOpportunity, getSalesUsers, getTransferLogs,
+  generateCustomerPortal, getCustomerPortal,
 } from '@/services/api';
 import { API_BASE_URL } from '@/services/config';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
@@ -90,6 +91,58 @@ const Opportunities: React.FC = () => {
   const [discountType, setDiscountType] = useState<'' | 'percent' | 'amount'>('');
   const [discountValue, setDiscountValue] = useState<number>(0);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [portalModalOpen, setPortalModalOpen] = useState(false);
+  const [portalInfo, setPortalInfoState] = useState<{ token: string; password: string; enabled?: number } | null>(null);
+  const [portalLoading, setPortalLoading] = useState(false);
+  const [notesEditIndex, setNotesEditIndex] = useState<number | null>(null);
+  const [notesEditText, setNotesEditText] = useState<string>('');
+  const notesTextAreaRef = useRef<any>(null);
+
+  // Inline red marker: [R]...[/R]
+  const RED_OPEN = '[R]';
+  const RED_CLOSE = '[/R]';
+  const hasRedMarkers = (raw?: string) => !!raw && raw.includes(RED_OPEN);
+  const stripRedMarkers = (raw: string) =>
+    raw.replace(/\[\/?R\]/g, '');
+  const renderNotesSegments = (raw?: string): { text: string; red: boolean }[] => {
+    const s = raw || '';
+    if (!s) return [];
+    const segs: { text: string; red: boolean }[] = [];
+    const re = /\[R\]([\s\S]*?)\[\/R\]/g;
+    let last = 0;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(s)) !== null) {
+      if (m.index > last) segs.push({ text: s.slice(last, m.index), red: false });
+      segs.push({ text: m[1], red: true });
+      last = m.index + m[0].length;
+    }
+    if (last < s.length) segs.push({ text: s.slice(last), red: false });
+    return segs;
+  };
+  const wrapSelectionRed = () => {
+    const ta: HTMLTextAreaElement | undefined = notesTextAreaRef.current?.resizableTextArea?.textArea;
+    if (!ta) return;
+    const start = ta.selectionStart;
+    const end = ta.selectionEnd;
+    if (start === end) {
+      message.info('请先选中要标红的文字');
+      return;
+    }
+    const before = notesEditText.slice(0, start);
+    const sel = notesEditText.slice(start, end);
+    const after = notesEditText.slice(end);
+    // If selection already wrapped by [R]...[/R], unwrap
+    if (before.endsWith(RED_OPEN) && after.startsWith(RED_CLOSE)) {
+      const next = before.slice(0, -RED_OPEN.length) + sel + after.slice(RED_CLOSE.length);
+      setNotesEditText(next);
+      return;
+    }
+    // If selection itself contains markers, strip them first
+    const cleanedSel = stripRedMarkers(sel);
+    const next = before + RED_OPEN + cleanedSel + RED_CLOSE + after;
+    setNotesEditText(next);
+  };
+  const clearAllRed = () => setNotesEditText((s) => stripRedMarkers(s));
 
   const handleCurrencyChange = useCallback((currency: 'CNY' | 'IDR') => {
     setQuotationCurrency(currency);
@@ -413,18 +466,32 @@ const Opportunities: React.FC = () => {
       dataIndex: 'amount',
       width: 100,
       render: (_: any, __: any, index: number) => (
-        <Text strong>¥ {(quotationItems[index]?.amount || 0).toLocaleString()}</Text>
+        <Text strong>{quotationCurrency === 'CNY' ? '¥' : 'Rp'} {(quotationItems[index]?.amount || 0).toLocaleString()}</Text>
       ),
     },
     {
       title: '备注',
       dataIndex: 'notes',
-      render: (_: any, __: any, index: number) => (
-        <Input
-          value={quotationItems[index]?.notes}
-          onChange={(e) => handleItemChange(index, 'notes', e.target.value)}
-        />
-      ),
+      width: 80,
+      render: (_: any, __: any, index: number) => {
+        const raw = quotationItems[index]?.notes || '';
+        const plain = stripRedMarkers(raw);
+        const has = !!plain.trim();
+        const red = hasRedMarkers(raw);
+        return (
+          <Button
+            size="small"
+            type={has ? 'primary' : 'default'}
+            danger={has && red}
+            onClick={() => {
+              setNotesEditIndex(index);
+              setNotesEditText(raw);
+            }}
+          >
+            {has ? '查看备注' : '添加备注'}
+          </Button>
+        );
+      },
     },
     {
       title: '',
@@ -727,7 +794,7 @@ const Opportunities: React.FC = () => {
       {/* Detail Drawer with Stage Tabs */}
       <Drawer
         title={detailOpp ? `商机详情 - ${detailOpp.name}` : '商机详情'}
-        width={1000}
+        width="70vw"
         open={detailOpen}
         onClose={() => { setDetailOpen(false); setDetailOpp(undefined); }}
         destroyOnClose
@@ -1234,6 +1301,55 @@ const Opportunities: React.FC = () => {
           )}
           {activeTab === 'documents' && (
                 <div>
+                  <Card
+                    size="small"
+                    style={{ marginBottom: 12, background: '#f0f5ff', border: '1px solid #adc6ff' }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                      <div>
+                        <div style={{ fontWeight: 600, marginBottom: 4 }}>
+                          <GlobalOutlined style={{ marginRight: 6, color: '#0052D9' }} />
+                          客户自助提交资料链接
+                        </div>
+                        <div style={{ color: '#666', fontSize: 12 }}>
+                          生成专属链接发送给客户，客户凭密码即可在线上传资料
+                        </div>
+                      </div>
+                      <Button
+                        type="primary"
+                        icon={<EyeOutlined />}
+                        loading={portalLoading}
+                        onClick={async () => {
+                          if (!detailOpp?.id) return;
+                          setPortalLoading(true);
+                          let existing: any = null;
+                          try {
+                            existing = await getCustomerPortal(detailOpp.id);
+                          } catch { /* ignore - will generate */ }
+                          try {
+                            if (existing && existing.success && existing.token) {
+                              setPortalInfoState({ token: existing.token, password: existing.password, enabled: existing.enabled });
+                              setPortalModalOpen(true);
+                            } else {
+                              const gen: any = await generateCustomerPortal(detailOpp.id, false);
+                              if (gen.success) {
+                                setPortalInfoState({ token: gen.token, password: gen.password, enabled: 1 });
+                                setPortalModalOpen(true);
+                              } else {
+                                message.error(gen.errorMessage || '生成失败');
+                              }
+                            }
+                          } catch (e: any) {
+                            message.error(e?.response?.data?.errorMessage || e?.message || '生成失败');
+                          } finally {
+                            setPortalLoading(false);
+                          }
+                        }}
+                      >
+                        获取/生成客户链接
+                      </Button>
+                    </div>
+                  </Card>
                   {(() => {
                     // Group by product from quotation items
                     const serviceProducts = quotationItems
@@ -1529,6 +1645,124 @@ const Opportunities: React.FC = () => {
         />
       </Modal>
 
+      {/* Customer Portal Link Modal */}
+      <Modal
+        title="客户资料提交链接"
+        open={portalModalOpen}
+        onCancel={() => setPortalModalOpen(false)}
+        width={560}
+        footer={[
+          <Popconfirm
+            key="regen"
+            title="重新生成后旧链接与密码立即失效，确认重新生成?"
+            onConfirm={async () => {
+              if (!detailOpp?.id) return;
+              setPortalLoading(true);
+              try {
+                const res: any = await generateCustomerPortal(detailOpp.id, true);
+                if (res.success) {
+                  setPortalInfoState({ token: res.token, password: res.password, enabled: 1 });
+                  message.success('已重新生成');
+                } else {
+                  message.error(res.errorMessage || '重新生成失败');
+                }
+              } finally {
+                setPortalLoading(false);
+              }
+            }}
+          >
+            <Button danger loading={portalLoading}>重新生成</Button>
+          </Popconfirm>,
+          <Button key="close" type="primary" onClick={() => setPortalModalOpen(false)}>关闭</Button>,
+        ]}
+      >
+        {portalInfo && (() => {
+          const url = `${window.location.origin}/customer-portal?token=${portalInfo.token}`;
+          const urlWithPwd = `${url}&p=${portalInfo.password}`;
+          const copy = (text: string, label: string) => {
+            navigator.clipboard?.writeText(text).then(
+              () => message.success(`${label} 已复制`),
+              () => message.error('复制失败，请手动选择复制'),
+            );
+          };
+          return (
+            <div>
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ color: '#666', fontSize: 12, marginBottom: 6 }}>访问链接（不含密码，建议分开发送更安全）</div>
+                <Input.Group compact>
+                  <Input value={url} readOnly style={{ width: 'calc(100% - 80px)' }} />
+                  <Button type="primary" onClick={() => copy(url, '链接')} style={{ width: 80 }}>复制</Button>
+                </Input.Group>
+              </div>
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ color: '#666', fontSize: 12, marginBottom: 6 }}>访问密码</div>
+                <Input.Group compact>
+                  <Input value={portalInfo.password} readOnly style={{ width: 'calc(100% - 80px)', fontFamily: 'monospace', fontSize: 16, fontWeight: 600, letterSpacing: 2 }} />
+                  <Button type="primary" onClick={() => copy(portalInfo.password, '密码')} style={{ width: 80 }}>复制</Button>
+                </Input.Group>
+              </div>
+              <div style={{ marginBottom: 8 }}>
+                <div style={{ color: '#666', fontSize: 12, marginBottom: 6 }}>一键免密链接（链接与密码合一，便捷但较不安全）</div>
+                <Input.Group compact>
+                  <Input value={urlWithPwd} readOnly style={{ width: 'calc(100% - 80px)' }} />
+                  <Button onClick={() => copy(urlWithPwd, '免密链接')} style={{ width: 80 }}>复制</Button>
+                </Input.Group>
+              </div>
+              <div style={{ marginTop: 12, padding: 8, background: '#fffbe6', border: '1px solid #ffe58f', borderRadius: 4, fontSize: 12, color: '#876800' }}>
+                建议：链接 + 密码 分两条消息发送给客户，任意一方泄露都无法单独访问。
+              </div>
+            </div>
+          );
+        })()}
+      </Modal>
+
+      {/* Notes Edit Modal */}
+      <Modal
+        title="编辑备注"
+        open={notesEditIndex !== null}
+        onCancel={() => setNotesEditIndex(null)}
+        onOk={() => {
+          if (notesEditIndex !== null) {
+            // Trim whitespace but keep markers
+            handleItemChange(notesEditIndex, 'notes', notesEditText.trim());
+          }
+          setNotesEditIndex(null);
+        }}
+        okText="保存"
+        cancelText="取消"
+        width={480}
+        destroyOnClose
+      >
+        <Input.TextArea
+          ref={notesTextAreaRef}
+          rows={5}
+          value={notesEditText}
+          onChange={(e) => setNotesEditText(e.target.value)}
+          placeholder="请输入备注内容。选中要标红的文字后点击下方按钮。"
+        />
+        <div style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'center' }}>
+          <Button size="small" danger onClick={wrapSelectionRed}>
+            标红选中文字
+          </Button>
+          <Button size="small" onClick={clearAllRed} disabled={!hasRedMarkers(notesEditText)}>
+            清除全部红色
+          </Button>
+          <span style={{ color: '#999', fontSize: 12 }}>
+            标记语法：[R]红色文字[/R]
+          </span>
+        </div>
+        {hasRedMarkers(notesEditText) && (
+          <div style={{ marginTop: 12, padding: 8, background: '#fafafa', borderRadius: 4, fontSize: 13 }}>
+            <div style={{ color: '#999', marginBottom: 4 }}>预览效果：</div>
+            <div>
+              {renderNotesSegments(notesEditText).map((seg, i) => (
+                <span key={i} style={{ color: seg.red ? '#d4380d' : undefined }}>{seg.text}</span>
+              ))}
+            </div>
+          </div>
+        )}
+      </Modal>
+
       {/* Quotation Preview Modal */}
       <Modal
         title={
@@ -1665,7 +1899,11 @@ const Opportunities: React.FC = () => {
                   <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right' }}>
                     {(item.amount || 0).toLocaleString()}
                   </td>
-                  <td style={{ border: '1px solid #333', padding: '8px 10px' }}>{item.notes || ''}</td>
+                  <td style={{ border: '1px solid #333', padding: '8px 10px' }}>
+                    {renderNotesSegments(item.notes).map((seg, si) => (
+                      <span key={si} style={{ color: seg.red ? '#d4380d' : undefined }}>{seg.text}</span>
+                    ))}
+                  </td>
                 </tr>
               ))}
               {/* Subtotal row */}

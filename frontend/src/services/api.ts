@@ -74,6 +74,14 @@ export async function deleteProduct(id: number) {
   return request('', { method: 'POST', params: { action: 'deleteProduct' }, data: { id } });
 }
 
+// Customer Portal (admin side)
+export async function generateCustomerPortal(id: number, regenerate?: boolean) {
+  return request('', { method: 'POST', params: { action: 'generateCustomerPortal' }, data: { id, regenerate: !!regenerate } });
+}
+export async function getCustomerPortal(id: number) {
+  return request('', { params: { action: 'getCustomerPortal', id } });
+}
+
 export async function getDashboardStats() {
   return request<{ success: boolean; data: any }>('', {
     params: { action: 'getDashboard' },

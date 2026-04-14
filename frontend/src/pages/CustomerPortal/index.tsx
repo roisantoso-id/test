@@ -1,0 +1,337 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Button, Input, message, Upload, Tag, Spin, Divider, Card } from 'antd';
+import { UploadOutlined, CheckCircleOutlined, ClockCircleOutlined, FileTextOutlined, LockOutlined, SafetyOutlined } from '@ant-design/icons';
+import { API_BASE_URL } from '@/services/config';
+
+interface RequiredDoc { name: string; type: 'file' | 'text' }
+interface PortalItem {
+  product_id: number;
+  service_name: string;
+  name_zh: string;
+  required_documents: string;
+}
+interface PortalDoc {
+  id: number;
+  product_id: number;
+  doc_name: string;
+  doc_type: string;
+  file_name?: string;
+  file_path?: string;
+  text_value?: string;
+  status?: string;
+}
+interface PortalInfo {
+  opportunity: { id: number; opp_no: string; customer_name: string };
+  items: PortalItem[];
+  documents: PortalDoc[];
+}
+
+const parseRequiredDocs = (raw: string): RequiredDoc[] => {
+  const s = (raw || '').trim();
+  if (!s) return [];
+  try {
+    const parsed = JSON.parse(s);
+    if (Array.isArray(parsed)) {
+      return parsed
+        .map((d: any) => ({ name: String(d.name || ''), type: (d.type === 'text' ? 'text' : 'file') as 'file' | 'text' }))
+        .filter((d) => d.name);
+    }
+  } catch { /* ignore */ }
+  return s.split(/\r?\n/).map((line) => {
+    const [n, t] = line.split('|').map((x) => (x || '').trim());
+    if (!n) return null;
+    const norm = (t || '').toLowerCase();
+    const type = (norm === 'text' || norm === '文本') ? 'text' : 'file';
+    return { name: n, type } as RequiredDoc;
+  }).filter(Boolean) as RequiredDoc[];
+};
+
+const CustomerPortal: React.FC = () => {
+  const qs = useMemo(() => new URLSearchParams(window.location.search), []);
+  const token = qs.get('token') || '';
+  const initialPwd = qs.get('p') || '';
+
+  const [password, setPassword] = useState(initialPwd);
+  const [authed, setAuthed] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [info, setInfo] = useState<PortalInfo | null>(null);
+  const [textInputs, setTextInputs] = useState<Record<string, string>>({}); // key = `${pid}|${name}`
+
+  const callApi = async (action: string, extra: Record<string, any> = {}) => {
+    const params = new URLSearchParams({ action, token, password });
+    const res = await fetch(`${API_BASE_URL}?${params.toString()}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, password, ...extra }),
+    });
+    return res.json();
+  };
+
+  const loadInfo = async (pwd?: string) => {
+    setLoading(true);
+    try {
+      const p = pwd ?? password;
+      const params = new URLSearchParams({ action: 'portalInfo', token, password: p });
+      const res = await fetch(`${API_BASE_URL}?${params.toString()}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, password: p }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setInfo(data);
+        setAuthed(true);
+      } else {
+        message.error(data.errorMessage || '验证失败');
+      }
+    } catch {
+      message.error('网络错误');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (token && initialPwd) loadInfo(initialPwd);
+    // eslint-disable-next-line
+  }, []);
+
+  const docKey = (pid: number, name: string) => `${pid}|${name}`;
+  const findExisting = (pid: number, name: string) => info?.documents.find((d) => d.product_id === pid && d.doc_name === name);
+
+  const handleSubmitText = async (productId: number, docName: string) => {
+    const text = textInputs[docKey(productId, docName)] || '';
+    const data = await callApi('portalSubmitText', { product_id: productId, doc_name: docName, text_value: text });
+    if (data.success) {
+      message.success('提交成功');
+      loadInfo();
+    } else {
+      message.error(data.errorMessage || '提交失败');
+    }
+  };
+
+  const brand = (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <img src="/bantu_logo.png" alt="Bantu" style={{ height: 40 }} />
+      <div>
+        <div style={{ fontSize: 20, fontWeight: 700, letterSpacing: 2, color: '#0052D9' }}>斑兔企服</div>
+        <div style={{ fontSize: 11, color: '#888', letterSpacing: 1 }}>BANTU · 让出海印尼更轻松</div>
+      </div>
+    </div>
+  );
+
+  if (!token) {
+    return (
+      <div style={portalStyles.bgLayer}>
+        <Card style={portalStyles.card}>
+          <div style={{ textAlign: 'center' }}>
+            {brand}
+            <Divider />
+            <div style={{ color: '#c00' }}>链接无效：缺少参数</div>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  if (!authed) {
+    return (
+      <div style={portalStyles.bgLayer}>
+        <Card style={portalStyles.card}>
+          <div style={{ textAlign: 'center', marginBottom: 24 }}>
+            {brand}
+          </div>
+          <div style={{ textAlign: 'center', marginBottom: 16 }}>
+            <h2 style={{ margin: 0, fontSize: 18 }}>资料提交通道</h2>
+            <div style={{ color: '#888', fontSize: 13, marginTop: 4 }}>
+              请输入销售人员提供的访问密码
+            </div>
+          </div>
+          <Input.Password
+            size="large"
+            prefix={<LockOutlined />}
+            placeholder="访问密码"
+            value={password}
+            onChange={(e) => setPassword(e.target.value.toUpperCase())}
+            onPressEnter={() => loadInfo()}
+            style={{ marginBottom: 16 }}
+          />
+          <Button
+            type="primary"
+            size="large"
+            block
+            loading={loading}
+            onClick={() => loadInfo()}
+            disabled={!password}
+          >
+            进入
+          </Button>
+          <div style={{ textAlign: 'center', marginTop: 24, fontSize: 12, color: '#bbb' }}>
+            <SafetyOutlined /> 本页由 斑兔企服 提供安全通道
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div style={portalStyles.bgLayer}>
+      <div style={portalStyles.mainWrap}>
+        {/* Header */}
+        <div style={portalStyles.header}>
+          {brand}
+          <div style={{ textAlign: 'right' }}>
+            <div style={{ fontSize: 13, color: '#888' }}>客户</div>
+            <div style={{ fontSize: 16, fontWeight: 600 }}>{info?.opportunity.customer_name || '-'}</div>
+            {info?.opportunity.opp_no && (
+              <div style={{ fontSize: 12, color: '#aaa' }}>商机编号: {info.opportunity.opp_no}</div>
+            )}
+          </div>
+        </div>
+
+        <Card style={{ borderRadius: 12 }}>
+          <div style={{ marginBottom: 12 }}>
+            <h2 style={{ margin: 0, fontSize: 18 }}>请提交以下办理资料</h2>
+            <div style={{ color: '#888', fontSize: 13, marginTop: 4 }}>
+              提交后我方会尽快处理。您可以反复提交以更新资料。
+            </div>
+          </div>
+
+          {loading && <Spin />}
+
+          {info?.items?.length === 0 && (
+            <div style={{ color: '#888' }}>暂无需要提交的资料</div>
+          )}
+
+          {info?.items?.map((item) => {
+            const docs = parseRequiredDocs(item.required_documents || '');
+            return (
+              <Card
+                key={item.product_id}
+                type="inner"
+                title={<span><FileTextOutlined style={{ marginRight: 8, color: '#0052D9' }} />{item.service_name || item.name_zh}</span>}
+                style={{ marginTop: 16, borderRadius: 8 }}
+              >
+                {docs.length === 0 && <div style={{ color: '#888' }}>（本服务暂无需要客户提交的资料）</div>}
+                {docs.map((doc) => {
+                  const existing = findExisting(item.product_id, doc.name);
+                  const submitted = existing?.status === 'submitted';
+                  return (
+                    <div key={doc.name} style={{ padding: '12px 0', borderTop: '1px solid #f0f0f0' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
+                        {submitted ? (
+                          <CheckCircleOutlined style={{ color: '#52c41a' }} />
+                        ) : (
+                          <ClockCircleOutlined style={{ color: '#faad14' }} />
+                        )}
+                        <span style={{ fontWeight: 600 }}>{doc.name}</span>
+                        <Tag color={doc.type === 'file' ? 'blue' : 'green'}>
+                          {doc.type === 'file' ? '上传文件/图片' : '填写文本'}
+                        </Tag>
+                        {submitted && <Tag color="success">已提交</Tag>}
+                      </div>
+                      {doc.type === 'file' ? (
+                        <div>
+                          {existing?.file_name && (
+                            <div style={{ marginBottom: 6, color: '#555', fontSize: 13 }}>
+                              <FileTextOutlined style={{ marginRight: 4 }} />已上传：{existing.file_name}（可重新上传覆盖）
+                            </div>
+                          )}
+                          <Upload
+                            name="file"
+                            showUploadList={false}
+                            customRequest={async ({ file, onSuccess, onError }) => {
+                              try {
+                                const fd = new FormData();
+                                fd.append('file', file as Blob);
+                                fd.append('token', token);
+                                fd.append('password', password);
+                                fd.append('product_id', String(item.product_id));
+                                fd.append('doc_name', doc.name);
+                                const res = await fetch(`${API_BASE_URL}?action=portalUpload`, {
+                                  method: 'POST',
+                                  body: fd,
+                                });
+                                const data = await res.json();
+                                if (data.success) {
+                                  message.success('上传成功');
+                                  onSuccess?.(data, file as any);
+                                  loadInfo();
+                                } else {
+                                  message.error(data.errorMessage || '上传失败');
+                                  onError?.(new Error(data.errorMessage || 'failed'));
+                                }
+                              } catch (e: any) {
+                                message.error(e?.message || '上传失败');
+                                onError?.(e);
+                              }
+                            }}
+                          >
+                            <Button icon={<UploadOutlined />} type={submitted ? 'default' : 'primary'}>
+                              {submitted ? '重新上传' : '选择文件上传'}
+                            </Button>
+                          </Upload>
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                          <Input
+                            placeholder="请输入内容"
+                            defaultValue={existing?.text_value || ''}
+                            value={textInputs[docKey(item.product_id, doc.name)] ?? existing?.text_value ?? ''}
+                            onChange={(e) => setTextInputs((prev) => ({ ...prev, [docKey(item.product_id, doc.name)]: e.target.value }))}
+                            style={{ flex: 1 }}
+                          />
+                          <Button type="primary" onClick={() => handleSubmitText(item.product_id, doc.name)}>
+                            提交
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </Card>
+            );
+          })}
+        </Card>
+
+        <div style={{ textAlign: 'center', marginTop: 24, color: '#aaa', fontSize: 12 }}>
+          © {new Date().getFullYear()} 斑兔企服 BANTUQIFU. All rights reserved. · www.bantuqifu.com
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const portalStyles: Record<string, React.CSSProperties> = {
+  bgLayer: {
+    position: 'fixed',
+    inset: 0,
+    background: 'linear-gradient(160deg, #eef3fc 0%, #f5f7fa 60%, #fff 100%)',
+    overflowY: 'auto',
+    zIndex: 2000,
+  },
+  card: {
+    width: 380,
+    maxWidth: '92vw',
+    margin: '8vh auto 24px',
+    borderRadius: 12,
+    boxShadow: '0 10px 30px rgba(0,82,217,0.08)',
+  },
+  mainWrap: {
+    maxWidth: 720,
+    margin: '0 auto',
+    padding: '32px 16px 48px',
+  },
+  header: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+    padding: '12px 16px',
+    background: '#fff',
+    borderRadius: 12,
+    boxShadow: '0 4px 12px rgba(0,0,0,0.04)',
+  },
+};
+
+export default CustomerPortal;
