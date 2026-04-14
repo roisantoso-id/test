@@ -1348,6 +1348,45 @@ function handleGetOpportunities($pdo) {
         $params[] = $_GET['pool'];
     }
 
+    // 角色可见性过滤：
+    // - admin: 所有商机
+    // - sales_manager: 公海 + 本团队成员 owner 的私海
+    // - sales: 公海 + 自己 owner 的私海
+    // - 其他角色: 仅公海
+    $userId = verifyToken();
+    $roleStmt = $pdo->prepare("SELECT role, name, team_id FROM users WHERE id = ?");
+    $roleStmt->execute([$userId]);
+    $me = $roleStmt->fetch();
+    $myRole = $me['role'] ?? 'staff';
+    $myName = $me['name'] ?? '';
+    $myTeamId = (int)($me['team_id'] ?? 0);
+
+    if ($myRole === 'admin') {
+        // no filter
+    } elseif ($myRole === 'sales_manager') {
+        // 本团队成员的私海 + 所有公海
+        $teamNames = [];
+        if ($myTeamId > 0) {
+            $tmStmt = $pdo->prepare("SELECT name FROM users WHERE team_id = ?");
+            $tmStmt->execute([$myTeamId]);
+            foreach ($tmStmt->fetchAll() as $row) { $teamNames[] = $row['name']; }
+        }
+        if ($myName && !in_array($myName, $teamNames)) $teamNames[] = $myName;
+        if (empty($teamNames)) {
+            $where .= " AND o.pool = 'public'";
+        } else {
+            $placeholders = implode(',', array_fill(0, count($teamNames), '?'));
+            $where .= " AND (o.pool = 'public' OR (o.pool = 'private' AND o.owner IN ($placeholders)))";
+            foreach ($teamNames as $n) { $params[] = $n; }
+        }
+    } elseif ($myRole === 'sales') {
+        $where .= " AND (o.pool = 'public' OR (o.pool = 'private' AND o.owner = ?))";
+        $params[] = $myName;
+    } else {
+        // 其他角色仅能看公海
+        $where .= " AND o.pool = 'public'";
+    }
+
     // Count total
     $countStmt = $pdo->prepare("SELECT COUNT(*) FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id $where");
     $countStmt->execute($params);
