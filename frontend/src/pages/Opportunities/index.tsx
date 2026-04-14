@@ -1624,52 +1624,73 @@ const Opportunities: React.FC = () => {
                       });
                     });
                     const allDone = totalReq > 0 && missing.length === 0;
+                    const status = (detailOpp as any)?.status || '';
+                    const isDelivering = status === 'delivering';
+                    const isPendingFinal = status === 'pending_payment';
+                    const isCompleted = status === 'completed';
+                    const started = isDelivering || isPendingFinal || isCompleted;
                     return (
                       <div style={{ marginTop: 24, textAlign: 'center' }}>
-                        {!allDone && missing.length > 0 ? (
+                        {!started && !allDone && missing.length > 0 ? (
                           <div style={{ marginBottom: 12, color: '#ff4d4f', fontSize: 13 }}>
                             尚有 <strong>{missing.length}</strong> 项客户资料未提交，无法开始交付
                           </div>
                         ) : null}
-                        {totalReq === 0 ? (
+                        {!started && totalReq === 0 ? (
                           <div style={{ marginBottom: 12, color: '#faad14', fontSize: 13 }}>
                             请先为服务项目配置所需资料
                           </div>
                         ) : null}
-                        <Button
-                          type="primary"
-                          size="large"
-                          disabled={!allDone}
-                          onClick={async () => {
-                            try {
-                              const res: any = await confirmStartDelivery(detailOpp?.id as number);
-                              if (res.success) {
-                                message.success(`已推送 ${res.created} 个交付任务到中控管理`);
-                                loadTabData('documents');
-                              } else {
-                                if (res.missing && res.missing.length) {
-                                  Modal.error({
-                                    title: '客户资料尚未全部提交',
-                                    content: (
-                                      <List
-                                        size="small"
-                                        dataSource={res.missing}
-                                        renderItem={(m: string) => <List.Item>{m}</List.Item>}
-                                      />
-                                    ),
-                                  });
+                        {isDelivering ? (
+                          <Button type="primary" size="large" disabled>
+                            交付中
+                          </Button>
+                        ) : isPendingFinal ? (
+                          <Button size="large" style={{ background: '#fa8c16', color: '#fff', borderColor: '#fa8c16' }} disabled>
+                            待收尾款
+                          </Button>
+                        ) : isCompleted ? (
+                          <Button size="large" disabled>
+                            已完成
+                          </Button>
+                        ) : (
+                          <Button
+                            type="primary"
+                            size="large"
+                            disabled={!allDone}
+                            onClick={async () => {
+                              try {
+                                const res: any = await confirmStartDelivery(detailOpp?.id as number);
+                                if (res.success) {
+                                  message.success(`已推送 ${res.created} 个交付任务到中控管理`);
+                                  setDetailOpp({ ...(detailOpp as any), status: 'delivering' });
+                                  loadTabData('documents');
+                                  actionRef.current?.reload();
                                 } else {
-                                  message.error(res.errorMessage || '开始交付失败');
+                                  if (res.missing && res.missing.length) {
+                                    Modal.error({
+                                      title: '客户资料尚未全部提交',
+                                      content: (
+                                        <List
+                                          size="small"
+                                          dataSource={res.missing}
+                                          renderItem={(m: string) => <List.Item>{m}</List.Item>}
+                                        />
+                                      ),
+                                    });
+                                  } else {
+                                    message.error(res.errorMessage || '开始交付失败');
+                                  }
                                 }
+                              } catch (e: any) {
+                                const body = e?.response?.data;
+                                message.error(body?.errorMessage || e?.message || '开始交付失败');
                               }
-                            } catch (e: any) {
-                              const body = e?.response?.data;
-                              message.error(body?.errorMessage || e?.message || '开始交付失败');
-                            }
-                          }}
-                        >
-                          确认开始交付执行（{totalDone}/{totalReq}）
-                        </Button>
+                            }}
+                          >
+                            确认开始交付执行（{totalDone}/{totalReq}）
+                          </Button>
+                        )}
                       </div>
                     );
                   })()}

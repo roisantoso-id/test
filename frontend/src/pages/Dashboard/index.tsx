@@ -24,6 +24,7 @@ const Dashboard: React.FC = () => {
   const deliveryByStatus = stats?.deliveryByStatus || {};
   const topSales = stats?.topSales || [];
   const pendingPayments = stats?.pendingPayments || [];
+  const pendingFinalPayments = stats?.pendingFinalPayments || [];
   const maxMonthly = Math.max(...monthlyRevenue.map((m: any) => m.amount), 1);
 
   const statusLabels: Record<string, { label: string; color: string }> = {
@@ -42,6 +43,58 @@ const Dashboard: React.FC = () => {
 
   return (
     <div>
+      {/* Sales reminder: pending final payments for me */}
+      {pendingFinalPayments.length > 0 && (
+        <Card
+          style={{ marginBottom: 16, borderLeft: '4px solid #fa8c16' }}
+          bodyStyle={{ padding: '16px 20px' }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', marginBottom: 10 }}>
+            <AlertOutlined style={{ color: '#fa8c16', fontSize: 18, marginRight: 8 }} />
+            <Title level={5} style={{ margin: 0 }}>待收尾款提醒</Title>
+            <Tag color="orange" style={{ marginLeft: 12 }}>{pendingFinalPayments.length} 个商机</Tag>
+          </div>
+          <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 10 }}>
+            以下商机的交付任务已完成，请尽快联系客户收取尾款。
+          </Text>
+          <Table
+            size="small"
+            dataSource={pendingFinalPayments}
+            rowKey="id"
+            pagination={false}
+            onRow={(r: any) => ({ onClick: () => history.push(`/opportunities?id=${r.id}`), style: { cursor: 'pointer' } })}
+            columns={[
+              { title: '商机名称', dataIndex: 'name', ellipsis: true },
+              { title: '客户', dataIndex: 'customer_name', width: 160, ellipsis: true },
+              {
+                title: '总额',
+                dataIndex: 'total_amount',
+                width: 140,
+                align: 'right',
+                render: (v: number) => <Text>{(v || 0).toLocaleString()}</Text>,
+              },
+              {
+                title: '已收',
+                dataIndex: 'paid_amount',
+                width: 140,
+                align: 'right',
+                render: (v: number) => <Text type="secondary">{(v || 0).toLocaleString()}</Text>,
+              },
+              {
+                title: '待收尾款',
+                width: 140,
+                align: 'right',
+                render: (_: any, r: any) => {
+                  const bal = (r.total_amount || 0) - (r.paid_amount || 0);
+                  return <Text strong style={{ color: '#fa8c16' }}>{bal.toLocaleString()}</Text>;
+                },
+              },
+              { title: '交付完成时间', dataIndex: 'updated_at', width: 160 },
+            ]}
+          />
+        </Card>
+      )}
+
       {/* Row 1: Key Stats */}
       <Row gutter={[16, 16]}>
         <Col xs={24} sm={12} lg={6}>

@@ -802,6 +802,12 @@ function handleGetOperationLogs($pdo) {
 // ==================== DASHBOARD ====================
 
 function handleGetDashboard($pdo) {
+    $userId = verifyToken();
+    $meStmt = $pdo->prepare("SELECT name, role FROM users WHERE id=?");
+    $meStmt->execute([$userId]);
+    $me = $meStmt->fetch();
+    $myName = $me ? $me['name'] : '';
+
     $leadCount = (int)$pdo->query("SELECT COUNT(*) FROM leads")->fetchColumn();
     $contractCount = (int)$pdo->query("SELECT COUNT(*) FROM contracts")->fetchColumn();
     $customerCount = (int)$pdo->query("SELECT COUNT(*) FROM customers")->fetchColumn();
@@ -858,6 +864,19 @@ function handleGetDashboard($pdo) {
     // Pending payments (opportunities in pending_payment status)
     $pendingPayments = $pdo->query("SELECT o.id, o.name, o.total_amount, o.owner, c.name as customer_name FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id WHERE o.status = 'pending_payment' ORDER BY o.updated_at DESC LIMIT 5")->fetchAll();
 
+    // Pending FINAL payments for current sales user (delivered, awaiting balance)
+    $pfpStmt = $pdo->prepare("
+        SELECT o.id, o.name, o.total_amount, o.owner, c.name as customer_name, o.updated_at,
+               COALESCE((SELECT SUM(amount) FROM opportunity_payments WHERE opportunity_id=o.id), 0) as paid_amount
+        FROM opportunities o
+        LEFT JOIN customers c ON o.customer_id = c.id
+        WHERE o.status = 'pending_payment' AND o.owner = ?
+        ORDER BY o.updated_at DESC
+        LIMIT 20
+    ");
+    $pfpStmt->execute([$myName]);
+    $pendingFinalPayments = $pfpStmt->fetchAll();
+
     jsonResponse([
         'success' => true,
         'data' => [
@@ -878,6 +897,8 @@ function handleGetDashboard($pdo) {
             'deliveryByStatus' => $deliveryMap,
             'topSales' => $topSales,
             'pendingPayments' => $pendingPayments,
+            'pendingFinalPayments' => $pendingFinalPayments,
+            'myName' => $myName,
         ],
     ]);
 }
@@ -3652,11 +3673,21 @@ function handleCompleteDeliveryTask($pdo, $input) {
     $upd = $pdo->prepare("UPDATE delivery_tasks SET status='completed', completed_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=?");
     $upd->execute([$id]);
 
-    // If all tasks of this opportunity completed, advance opp status to 'pending_payment' or 'completed'
+    // If all tasks of this opportunity completed, advance opp status based on payment ratio
     $pend = $pdo->prepare("SELECT COUNT(*) FROM delivery_tasks WHERE opportunity_id=? AND status != 'completed'");
     $pend->execute([$row['opportunity_id']]);
     if ((int)$pend->fetchColumn() === 0) {
-        try { $pdo->prepare("UPDATE opportunities SET status='pending_payment', updated_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$row['opportunity_id']]); } catch (PDOException $e) {}
+        $oppId = $row['opportunity_id'];
+        // Compute paid amount vs total
+        $paidStmt = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM opportunity_payments WHERE opportunity_id=?");
+        $paidStmt->execute([$oppId]);
+        $paid = (float)$paidStmt->fetchColumn();
+        $totStmt = $pdo->prepare("SELECT total_amount FROM opportunities WHERE id=?");
+        $totStmt->execute([$oppId]);
+        $total = (float)$totStmt->fetchColumn();
+        // If fully paid → completed, else awaiting final payment (待收尾款)
+        $newStatus = ($total > 0 && $paid >= $total) ? 'completed' : 'pending_payment';
+        try { $pdo->prepare("UPDATE opportunities SET status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$newStatus, $oppId]); } catch (PDOException $e) {}
     }
     jsonResponse(['success' => true]);
 }
