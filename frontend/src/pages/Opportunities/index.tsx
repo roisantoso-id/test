@@ -1250,9 +1250,29 @@ const Opportunities: React.FC = () => {
 
                     return serviceProducts.map(({ item, product }) => {
                       let requiredDocs: { name: string; type: string }[] = [];
-                      try {
-                        requiredDocs = JSON.parse(product.required_documents || '[]');
-                      } catch { requiredDocs = []; }
+                      const raw = (product.required_documents || '').trim();
+                      if (raw) {
+                        // Try JSON first
+                        try {
+                          const parsed = JSON.parse(raw);
+                          if (Array.isArray(parsed)) {
+                            requiredDocs = parsed.map((d: any) => ({
+                              name: String(d.name || ''),
+                              type: d.type === 'text' ? 'text' : 'file',
+                            })).filter((d) => d.name);
+                          }
+                        } catch {
+                          // Fallback: parse "name|type" per line (Excel format)
+                          requiredDocs = raw.split(/\r?\n/).map((line) => {
+                            const [n, t] = line.split('|').map((s) => (s || '').trim());
+                            if (!n) return null;
+                            // picture/file/image -> upload, else text
+                            const norm = (t || '').toLowerCase();
+                            const type = (norm === 'text' || norm === '文本') ? 'text' : 'file';
+                            return { name: n, type };
+                          }).filter(Boolean) as { name: string; type: string }[];
+                        }
+                      }
 
                       const productDocs = oppDocuments.filter((d) => d.product_id === product.id);
 
