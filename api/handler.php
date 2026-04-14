@@ -2027,11 +2027,7 @@ function handleCreateProduct($pdo, $input) {
             'IDR', $input['status'] ?? 'active', $input['description'] ?? '',
         ]);
     }
-    $newId = (int)$pdo->lastInsertId();
-    if (isset($input['collection_mode']) && in_array($input['collection_mode'], ['single','per_unit','periodic'])) {
-        try { $pdo->prepare("UPDATE products SET collection_mode=? WHERE id=?")->execute([$input['collection_mode'], $newId]); } catch (PDOException $e) {}
-    }
-    jsonResponse(['success' => true, 'id' => $newId]);
+    jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
 }
 
 function handleUpdateProduct($pdo, $input) {
@@ -2060,9 +2056,6 @@ function handleUpdateProduct($pdo, $input) {
             $input['price_idr'] ?? 0, $input['price_cny'] ?? 0, $input['price_idr'] ?? 0,
             $input['status'] ?? '', $input['description'] ?? '', $id,
         ]);
-    }
-    if (isset($input['collection_mode']) && in_array($input['collection_mode'], ['single','per_unit','periodic'])) {
-        try { $pdo->prepare("UPDATE products SET collection_mode=? WHERE id=?")->execute([$input['collection_mode'], $id]); } catch (PDOException $e) {}
     }
     jsonResponse(['success' => true]);
 }
@@ -3209,6 +3202,19 @@ function categoryToTeam($category) {
         '财税服务' => 'tax_team',
     ];
     return $map[$category] ?? 'legal_team';
+}
+
+/**
+ * Derive collection mode from product category.
+ * - 签证: per_unit (applicants-based; qty = applicant count; separate docs per applicant)
+ * - 财税服务: periodic (monthly; qty = period count; one set of customer docs, N delivery cycles)
+ * - others: single
+ */
+function categoryToCollectionMode($category) {
+    $c = trim((string)$category);
+    if ($c === '签证') return 'per_unit';
+    if ($c === '财税服务') return 'periodic';
+    return 'single';
 }
 
 /**

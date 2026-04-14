@@ -273,18 +273,6 @@ const Pricing: React.FC = () => {
           extra="留空将根据中文名自动翻译" />
         <ProFormSelect name="category" label="服务分类" rules={[{ required: true }]} options={CATEGORY_OPTIONS} />
         <ProFormText name="subcategory" label="服务子类" />
-        <ProFormSelect
-          name="collection_mode"
-          label="资料采集模式"
-          initialValue="single"
-          colProps={{ span: 24 }}
-          tooltip="single=单套资料（默认，如一次性许可证）；per_unit=按申请人展开（签证等，数量=申请人数）；periodic=按周期循环（月度记账等，数量=期数，资料一次性采集）"
-          options={[
-            { label: '单套资料（single）- 一次性办理', value: 'single' },
-            { label: '按申请人展开（per_unit）- 签证等', value: 'per_unit' },
-            { label: '按周期循环（periodic）- 月度记账等', value: 'periodic' },
-          ]}
-        />
         <ProFormText name="delivery_time" label="直客交付时效" />
         <ProFormText name="channel_delivery_time" label="渠道交付时效" />
         <ProFormText name="sla" label="SLA" />
