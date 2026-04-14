@@ -1888,7 +1888,7 @@ function handleUpdateContract($pdo, $input) {
 
 function handleGetProducts($pdo) {
     $current = max(1, (int)($_GET['current'] ?? 1));
-    $pageSize = max(1, min(100, (int)($_GET['pageSize'] ?? 10)));
+    $pageSize = max(1, min(2000, (int)($_GET['pageSize'] ?? 10)));
     $offset = ($current - 1) * $pageSize;
 
     $where = "WHERE 1=1";
