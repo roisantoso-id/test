@@ -798,7 +798,7 @@ const Opportunities: React.FC = () => {
                               options={[
                                 { label: '不设置', value: '' },
                                 { label: '打折(%)', value: 'percent' },
-                                { label: '满减', value: 'amount' },
+                                { label: '价格优惠', value: 'amount' },
                               ]}
                             />
                             {discountType && (
