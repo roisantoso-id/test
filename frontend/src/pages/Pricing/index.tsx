@@ -108,7 +108,8 @@ const Pricing: React.FC = () => {
         message.error(res?.errorMessage || '导入失败');
       }
     } catch (e: any) {
-      message.error(e?.message || '导入失败');
+      const body = e?.response?.data;
+      message.error(body?.errorMessage || e?.message || '导入失败');
     } finally {
       setImporting(false);
     }
