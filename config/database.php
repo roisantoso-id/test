@@ -481,6 +481,34 @@ class Database {
         // Migration: add group_number_prefix to sales_teams
         try { $pdo->exec("ALTER TABLE sales_teams ADD COLUMN group_number_prefix TEXT DEFAULT ''"); } catch (PDOException $e) {}
 
+        // Role-based module permissions (角色模块权限)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS role_permissions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            role TEXT NOT NULL UNIQUE,
+            modules TEXT DEFAULT '[]',
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+
+        // Seed default permissions for all roles if empty
+        try {
+            $count = $pdo->query("SELECT COUNT(*) FROM role_permissions")->fetchColumn();
+            if ($count == 0) {
+                $allModules = '["dashboard","customers","opportunities","delivery","pricing","channels","settings"]';
+                $defaults = [
+                    ['admin', $allModules],
+                    ['sales_manager', '["dashboard","customers","opportunities","delivery","pricing","channels"]'],
+                    ['sales', '["dashboard","customers","opportunities"]'],
+                    ['dispatcher', '["dashboard","opportunities","delivery"]'],
+                    ['visa_team', '["dashboard","delivery"]'],
+                    ['legal_team', '["dashboard","delivery"]'],
+                    ['tax_team', '["dashboard","delivery"]'],
+                    ['finance_team', '["dashboard","opportunities","pricing"]'],
+                ];
+                $stmt = $pdo->prepare("INSERT INTO role_permissions (role, modules) VALUES (?, ?)");
+                foreach ($defaults as $d) { $stmt->execute($d); }
+            }
+        } catch (PDOException $e) {}
+
         // Migration: add status_changed_at to opportunities for auto-recycle tracking
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN status_changed_at DATETIME DEFAULT CURRENT_TIMESTAMP"); } catch (PDOException $e) {}
         // Initialize status_changed_at for existing records that don't have it set

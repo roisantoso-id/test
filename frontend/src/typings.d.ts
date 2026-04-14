@@ -6,6 +6,7 @@ declare namespace API {
     role: string;
     email?: string;
     lang?: string;
+    modules?: string[]; // accessible module keys
   }
 
   interface LoginParams {
@@ -85,6 +86,7 @@ declare namespace API {
     owner?: string;
     notes?: string;
     pool?: string; // 'private' | 'public'
+    status_changed_at?: string;
     created_at: string;
     updated_at: string;
   }

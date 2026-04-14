@@ -218,6 +218,14 @@ try {
             handleDeleteSalesTeam($pdo, $input);
             break;
 
+        // --- Role Permissions ---
+        case 'getRolePermissions':
+            handleGetRolePermissions($pdo);
+            break;
+        case 'saveRolePermissions':
+            handleSaveRolePermissions($pdo, $input);
+            break;
+
         // --- Dashboard ---
         case 'getDashboard':
             handleGetDashboard($pdo);
@@ -502,10 +510,56 @@ function handleCurrentUser($pdo) {
 
     if ($user) {
         $user['id'] = (int)$user['id'];
+        // 加载该角色的模块权限
+        $permStmt = $pdo->prepare("SELECT modules FROM role_permissions WHERE role = ?");
+        $permStmt->execute([$user['role']]);
+        $permRow = $permStmt->fetch();
+        if ($permRow) {
+            $user['modules'] = json_decode($permRow['modules'], true) ?: [];
+        } else {
+            // 未配置权限的角色默认只看 dashboard
+            $user['modules'] = ['dashboard'];
+        }
         jsonResponse(['success' => true, 'data' => $user]);
     } else {
         jsonResponse(['success' => false, 'errorMessage' => 'User not found'], 404);
     }
+}
+
+// ==================== ROLE PERMISSIONS ====================
+
+function handleGetRolePermissions($pdo) {
+    $stmt = $pdo->query("SELECT * FROM role_permissions ORDER BY role");
+    $data = $stmt->fetchAll();
+    foreach ($data as &$row) {
+        $row['modules'] = json_decode($row['modules'], true) ?: [];
+    }
+    jsonResponse(['success' => true, 'data' => $data]);
+}
+
+function handleSaveRolePermissions($pdo, $input) {
+    $role = $input['role'] ?? '';
+    $modules = $input['modules'] ?? [];
+    if (!$role) {
+        jsonResponse(['success' => false, 'errorMessage' => 'role is required'], 400);
+    }
+    // admin 角色始终拥有全部权限，不允许修改
+    if ($role === 'admin') {
+        $modules = ['dashboard', 'customers', 'opportunities', 'delivery', 'pricing', 'channels', 'settings'];
+    }
+    $modulesJson = json_encode(array_values($modules));
+
+    // Upsert
+    $existing = $pdo->prepare("SELECT id FROM role_permissions WHERE role = ?");
+    $existing->execute([$role]);
+    if ($existing->fetch()) {
+        $stmt = $pdo->prepare("UPDATE role_permissions SET modules = ?, updated_at = CURRENT_TIMESTAMP WHERE role = ?");
+        $stmt->execute([$modulesJson, $role]);
+    } else {
+        $stmt = $pdo->prepare("INSERT INTO role_permissions (role, modules) VALUES (?, ?)");
+        $stmt->execute([$role, $modulesJson]);
+    }
+    jsonResponse(['success' => true]);
 }
 
 // ==================== DASHBOARD ====================

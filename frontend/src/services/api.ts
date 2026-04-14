@@ -233,3 +233,11 @@ export async function saveSalesTeam(data: any) {
 export async function deleteSalesTeam(id: number) {
   return request('', { method: 'POST', params: { action: 'deleteSalesTeam' }, data: { id } });
 }
+
+// Role Permissions
+export async function getRolePermissions() {
+  return request('', { params: { action: 'getRolePermissions' } });
+}
+export async function saveRolePermissions(data: { role: string; modules: string[] }) {
+  return request('', { method: 'POST', params: { action: 'saveRolePermissions' }, data });
+}

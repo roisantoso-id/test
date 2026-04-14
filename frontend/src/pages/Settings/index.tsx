@@ -3,11 +3,12 @@ import {
   getCustomerSources, saveCustomerSource, deleteCustomerSource,
   getChannels, getUsers, saveUser, deleteUser, resetUserPassword,
   getSalesTeams, saveSalesTeam, deleteSalesTeam,
+  getRolePermissions, saveRolePermissions,
 } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDigit, ProFormDependency } from '@ant-design/pro-components';
-import { Button, message, Popconfirm, Tag, Card, Tabs, Upload, Space, Tooltip } from 'antd';
-import { PlusOutlined, UploadOutlined, TeamOutlined, UserOutlined, CrownOutlined } from '@ant-design/icons';
+import { Button, message, Popconfirm, Tag, Card, Tabs, Upload, Space, Tooltip, Checkbox, Table as AntTable, Spin } from 'antd';
+import { PlusOutlined, UploadOutlined, TeamOutlined, UserOutlined, CrownOutlined, SafetyOutlined } from '@ant-design/icons';
 import { API_BASE_URL } from '@/services/config';
 import React, { useEffect, useRef, useState } from 'react';
 
@@ -580,6 +581,118 @@ const SalesTeamTab: React.FC = () => {
   );
 };
 
+// ==================== 权限配置 ====================
+const moduleList = [
+  { key: 'dashboard', label: '仪表盘', icon: '📊' },
+  { key: 'customers', label: '客户管理', icon: '👥' },
+  { key: 'opportunities', label: '商机管理', icon: '📈' },
+  { key: 'delivery', label: '交付管理', icon: '📦' },
+  { key: 'pricing', label: '服务定价', icon: '💰' },
+  { key: 'channels', label: '渠道管理', icon: '🤝' },
+  { key: 'settings', label: '系统设置', icon: '⚙️' },
+];
+
+const RolePermissionTab: React.FC = () => {
+  const [permissions, setPermissions] = useState<Record<string, string[]>>({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState<string | null>(null);
+
+  const loadPermissions = async () => {
+    setLoading(true);
+    try {
+      const res = await getRolePermissions();
+      const map: Record<string, string[]> = {};
+      (res.data || []).forEach((p: any) => { map[p.role] = p.modules || []; });
+      setPermissions(map);
+    } catch (e) {
+      message.error('加载权限配置失败');
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => { loadPermissions(); }, []);
+
+  const handleToggle = async (role: string, moduleKey: string, checked: boolean) => {
+    if (role === 'admin') return; // admin 不可修改
+    const current = permissions[role] || [];
+    const updated = checked
+      ? [...current, moduleKey]
+      : current.filter((m) => m !== moduleKey);
+    // Optimistic update
+    setPermissions({ ...permissions, [role]: updated });
+    setSaving(role);
+    try {
+      await saveRolePermissions({ role, modules: updated });
+      message.success(`${roleOptions.find((r) => r.value === role)?.label || role} 权限已更新`);
+    } catch (e) {
+      message.error('保存失败');
+      loadPermissions(); // rollback
+    }
+    setSaving(null);
+  };
+
+  const columns = [
+    {
+      title: '角色',
+      dataIndex: 'role',
+      width: 140,
+      fixed: 'left' as const,
+      render: (role: string) => {
+        const opt = roleOptions.find((r) => r.value === role);
+        return (
+          <Tag color={opt?.color || 'default'} style={{ fontSize: 13 }}>
+            {opt?.label || role}
+          </Tag>
+        );
+      },
+    },
+    ...moduleList.map((mod) => ({
+      title: (
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: 16 }}>{mod.icon}</div>
+          <div style={{ fontSize: 12, marginTop: 2 }}>{mod.label}</div>
+        </div>
+      ),
+      dataIndex: mod.key,
+      width: 100,
+      align: 'center' as const,
+      render: (_: any, record: any) => {
+        const isAdmin = record.role === 'admin';
+        const checked = (permissions[record.role] || []).includes(mod.key);
+        return (
+          <Checkbox
+            checked={isAdmin ? true : checked}
+            disabled={isAdmin}
+            onChange={(e) => handleToggle(record.role, mod.key, e.target.checked)}
+          />
+        );
+      },
+    })),
+  ];
+
+  const dataSource = roleOptions.map((r) => ({ key: r.value, role: r.value }));
+
+  if (loading) return <Spin style={{ display: 'block', margin: '40px auto' }} />;
+
+  return (
+    <div>
+      <div style={{ marginBottom: 16, padding: '12px 16px', background: '#f6f8fa', borderRadius: 8, border: '1px solid #e8e8e8' }}>
+        <SafetyOutlined style={{ marginRight: 8, color: '#1890ff' }} />
+        <span style={{ color: '#666' }}>配置每个角色可以访问哪些模块。管理员始终拥有全部权限，不可修改。修改后即时生效，用户需刷新页面。</span>
+      </div>
+      <AntTable
+        dataSource={dataSource}
+        columns={columns}
+        pagination={false}
+        bordered
+        size="middle"
+        loading={saving !== null}
+        scroll={{ x: 'max-content' }}
+      />
+    </div>
+  );
+};
+
 // ==================== 主页面 ====================
 const Settings: React.FC = () => {
   return (
@@ -589,6 +702,7 @@ const Settings: React.FC = () => {
         items={[
           { key: 'users', label: '账户管理', children: <UserManagementTab /> },
           { key: 'teams', label: '销售分组', children: <SalesTeamTab /> },
+          { key: 'permissions', label: '权限配置', children: <RolePermissionTab /> },
           { key: 'payment', label: '收款账户', children: <PaymentAccountTab /> },
           { key: 'source', label: '客户来源', children: <CustomerSourceTab /> },
         ]}
