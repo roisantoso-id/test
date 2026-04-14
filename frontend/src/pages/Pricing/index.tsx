@@ -1,9 +1,9 @@
-import { getProducts, saveProduct, seedProducts, importProducts, deleteProduct, updateProductDeliverySteps } from '@/services/api';
+import { getProducts, saveProduct, importProducts, deleteProduct, updateProductDeliverySteps, getCategoryCollectionModes, saveCategoryCollectionModes } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormDigit, ProFormTextArea } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
-import { Button, message, Tag, Popconfirm, Upload, Space, Modal, Input, Divider } from 'antd';
-import { PlusOutlined, ImportOutlined, CloudDownloadOutlined, UploadOutlined, OrderedListOutlined, DeleteOutlined, ArrowUpOutlined, ArrowDownOutlined } from '@ant-design/icons';
+import { Button, message, Tag, Popconfirm, Upload, Space, Modal, Input, Divider, Select } from 'antd';
+import { PlusOutlined, DownloadOutlined, UploadOutlined, OrderedListOutlined, DeleteOutlined, ArrowUpOutlined, ArrowDownOutlined, SettingOutlined } from '@ant-design/icons';
 import React, { useRef, useState } from 'react';
 
 const fmtPrice = (v: number) => v ? `Rp ${v.toLocaleString()}` : '-';
@@ -63,6 +63,66 @@ const Pricing: React.FC = () => {
   const [stepsOpen, setStepsOpen] = useState(false);
   const [stepsRow, setStepsRow] = useState<any>(null);
   const [stepsDraft, setStepsDraft] = useState<{ title: string; description: string }[]>([]);
+  const [modeOpen, setModeOpen] = useState(false);
+  const [modeMap, setModeMap] = useState<Record<string, string>>({});
+  const [modeLoading, setModeLoading] = useState(false);
+
+  const openModeConfig = async () => {
+    setModeOpen(true);
+    setModeLoading(true);
+    try {
+      const res: any = await getCategoryCollectionModes();
+      setModeMap(res?.data || {});
+    } catch (e: any) {
+      message.error('加载失败: ' + (e?.message || e));
+    } finally {
+      setModeLoading(false);
+    }
+  };
+
+  const saveModeConfig = async () => {
+    try {
+      const res: any = await saveCategoryCollectionModes(modeMap);
+      if (res?.success) {
+        message.success('已保存');
+        setModeOpen(false);
+      } else {
+        message.error(res?.errorMessage || '保存失败');
+      }
+    } catch (e: any) {
+      message.error(e?.message || '保存失败');
+    }
+  };
+
+  const downloadTemplate = async () => {
+    try {
+      const XLSX = await import('xlsx');
+      const header = [
+        '', '分类', '子类', '服务项目(中)', '服务项目(印尼语)', '状态', '交付时效',
+        '成本(IDR)', '渠道价(IDR)', '渠道价(CNY)', '直客价(IDR)', '直客价(CNY)',
+        '', '', '', '', '', '',
+        '所需资料', '交付资料', 'SLA', '提成比例',
+      ];
+      const example = [
+        '', '签证', '旅游签', '旅游签新办', 'Visa Turis Baru', '在线', '5个工作日',
+        500000, 800000, 400, 1000000, 500,
+        '', '', '', '', '', '',
+        '护照原件;身份证照片', 'eVisa 电子签', '5天内出签', 0.1,
+      ];
+      const ws = XLSX.utils.aoa_to_sheet([[], header, example]);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, '服务清单');
+      XLSX.writeFile(wb, '服务导入模板.xlsx');
+    } catch (e: any) {
+      message.error('生成模板失败: ' + (e?.message || e));
+    }
+  };
+
+  const CATEGORY_MODE_OPTIONS = [
+    { label: '单套资料 (single) - 一次性交付，一套资料', value: 'single' },
+    { label: '按申请人 (per_unit) - 每个数量一套资料（如签证）', value: 'per_unit' },
+    { label: '按周期 (periodic) - 按月/期交付（如财税托管）', value: 'periodic' },
+  ];
 
   const openStepsEditor = (row: any) => {
     setStepsRow(row);
@@ -135,24 +195,6 @@ const Pricing: React.FC = () => {
       ],
     },
   ];
-
-  const handleSeed = async () => {
-    setImporting(true);
-    try {
-      const res: any = await seedProducts();
-      if (res?.success) {
-        message.success(`已导入 ${res.imported} 个标准产品`);
-        actionRef.current?.reload();
-      } else {
-        message.error(res?.errorMessage || '导入失败');
-      }
-    } catch (e: any) {
-      const body = e?.response?.data;
-      message.error(body?.errorMessage || e?.message || '导入失败');
-    } finally {
-      setImporting(false);
-    }
-  };
 
   const handleExcelUpload = async (file: File) => {
     setImporting(true);
@@ -229,13 +271,8 @@ const Pricing: React.FC = () => {
         pagination={{ defaultPageSize: 20 }}
         toolBarRender={() => [
           <Space key="ops">
-            <Popconfirm
-              title="确认初始化？"
-              description="将清空所有现有产品并导入 140 个标准产品"
-              onConfirm={handleSeed}
-            >
-              <Button icon={<CloudDownloadOutlined />} loading={importing}>初始化标准产品</Button>
-            </Popconfirm>
+            <Button icon={<SettingOutlined />} onClick={openModeConfig}>分类采集模式</Button>
+            <Button icon={<DownloadOutlined />} onClick={downloadTemplate}>下载模板</Button>
             <Upload accept=".xlsx,.xls" showUploadList={false} beforeUpload={handleExcelUpload}>
               <Button icon={<UploadOutlined />} loading={importing}>Excel 导入</Button>
             </Upload>
@@ -371,6 +408,45 @@ const Pricing: React.FC = () => {
         >
           添加步骤
         </Button>
+      </Modal>
+
+      <Modal
+        title="分类资料采集模式配置"
+        open={modeOpen}
+        onCancel={() => setModeOpen(false)}
+        onOk={saveModeConfig}
+        okText="保存"
+        confirmLoading={modeLoading}
+        width={640}
+        destroyOnClose
+      >
+        <div style={{ color: '#666', marginBottom: 12, fontSize: 13 }}>
+          <SettingOutlined /> 根据服务分类设置资料采集模式。商机报价与交付时，将按该模式收集资料和执行交付。
+        </div>
+        <Divider style={{ margin: '8px 0' }} />
+        {CATEGORY_OPTIONS.map((cat) => (
+          <div
+            key={cat.value}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              padding: 10,
+              background: '#fafafa',
+              border: '1px solid #f0f0f0',
+              borderRadius: 6,
+              marginBottom: 10,
+            }}
+          >
+            <div style={{ width: 100, fontWeight: 500 }}>{cat.label}</div>
+            <Select
+              style={{ flex: 1 }}
+              value={modeMap[cat.value] || 'single'}
+              onChange={(v) => setModeMap({ ...modeMap, [cat.value]: v })}
+              options={CATEGORY_MODE_OPTIONS}
+            />
+          </div>
+        ))}
       </Modal>
     </>
   );

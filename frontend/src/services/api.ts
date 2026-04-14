@@ -67,9 +67,6 @@ export async function saveProduct(data: Partial<API.Product>) {
 export async function importProducts(data: { products: any[]; clear?: boolean }) {
   return request('', { method: 'POST', params: { action: 'importProducts' }, data });
 }
-export async function seedProducts() {
-  return request('', { method: 'POST', params: { action: 'seedProducts' } });
-}
 export async function deleteProduct(id: number) {
   return request('', { method: 'POST', params: { action: 'deleteProduct' }, data: { id } });
 }
@@ -302,6 +299,16 @@ export async function getRolePermissions() {
 }
 export async function saveRolePermissions(data: { role: string; modules: string[] }) {
   return request('', { method: 'POST', params: { action: 'saveRolePermissions' }, data });
+}
+
+// Category Collection Mode
+export async function getCategoryCollectionModes() {
+  return request<{ success: boolean; data: Record<string, string> }>('', {
+    params: { action: 'getCategoryCollectionModes' },
+  });
+}
+export async function saveCategoryCollectionModes(modes: Record<string, string>) {
+  return request('', { method: 'POST', params: { action: 'saveCategoryCollectionModes' }, data: { modes } });
 }
 
 // System Settings

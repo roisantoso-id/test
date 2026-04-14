@@ -522,6 +522,12 @@ try {
         case 'getTeamMembers':
             handleGetTeamMembers($pdo);
             break;
+        case 'getCategoryCollectionModes':
+            handleGetCategoryCollectionModes($pdo);
+            break;
+        case 'saveCategoryCollectionModes':
+            handleSaveCategoryCollectionModes($pdo, $input);
+            break;
 
         default:
             jsonResponse(['success' => false, 'errorMessage' => 'Invalid action'], 400);
@@ -3205,16 +3211,79 @@ function categoryToTeam($category) {
 }
 
 /**
- * Derive collection mode from product category.
+ * Default category → collection mode mapping. Can be overridden via system_settings
+ * key `category_collection_modes` (JSON: {category: mode}).
  * - 签证: per_unit (applicants-based; qty = applicant count; separate docs per applicant)
  * - 财税服务: periodic (monthly; qty = period count; one set of customer docs, N delivery cycles)
  * - others: single
  */
-function categoryToCollectionMode($category) {
+function defaultCategoryCollectionModes() {
+    return [
+        '签证' => 'per_unit',
+        '企业服务' => 'single',
+        '资质办理' => 'single',
+        '认证服务' => 'single',
+        '财税服务' => 'periodic',
+    ];
+}
+
+function getCategoryCollectionModeMap($pdo) {
+    $defaults = defaultCategoryCollectionModes();
+    $raw = getSystemSetting($pdo, 'category_collection_modes', '');
+    if ($raw) {
+        $parsed = json_decode($raw, true);
+        if (is_array($parsed)) {
+            foreach ($parsed as $k => $v) {
+                if (in_array($v, ['single', 'per_unit', 'periodic'], true)) {
+                    $defaults[$k] = $v;
+                }
+            }
+        }
+    }
+    return $defaults;
+}
+
+function categoryToCollectionMode($category, $pdo = null) {
     $c = trim((string)$category);
-    if ($c === '签证') return 'per_unit';
-    if ($c === '财税服务') return 'periodic';
+    if ($pdo) {
+        $map = getCategoryCollectionModeMap($pdo);
+        if (isset($map[$c])) return $map[$c];
+    } else {
+        $defaults = defaultCategoryCollectionModes();
+        if (isset($defaults[$c])) return $defaults[$c];
+    }
     return 'single';
+}
+
+function handleGetCategoryCollectionModes($pdo) {
+    verifyToken();
+    jsonResponse(['success' => true, 'data' => getCategoryCollectionModeMap($pdo)]);
+}
+
+function handleSaveCategoryCollectionModes($pdo, $input) {
+    verifyToken();
+    $map = $input['modes'] ?? [];
+    if (!is_array($map)) jsonResponse(['success' => false, 'errorMessage' => 'modes must be an object'], 400);
+    $clean = [];
+    foreach ($map as $cat => $mode) {
+        if (!in_array($mode, ['single', 'per_unit', 'periodic'], true)) continue;
+        $clean[$cat] = $mode;
+    }
+    $json = json_encode($clean, JSON_UNESCAPED_UNICODE);
+    try {
+        $exists = $pdo->prepare("SELECT id FROM system_settings WHERE setting_key = ?");
+        $exists->execute(['category_collection_modes']);
+        if ($exists->fetch()) {
+            $pdo->prepare("UPDATE system_settings SET setting_value=?, updated_at=CURRENT_TIMESTAMP WHERE setting_key=?")
+                ->execute([$json, 'category_collection_modes']);
+        } else {
+            $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?)")
+                ->execute(['category_collection_modes', $json]);
+        }
+    } catch (PDOException $e) {
+        jsonResponse(['success' => false, 'errorMessage' => $e->getMessage()], 500);
+    }
+    jsonResponse(['success' => true]);
 }
 
 /**
