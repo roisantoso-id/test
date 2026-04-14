@@ -166,7 +166,7 @@ function getCurrentUserRole($pdo) {
 // ==================== AUTH CHECK ====================
 
 // Public endpoints
-$publicActions = ['login', 'serveFile'];
+$publicActions = ['login', 'serveFile', 'portalInfo', 'portalUpload', 'portalSubmitText'];
 
 if (!in_array($action, $publicActions)) {
     $userId = verifyToken();

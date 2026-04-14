@@ -33,6 +33,11 @@ export default defineConfig({
       ],
     },
     {
+      path: '/customer-portal',
+      layout: false,
+      component: './CustomerPortal',
+    },
+    {
       path: '/',
       redirect: '/dashboard',
     },

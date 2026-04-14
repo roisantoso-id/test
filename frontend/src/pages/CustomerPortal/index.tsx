@@ -111,11 +111,11 @@ const CustomerPortal: React.FC = () => {
   };
 
   const brand = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-      <img src="/bantu_logo.png" alt="Bantu" style={{ height: 40 }} />
-      <div>
-        <div style={{ fontSize: 20, fontWeight: 700, letterSpacing: 2, color: '#0052D9' }}>斑兔企服</div>
-        <div style={{ fontSize: 11, color: '#888', letterSpacing: 1 }}>BANTU · 让出海印尼更轻松</div>
+    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+      <img src="/bantu_logo.png" alt="Bantu" style={{ height: 36, display: 'block' }} />
+      <div style={{ lineHeight: 1.15, textAlign: 'left' }}>
+        <div style={{ fontSize: 19, fontWeight: 700, letterSpacing: 0, color: '#0052D9' }}>斑兔企服</div>
+        <div style={{ fontSize: 10.5, color: '#888', letterSpacing: 0.5, marginTop: 2 }}>BANTU · 让出海印尼更轻松</div>
       </div>
     </div>
   );
