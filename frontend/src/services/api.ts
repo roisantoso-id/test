@@ -241,3 +241,11 @@ export async function getRolePermissions() {
 export async function saveRolePermissions(data: { role: string; modules: string[] }) {
   return request('', { method: 'POST', params: { action: 'saveRolePermissions' }, data });
 }
+
+// System Settings
+export async function getSystemSettings() {
+  return request('', { params: { action: 'getSystemSettings' } });
+}
+export async function saveSystemSettings(settings: { setting_key: string; setting_value: string }[]) {
+  return request('', { method: 'POST', params: { action: 'saveSystemSettings' }, data: { settings } });
+}

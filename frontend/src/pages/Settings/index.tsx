@@ -4,13 +4,20 @@ import {
   getChannels, getUsers, saveUser, deleteUser, resetUserPassword,
   getSalesTeams, saveSalesTeam, deleteSalesTeam,
   getRolePermissions, saveRolePermissions,
+  getSystemSettings, saveSystemSettings,
 } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDigit, ProFormDependency } from '@ant-design/pro-components';
-import { Button, message, Popconfirm, Tag, Card, Tabs, Upload, Space, Tooltip, Checkbox, Table as AntTable, Spin } from 'antd';
-import { PlusOutlined, UploadOutlined, TeamOutlined, UserOutlined, CrownOutlined, SafetyOutlined } from '@ant-design/icons';
+import { Button, message, Popconfirm, Tag, Card, Tabs, Upload, Space, Tooltip, Checkbox, Table as AntTable, Spin, Form, Select, Switch, Descriptions, Divider, Typography } from 'antd';
+import {
+  PlusOutlined, UploadOutlined, TeamOutlined, UserOutlined, CrownOutlined,
+  SafetyOutlined, DashboardOutlined, FundOutlined, SendOutlined,
+  DollarOutlined, SettingOutlined, ClockCircleOutlined,
+} from '@ant-design/icons';
 import { API_BASE_URL } from '@/services/config';
 import React, { useEffect, useRef, useState } from 'react';
+
+const { Text } = Typography;
 
 const typeOptions = [
   { label: '人民币对公', value: 'rmb_public', color: 'blue' },
@@ -583,13 +590,13 @@ const SalesTeamTab: React.FC = () => {
 
 // ==================== 权限配置 ====================
 const moduleList = [
-  { key: 'dashboard', label: '仪表盘', icon: '📊' },
-  { key: 'customers', label: '客户管理', icon: '👥' },
-  { key: 'opportunities', label: '商机管理', icon: '📈' },
-  { key: 'delivery', label: '交付管理', icon: '📦' },
-  { key: 'pricing', label: '服务定价', icon: '💰' },
-  { key: 'channels', label: '渠道管理', icon: '🤝' },
-  { key: 'settings', label: '系统设置', icon: '⚙️' },
+  { key: 'dashboard', label: '仪表盘', icon: <DashboardOutlined /> },
+  { key: 'customers', label: '客户管理', icon: <UserOutlined /> },
+  { key: 'opportunities', label: '商机管理', icon: <FundOutlined /> },
+  { key: 'delivery', label: '交付管理', icon: <SendOutlined /> },
+  { key: 'pricing', label: '服务定价', icon: <DollarOutlined /> },
+  { key: 'channels', label: '渠道管理', icon: <TeamOutlined /> },
+  { key: 'settings', label: '系统设置', icon: <SettingOutlined /> },
 ];
 
 const RolePermissionTab: React.FC = () => {
@@ -649,8 +656,8 @@ const RolePermissionTab: React.FC = () => {
     ...moduleList.map((mod) => ({
       title: (
         <div style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: 16 }}>{mod.icon}</div>
-          <div style={{ fontSize: 12, marginTop: 2 }}>{mod.label}</div>
+          <div style={{ fontSize: 16, color: '#1890ff' }}>{mod.icon}</div>
+          <div style={{ fontSize: 12, marginTop: 4 }}>{mod.label}</div>
         </div>
       ),
       dataIndex: mod.key,
@@ -693,6 +700,110 @@ const RolePermissionTab: React.FC = () => {
   );
 };
 
+// ==================== 销售配置 ====================
+const recycleDaysOptions = [
+  { label: '1 天', value: '1' },
+  { label: '3 天', value: '3' },
+  { label: '5 天', value: '5' },
+  { label: '1 周', value: '7' },
+  { label: '2 周', value: '14' },
+  { label: '3 周', value: '21' },
+  { label: '1 个月', value: '30' },
+  { label: '2 个月', value: '60' },
+  { label: '3 个月', value: '90' },
+];
+
+const SalesConfigTab: React.FC = () => {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [recycleEnabled, setRecycleEnabled] = useState(true);
+  const [recycleDays, setRecycleDays] = useState('7');
+
+  const loadSettings = async () => {
+    setLoading(true);
+    try {
+      const res = await getSystemSettings();
+      const settings = res.data || [];
+      const map: Record<string, string> = {};
+      settings.forEach((s: any) => { map[s.setting_key] = s.setting_value; });
+      setRecycleEnabled(map['opp_auto_recycle_enabled'] !== '0');
+      setRecycleDays(map['opp_auto_recycle_days'] || '7');
+    } catch (e) {
+      message.error('加载配置失败');
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => { loadSettings(); }, []);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await saveSystemSettings([
+        { setting_key: 'opp_auto_recycle_enabled', setting_value: recycleEnabled ? '1' : '0' },
+        { setting_key: 'opp_auto_recycle_days', setting_value: recycleDays },
+      ]);
+      message.success('保存成功');
+    } catch (e) {
+      message.error('保存失败');
+    }
+    setSaving(false);
+  };
+
+  if (loading) return <Spin style={{ display: 'block', margin: '40px auto' }} />;
+
+  return (
+    <div style={{ maxWidth: 720 }}>
+      <Card
+        title={<><ClockCircleOutlined style={{ marginRight: 8 }} />商机自动流转回公海</>}
+        size="small"
+        style={{ marginBottom: 16 }}
+      >
+        <div style={{ padding: '8px 0', marginBottom: 16, color: '#666', fontSize: 13, lineHeight: 1.8 }}>
+          <Text type="secondary">
+            当销售认领或创建商机后，如果在设定时间内状态一直保持"开发中"没有变化，系统会自动将该商机退回公海。
+            一旦商机状态变更为"交付中"、"待收尾款"或"已完结"，则不再触发自动流转。
+          </Text>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', marginBottom: 20, gap: 12 }}>
+          <Text strong>启用自动流转：</Text>
+          <Switch
+            checked={recycleEnabled}
+            onChange={setRecycleEnabled}
+            checkedChildren="开"
+            unCheckedChildren="关"
+          />
+          {!recycleEnabled && (
+            <Tag color="warning">关闭后商机将不再自动退回公海</Tag>
+          )}
+        </div>
+
+        {recycleEnabled && (
+          <div style={{ display: 'flex', alignItems: 'center', marginBottom: 20, gap: 12 }}>
+            <Text strong>自动流转时间：</Text>
+            <Select
+              value={recycleDays}
+              onChange={setRecycleDays}
+              style={{ width: 180 }}
+              options={recycleDaysOptions}
+            />
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              （商机在"开发中"状态持续超过此时间后自动退回公海）
+            </Text>
+          </div>
+        )}
+
+        <Divider style={{ margin: '16px 0' }} />
+
+        <Button type="primary" onClick={handleSave} loading={saving}>
+          保存配置
+        </Button>
+      </Card>
+    </div>
+  );
+};
+
 // ==================== 主页面 ====================
 const Settings: React.FC = () => {
   return (
@@ -702,6 +813,7 @@ const Settings: React.FC = () => {
         items={[
           { key: 'users', label: '账户管理', children: <UserManagementTab /> },
           { key: 'teams', label: '销售分组', children: <SalesTeamTab /> },
+          { key: 'salesConfig', label: '销售配置', children: <SalesConfigTab /> },
           { key: 'permissions', label: '权限配置', children: <RolePermissionTab /> },
           { key: 'payment', label: '收款账户', children: <PaymentAccountTab /> },
           { key: 'source', label: '客户来源', children: <CustomerSourceTab /> },

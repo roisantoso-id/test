@@ -481,6 +481,27 @@ class Database {
         // Migration: add group_number_prefix to sales_teams
         try { $pdo->exec("ALTER TABLE sales_teams ADD COLUMN group_number_prefix TEXT DEFAULT ''"); } catch (PDOException $e) {}
 
+        // System settings (系统配置)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS system_settings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            setting_key TEXT NOT NULL UNIQUE,
+            setting_value TEXT DEFAULT '',
+            description TEXT DEFAULT '',
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+        // Seed default settings if empty
+        try {
+            $count = $pdo->query("SELECT COUNT(*) FROM system_settings")->fetchColumn();
+            if ($count == 0) {
+                $defaults = [
+                    ['opp_auto_recycle_days', '7', '商机自动流转回公海天数（仅开发中状态）'],
+                    ['opp_auto_recycle_enabled', '1', '是否启用商机自动流转回公海'],
+                ];
+                $stmt = $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value, description) VALUES (?, ?, ?)");
+                foreach ($defaults as $d) { $stmt->execute($d); }
+            }
+        } catch (PDOException $e) {}
+
         // Role-based module permissions (角色模块权限)
         $pdo->exec("CREATE TABLE IF NOT EXISTS role_permissions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

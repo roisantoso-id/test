@@ -69,6 +69,8 @@ const Opportunities: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [currentRow, setCurrentRow] = useState<API.Opportunity | undefined>();
   const [poolTab, setPoolTab] = useState<string>('private');
+  const [recycleDays, setRecycleDays] = useState<number>(7);
+  const [recycleEnabled, setRecycleEnabled] = useState<boolean>(true);
   const [salesUsers, setSalesUsers] = useState<{ id: number; name: string; role: string }[]>([]);
   const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [transferTarget, setTransferTarget] = useState<string>('');
@@ -460,13 +462,16 @@ const Opportunities: React.FC = () => {
       dataIndex: 'status_changed_at',
       width: 120,
       search: false,
-      hideInTable: poolTab === 'public',
+      hideInTable: poolTab === 'public' || !recycleEnabled,
       render: (_, record) => {
-        if (record.pool === 'public' || record.status === 'completed') return '-';
-        if (!record.status_changed_at) return '-';
+        // 仅 "开发中" 状态在私海的商机才有自动流转倒计时
+        if (record.pool === 'public' || record.status !== 'developing') return <span style={{ color: '#ccc' }}>-</span>;
+        if (!recycleEnabled) return <span style={{ color: '#ccc' }}>-</span>;
+        if (!record.status_changed_at) return <span style={{ color: '#ccc' }}>-</span>;
         const changedAt = new Date(record.status_changed_at.replace(' ', 'T'));
         const now = new Date();
-        const diffMs = 7 * 24 * 60 * 60 * 1000 - (now.getTime() - changedAt.getTime());
+        const totalMs = recycleDays * 24 * 60 * 60 * 1000;
+        const diffMs = totalMs - (now.getTime() - changedAt.getTime());
         if (diffMs <= 0) return <Tag color="red">即将流转</Tag>;
         const daysLeft = Math.ceil(diffMs / (24 * 60 * 60 * 1000));
         const hoursLeft = Math.ceil(diffMs / (60 * 60 * 1000));
@@ -545,6 +550,8 @@ const Opportunities: React.FC = () => {
         params={{ pool: poolTab }}
         request={async (params) => {
           const res = await getOpportunities(params);
+          if (res.recycle_days !== undefined) setRecycleDays(res.recycle_days);
+          if (res.recycle_enabled !== undefined) setRecycleEnabled(res.recycle_enabled);
           return { data: res.data, total: res.total, success: res.success };
         }}
         toolbar={{

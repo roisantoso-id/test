@@ -226,6 +226,14 @@ try {
             handleSaveRolePermissions($pdo, $input);
             break;
 
+        // --- System Settings ---
+        case 'getSystemSettings':
+            handleGetSystemSettings($pdo);
+            break;
+        case 'saveSystemSettings':
+            handleSaveSystemSettings($pdo, $input);
+            break;
+
         // --- Dashboard ---
         case 'getDashboard':
             handleGetDashboard($pdo);
@@ -558,6 +566,36 @@ function handleSaveRolePermissions($pdo, $input) {
     } else {
         $stmt = $pdo->prepare("INSERT INTO role_permissions (role, modules) VALUES (?, ?)");
         $stmt->execute([$role, $modulesJson]);
+    }
+    jsonResponse(['success' => true]);
+}
+
+// ==================== SYSTEM SETTINGS ====================
+
+function handleGetSystemSettings($pdo) {
+    $stmt = $pdo->query("SELECT * FROM system_settings ORDER BY setting_key");
+    $data = $stmt->fetchAll();
+    jsonResponse(['success' => true, 'data' => $data]);
+}
+
+function handleSaveSystemSettings($pdo, $input) {
+    $settings = $input['settings'] ?? [];
+    if (empty($settings)) {
+        jsonResponse(['success' => false, 'errorMessage' => 'settings is required'], 400);
+    }
+    foreach ($settings as $item) {
+        $key = $item['setting_key'] ?? '';
+        $value = $item['setting_value'] ?? '';
+        if (!$key) continue;
+        $existing = $pdo->prepare("SELECT id FROM system_settings WHERE setting_key = ?");
+        $existing->execute([$key]);
+        if ($existing->fetch()) {
+            $stmt = $pdo->prepare("UPDATE system_settings SET setting_value = ?, updated_at = CURRENT_TIMESTAMP WHERE setting_key = ?");
+            $stmt->execute([$value, $key]);
+        } else {
+            $stmt = $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?)");
+            $stmt->execute([$key, $value]);
+        }
     }
     jsonResponse(['success' => true]);
 }
@@ -1021,28 +1059,44 @@ function handleConvertToOpportunity($pdo, $input) {
 
 // ==================== OPPORTUNITIES ====================
 
+function getSystemSetting($pdo, $key, $default = '') {
+    $stmt = $pdo->prepare("SELECT setting_value FROM system_settings WHERE setting_key = ?");
+    $stmt->execute([$key]);
+    $row = $stmt->fetch();
+    return $row ? $row['setting_value'] : $default;
+}
+
 function autoRecycleOpportunities($pdo) {
+    // 检查是否启用自动流转
+    $enabled = getSystemSetting($pdo, 'opp_auto_recycle_enabled', '1');
+    if ($enabled !== '1') return [];
+
+    // 读取配置的天数
+    $days = intval(getSystemSetting($pdo, 'opp_auto_recycle_days', '7'));
+    if ($days <= 0) $days = 7;
+
     // 自动流转回公海规则:
-    // 1. 私海中的商机，status_changed_at 超过7天没变化的
-    // 2. 已完结(completed)的商机不参与自动流转
+    // 1. 仅限私海中 status='developing' 的商机（一旦变为其他状态就不再自动流转）
+    // 2. status_changed_at 超过配置天数没变化
     // 3. 流转后记录日志
-    $stmt = $pdo->query("SELECT id, name, owner, pool, status, status_changed_at FROM opportunities WHERE pool='private' AND status != 'completed' AND status_changed_at <= datetime('now', '-7 days')");
+    $stmt = $pdo->prepare("SELECT id, name, owner, pool, status, status_changed_at FROM opportunities WHERE pool='private' AND status='developing' AND status_changed_at <= datetime('now', '-' || ? || ' days')");
+    $stmt->execute([$days]);
     $recycled = [];
     while ($opp = $stmt->fetch()) {
-        // 流转回公海
-        $upd = $pdo->prepare("UPDATE opportunities SET pool='public', owner='', status='developing', updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
+        // 流转回公海（保持 developing 状态）
+        $upd = $pdo->prepare("UPDATE opportunities SET pool='public', owner='', updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
         $upd->execute([$opp['id']]);
         // 记录流转日志
         logTransfer($pdo, $opp['id'], 'auto_recycle', $opp['owner'], '', 'private', 'public', 'system',
-            "超过7天未变更状态(当时状态:{$opp['status']})，系统自动流转回公海");
+            "开发中超过{$days}天未变更状态，系统自动流转回公海");
         // 记录活动日志
         $actStmt = $pdo->prepare("INSERT INTO activities (content_zh, content_en, content_id, created_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)");
         $actStmt->execute([
-            "商机【{$opp['name']}】超过7天未变更状态，已自动流转回公海（原负责人: {$opp['owner']}）",
-            "Opportunity [{$opp['name']}] auto-recycled to public pool after 7 days inactive (previous owner: {$opp['owner']})",
-            "Peluang [{$opp['name']}] otomatis dikembalikan ke kolam publik setelah 7 hari tidak aktif (pemilik sebelumnya: {$opp['owner']})"
+            "商机【{$opp['name']}】开发中超过{$days}天未变更状态，已自动流转回公海（原负责人: {$opp['owner']}）",
+            "Opportunity [{$opp['name']}] auto-recycled to public pool after {$days} days in developing status (previous owner: {$opp['owner']})",
+            "Peluang [{$opp['name']}] otomatis dikembalikan ke kolam publik setelah {$days} hari dalam status pengembangan (pemilik sebelumnya: {$opp['owner']})"
         ]);
-        $recycled[] = ['id' => $opp['id'], 'name' => $opp['name'], 'previous_owner' => $opp['owner'], 'previous_status' => $opp['status']];
+        $recycled[] = ['id' => $opp['id'], 'name' => $opp['name'], 'previous_owner' => $opp['owner'], 'days' => $days];
     }
     return $recycled;
 }
@@ -1092,7 +1146,11 @@ function handleGetOpportunities($pdo) {
     $stmt->execute($params);
     $data = $stmt->fetchAll();
 
-    jsonResponse(['success' => true, 'data' => $data, 'total' => $total]);
+    // 返回自动流转配置给前端
+    $recycleDays = intval(getSystemSetting($pdo, 'opp_auto_recycle_days', '7'));
+    $recycleEnabled = getSystemSetting($pdo, 'opp_auto_recycle_enabled', '1') === '1';
+
+    jsonResponse(['success' => true, 'data' => $data, 'total' => $total, 'recycle_days' => $recycleDays, 'recycle_enabled' => $recycleEnabled]);
 }
 
 function handleCreateOpportunity($pdo, $input) {
@@ -1302,8 +1360,8 @@ function handleSaveQuotationItems($pdo, $input) {
         $totalAmount += $amount;
     }
 
-    // Update opportunity total_amount + 重置7天计时器
-    $stmt = $pdo->prepare("UPDATE opportunities SET total_amount=?, updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
+    // Update opportunity total_amount
+    $stmt = $pdo->prepare("UPDATE opportunities SET total_amount=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
     $stmt->execute([$totalAmount, $opportunityId]);
 
     jsonResponse(['success' => true, 'total_amount' => $totalAmount]);
@@ -1655,8 +1713,7 @@ function handleUpdateOpportunityStage($pdo, $input) {
     if (!in_array($stage, $validStages)) {
         jsonResponse(['success' => false, 'errorMessage' => 'Invalid stage. Must be one of: ' . implode(', ', $validStages)], 400);
     }
-    // stage 变化也视为有效操作，重置7天自动流转计时器
-    $stmt = $pdo->prepare("UPDATE opportunities SET stage=?, updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt = $pdo->prepare("UPDATE opportunities SET stage=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
     $stmt->execute([$stage, $id]);
     jsonResponse(['success' => true]);
 }
@@ -1702,9 +1759,6 @@ function handleUploadFile($pdo, $input) {
 
     $stmt = $pdo->prepare("INSERT INTO opportunity_files (opportunity_id, file_type, file_name, file_path, amount, notes) VALUES (?, ?, ?, ?, ?, ?)");
     $stmt->execute([$opportunityId, $fileType, $originalName, $relativePath, $amount, $notes]);
-
-    // 上传文件视为有效操作，重置7天自动流转计时器
-    $pdo->prepare("UPDATE opportunities SET status_changed_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$opportunityId]);
 
     $fileId = (int)$pdo->lastInsertId();
 
@@ -2045,9 +2099,6 @@ function handleCreateOpportunityPayment($pdo, $input) {
         $input['status'] ?? 'pending',
         $input['notes'] ?? '',
     ]);
-
-    // 创建收款记录视为有效操作，重置7天自动流转计时器
-    $pdo->prepare("UPDATE opportunities SET status_changed_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$opportunityId]);
 
     jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
 }
