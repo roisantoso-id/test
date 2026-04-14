@@ -343,7 +343,11 @@ const DeliveryExec: React.FC = () => {
                   <List.Item>
                     <Card size="small" title={d.document_name || d.name || '资料'}>
                       {d.file_path ? (
-                        <a href={`/${d.file_path}`} target="_blank" rel="noreferrer">
+                        <a
+                          href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(d.file_path)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
                           <FileOutlined /> {d.file_name || '下载文件'}
                         </a>
                       ) : d.text_content ? (
@@ -455,7 +459,12 @@ const DeliveryExec: React.FC = () => {
                   renderItem={(f: any) => (
                     <List.Item
                       actions={[
-                        <a key="dl" href={`/${f.path}`} target="_blank" rel="noreferrer">
+                        <a
+                          key="dl"
+                          href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(f.path)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
                           下载
                         </a>,
                         <Popconfirm

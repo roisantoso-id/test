@@ -1458,9 +1458,10 @@ const Opportunities: React.FC = () => {
                                               <a
                                                 key="preview"
                                                 onClick={() => {
-                                                  const url = existing.file_path?.startsWith('http')
-                                                    ? existing.file_path
-                                                    : `/${existing.file_path}`;
+                                                  const fp = existing.file_path || '';
+                                                  const url = fp.startsWith('http')
+                                                    ? fp
+                                                    : `${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(fp)}`;
                                                   window.open(url, '_blank', 'noopener,noreferrer');
                                                 }}
                                               >

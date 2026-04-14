@@ -23,6 +23,7 @@ import {
   Empty,
 } from 'antd';
 import React, { useEffect, useRef, useState } from 'react';
+import { API_BASE_URL } from '@/services/config';
 
 const TEAMS: Record<string, { label: string; color: string }> = {
   visa_team: { label: '签证组', color: 'orange' },
@@ -326,7 +327,12 @@ const Dispatch: React.FC = () => {
                 renderItem={(f: any) => (
                   <List.Item
                     actions={[
-                      <a key="dl" href={`/${f.path}`} target="_blank" rel="noreferrer">
+                      <a
+                        key="dl"
+                        href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(f.path)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
                         下载
                       </a>,
                     ]}

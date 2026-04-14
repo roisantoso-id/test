@@ -85,6 +85,11 @@ class Database {
         try { $pdo->exec("ALTER TABLE products ADD COLUMN commission_rate REAL DEFAULT 0"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE products ADD COLUMN channel_delivery_time TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE products ADD COLUMN delivery_steps TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE products ADD COLUMN collection_mode TEXT DEFAULT 'single'"); } catch (PDOException $e) {}
+        // Quotation items: per-line unit config (applicants list for per_unit, start_month+period_count for periodic)
+        try { $pdo->exec("ALTER TABLE quotation_items ADD COLUMN unit_config TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        // Opportunity documents: group key for per_unit (applicant name/index)
+        try { $pdo->exec("ALTER TABLE opportunity_documents ADD COLUMN unit_key TEXT DEFAULT ''"); } catch (PDOException $e) {}
         // Delivery tasks expansion
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN delivery_steps TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN step_progress TEXT DEFAULT ''"); } catch (PDOException $e) {}
@@ -95,6 +100,14 @@ class Database {
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN assigned_at DATETIME"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN rejection_reason TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN customer_notes TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        // Collection-mode aware fields
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN collection_mode TEXT DEFAULT 'single'"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN unit_key TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN unit_label TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN period_index INTEGER DEFAULT 0"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN period_label TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN period_start DATE"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN scheduled_activate_at DATE"); } catch (PDOException $e) {}
 
         // Customers
         $pdo->exec("CREATE TABLE IF NOT EXISTS customers (

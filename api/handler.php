@@ -2027,7 +2027,11 @@ function handleCreateProduct($pdo, $input) {
             'IDR', $input['status'] ?? 'active', $input['description'] ?? '',
         ]);
     }
-    jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
+    $newId = (int)$pdo->lastInsertId();
+    if (isset($input['collection_mode']) && in_array($input['collection_mode'], ['single','per_unit','periodic'])) {
+        try { $pdo->prepare("UPDATE products SET collection_mode=? WHERE id=?")->execute([$input['collection_mode'], $newId]); } catch (PDOException $e) {}
+    }
+    jsonResponse(['success' => true, 'id' => $newId]);
 }
 
 function handleUpdateProduct($pdo, $input) {
@@ -2056,6 +2060,9 @@ function handleUpdateProduct($pdo, $input) {
             $input['price_idr'] ?? 0, $input['price_cny'] ?? 0, $input['price_idr'] ?? 0,
             $input['status'] ?? '', $input['description'] ?? '', $id,
         ]);
+    }
+    if (isset($input['collection_mode']) && in_array($input['collection_mode'], ['single','per_unit','periodic'])) {
+        try { $pdo->prepare("UPDATE products SET collection_mode=? WHERE id=?")->execute([$input['collection_mode'], $id]); } catch (PDOException $e) {}
     }
     jsonResponse(['success' => true]);
 }
