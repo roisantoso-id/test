@@ -1,9 +1,9 @@
-import { getProducts, saveProduct, seedProducts, importProducts, deleteProduct } from '@/services/api';
+import { getProducts, saveProduct, seedProducts, importProducts, deleteProduct, updateProductDeliverySteps } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormDigit, ProFormTextArea } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
-import { Button, message, Tag, Popconfirm, Upload, Space } from 'antd';
-import { PlusOutlined, ImportOutlined, CloudDownloadOutlined, UploadOutlined } from '@ant-design/icons';
+import { Button, message, Tag, Popconfirm, Upload, Space, Modal, Input, Divider } from 'antd';
+import { PlusOutlined, ImportOutlined, CloudDownloadOutlined, UploadOutlined, OrderedListOutlined, DeleteOutlined, ArrowUpOutlined, ArrowDownOutlined } from '@ant-design/icons';
 import React, { useRef, useState } from 'react';
 
 const fmtPrice = (v: number) => v ? `Rp ${v.toLocaleString()}` : '-';
@@ -60,6 +60,44 @@ const Pricing: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [currentRow, setCurrentRow] = useState<API.Product | undefined>();
   const [importing, setImporting] = useState(false);
+  const [stepsOpen, setStepsOpen] = useState(false);
+  const [stepsRow, setStepsRow] = useState<any>(null);
+  const [stepsDraft, setStepsDraft] = useState<{ title: string; description: string }[]>([]);
+
+  const openStepsEditor = (row: any) => {
+    setStepsRow(row);
+    let arr: any[] = [];
+    try {
+      const raw = row.delivery_steps;
+      if (typeof raw === 'string' && raw.trim()) arr = JSON.parse(raw);
+      else if (Array.isArray(raw)) arr = raw;
+    } catch {}
+    if (!Array.isArray(arr) || arr.length === 0) {
+      arr = [
+        { title: '审核客户资料', description: '' },
+        { title: '提交办理', description: '' },
+        { title: '领取交付件', description: '' },
+      ];
+    }
+    setStepsDraft(arr.map((s: any) => ({ title: s.title || '', description: s.description || '' })));
+    setStepsOpen(true);
+  };
+
+  const saveSteps = async () => {
+    const clean = stepsDraft.filter((s) => s.title.trim());
+    if (clean.length === 0) {
+      message.warning('至少需要一个步骤');
+      return;
+    }
+    const res: any = await updateProductDeliverySteps({ id: stepsRow.id, delivery_steps: clean });
+    if (res.success) {
+      message.success('交付步骤已保存');
+      setStepsOpen(false);
+      actionRef.current?.reload();
+    } else {
+      message.error(res.errorMessage || '保存失败');
+    }
+  };
 
   const columns: ProColumns<API.Product>[] = [
     { title: '编号', dataIndex: 'code', width: 80, fixed: 'left' },
@@ -83,9 +121,10 @@ const Pricing: React.FC = () => {
       valueEnum: { active: { text: '在线', status: 'Success' }, inactive: { text: '停用', status: 'Error' } },
     },
     {
-      title: '操作', valueType: 'option', width: 110, fixed: 'right',
+      title: '操作', valueType: 'option', width: 180, fixed: 'right',
       render: (_, record) => [
         <a key="edit" onClick={() => { setCurrentRow(record); setModalOpen(true); }}>编辑</a>,
+        <a key="steps" onClick={() => openStepsEditor(record)}>交付步骤</a>,
         <Popconfirm key="del" title="确认删除？" onConfirm={async () => {
           await deleteProduct(record.id);
           message.success('已删除');
@@ -247,6 +286,92 @@ const Pricing: React.FC = () => {
         <ProFormTextArea colProps={{ span: 24 }} name="delivery_documents" label="交付资料" />
         <ProFormTextArea colProps={{ span: 24 }} name="description" label="备注" />
       </ModalForm>
+
+      <Modal
+        title={stepsRow ? `交付步骤 - ${stepsRow.name_zh}` : '交付步骤'}
+        open={stepsOpen}
+        onCancel={() => setStepsOpen(false)}
+        onOk={saveSteps}
+        okText="保存步骤"
+        width={680}
+        destroyOnClose
+      >
+        <div style={{ color: '#666', marginBottom: 12, fontSize: 13 }}>
+          <OrderedListOutlined /> 配置该服务的交付执行步骤。交付执行人员将按顺序完成每个步骤。
+        </div>
+        <Divider style={{ margin: '8px 0' }} />
+        {stepsDraft.map((s, idx) => (
+          <div
+            key={idx}
+            style={{
+              padding: 10,
+              background: '#fafafa',
+              border: '1px solid #f0f0f0',
+              borderRadius: 6,
+              marginBottom: 10,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+              <strong style={{ color: '#666' }}>步骤 {idx + 1}</strong>
+              <Input
+                value={s.title}
+                placeholder="步骤标题（如：审核客户资料）"
+                onChange={(e) => {
+                  const n = [...stepsDraft];
+                  n[idx] = { ...n[idx], title: e.target.value };
+                  setStepsDraft(n);
+                }}
+              />
+              <Space.Compact>
+                <Button
+                  size="small"
+                  icon={<ArrowUpOutlined />}
+                  disabled={idx === 0}
+                  onClick={() => {
+                    const n = [...stepsDraft];
+                    [n[idx - 1], n[idx]] = [n[idx], n[idx - 1]];
+                    setStepsDraft(n);
+                  }}
+                />
+                <Button
+                  size="small"
+                  icon={<ArrowDownOutlined />}
+                  disabled={idx === stepsDraft.length - 1}
+                  onClick={() => {
+                    const n = [...stepsDraft];
+                    [n[idx + 1], n[idx]] = [n[idx], n[idx + 1]];
+                    setStepsDraft(n);
+                  }}
+                />
+                <Button
+                  size="small"
+                  danger
+                  icon={<DeleteOutlined />}
+                  onClick={() => setStepsDraft(stepsDraft.filter((_, i) => i !== idx))}
+                />
+              </Space.Compact>
+            </div>
+            <Input.TextArea
+              rows={2}
+              value={s.description}
+              placeholder="步骤说明（选填）"
+              onChange={(e) => {
+                const n = [...stepsDraft];
+                n[idx] = { ...n[idx], description: e.target.value };
+                setStepsDraft(n);
+              }}
+            />
+          </div>
+        ))}
+        <Button
+          type="dashed"
+          block
+          icon={<PlusOutlined />}
+          onClick={() => setStepsDraft([...stepsDraft, { title: '', description: '' }])}
+        >
+          添加步骤
+        </Button>
+      </Modal>
     </>
   );
 };

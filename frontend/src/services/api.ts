@@ -228,7 +228,7 @@ export async function resetUserPassword(data: { id: number; password: string }) 
   return request('', { method: 'POST', params: { action: 'resetPassword' }, data });
 }
 
-// Delivery Tasks
+// Delivery Tasks (legacy + new workflow)
 export async function getDeliveryTasks(params?: any) {
   return request('', { params: { action: 'getDeliveryTasks', ...params } });
 }
@@ -240,6 +240,44 @@ export async function updateDeliveryTask(data: any) {
 }
 export async function deleteDeliveryTask(id: number) {
   return request('', { method: 'POST', params: { action: 'deleteDeliveryTask' }, data: { id } });
+}
+
+// Delivery Workflow (new)
+export async function updateProductDeliverySteps(data: { id: number; delivery_steps: any }) {
+  return request('', { method: 'POST', params: { action: 'updateProductDeliverySteps' }, data });
+}
+export async function confirmStartDelivery(opportunity_id: number) {
+  return request('', { method: 'POST', params: { action: 'confirmStartDelivery' }, data: { opportunity_id } });
+}
+export async function getDispatchTasks(params?: any) {
+  return request('', { params: { action: 'getDispatchTasks', ...params } });
+}
+export async function getMyDeliveryTasks(params?: any) {
+  return request('', { params: { action: 'getMyDeliveryTasks', ...params } });
+}
+export async function getDeliveryTaskDetail(id: number) {
+  return request('', { params: { action: 'getDeliveryTaskDetail', id } });
+}
+export async function assignDeliveryTask(data: { id: number; assigned_to: number; due_date?: string; priority?: string }) {
+  return request('', { method: 'POST', params: { action: 'assignDeliveryTask' }, data });
+}
+export async function startDeliveryTask(id: number) {
+  return request('', { method: 'POST', params: { action: 'startDeliveryTask' }, data: { id } });
+}
+export async function updateDeliveryStep(data: { id: number; index: number; status: string; notes?: string }) {
+  return request('', { method: 'POST', params: { action: 'updateDeliveryStep' }, data });
+}
+export async function deleteDeliveryFile(data: { id: number; file_id: string }) {
+  return request('', { method: 'POST', params: { action: 'deleteDeliveryFile' }, data });
+}
+export async function completeDeliveryTask(id: number) {
+  return request('', { method: 'POST', params: { action: 'completeDeliveryTask' }, data: { id } });
+}
+export async function rejectDeliveryTask(data: { id: number; reason: string }) {
+  return request('', { method: 'POST', params: { action: 'rejectDeliveryTask' }, data });
+}
+export async function getTeamMembers(team: string) {
+  return request('', { params: { action: 'getTeamMembers', team } });
 }
 
 // Opportunity Stage

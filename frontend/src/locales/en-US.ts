@@ -7,7 +7,8 @@ export default {
   'menu.contracts': 'Contracts',
   'menu.pricing': 'Services',
   'menu.channels': 'Channels',
-  'menu.delivery': 'Delivery',
+  'menu.dispatch': 'Dispatch',
+  'menu.deliveryExec': 'My Delivery',
   'menu.settings': 'Settings',
 
   // Login

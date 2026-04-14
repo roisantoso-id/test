@@ -7,7 +7,12 @@ export default function access(initialState: { currentUser?: API.CurrentUser } |
     canAccessDashboard: isAdmin || modules.includes('dashboard'),
     canAccessCustomers: isAdmin || modules.includes('customers'),
     canAccessOpportunities: isAdmin || modules.includes('opportunities'),
+    // Old key kept for backward compat (not used in routes)
     canAccessDelivery: isAdmin || modules.includes('delivery'),
+    // 中控管理（中台负责人）
+    canAccessDispatch: isAdmin || modules.includes('dispatch'),
+    // 交付执行（签证/法务/财税等组成员）
+    canAccessDeliveryExec: isAdmin || modules.includes('delivery_exec'),
     canAccessPricing: isAdmin || modules.includes('pricing'),
     canAccessChannels: isAdmin || modules.includes('channels'),
     canAccessSettings: isAdmin || modules.includes('settings'),

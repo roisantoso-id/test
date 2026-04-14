@@ -84,6 +84,17 @@ class Database {
         try { $pdo->exec("ALTER TABLE products ADD COLUMN sla TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE products ADD COLUMN commission_rate REAL DEFAULT 0"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE products ADD COLUMN channel_delivery_time TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE products ADD COLUMN delivery_steps TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        // Delivery tasks expansion
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN delivery_steps TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN step_progress TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN delivery_files TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN required_delivery_documents TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN started_at DATETIME"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN completed_at DATETIME"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN assigned_at DATETIME"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN rejection_reason TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN customer_notes TEXT DEFAULT ''"); } catch (PDOException $e) {}
 
         // Customers
         $pdo->exec("CREATE TABLE IF NOT EXISTS customers (
@@ -530,19 +541,44 @@ class Database {
         try {
             $count = $pdo->query("SELECT COUNT(*) FROM role_permissions")->fetchColumn();
             if ($count == 0) {
-                $allModules = '["dashboard","customers","opportunities","delivery","pricing","channels","settings"]';
+                $allModules = '["dashboard","customers","opportunities","dispatch","delivery_exec","pricing","channels","settings"]';
                 $defaults = [
                     ['admin', $allModules],
-                    ['sales_manager', '["dashboard","customers","opportunities","delivery","pricing","channels"]'],
+                    ['sales_manager', '["dashboard","customers","opportunities","pricing","channels"]'],
                     ['sales', '["dashboard","customers","opportunities"]'],
-                    ['dispatcher', '["dashboard","opportunities","delivery"]'],
-                    ['visa_team', '["dashboard","delivery"]'],
-                    ['legal_team', '["dashboard","delivery"]'],
-                    ['tax_team', '["dashboard","delivery"]'],
+                    ['dispatcher', '["dashboard","opportunities","dispatch"]'],
+                    ['visa_team', '["dashboard","delivery_exec"]'],
+                    ['legal_team', '["dashboard","delivery_exec"]'],
+                    ['tax_team', '["dashboard","delivery_exec"]'],
                     ['finance_team', '["dashboard","opportunities","pricing"]'],
                 ];
                 $stmt = $pdo->prepare("INSERT INTO role_permissions (role, modules) VALUES (?, ?)");
                 foreach ($defaults as $d) { $stmt->execute($d); }
+            }
+        } catch (PDOException $e) {}
+
+        // Migration: rename 'delivery' module to 'dispatch' / 'delivery_exec' per role
+        try {
+            $rows = $pdo->query("SELECT id, role, modules FROM role_permissions")->fetchAll();
+            foreach ($rows as $r) {
+                $mods = json_decode($r['modules'], true) ?: [];
+                if (!is_array($mods)) continue;
+                if (!in_array('delivery', $mods, true)) continue;
+                $role = $r['role'];
+                // Filter old key
+                $mods = array_values(array_filter($mods, function ($m) { return $m !== 'delivery'; }));
+                // Add new keys based on role
+                if (in_array($role, ['visa_team', 'legal_team', 'tax_team', 'finance_team'], true)) {
+                    if (!in_array('delivery_exec', $mods, true)) $mods[] = 'delivery_exec';
+                } elseif ($role === 'dispatcher') {
+                    if (!in_array('dispatch', $mods, true)) $mods[] = 'dispatch';
+                } elseif ($role === 'admin') {
+                    foreach (['dispatch', 'delivery_exec'] as $k) {
+                        if (!in_array($k, $mods, true)) $mods[] = $k;
+                    }
+                }
+                $upd = $pdo->prepare("UPDATE role_permissions SET modules=? WHERE id=?");
+                $upd->execute([json_encode($mods), $r['id']]);
             }
         } catch (PDOException $e) {}
 

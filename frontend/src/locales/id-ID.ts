@@ -7,7 +7,8 @@ export default {
   'menu.contracts': 'Kontrak',
   'menu.pricing': 'Layanan',
   'menu.channels': 'Saluran',
-  'menu.delivery': 'Pengiriman',
+  'menu.dispatch': 'Pusat Kontrol',
+  'menu.deliveryExec': 'Tugas Saya',
   'menu.settings': 'Pengaturan',
 
   // Login

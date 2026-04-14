@@ -1,0 +1,353 @@
+import {
+  getDispatchTasks,
+  getTeamMembers,
+  assignDeliveryTask,
+  getDeliveryTaskDetail,
+} from '@/services/api';
+import type { ActionType, ProColumns } from '@ant-design/pro-components';
+import { ProTable } from '@ant-design/pro-components';
+import {
+  Tag,
+  Badge,
+  Button,
+  Space,
+  Modal,
+  Form,
+  Select,
+  DatePicker,
+  message,
+  Drawer,
+  Descriptions,
+  List,
+  Typography,
+  Empty,
+} from 'antd';
+import React, { useEffect, useRef, useState } from 'react';
+
+const TEAMS: Record<string, { label: string; color: string }> = {
+  visa_team: { label: '签证组', color: 'orange' },
+  legal_team: { label: '法务组', color: 'geekblue' },
+  tax_team: { label: '财税组', color: 'green' },
+};
+
+const STATUS: Record<string, { label: string; badge: any; color: string }> = {
+  awaiting_assignment: { label: '待分配', badge: 'default', color: 'default' },
+  assigned: { label: '已分配', badge: 'processing', color: 'blue' },
+  in_progress: { label: '进行中', badge: 'warning', color: 'orange' },
+  completed: { label: '已完成', badge: 'success', color: 'green' },
+};
+
+const PRIORITY: Record<string, { label: string; color: string }> = {
+  normal: { label: '普通', color: 'default' },
+  urgent: { label: '紧急', color: 'red' },
+  critical: { label: '非常紧急', color: 'volcano' },
+};
+
+const Dispatch: React.FC = () => {
+  const actionRef = useRef<ActionType>();
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [current, setCurrent] = useState<any>(null);
+  const [members, setMembers] = useState<any[]>([]);
+  const [form] = Form.useForm();
+
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detail, setDetail] = useState<any>(null);
+
+  const openAssign = async (row: any) => {
+    setCurrent(row);
+    form.resetFields();
+    form.setFieldsValue({
+      priority: row.priority || 'normal',
+      due_date: undefined,
+      assigned_to: row.assigned_to || undefined,
+    });
+    const res = await getTeamMembers(row.assigned_team);
+    setMembers(res.data || []);
+    setAssignOpen(true);
+  };
+
+  const openDetail = async (row: any) => {
+    const res = await getDeliveryTaskDetail(row.id);
+    setDetail(res);
+    setDetailOpen(true);
+  };
+
+  const handleAssign = async () => {
+    try {
+      const v = await form.validateFields();
+      const res: any = await assignDeliveryTask({
+        id: current.id,
+        assigned_to: v.assigned_to,
+        due_date: v.due_date ? v.due_date.format('YYYY-MM-DD') : '',
+        priority: v.priority,
+      });
+      if (res.success) {
+        message.success('已分配');
+        setAssignOpen(false);
+        actionRef.current?.reload();
+      } else {
+        message.error(res.errorMessage || '分配失败');
+      }
+    } catch {}
+  };
+
+  const columns: ProColumns[] = [
+    {
+      title: '状态',
+      dataIndex: 'status',
+      width: 100,
+      valueEnum: Object.fromEntries(
+        Object.entries(STATUS).map(([k, v]) => [k, { text: v.label, status: v.badge }]),
+      ),
+      render: (_, r) => {
+        const s = STATUS[r.status] || { label: r.status, badge: 'default' };
+        return <Badge status={s.badge} text={s.label} />;
+      },
+    },
+    {
+      title: '优先级',
+      dataIndex: 'priority',
+      width: 90,
+      render: (_, r) => {
+        const p = PRIORITY[r.priority || 'normal'];
+        return r.priority && r.priority !== 'normal' ? (
+          <Tag color={p.color}>{p.label}</Tag>
+        ) : (
+          <span style={{ color: '#999' }}>普通</span>
+        );
+      },
+    },
+    { title: '商机', dataIndex: 'opportunity_name', ellipsis: true, width: 200 },
+    { title: '客户', dataIndex: 'customer_name', width: 140, ellipsis: true },
+    { title: '服务项目', dataIndex: 'service_name', ellipsis: true, search: false },
+    {
+      title: '执行组',
+      dataIndex: 'assigned_team',
+      width: 100,
+      render: (_, r) => {
+        const t = TEAMS[r.assigned_team];
+        return t ? <Tag color={t.color}>{t.label}</Tag> : <Tag>未知</Tag>;
+      },
+    },
+    {
+      title: '执行人',
+      dataIndex: 'assigned_to_name',
+      width: 110,
+      search: false,
+      render: (_, r) =>
+        r.assigned_to_name || <span style={{ color: '#ccc' }}>未分配</span>,
+    },
+    { title: '截止', dataIndex: 'due_date', width: 110, search: false, render: (_, r) => r.due_date || '-' },
+    { title: '创建时间', dataIndex: 'created_at', width: 160, search: false },
+    {
+      title: '操作',
+      valueType: 'option',
+      width: 150,
+      fixed: 'right',
+      render: (_, r) => [
+        <a key="detail" onClick={() => openDetail(r)}>
+          详情
+        </a>,
+        r.status !== 'completed' ? (
+          <a key="assign" onClick={() => openAssign(r)}>
+            {r.assigned_to ? '改派' : '分配'}
+          </a>
+        ) : null,
+      ],
+    },
+  ];
+
+  const rejectionReason = detail?.data?.rejection_reason;
+  const steps = (() => {
+    try { return JSON.parse(detail?.data?.delivery_steps || '[]'); } catch { return []; }
+  })();
+  const progress = (() => {
+    try { return JSON.parse(detail?.data?.step_progress || '[]'); } catch { return []; }
+  })();
+  const files = (() => {
+    try { return JSON.parse(detail?.data?.delivery_files || '[]'); } catch { return []; }
+  })();
+
+  return (
+    <>
+      <ProTable
+        headerTitle="中控管理 - 交付任务池"
+        actionRef={actionRef}
+        rowKey="id"
+        columns={columns}
+        search={{ labelWidth: 80 }}
+        scroll={{ x: 1400 }}
+        request={async (params) => {
+          const res: any = await getDispatchTasks(params);
+          return { data: res.data || [], total: (res.data || []).length, success: true };
+        }}
+        pagination={{ pageSize: 20 }}
+      />
+
+      <Modal
+        title={current ? `分配任务 - ${current.service_name}` : '分配任务'}
+        open={assignOpen}
+        onCancel={() => setAssignOpen(false)}
+        onOk={handleAssign}
+        okText="确认分配"
+        destroyOnClose
+      >
+        {current && (
+          <div
+            style={{
+              marginBottom: 16,
+              padding: 12,
+              background: '#f5f7fa',
+              borderRadius: 6,
+              fontSize: 13,
+            }}
+          >
+            <div>
+              <strong>{current.opportunity_name}</strong>
+              <span style={{ marginLeft: 12, color: '#666' }}>{current.customer_name}</span>
+            </div>
+            <div style={{ marginTop: 4 }}>
+              <Tag color={TEAMS[current.assigned_team]?.color}>
+                {TEAMS[current.assigned_team]?.label || current.assigned_team}
+              </Tag>
+              <span style={{ color: '#0052D9' }}>{current.service_name}</span>
+            </div>
+            {current.rejection_reason ? (
+              <div style={{ marginTop: 6, color: '#ff4d4f' }}>
+                打回原因：{current.rejection_reason}
+              </div>
+            ) : null}
+          </div>
+        )}
+        <Form form={form} layout="vertical">
+          <Form.Item
+            label="执行人"
+            name="assigned_to"
+            rules={[{ required: true, message: '请选择执行人' }]}
+          >
+            <Select
+              placeholder="选择组内成员"
+              options={members.map((m) => ({ label: `${m.name} (${m.username})`, value: m.id }))}
+              notFoundContent={members.length === 0 ? '该组暂无成员' : undefined}
+            />
+          </Form.Item>
+          <Form.Item label="优先级" name="priority" initialValue="normal">
+            <Select
+              options={Object.entries(PRIORITY).map(([k, v]) => ({ label: v.label, value: k }))}
+            />
+          </Form.Item>
+          <Form.Item label="截止日期" name="due_date">
+            <DatePicker style={{ width: '100%' }} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Drawer
+        title={detail?.data ? `任务详情 - ${detail.data.service_name}` : '任务详情'}
+        open={detailOpen}
+        onClose={() => setDetailOpen(false)}
+        width="60vw"
+      >
+        {detail?.data && (
+          <>
+            <Descriptions column={2} size="small" bordered>
+              <Descriptions.Item label="商机">{detail.data.opportunity_name}</Descriptions.Item>
+              <Descriptions.Item label="客户">{detail.data.customer_name}</Descriptions.Item>
+              <Descriptions.Item label="服务">{detail.data.service_name}</Descriptions.Item>
+              <Descriptions.Item label="执行组">
+                <Tag color={TEAMS[detail.data.assigned_team]?.color}>
+                  {TEAMS[detail.data.assigned_team]?.label || detail.data.assigned_team}
+                </Tag>
+              </Descriptions.Item>
+              <Descriptions.Item label="执行人">
+                {detail.data.assigned_user_name || detail.data.assigned_to_name || '未分配'}
+              </Descriptions.Item>
+              <Descriptions.Item label="状态">
+                <Badge
+                  status={STATUS[detail.data.status]?.badge || 'default'}
+                  text={STATUS[detail.data.status]?.label || detail.data.status}
+                />
+              </Descriptions.Item>
+              {rejectionReason ? (
+                <Descriptions.Item label="打回原因" span={2}>
+                  <span style={{ color: '#ff4d4f' }}>{rejectionReason}</span>
+                </Descriptions.Item>
+              ) : null}
+            </Descriptions>
+
+            <Typography.Title level={5} style={{ marginTop: 24 }}>
+              交付步骤
+            </Typography.Title>
+            {steps.length === 0 ? (
+              <Empty description="未配置交付步骤" />
+            ) : (
+              <List
+                size="small"
+                dataSource={steps}
+                renderItem={(s: any, idx: number) => {
+                  const pr = progress[idx] || {};
+                  const done = pr.status === 'done';
+                  return (
+                    <List.Item>
+                      <List.Item.Meta
+                        title={
+                          <Space>
+                            <Tag color={done ? 'green' : 'default'}>{done ? '已完成' : '未完成'}</Tag>
+                            {s.title}
+                          </Space>
+                        }
+                        description={
+                          <div>
+                            <div>{s.description}</div>
+                            {pr.notes ? <div style={{ color: '#666' }}>备注：{pr.notes}</div> : null}
+                            {pr.completed_at ? (
+                              <div style={{ color: '#999', fontSize: 12 }}>
+                                {pr.completed_by} · {pr.completed_at}
+                              </div>
+                            ) : null}
+                          </div>
+                        }
+                      />
+                    </List.Item>
+                  );
+                }}
+              />
+            )}
+
+            <Typography.Title level={5} style={{ marginTop: 24 }}>
+              交付文件 ({files.length})
+            </Typography.Title>
+            {files.length === 0 ? (
+              <Empty description="暂无交付文件" />
+            ) : (
+              <List
+                size="small"
+                dataSource={files}
+                renderItem={(f: any) => (
+                  <List.Item
+                    actions={[
+                      <a key="dl" href={`/${f.path}`} target="_blank" rel="noreferrer">
+                        下载
+                      </a>,
+                    ]}
+                  >
+                    <List.Item.Meta
+                      title={f.name}
+                      description={
+                        <span style={{ color: '#999', fontSize: 12 }}>
+                          {f.uploaded_at} · {(f.size / 1024).toFixed(1)} KB
+                        </span>
+                      }
+                    />
+                  </List.Item>
+                )}
+              />
+            )}
+          </>
+        )}
+      </Drawer>
+    </>
+  );
+};
+
+export default Dispatch;

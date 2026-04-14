@@ -63,11 +63,18 @@ export default defineConfig({
       access: 'canAccessOpportunities',
     },
     {
-      name: 'delivery',
+      name: 'dispatch',
+      icon: 'DeploymentUnitOutlined',
+      path: '/dispatch',
+      component: './Dispatch',
+      access: 'canAccessDispatch',
+    },
+    {
+      name: 'deliveryExec',
       icon: 'SendOutlined',
-      path: '/delivery',
-      component: './Delivery',
-      access: 'canAccessDelivery',
+      path: '/delivery-exec',
+      component: './DeliveryExec',
+      access: 'canAccessDeliveryExec',
     },
     {
       name: 'pricing',

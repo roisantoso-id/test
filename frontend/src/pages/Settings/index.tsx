@@ -12,7 +12,7 @@ import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFo
 import { Button, message, Popconfirm, Tag, Card, Tabs, Upload, Space, Tooltip, Checkbox, Table as AntTable, Spin, Form, Select, Switch, Descriptions, Divider, Typography } from 'antd';
 import {
   PlusOutlined, UploadOutlined, TeamOutlined, UserOutlined, CrownOutlined,
-  SafetyOutlined, DashboardOutlined, FundOutlined, SendOutlined,
+  SafetyOutlined, DashboardOutlined, FundOutlined, SendOutlined, DeploymentUnitOutlined,
   DollarOutlined, SettingOutlined, ClockCircleOutlined,
   FileTextOutlined, LoginOutlined, CheckCircleOutlined, CloseCircleOutlined,
 } from '@ant-design/icons';
@@ -595,7 +595,8 @@ const moduleList = [
   { key: 'dashboard', label: '仪表盘', icon: <DashboardOutlined /> },
   { key: 'customers', label: '客户管理', icon: <UserOutlined /> },
   { key: 'opportunities', label: '商机管理', icon: <FundOutlined /> },
-  { key: 'delivery', label: '交付管理', icon: <SendOutlined /> },
+  { key: 'dispatch', label: '中控管理', icon: <DeploymentUnitOutlined /> },
+  { key: 'delivery_exec', label: '交付执行', icon: <SendOutlined /> },
   { key: 'pricing', label: '服务定价', icon: <DollarOutlined /> },
   { key: 'channels', label: '渠道管理', icon: <TeamOutlined /> },
   { key: 'settings', label: '系统设置', icon: <SettingOutlined /> },

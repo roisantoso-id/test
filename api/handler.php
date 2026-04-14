@@ -482,6 +482,47 @@ try {
             handleDeleteProduct($pdo, $input);
             break;
 
+        // --- Delivery workflow (new) ---
+        case 'updateProductDeliverySteps':
+            handleUpdateProductDeliverySteps($pdo, $input);
+            break;
+        case 'confirmStartDelivery':
+            handleConfirmStartDelivery($pdo, $input);
+            break;
+        case 'getDispatchTasks':
+            handleGetDispatchTasks($pdo);
+            break;
+        case 'getMyDeliveryTasks':
+            handleGetMyDeliveryTasks($pdo);
+            break;
+        case 'getDeliveryTaskDetail':
+            handleGetDeliveryTaskDetail($pdo);
+            break;
+        case 'assignDeliveryTask':
+            handleAssignDeliveryTask($pdo, $input);
+            break;
+        case 'startDeliveryTask':
+            handleStartDeliveryTask($pdo, $input);
+            break;
+        case 'updateDeliveryStep':
+            handleUpdateDeliveryStep($pdo, $input);
+            break;
+        case 'uploadDeliveryFile':
+            handleUploadDeliveryFile($pdo);
+            break;
+        case 'deleteDeliveryFile':
+            handleDeleteDeliveryFile($pdo, $input);
+            break;
+        case 'completeDeliveryTask':
+            handleCompleteDeliveryTask($pdo, $input);
+            break;
+        case 'rejectDeliveryTask':
+            handleRejectDeliveryTask($pdo, $input);
+            break;
+        case 'getTeamMembers':
+            handleGetTeamMembers($pdo);
+            break;
+
         default:
             jsonResponse(['success' => false, 'errorMessage' => 'Invalid action'], 400);
     }
@@ -3145,4 +3186,420 @@ function handleDeleteSalesTeam($pdo, $input) {
     $stmt->execute([$id]);
 
     jsonResponse(['success' => true]);
+}
+
+// ==================== DELIVERY WORKFLOW ====================
+
+/**
+ * Category → responsible team mapping
+ */
+function categoryToTeam($category) {
+    $map = [
+        '签证' => 'visa_team',
+        '企业服务' => 'legal_team',
+        '资质办理' => 'legal_team',
+        '认证服务' => 'legal_team',
+        '财税服务' => 'tax_team',
+    ];
+    return $map[$category] ?? 'legal_team';
+}
+
+/**
+ * Parse required docs string (JSON or name|type per line) into array
+ */
+function parseRequiredDocsString($raw) {
+    $raw = trim((string)$raw);
+    if (!$raw) return [];
+    $parsed = json_decode($raw, true);
+    if (is_array($parsed)) {
+        $out = [];
+        foreach ($parsed as $d) {
+            if (!is_array($d)) continue;
+            $name = trim((string)($d['name'] ?? ''));
+            if (!$name) continue;
+            $type = ($d['type'] ?? 'file') === 'text' ? 'text' : 'file';
+            $out[] = ['name' => $name, 'type' => $type];
+        }
+        return $out;
+    }
+    $lines = preg_split('/\r?\n/', $raw);
+    $out = [];
+    foreach ($lines as $line) {
+        $parts = explode('|', $line);
+        $name = trim($parts[0] ?? '');
+        if (!$name) continue;
+        $t = strtolower(trim($parts[1] ?? ''));
+        $type = ($t === 'text' || $t === '文本') ? 'text' : 'file';
+        $out[] = ['name' => $name, 'type' => $type];
+    }
+    return $out;
+}
+
+/**
+ * Check if all required_documents for an opportunity are submitted.
+ */
+function allDocsSubmitted($pdo, $opportunityId) {
+    // Get all quotation items with products
+    $stmt = $pdo->prepare("SELECT qi.product_id, p.required_documents FROM quotation_items qi LEFT JOIN products p ON qi.product_id = p.id WHERE qi.opportunity_id = ?");
+    $stmt->execute([$opportunityId]);
+    $items = $stmt->fetchAll();
+
+    if (empty($items)) return ['ok' => false, 'missing' => []];
+
+    // Existing opp docs
+    $dstmt = $pdo->prepare("SELECT * FROM opportunity_documents WHERE opportunity_id = ?");
+    $dstmt->execute([$opportunityId]);
+    $docs = $dstmt->fetchAll();
+
+    $missing = [];
+    foreach ($items as $it) {
+        $pid = (int)$it['product_id'];
+        if (!$pid) continue;
+        $required = parseRequiredDocsString($it['required_documents'] ?? '');
+        foreach ($required as $r) {
+            $found = false;
+            foreach ($docs as $d) {
+                if ((int)$d['product_id'] !== $pid) continue;
+                if ($d['doc_name'] !== $r['name']) continue;
+                if (($d['status'] ?? '') !== 'submitted') continue;
+                // check value
+                if ($r['type'] === 'file' && empty($d['file_path'])) continue;
+                if ($r['type'] === 'text' && trim((string)($d['text_value'] ?? '')) === '') continue;
+                $found = true;
+                break;
+            }
+            if (!$found) {
+                $missing[] = ['product_id' => $pid, 'doc_name' => $r['name'], 'type' => $r['type']];
+            }
+        }
+    }
+    return ['ok' => empty($missing), 'missing' => $missing];
+}
+
+function handleUpdateProductDeliverySteps($pdo, $input) {
+    verifyToken();
+    $id = (int)($input['id'] ?? 0);
+    $steps = $input['delivery_steps'] ?? '';
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    if (is_array($steps)) $steps = json_encode($steps, JSON_UNESCAPED_UNICODE);
+    $stmt = $pdo->prepare("UPDATE products SET delivery_steps=? WHERE id=?");
+    $stmt->execute([$steps, $id]);
+    jsonResponse(['success' => true]);
+}
+
+/**
+ * Called from sales to dispatch delivery tasks. Requires all customer docs submitted.
+ */
+function handleConfirmStartDelivery($pdo, $input) {
+    $userId = verifyToken();
+    $oppId = (int)($input['opportunity_id'] ?? 0);
+    if (!$oppId) jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id required'], 400);
+
+    // Gate: all docs submitted
+    $check = allDocsSubmitted($pdo, $oppId);
+    if (!$check['ok']) {
+        jsonResponse(['success' => false, 'errorMessage' => '客户资料尚未全部提交', 'missing' => $check['missing']], 400);
+    }
+
+    // Fetch opp + quotation items + products
+    $oppStmt = $pdo->prepare("SELECT o.*, c.name as customer_name FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id WHERE o.id = ?");
+    $oppStmt->execute([$oppId]);
+    $opp = $oppStmt->fetch();
+    if (!$opp) jsonResponse(['success' => false, 'errorMessage' => 'Opportunity not found'], 404);
+
+    $itemsStmt = $pdo->prepare("SELECT qi.*, p.category, p.delivery_steps, p.delivery_documents, p.name_zh as product_name_zh FROM quotation_items qi LEFT JOIN products p ON qi.product_id = p.id WHERE qi.opportunity_id = ?");
+    $itemsStmt->execute([$oppId]);
+    $items = $itemsStmt->fetchAll();
+
+    $created = 0;
+    foreach ($items as $it) {
+        if (empty($it['product_id'])) continue;
+        // skip duplicate
+        $dup = $pdo->prepare("SELECT id FROM delivery_tasks WHERE opportunity_id=? AND product_id=?");
+        $dup->execute([$oppId, $it['product_id']]);
+        if ($dup->fetch()) continue;
+
+        $team = categoryToTeam($it['category'] ?? '');
+        $steps = $it['delivery_steps'] ?? '';
+        if (!$steps) {
+            $steps = json_encode([
+                ['title' => '审核客户资料', 'description' => ''],
+                ['title' => '提交办理', 'description' => ''],
+                ['title' => '领取交付件', 'description' => ''],
+            ], JSON_UNESCAPED_UNICODE);
+        } elseif (is_array($steps)) {
+            $steps = json_encode($steps, JSON_UNESCAPED_UNICODE);
+        }
+        // init empty step_progress with same size
+        $stepsDecoded = json_decode($steps, true) ?: [];
+        $progress = [];
+        foreach ($stepsDecoded as $i => $s) {
+            $progress[] = ['index' => $i, 'status' => 'pending', 'notes' => '', 'completed_at' => '', 'completed_by' => ''];
+        }
+
+        $stmt = $pdo->prepare("INSERT INTO delivery_tasks (opportunity_id, opportunity_name, customer_name, product_id, service_name, service_code, assigned_team, status, delivery_steps, step_progress, required_delivery_documents, created_by, assigned_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'awaiting_assignment', ?, ?, ?, ?, NULL)");
+        $stmt->execute([
+            $oppId,
+            $opp['name'] ?? '',
+            $opp['customer_name'] ?? '',
+            $it['product_id'],
+            $it['service_name'] ?? ($it['product_name_zh'] ?? ''),
+            $it['service_code'] ?? '',
+            $team,
+            $steps,
+            json_encode($progress, JSON_UNESCAPED_UNICODE),
+            $it['delivery_documents'] ?? '',
+            $userId,
+        ]);
+        $created++;
+    }
+
+    // Advance opp stage → delivering
+    try { $pdo->prepare("UPDATE opportunities SET status='delivering', updated_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$oppId]); } catch (PDOException $e) {}
+
+    jsonResponse(['success' => true, 'created' => $created]);
+}
+
+function handleGetDispatchTasks($pdo) {
+    verifyToken();
+    $status = $_GET['status'] ?? '';
+    $sql = "SELECT dt.*, u.name as assigned_user_name FROM delivery_tasks dt LEFT JOIN users u ON dt.assigned_to = u.id WHERE 1=1";
+    $params = [];
+    if ($status) { $sql .= " AND dt.status = ?"; $params[] = $status; }
+    $sql .= " ORDER BY CASE dt.status WHEN 'awaiting_assignment' THEN 1 WHEN 'assigned' THEN 2 WHEN 'in_progress' THEN 3 WHEN 'completed' THEN 4 ELSE 9 END, dt.created_at DESC";
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+}
+
+function handleGetMyDeliveryTasks($pdo) {
+    $userId = verifyToken();
+    $status = $_GET['status'] ?? '';
+    $sql = "SELECT dt.* FROM delivery_tasks dt WHERE dt.assigned_to = ?";
+    $params = [$userId];
+    if ($status) { $sql .= " AND dt.status = ?"; $params[] = $status; }
+    $sql .= " ORDER BY CASE dt.status WHEN 'assigned' THEN 1 WHEN 'in_progress' THEN 2 WHEN 'completed' THEN 3 ELSE 9 END, dt.assigned_at DESC";
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+}
+
+function handleGetDeliveryTaskDetail($pdo) {
+    verifyToken();
+    $id = (int)($_GET['id'] ?? 0);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $stmt = $pdo->prepare("SELECT dt.*, u.name as assigned_user_name, o.opp_no FROM delivery_tasks dt LEFT JOIN users u ON dt.assigned_to=u.id LEFT JOIN opportunities o ON dt.opportunity_id=o.id WHERE dt.id = ?");
+    $stmt->execute([$id]);
+    $task = $stmt->fetch();
+    if (!$task) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
+
+    // Attach customer-submitted docs
+    $d = $pdo->prepare("SELECT od.*, p.required_documents FROM opportunity_documents od LEFT JOIN products p ON od.product_id = p.id WHERE od.opportunity_id = ? AND od.product_id = ?");
+    $d->execute([$task['opportunity_id'], $task['product_id']]);
+    $customerDocs = $d->fetchAll();
+
+    // Also resolve product required doc template
+    $p = $pdo->prepare("SELECT required_documents, delivery_documents FROM products WHERE id = ?");
+    $p->execute([$task['product_id']]);
+    $prod = $p->fetch() ?: [];
+
+    jsonResponse([
+        'success' => true,
+        'data' => $task,
+        'customer_docs' => $customerDocs,
+        'required_customer_documents' => $prod['required_documents'] ?? '',
+        'required_delivery_documents' => $prod['delivery_documents'] ?? ($task['required_delivery_documents'] ?? ''),
+    ]);
+}
+
+function handleAssignDeliveryTask($pdo, $input) {
+    $userId = verifyToken();
+    $id = (int)($input['id'] ?? 0);
+    $assignTo = (int)($input['assigned_to'] ?? 0);
+    if (!$id || !$assignTo) jsonResponse(['success' => false, 'errorMessage' => 'id and assigned_to required'], 400);
+
+    // Verify user exists and role matches team
+    $userRow = $pdo->prepare("SELECT id, name, role FROM users WHERE id = ? AND status='active'");
+    $userRow->execute([$assignTo]);
+    $user = $userRow->fetch();
+    if (!$user) jsonResponse(['success' => false, 'errorMessage' => '指派用户无效'], 400);
+
+    $dueDate = $input['due_date'] ?? '';
+    $priority = $input['priority'] ?? 'normal';
+    $stmt = $pdo->prepare("UPDATE delivery_tasks SET assigned_to=?, assigned_to_name=?, status='assigned', assigned_at=CURRENT_TIMESTAMP, due_date=?, priority=?, rejection_reason='', updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt->execute([$assignTo, $user['name'], $dueDate, $priority, $id]);
+    jsonResponse(['success' => true]);
+}
+
+function handleStartDeliveryTask($pdo, $input) {
+    $userId = verifyToken();
+    $id = (int)($input['id'] ?? 0);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $stmt = $pdo->prepare("UPDATE delivery_tasks SET status='in_progress', started_at=COALESCE(started_at, CURRENT_TIMESTAMP), updated_at=CURRENT_TIMESTAMP WHERE id=? AND assigned_to=?");
+    $stmt->execute([$id, $userId]);
+    jsonResponse(['success' => true]);
+}
+
+function handleUpdateDeliveryStep($pdo, $input) {
+    $userId = verifyToken();
+    $id = (int)($input['id'] ?? 0);
+    $index = (int)($input['index'] ?? -1);
+    $status = $input['status'] ?? 'pending';
+    $notes = $input['notes'] ?? '';
+    if (!$id || $index < 0) jsonResponse(['success' => false, 'errorMessage' => 'id and index required'], 400);
+
+    $t = $pdo->prepare("SELECT step_progress, assigned_to, status as task_status FROM delivery_tasks WHERE id = ?");
+    $t->execute([$id]);
+    $row = $t->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
+    if ((int)$row['assigned_to'] !== $userId) jsonResponse(['success' => false, 'errorMessage' => '只能更新自己的任务'], 403);
+
+    $progress = json_decode($row['step_progress'] ?: '[]', true) ?: [];
+    // Get current user name
+    $un = $pdo->prepare("SELECT name FROM users WHERE id = ?");
+    $un->execute([$userId]);
+    $uRow = $un->fetch();
+    $userName = $uRow['name'] ?? '';
+
+    $progress[$index] = [
+        'index' => $index,
+        'status' => $status,
+        'notes' => $notes,
+        'completed_at' => $status === 'done' ? date('Y-m-d H:i:s') : ($progress[$index]['completed_at'] ?? ''),
+        'completed_by' => $status === 'done' ? $userName : ($progress[$index]['completed_by'] ?? ''),
+    ];
+
+    // If task still 'assigned', mark as in_progress on first step update
+    $updateStatus = '';
+    if ($row['task_status'] === 'assigned') {
+        $updateStatus = ", status='in_progress', started_at=COALESCE(started_at, CURRENT_TIMESTAMP)";
+    }
+    $upd = $pdo->prepare("UPDATE delivery_tasks SET step_progress=? $updateStatus, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $upd->execute([json_encode($progress, JSON_UNESCAPED_UNICODE), $id]);
+    jsonResponse(['success' => true]);
+}
+
+function handleUploadDeliveryFile($pdo) {
+    $userId = verifyToken();
+    $id = (int)($_POST['id'] ?? 0);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    if (empty($_FILES['file'])) jsonResponse(['success' => false, 'errorMessage' => 'No file'], 400);
+
+    $t = $pdo->prepare("SELECT assigned_to, delivery_files, opportunity_id FROM delivery_tasks WHERE id = ?");
+    $t->execute([$id]);
+    $row = $t->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
+    if ((int)$row['assigned_to'] !== $userId) jsonResponse(['success' => false, 'errorMessage' => '只能上传自己任务的文件'], 403);
+
+    $file = $_FILES['file'];
+    if ($file['error'] !== UPLOAD_ERR_OK) jsonResponse(['success' => false, 'errorMessage' => 'Upload error'], 400);
+    $maxSize = 30 * 1024 * 1024;
+    if ($file['size'] > $maxSize) jsonResponse(['success' => false, 'errorMessage' => '文件超过 30MB'], 400);
+
+    $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+    $allowed = ['jpg','jpeg','png','gif','webp','pdf','doc','docx','xls','xlsx','zip','rar','heic'];
+    if (!in_array($ext, $allowed, true)) jsonResponse(['success' => false, 'errorMessage' => '不支持的文件类型'], 400);
+
+    $uploadDir = __DIR__ . '/../data/uploads/delivery/' . $row['opportunity_id'];
+    if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
+    $safeName = preg_replace('/[^A-Za-z0-9_\-\.\p{Han}]/u', '_', basename($file['name']));
+    $uniqueName = time() . '_' . mt_rand(1000, 9999) . '_' . $safeName;
+    $fullPath = $uploadDir . '/' . $uniqueName;
+    if (!move_uploaded_file($file['tmp_name'], $fullPath)) jsonResponse(['success' => false, 'errorMessage' => 'Failed to save'], 500);
+
+    $relative = 'data/uploads/delivery/' . $row['opportunity_id'] . '/' . $uniqueName;
+    $tag = $_POST['tag'] ?? '';
+    $list = json_decode($row['delivery_files'] ?: '[]', true) ?: [];
+    $list[] = [
+        'id' => uniqid('df_'),
+        'name' => basename($file['name']),
+        'path' => $relative,
+        'size' => (int)$file['size'],
+        'tag' => $tag,
+        'uploaded_at' => date('Y-m-d H:i:s'),
+        'uploaded_by' => $userId,
+    ];
+    $upd = $pdo->prepare("UPDATE delivery_tasks SET delivery_files=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $upd->execute([json_encode($list, JSON_UNESCAPED_UNICODE), $id]);
+    jsonResponse(['success' => true, 'files' => $list]);
+}
+
+function handleDeleteDeliveryFile($pdo, $input) {
+    $userId = verifyToken();
+    $id = (int)($input['id'] ?? 0);
+    $fileId = $input['file_id'] ?? '';
+    if (!$id || !$fileId) jsonResponse(['success' => false, 'errorMessage' => 'id and file_id required'], 400);
+    $t = $pdo->prepare("SELECT assigned_to, delivery_files FROM delivery_tasks WHERE id = ?");
+    $t->execute([$id]);
+    $row = $t->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
+    if ((int)$row['assigned_to'] !== $userId) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+
+    $list = json_decode($row['delivery_files'] ?: '[]', true) ?: [];
+    $newList = [];
+    foreach ($list as $f) {
+        if (($f['id'] ?? '') === $fileId) {
+            $full = __DIR__ . '/../' . ($f['path'] ?? '');
+            if (is_file($full)) @unlink($full);
+            continue;
+        }
+        $newList[] = $f;
+    }
+    $upd = $pdo->prepare("UPDATE delivery_tasks SET delivery_files=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $upd->execute([json_encode($newList, JSON_UNESCAPED_UNICODE), $id]);
+    jsonResponse(['success' => true, 'files' => $newList]);
+}
+
+function handleCompleteDeliveryTask($pdo, $input) {
+    $userId = verifyToken();
+    $id = (int)($input['id'] ?? 0);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $t = $pdo->prepare("SELECT * FROM delivery_tasks WHERE id = ?");
+    $t->execute([$id]);
+    $row = $t->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
+    if ((int)$row['assigned_to'] !== $userId) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+
+    // validate all steps done
+    $progress = json_decode($row['step_progress'] ?: '[]', true) ?: [];
+    foreach ($progress as $p) {
+        if (($p['status'] ?? '') !== 'done') {
+            jsonResponse(['success' => false, 'errorMessage' => '还有步骤未标记完成'], 400);
+        }
+    }
+    $upd = $pdo->prepare("UPDATE delivery_tasks SET status='completed', completed_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $upd->execute([$id]);
+
+    // If all tasks of this opportunity completed, advance opp status to 'pending_payment' or 'completed'
+    $pend = $pdo->prepare("SELECT COUNT(*) FROM delivery_tasks WHERE opportunity_id=? AND status != 'completed'");
+    $pend->execute([$row['opportunity_id']]);
+    if ((int)$pend->fetchColumn() === 0) {
+        try { $pdo->prepare("UPDATE opportunities SET status='pending_payment', updated_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$row['opportunity_id']]); } catch (PDOException $e) {}
+    }
+    jsonResponse(['success' => true]);
+}
+
+function handleRejectDeliveryTask($pdo, $input) {
+    $userId = verifyToken();
+    $id = (int)($input['id'] ?? 0);
+    $reason = trim((string)($input['reason'] ?? ''));
+    if (!$id || !$reason) jsonResponse(['success' => false, 'errorMessage' => '需要打回原因'], 400);
+    $t = $pdo->prepare("SELECT assigned_to FROM delivery_tasks WHERE id=?");
+    $t->execute([$id]);
+    $row = $t->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
+    if ((int)$row['assigned_to'] !== $userId) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+
+    $upd = $pdo->prepare("UPDATE delivery_tasks SET status='awaiting_assignment', assigned_to=0, assigned_to_name='', rejection_reason=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $upd->execute([$reason, $id]);
+    jsonResponse(['success' => true]);
+}
+
+function handleGetTeamMembers($pdo) {
+    verifyToken();
+    $team = $_GET['team'] ?? '';
+    if (!$team) jsonResponse(['success' => true, 'data' => []]);
+    $stmt = $pdo->prepare("SELECT id, name, username, role FROM users WHERE role = ? AND status='active' ORDER BY name ASC");
+    $stmt->execute([$team]);
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
 }

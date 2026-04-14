@@ -4,7 +4,7 @@ import {
   getOpportunityPayments, createOpportunityPayment, deleteOpportunityPayment,
   getPaymentAccounts, updateOpportunityStage,
   getOpportunityDocuments, saveOpportunityDocument, deleteOpportunityDocument,
-  updateProductDocuments, createDeliveryTasks,
+  updateProductDocuments, createDeliveryTasks, confirmStartDelivery,
   claimOpportunity, transferOpportunity, getSalesUsers, getTransferLogs,
   generateCustomerPortal, getCustomerPortal,
 } from '@/services/api';
@@ -1544,46 +1544,94 @@ const Opportunities: React.FC = () => {
                       );
                     });
                   })()}
-                  <div style={{ marginTop: 24, textAlign: 'center' }}>
-                    <Button
-                      type="primary"
-                      size="large"
-                      onClick={async () => {
-                        if (!quotationItems.length) {
-                          message.warning('暂无报价服务项目');
-                          return;
+                  {(() => {
+                    // Gate: compute missing docs per product
+                    const parseDocs = (raw: string) => {
+                      raw = (raw || '').trim();
+                      if (!raw) return [] as { name: string; type: string }[];
+                      try {
+                        const parsed = JSON.parse(raw);
+                        if (Array.isArray(parsed)) {
+                          return parsed
+                            .map((d: any) => ({ name: String(d.name || ''), type: d.type === 'text' ? 'text' : 'file' }))
+                            .filter((d) => d.name);
                         }
-                        const items = quotationItems
-                          .filter((item) => item.product_id)
-                          .map((item) => ({
-                            product_id: item.product_id,
-                            service_name: item.service_name,
-                            service_code: item.product_code || '',
-                          }));
-                        if (!items.length) {
-                          message.warning('无可分配的服务项目');
-                          return;
-                        }
-                        const res = await createDeliveryTasks({
-                          opportunity_id: currentRow?.id,
-                          opportunity_name: currentRow?.name,
-                          customer_name: currentRow?.customer_name,
-                          items,
-                        });
-                        if (res.success) {
-                          if (res.created > 0) {
-                            message.success(`已生成 ${res.created} 个交付任务`);
-                          } else {
-                            message.info('交付任务已存在，无需重复生成');
-                          }
-                        } else {
-                          message.error(res.errorMessage || '生成失败');
-                        }
-                      }}
-                    >
-                      确认开始交付执行
-                    </Button>
-                  </div>
+                      } catch {}
+                      return raw
+                        .split(/\r?\n/)
+                        .map((line) => {
+                          const [n, t] = line.split('|').map((s) => (s || '').trim());
+                          if (!n) return null as any;
+                          const norm = (t || '').toLowerCase();
+                          const type = norm === 'text' || norm === '文本' ? 'text' : 'file';
+                          return { name: n, type };
+                        })
+                        .filter(Boolean) as { name: string; type: string }[];
+                    };
+                    const missing: string[] = [];
+                    let totalReq = 0, totalDone = 0;
+                    quotationItems.filter((it) => it.product_id).forEach((it) => {
+                      const product = products.find((p) => p.id === it.product_id);
+                      if (!product) return;
+                      const reqs = parseDocs(product.required_documents || '');
+                      const productDocs = oppDocuments.filter((d) => d.product_id === product.id);
+                      totalReq += reqs.length;
+                      reqs.forEach((r) => {
+                        const found = productDocs.find((d) => d.doc_name === r.name && d.status === 'submitted');
+                        if (found) totalDone += 1;
+                        else missing.push(`${it.service_name || product.name_zh} - ${r.name}`);
+                      });
+                    });
+                    const allDone = totalReq > 0 && missing.length === 0;
+                    return (
+                      <div style={{ marginTop: 24, textAlign: 'center' }}>
+                        {!allDone && missing.length > 0 ? (
+                          <div style={{ marginBottom: 12, color: '#ff4d4f', fontSize: 13 }}>
+                            尚有 <strong>{missing.length}</strong> 项客户资料未提交，无法开始交付
+                          </div>
+                        ) : null}
+                        {totalReq === 0 ? (
+                          <div style={{ marginBottom: 12, color: '#faad14', fontSize: 13 }}>
+                            请先为服务项目配置所需资料
+                          </div>
+                        ) : null}
+                        <Button
+                          type="primary"
+                          size="large"
+                          disabled={!allDone}
+                          onClick={async () => {
+                            try {
+                              const res: any = await confirmStartDelivery(currentRow?.id as number);
+                              if (res.success) {
+                                message.success(`已推送 ${res.created} 个交付任务到中控管理`);
+                                loadTabData('documents');
+                              } else {
+                                if (res.missing && res.missing.length) {
+                                  Modal.error({
+                                    title: '客户资料尚未全部提交',
+                                    content: (
+                                      <List
+                                        size="small"
+                                        dataSource={res.missing}
+                                        renderItem={(m: string) => <List.Item>{m}</List.Item>}
+                                      />
+                                    ),
+                                  });
+                                } else {
+                                  message.error(res.errorMessage || '开始交付失败');
+                                }
+                              }
+                            } catch (e: any) {
+                              const body = e?.response?.data;
+                              message.error(body?.errorMessage || e?.message || '开始交付失败');
+                            }
+                          }}
+                        >
+                          确认开始交付执行（{totalDone}/{totalReq}）
+                        </Button>
+                      </div>
+                    );
+                  })()}
                 </div>
           )}
           </>
