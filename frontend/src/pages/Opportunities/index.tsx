@@ -804,13 +804,6 @@ const Opportunities: React.FC = () => {
                               });
                             }}>开票信息</a>
                           )}
-                          <Popconfirm title="确认删除该收据?" onConfirm={async () => {
-                            await deleteOpportunityPayment(p.id);
-                            message.success('已删除');
-                            loadTabData('invoice');
-                          }}>
-                            <a style={{ color: 'red' }}>删除</a>
-                          </Popconfirm>
                         </div>
                         <Descriptions column={3} size="small" style={{ width: '100%' }}>
                           <Descriptions.Item label="付款比例">
