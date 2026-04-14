@@ -530,6 +530,31 @@ class Database {
             }
         } catch (PDOException $e) {}
 
+        // Login Logs (登录日志)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS login_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER DEFAULT 0,
+            username TEXT DEFAULT '',
+            ip TEXT DEFAULT '',
+            user_agent TEXT DEFAULT '',
+            status TEXT DEFAULT 'success',
+            detail TEXT DEFAULT '',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+
+        // Operation Logs (操作日志)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS operation_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER DEFAULT 0,
+            username TEXT DEFAULT '',
+            action TEXT NOT NULL,
+            target_type TEXT DEFAULT '',
+            target_id INTEGER DEFAULT 0,
+            detail TEXT DEFAULT '',
+            ip TEXT DEFAULT '',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+
         // Migration: add status_changed_at to opportunities for auto-recycle tracking
         try {
             $pdo->exec("ALTER TABLE opportunities ADD COLUMN status_changed_at DATETIME DEFAULT CURRENT_TIMESTAMP");

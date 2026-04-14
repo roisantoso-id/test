@@ -237,6 +237,14 @@ try {
             handleSaveSystemSettings($pdo, $input);
             break;
 
+        // --- System Logs ---
+        case 'getLoginLogs':
+            handleGetLoginLogs($pdo);
+            break;
+        case 'getOperationLogs':
+            handleGetOperationLogs($pdo);
+            break;
+
         // --- Dashboard ---
         case 'getDashboard':
             handleGetDashboard($pdo);
@@ -496,6 +504,7 @@ function handleLogin($pdo, $input) {
         file_put_contents($rateLimitFile, json_encode($attempts));
 
         $token = generateToken($user['id']);
+        logLoginAttempt($pdo, (int)$user['id'], $username, 'success', '登录成功');
         jsonResponse([
             'success' => true,
             'token' => $token,
@@ -512,6 +521,7 @@ function handleLogin($pdo, $input) {
         $attempts[] = ['ip' => $ip, 'time' => $now];
         file_put_contents($rateLimitFile, json_encode(array_values($attempts)));
 
+        logLoginAttempt($pdo, 0, $username, 'fail', '用户名或密码错误');
         jsonResponse(['success' => false, 'errorMessage' => 'Invalid username or password'], 401);
     }
 }
@@ -623,6 +633,100 @@ function handleSaveSystemSettings($pdo, $input) {
         }
     }
     jsonResponse(['success' => true]);
+}
+
+// ==================== SYSTEM LOGS ====================
+
+function handleGetLoginLogs($pdo) {
+    verifyToken();
+    $page = max(1, intval($_GET['current'] ?? 1));
+    $pageSize = max(1, min(100, intval($_GET['pageSize'] ?? 20)));
+    $offset = ($page - 1) * $pageSize;
+
+    $where = "1=1";
+    $params = [];
+
+    if (!empty($_GET['username'])) {
+        $where .= " AND username LIKE ?";
+        $params[] = '%' . $_GET['username'] . '%';
+    }
+    if (!empty($_GET['status'])) {
+        $where .= " AND status = ?";
+        $params[] = $_GET['status'];
+    }
+    if (!empty($_GET['ip'])) {
+        $where .= " AND ip LIKE ?";
+        $params[] = '%' . $_GET['ip'] . '%';
+    }
+    if (!empty($_GET['startDate'])) {
+        $where .= " AND created_at >= ?";
+        $params[] = $_GET['startDate'];
+    }
+    if (!empty($_GET['endDate'])) {
+        $where .= " AND created_at <= ?";
+        $params[] = $_GET['endDate'] . ' 23:59:59';
+    }
+
+    try {
+        $countStmt = $pdo->prepare("SELECT COUNT(*) FROM login_logs WHERE $where");
+        $countStmt->execute($params);
+        $total = (int)$countStmt->fetchColumn();
+
+        $dataStmt = $pdo->prepare("SELECT * FROM login_logs WHERE $where ORDER BY created_at DESC LIMIT ? OFFSET ?");
+        $allParams = array_merge($params, [$pageSize, $offset]);
+        $dataStmt->execute($allParams);
+        $data = $dataStmt->fetchAll();
+
+        jsonResponse(['success' => true, 'data' => $data, 'total' => $total]);
+    } catch (PDOException $e) {
+        jsonResponse(['success' => true, 'data' => [], 'total' => 0]);
+    }
+}
+
+function handleGetOperationLogs($pdo) {
+    verifyToken();
+    $page = max(1, intval($_GET['current'] ?? 1));
+    $pageSize = max(1, min(100, intval($_GET['pageSize'] ?? 20)));
+    $offset = ($page - 1) * $pageSize;
+
+    $where = "1=1";
+    $params = [];
+
+    if (!empty($_GET['username'])) {
+        $where .= " AND username LIKE ?";
+        $params[] = '%' . $_GET['username'] . '%';
+    }
+    if (!empty($_GET['action'])) {
+        $where .= " AND action LIKE ?";
+        $params[] = '%' . $_GET['action'] . '%';
+    }
+    if (!empty($_GET['target_type'])) {
+        $where .= " AND target_type = ?";
+        $params[] = $_GET['target_type'];
+    }
+    if (!empty($_GET['startDate'])) {
+        $where .= " AND created_at >= ?";
+        $params[] = $_GET['startDate'];
+    }
+    if (!empty($_GET['endDate'])) {
+        $where .= " AND created_at <= ?";
+        $params[] = $_GET['endDate'] . ' 23:59:59';
+    }
+
+    try {
+        $countStmt = $pdo->prepare("SELECT COUNT(*) FROM operation_logs WHERE $where");
+        $countStmt->execute($params);
+        $total = (int)$countStmt->fetchColumn();
+
+        $dataStmt = $pdo->prepare("SELECT * FROM operation_logs WHERE $where ORDER BY created_at DESC LIMIT ? OFFSET ?");
+        $allParams = array_merge($params, [$pageSize, $offset]);
+        $dataStmt->execute($allParams);
+        $data = $dataStmt->fetchAll();
+
+        jsonResponse(['success' => true, 'data' => $data, 'total' => $total]);
+    } catch (PDOException $e) {
+        jsonResponse(['success' => true, 'data' => [], 'total' => 0]);
+    }
 }
 
 // ==================== DASHBOARD ====================
@@ -789,6 +893,9 @@ function handleCreateCustomer($pdo, $input) {
     $stmt->execute([$id]);
     $customer = $stmt->fetch();
 
+    $user = getCurrentUserInfo($pdo);
+    if ($user) logOperation($pdo, $user['id'], $user['name'], '新建客户', 'customer', $id, $input['name'] ?? '');
+
     jsonResponse(['success' => true, 'id' => $id, 'data' => $customer]);
 }
 
@@ -896,6 +1003,8 @@ function handleUpdateCustomer($pdo, $input) {
         $input['notes'] ?? '',
         $id,
     ]);
+    $user = getCurrentUserInfo($pdo);
+    if ($user) logOperation($pdo, $user['id'], $user['name'], '编辑客户', 'customer', $id, $input['name'] ?? '');
     jsonResponse(['success' => true]);
 }
 
@@ -904,10 +1013,16 @@ function handleDeleteCustomer($pdo, $input) {
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
+    // Get name before deleting
+    $nameStmt = $pdo->prepare("SELECT name FROM customers WHERE id = ?");
+    $nameStmt->execute([$id]);
+    $nameRow = $nameStmt->fetch();
     $pdo->exec("PRAGMA foreign_keys = OFF");
     $stmt = $pdo->prepare("DELETE FROM customers WHERE id = ?");
     $stmt->execute([$id]);
     $pdo->exec("PRAGMA foreign_keys = ON");
+    $user = getCurrentUserInfo($pdo);
+    if ($user) logOperation($pdo, $user['id'], $user['name'], '删除客户', 'customer', $id, $nameRow['name'] ?? '');
     jsonResponse(['success' => true]);
 }
 
@@ -981,7 +1096,10 @@ function handleCreateLead($pdo, $input) {
         $input['notes'] ?? '',
         $input['requirement'] ?? '',
     ]);
-    jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
+    $newLeadId = (int)$pdo->lastInsertId();
+    $user = getCurrentUserInfo($pdo);
+    if ($user) logOperation($pdo, $user['id'], $user['name'], '新建线索', 'lead', $newLeadId, $input['name'] ?? '');
+    jsonResponse(['success' => true, 'id' => $newLeadId]);
 }
 
 function handleUpdateLead($pdo, $input) {
@@ -1004,6 +1122,8 @@ function handleUpdateLead($pdo, $input) {
         $input['requirement'] ?? '',
         $id,
     ]);
+    $user = getCurrentUserInfo($pdo);
+    if ($user) logOperation($pdo, $user['id'], $user['name'], '编辑线索', 'lead', $id, $input['name'] ?? '');
     jsonResponse(['success' => true]);
 }
 
@@ -1012,8 +1132,13 @@ function handleDeleteLead($pdo, $input) {
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
+    $nameStmt = $pdo->prepare("SELECT name FROM leads WHERE id = ?");
+    $nameStmt->execute([$id]);
+    $nameRow = $nameStmt->fetch();
     $stmt = $pdo->prepare("DELETE FROM leads WHERE id = ?");
     $stmt->execute([$id]);
+    $user = getCurrentUserInfo($pdo);
+    if ($user) logOperation($pdo, $user['id'], $user['name'], '删除线索', 'lead', $id, $nameRow['name'] ?? '');
     jsonResponse(['success' => true]);
 }
 
@@ -1111,6 +1236,41 @@ function getSystemSetting($pdo, $key, $default = '') {
         return $row ? $row['setting_value'] : $default;
     } catch (PDOException $e) {
         return $default;
+    }
+}
+
+// ==================== LOGGING HELPERS ====================
+
+function logLoginAttempt($pdo, $userId, $username, $status, $detail = '') {
+    try {
+        $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+        $ua = $_SERVER['HTTP_USER_AGENT'] ?? '';
+        $stmt = $pdo->prepare("INSERT INTO login_logs (user_id, username, ip, user_agent, status, detail) VALUES (?, ?, ?, ?, ?, ?)");
+        $stmt->execute([$userId, $username, $ip, $ua, $status, $detail]);
+    } catch (PDOException $e) {
+        // Silently fail - logging should not break the main flow
+    }
+}
+
+function logOperation($pdo, $userId, $username, $action, $targetType = '', $targetId = 0, $detail = '') {
+    try {
+        $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+        $stmt = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        $stmt->execute([$userId, $username, $action, $targetType, $targetId, $detail, $ip]);
+    } catch (PDOException $e) {
+        // Silently fail
+    }
+}
+
+function getCurrentUserInfo($pdo) {
+    $userId = verifyToken();
+    if (!$userId) return null;
+    try {
+        $stmt = $pdo->prepare("SELECT id, username, name FROM users WHERE id = ?");
+        $stmt->execute([$userId]);
+        return $stmt->fetch();
+    } catch (PDOException $e) {
+        return null;
     }
 }
 
@@ -1230,7 +1390,10 @@ function handleCreateOpportunity($pdo, $input) {
         $input['notes'] ?? '',
         $pool,
     ]);
-    jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
+    $newId = (int)$pdo->lastInsertId();
+    $user = getCurrentUserInfo($pdo);
+    if ($user) logOperation($pdo, $user['id'], $user['name'], '新建商机', 'opportunity', $newId, $input['name'] ?? '');
+    jsonResponse(['success' => true, 'id' => $newId]);
 }
 
 function handleUpdateOpportunity($pdo, $input) {
@@ -1284,6 +1447,8 @@ function handleUpdateOpportunity($pdo, $input) {
         $merged['pool'],
         $id,
     ]);
+    $user = getCurrentUserInfo($pdo);
+    if ($user) logOperation($pdo, $user['id'], $user['name'], '编辑商机', 'opportunity', $id, $merged['name'] ?? '');
     jsonResponse(['success' => true]);
 }
 
@@ -2321,7 +2486,10 @@ function handleCreateUser($pdo, $input) {
         intval($input['team_id'] ?? 0),
     ]);
 
-    jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
+    $newUserId = (int)$pdo->lastInsertId();
+    $user = getCurrentUserInfo($pdo);
+    if ($user) logOperation($pdo, $user['id'], $user['name'], '新建用户', 'user', $newUserId, $name . ' (' . $role . ')');
+    jsonResponse(['success' => true, 'id' => $newUserId]);
 }
 
 function handleUpdateUser($pdo, $input) {
@@ -2353,6 +2521,8 @@ function handleUpdateUser($pdo, $input) {
         $id,
     ]);
 
+    $user = getCurrentUserInfo($pdo);
+    if ($user) logOperation($pdo, $user['id'], $user['name'], '编辑用户', 'user', $id, ($input['name'] ?? '') . ' (' . ($input['role'] ?? '') . ')');
     jsonResponse(['success' => true]);
 }
 
@@ -2368,9 +2538,16 @@ function handleDeleteUser($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => '不能删除自己的账户'], 400);
     }
 
+    // Get name before deleting
+    $nameStmt = $pdo->prepare("SELECT name, username FROM users WHERE id = ?");
+    $nameStmt->execute([$id]);
+    $nameRow = $nameStmt->fetch();
+
     $stmt = $pdo->prepare("DELETE FROM users WHERE id = ?");
     $stmt->execute([$id]);
 
+    $user = getCurrentUserInfo($pdo);
+    if ($user) logOperation($pdo, $user['id'], $user['name'], '删除用户', 'user', $id, ($nameRow['name'] ?? '') . ' (' . ($nameRow['username'] ?? '') . ')');
     jsonResponse(['success' => true]);
 }
 

@@ -4,6 +4,7 @@ import { LoginForm, ProFormText } from '@ant-design/pro-components';
 import { useModel, useIntl, history } from '@umijs/max';
 import { message } from 'antd';
 import SliderCaptcha from '@/components/SliderCaptcha';
+import type { FormInstance } from 'antd';
 import React, { useEffect, useRef, useState } from 'react';
 
 /** Animated tech background using Canvas */
@@ -114,15 +115,27 @@ const Login: React.FC = () => {
   const { setInitialState } = useModel('@@initialState');
   const intl = useIntl();
   const [captchaVerified, setCaptchaVerified] = useState(false);
+  const captchaVerifiedRef = useRef(false);
   const [captchaResetKey, setCaptchaResetKey] = useState(0);
+  const formRef = useRef<FormInstance>();
 
   const resetCaptcha = () => {
     setCaptchaVerified(false);
+    captchaVerifiedRef.current = false;
     setCaptchaResetKey((k) => k + 1);
   };
 
+  const handleCaptchaSuccess = () => {
+    setCaptchaVerified(true);
+    captchaVerifiedRef.current = true;
+    // Auto-submit form after captcha verification
+    setTimeout(() => {
+      formRef.current?.submit();
+    }, 300);
+  };
+
   const handleSubmit = async (values: API.LoginParams) => {
-    if (!captchaVerified) {
+    if (!captchaVerifiedRef.current) {
       message.warning('请先完成滑块验证');
       return;
     }
@@ -308,6 +321,7 @@ const Login: React.FC = () => {
           </div>
 
           <LoginForm
+            formRef={formRef}
             title=""
             subTitle=""
             onFinish={handleSubmit}
@@ -371,7 +385,7 @@ const Login: React.FC = () => {
             />
             <div style={{ marginTop: 8, display: 'flex', justifyContent: 'center' }}>
               <SliderCaptcha
-                onSuccess={() => setCaptchaVerified(true)}
+                onSuccess={handleCaptchaSuccess}
                 onReset={() => setCaptchaVerified(false)}
                 resetKey={captchaResetKey}
               />

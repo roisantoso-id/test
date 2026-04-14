@@ -255,3 +255,11 @@ export async function getSystemSettings() {
 export async function saveSystemSettings(settings: { setting_key: string; setting_value: string }[]) {
   return request('', { method: 'POST', params: { action: 'saveSystemSettings' }, data: { settings } });
 }
+
+// System Logs
+export async function getLoginLogs(params?: any) {
+  return request('', { params: { action: 'getLoginLogs', ...params } });
+}
+export async function getOperationLogs(params?: any) {
+  return request('', { params: { action: 'getOperationLogs', ...params } });
+}

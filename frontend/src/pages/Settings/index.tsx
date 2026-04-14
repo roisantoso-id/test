@@ -5,6 +5,7 @@ import {
   getSalesTeams, saveSalesTeam, deleteSalesTeam,
   getRolePermissions, saveRolePermissions,
   getSystemSettings, saveSystemSettings,
+  getLoginLogs, getOperationLogs,
 } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDigit, ProFormDependency } from '@ant-design/pro-components';
@@ -13,6 +14,7 @@ import {
   PlusOutlined, UploadOutlined, TeamOutlined, UserOutlined, CrownOutlined,
   SafetyOutlined, DashboardOutlined, FundOutlined, SendOutlined,
   DollarOutlined, SettingOutlined, ClockCircleOutlined,
+  FileTextOutlined, LoginOutlined, CheckCircleOutlined, CloseCircleOutlined,
 } from '@ant-design/icons';
 import { API_BASE_URL } from '@/services/config';
 import React, { useEffect, useRef, useState } from 'react';
@@ -810,6 +812,142 @@ const SalesConfigTab: React.FC = () => {
   );
 };
 
+// ==================== 系统日志 ====================
+
+const actionLabelMap: Record<string, { label: string; color: string }> = {
+  '新建客户': { label: '新建客户', color: 'green' },
+  '编辑客户': { label: '编辑客户', color: 'blue' },
+  '删除客户': { label: '删除客户', color: 'red' },
+  '新建线索': { label: '新建线索', color: 'green' },
+  '编辑线索': { label: '编辑线索', color: 'blue' },
+  '删除线索': { label: '删除线索', color: 'red' },
+  '新建商机': { label: '新建商机', color: 'green' },
+  '编辑商机': { label: '编辑商机', color: 'blue' },
+  '新建用户': { label: '新建用户', color: 'green' },
+  '编辑用户': { label: '编辑用户', color: 'blue' },
+  '删除用户': { label: '删除用户', color: 'red' },
+};
+
+const targetTypeMap: Record<string, string> = {
+  customer: '客户',
+  lead: '线索',
+  opportunity: '商机',
+  user: '用户',
+  contract: '合同',
+  channel: '渠道',
+};
+
+const LoginLogsSubTab: React.FC = () => {
+  const actionRef = useRef<ActionType>();
+  const columns: ProColumns[] = [
+    { title: 'ID', dataIndex: 'id', width: 60, search: false },
+    { title: '用户名', dataIndex: 'username', width: 120 },
+    {
+      title: '状态', dataIndex: 'status', width: 90,
+      render: (_, record: any) => record.status === 'success'
+        ? <Tag icon={<CheckCircleOutlined />} color="success">成功</Tag>
+        : <Tag icon={<CloseCircleOutlined />} color="error">失败</Tag>,
+      valueEnum: { success: { text: '成功' }, fail: { text: '失败' } },
+    },
+    { title: 'IP地址', dataIndex: 'ip', width: 140 },
+    { title: '详情', dataIndex: 'detail', ellipsis: true, search: false },
+    {
+      title: '浏览器', dataIndex: 'user_agent', ellipsis: true, search: false, width: 200,
+      render: (_, record: any) => {
+        const ua = record.user_agent || '';
+        // Extract browser name simply
+        if (ua.includes('Chrome')) return 'Chrome';
+        if (ua.includes('Firefox')) return 'Firefox';
+        if (ua.includes('Safari')) return 'Safari';
+        if (ua.includes('Edge')) return 'Edge';
+        return ua.substring(0, 50);
+      },
+    },
+    { title: '时间', dataIndex: 'created_at', width: 170, valueType: 'dateTime', search: false },
+    {
+      title: '日期范围', dataIndex: 'dateRange', valueType: 'dateRange', hideInTable: true,
+      search: { transform: (value: any) => ({ startDate: value[0], endDate: value[1] }) },
+    },
+  ];
+
+  return (
+    <ProTable
+      actionRef={actionRef}
+      rowKey="id"
+      columns={columns}
+      search={{ labelWidth: 100, defaultCollapsed: false }}
+      request={async (params) => {
+        const res = await getLoginLogs(params);
+        return { data: res.data || [], total: res.total || 0, success: true };
+      }}
+      pagination={{ defaultPageSize: 20, showSizeChanger: true }}
+    />
+  );
+};
+
+const OperationLogsSubTab: React.FC = () => {
+  const actionRef = useRef<ActionType>();
+  const columns: ProColumns[] = [
+    { title: 'ID', dataIndex: 'id', width: 60, search: false },
+    { title: '操作人', dataIndex: 'username', width: 100 },
+    {
+      title: '操作', dataIndex: 'action', width: 120,
+      render: (_, record: any) => {
+        const info = actionLabelMap[record.action];
+        return info ? <Tag color={info.color}>{info.label}</Tag> : <Tag>{record.action}</Tag>;
+      },
+    },
+    {
+      title: '对象类型', dataIndex: 'target_type', width: 90, search: false,
+      render: (_, record: any) => targetTypeMap[record.target_type] || record.target_type || '-',
+    },
+    { title: '对象ID', dataIndex: 'target_id', width: 70, search: false },
+    { title: '详情', dataIndex: 'detail', ellipsis: true, search: false },
+    { title: 'IP地址', dataIndex: 'ip', width: 140, search: false },
+    { title: '时间', dataIndex: 'created_at', width: 170, valueType: 'dateTime', search: false },
+    {
+      title: '日期范围', dataIndex: 'dateRange', valueType: 'dateRange', hideInTable: true,
+      search: { transform: (value: any) => ({ startDate: value[0], endDate: value[1] }) },
+    },
+  ];
+
+  return (
+    <ProTable
+      actionRef={actionRef}
+      rowKey="id"
+      columns={columns}
+      search={{ labelWidth: 100, defaultCollapsed: false }}
+      request={async (params) => {
+        const res = await getOperationLogs(params);
+        return { data: res.data || [], total: res.total || 0, success: true };
+      }}
+      pagination={{ defaultPageSize: 20, showSizeChanger: true }}
+    />
+  );
+};
+
+const SystemLogsTab: React.FC = () => {
+  return (
+    <Tabs
+      defaultActiveKey="login"
+      type="line"
+      size="small"
+      items={[
+        {
+          key: 'login',
+          label: <span><LoginOutlined style={{ marginRight: 4 }} />登录日志</span>,
+          children: <LoginLogsSubTab />,
+        },
+        {
+          key: 'operation',
+          label: <span><FileTextOutlined style={{ marginRight: 4 }} />操作日志</span>,
+          children: <OperationLogsSubTab />,
+        },
+      ]}
+    />
+  );
+};
+
 // ==================== 主页面 ====================
 const Settings: React.FC = () => {
   return (
@@ -823,6 +961,7 @@ const Settings: React.FC = () => {
           { key: 'permissions', label: '权限配置', children: <RolePermissionTab /> },
           { key: 'payment', label: '收款账户', children: <PaymentAccountTab /> },
           { key: 'source', label: '客户来源', children: <CustomerSourceTab /> },
+          { key: 'logs', label: '系统日志', children: <SystemLogsTab /> },
         ]}
       />
     </Card>
