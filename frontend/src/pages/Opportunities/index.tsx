@@ -456,6 +456,27 @@ const Opportunities: React.FC = () => {
       search: false,
     },
     {
+      title: '自动流转',
+      dataIndex: 'status_changed_at',
+      width: 120,
+      search: false,
+      hideInTable: poolTab === 'public',
+      render: (_, record) => {
+        if (record.pool === 'public' || record.status === 'completed') return '-';
+        if (!record.status_changed_at) return '-';
+        const changedAt = new Date(record.status_changed_at.replace(' ', 'T'));
+        const now = new Date();
+        const diffMs = 7 * 24 * 60 * 60 * 1000 - (now.getTime() - changedAt.getTime());
+        if (diffMs <= 0) return <Tag color="red">即将流转</Tag>;
+        const daysLeft = Math.ceil(diffMs / (24 * 60 * 60 * 1000));
+        const hoursLeft = Math.ceil(diffMs / (60 * 60 * 1000));
+        if (daysLeft <= 2) {
+          return <Tag color="orange" icon={<ClockCircleOutlined />}>{hoursLeft < 24 ? `${hoursLeft}h` : `${daysLeft}天`}</Tag>;
+        }
+        return <Tag color="blue">{daysLeft}天</Tag>;
+      },
+    },
+    {
       title: '操作',
       valueType: 'option',
       width: 220,
@@ -491,8 +512,8 @@ const Opportunities: React.FC = () => {
                   renderItem={(log: any) => (
                     <List.Item>
                       <div>
-                        <Tag color={log.action === 'claim' ? 'green' : log.action === 'release' ? 'orange' : 'blue'}>
-                          {log.action === 'claim' ? '认领' : log.action === 'release' ? '退回公海' : '转移'}
+                        <Tag color={log.action === 'claim' ? 'green' : log.action === 'release' ? 'orange' : log.action === 'auto_recycle' ? 'red' : 'blue'}>
+                          {log.action === 'claim' ? '认领' : log.action === 'release' ? '退回公海' : log.action === 'auto_recycle' ? '⏰ 自动流转' : '转移'}
                         </Tag>
                         <span>{log.notes}</span>
                         <span style={{ color: '#999', marginLeft: 8, fontSize: 12 }}>

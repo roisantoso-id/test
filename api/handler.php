@@ -291,6 +291,9 @@ try {
         case 'getTransferLogs':
             handleGetTransferLogs($pdo);
             break;
+        case 'autoRecycleOpportunities':
+            handleAutoRecycleOpportunities($pdo);
+            break;
         case 'getQuotationItems':
             handleGetQuotationItems($pdo);
             break;
@@ -942,7 +945,7 @@ function handleConvertToOpportunity($pdo, $input) {
     }
 
     // Create opportunity from lead
-    $stmt = $pdo->prepare("INSERT INTO opportunities (lead_id, customer_id, name, contact_person, phone, requirement, status, owner, notes) VALUES (?, ?, ?, ?, ?, ?, 'quoting', ?, ?)");
+    $stmt = $pdo->prepare("INSERT INTO opportunities (lead_id, customer_id, name, contact_person, phone, requirement, status, owner, notes, pool, status_changed_at) VALUES (?, ?, ?, ?, ?, ?, 'developing', ?, ?, 'private', CURRENT_TIMESTAMP)");
     $stmt->execute([
         $leadId,
         $lead['customer_id'] ?? null,
@@ -964,9 +967,41 @@ function handleConvertToOpportunity($pdo, $input) {
 
 // ==================== OPPORTUNITIES ====================
 
+function autoRecycleOpportunities($pdo) {
+    // 自动流转回公海规则:
+    // 1. 私海中的商机，status_changed_at 超过7天没变化的
+    // 2. 已完结(completed)的商机不参与自动流转
+    // 3. 流转后记录日志
+    $stmt = $pdo->query("SELECT id, name, owner, pool, status, status_changed_at FROM opportunities WHERE pool='private' AND status != 'completed' AND status_changed_at <= datetime('now', '-7 days')");
+    $recycled = [];
+    while ($opp = $stmt->fetch()) {
+        // 流转回公海
+        $upd = $pdo->prepare("UPDATE opportunities SET pool='public', owner='', status='developing', updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
+        $upd->execute([$opp['id']]);
+        // 记录流转日志
+        logTransfer($pdo, $opp['id'], 'auto_recycle', $opp['owner'], '', 'private', 'public', 'system',
+            "超过7天未变更状态(当时状态:{$opp['status']})，系统自动流转回公海");
+        // 记录活动日志
+        $actStmt = $pdo->prepare("INSERT INTO activities (content_zh, content_en, content_id, created_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)");
+        $actStmt->execute([
+            "商机【{$opp['name']}】超过7天未变更状态，已自动流转回公海（原负责人: {$opp['owner']}）",
+            "Opportunity [{$opp['name']}] auto-recycled to public pool after 7 days inactive (previous owner: {$opp['owner']})",
+            "Peluang [{$opp['name']}] otomatis dikembalikan ke kolam publik setelah 7 hari tidak aktif (pemilik sebelumnya: {$opp['owner']})"
+        ]);
+        $recycled[] = ['id' => $opp['id'], 'name' => $opp['name'], 'previous_owner' => $opp['owner'], 'previous_status' => $opp['status']];
+    }
+    return $recycled;
+}
+
+function handleAutoRecycleOpportunities($pdo) {
+    // 可以通过 cron 调用: curl https://os.bantuqifu.com/api/handler.php?action=autoRecycleOpportunities
+    $recycled = autoRecycleOpportunities($pdo);
+    jsonResponse(['success' => true, 'recycled_count' => count($recycled), 'recycled' => $recycled]);
+}
+
 function handleGetOpportunities($pdo) {
-    // 自动掉公海: 开发中超过7天 → pool='public'
-    $pdo->exec("UPDATE opportunities SET pool='public' WHERE pool='private' AND status='developing' AND created_at <= datetime('now', '-7 days')");
+    // 每次查询时也顺便检查自动流转（确保即使没有 cron 也能工作）
+    autoRecycleOpportunities($pdo);
 
     $current = max(1, (int)($_GET['current'] ?? 1));
     $pageSize = max(1, min(100, (int)($_GET['pageSize'] ?? 10)));
@@ -1015,7 +1050,7 @@ function handleCreateOpportunity($pdo, $input) {
         $pool = $input['pool'];
     }
 
-    $stmt = $pdo->prepare("INSERT INTO opportunities (lead_id, customer_id, name, contact_person, phone, requirement, status, currency, total_amount, owner, notes, pool) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt = $pdo->prepare("INSERT INTO opportunities (lead_id, customer_id, name, contact_person, phone, requirement, status, currency, total_amount, owner, notes, pool, status_changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)");
     $stmt->execute([
         $input['lead_id'] ?? null,
         $input['customer_id'] ?? null,
@@ -1062,7 +1097,13 @@ function handleUpdateOpportunity($pdo, $input) {
         $totalAmount = array_key_exists('total_amount', $input) ? $input['total_amount'] : $old['total_amount'];
     }
 
-    $stmt = $pdo->prepare("UPDATE opportunities SET lead_id=?, customer_id=?, name=?, contact_person=?, phone=?, requirement=?, status=?, currency=?, total_amount=?, owner=?, notes=?, pool=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    // 检查状态是否发生变化，如果变化则更新 status_changed_at
+    $statusChanged = ($merged['status'] !== $old['status']);
+    if ($statusChanged) {
+        $stmt = $pdo->prepare("UPDATE opportunities SET lead_id=?, customer_id=?, name=?, contact_person=?, phone=?, requirement=?, status=?, currency=?, total_amount=?, owner=?, notes=?, pool=?, updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
+    } else {
+        $stmt = $pdo->prepare("UPDATE opportunities SET lead_id=?, customer_id=?, name=?, contact_person=?, phone=?, requirement=?, status=?, currency=?, total_amount=?, owner=?, notes=?, pool=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    }
     $stmt->execute([
         $merged['lead_id'],
         $merged['customer_id'],
@@ -1108,7 +1149,7 @@ function handleClaimOpportunity($pdo, $input) {
     if ($opp['status'] !== 'developing') {
         jsonResponse(['success' => false, 'errorMessage' => '只有开发中的商机可以认领'], 400);
     }
-    $stmt = $pdo->prepare("UPDATE opportunities SET pool='private', owner=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt = $pdo->prepare("UPDATE opportunities SET pool='private', owner=?, updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
     $stmt->execute([$currentUserName, $id]);
     logTransfer($pdo, $id, 'claim', $opp['owner'] ?? '', $currentUserName, 'public', 'private', $currentUserName, '从公海认领');
     jsonResponse(['success' => true]);
@@ -1134,15 +1175,15 @@ function handleTransferOpportunity($pdo, $input) {
 
     if ($toPool === 'public') {
         // 退回公海
-        $stmt = $pdo->prepare("UPDATE opportunities SET pool='public', owner='', updated_at=CURRENT_TIMESTAMP WHERE id=?");
+        $stmt = $pdo->prepare("UPDATE opportunities SET pool='public', owner='', updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
         $stmt->execute([$id]);
         logTransfer($pdo, $id, 'release', $opp['owner'] ?? '', '', $opp['pool'] ?? 'private', 'public', $currentUserName, '退回公海');
     } else {
-        // 转移给指定人
+        // 转移给指定人 — 重置7天计时器
         if (!$newOwner) {
             jsonResponse(['success' => false, 'errorMessage' => '请选择转移目标'], 400);
         }
-        $stmt = $pdo->prepare("UPDATE opportunities SET owner=?, pool='private', updated_at=CURRENT_TIMESTAMP WHERE id=?");
+        $stmt = $pdo->prepare("UPDATE opportunities SET owner=?, pool='private', updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
         $stmt->execute([$newOwner, $id]);
         logTransfer($pdo, $id, 'transfer', $opp['owner'] ?? '', $newOwner, $opp['pool'] ?? 'private', 'private', $currentUserName, "转移给{$newOwner}");
     }
@@ -1207,8 +1248,8 @@ function handleSaveQuotationItems($pdo, $input) {
         $totalAmount += $amount;
     }
 
-    // Update opportunity total_amount
-    $stmt = $pdo->prepare("UPDATE opportunities SET total_amount=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    // Update opportunity total_amount + 重置7天计时器
+    $stmt = $pdo->prepare("UPDATE opportunities SET total_amount=?, updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
     $stmt->execute([$totalAmount, $opportunityId]);
 
     jsonResponse(['success' => true, 'total_amount' => $totalAmount]);
@@ -1560,7 +1601,8 @@ function handleUpdateOpportunityStage($pdo, $input) {
     if (!in_array($stage, $validStages)) {
         jsonResponse(['success' => false, 'errorMessage' => 'Invalid stage. Must be one of: ' . implode(', ', $validStages)], 400);
     }
-    $stmt = $pdo->prepare("UPDATE opportunities SET stage=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    // stage 变化也视为有效操作，重置7天自动流转计时器
+    $stmt = $pdo->prepare("UPDATE opportunities SET stage=?, updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
     $stmt->execute([$stage, $id]);
     jsonResponse(['success' => true]);
 }
@@ -1606,6 +1648,9 @@ function handleUploadFile($pdo, $input) {
 
     $stmt = $pdo->prepare("INSERT INTO opportunity_files (opportunity_id, file_type, file_name, file_path, amount, notes) VALUES (?, ?, ?, ?, ?, ?)");
     $stmt->execute([$opportunityId, $fileType, $originalName, $relativePath, $amount, $notes]);
+
+    // 上传文件视为有效操作，重置7天自动流转计时器
+    $pdo->prepare("UPDATE opportunities SET status_changed_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$opportunityId]);
 
     $fileId = (int)$pdo->lastInsertId();
 
@@ -1946,6 +1991,9 @@ function handleCreateOpportunityPayment($pdo, $input) {
         $input['status'] ?? 'pending',
         $input['notes'] ?? '',
     ]);
+
+    // 创建收款记录视为有效操作，重置7天自动流转计时器
+    $pdo->prepare("UPDATE opportunities SET status_changed_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$opportunityId]);
 
     jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
 }
