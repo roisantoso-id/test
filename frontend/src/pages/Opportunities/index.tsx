@@ -1531,7 +1531,12 @@ const Opportunities: React.FC = () => {
 
       {/* Quotation Preview Modal */}
       <Modal
-        title={null}
+        title={
+          <div style={{ textAlign: 'center', padding: '4px 0' }}>
+            <Button size="small" onClick={() => setPreviewOpen(false)}>关闭 / Close</Button>
+          </div>
+        }
+        closable={false}
         open={previewOpen}
         onCancel={() => setPreviewOpen(false)}
         width={800}
@@ -1716,7 +1721,12 @@ const Opportunities: React.FC = () => {
 
       {/* Receipt Preview Modal */}
       <Modal
-        title={null}
+        title={
+          <div style={{ textAlign: 'center', padding: '4px 0' }}>
+            <Button size="small" onClick={() => setReceiptPreviewOpen(false)}>关闭 / Close</Button>
+          </div>
+        }
+        closable={false}
         open={receiptPreviewOpen}
         onCancel={() => setReceiptPreviewOpen(false)}
         width={800}
