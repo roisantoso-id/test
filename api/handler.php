@@ -1377,8 +1377,7 @@ function handleCreateOpportunity($pdo, $input) {
         $pool = $input['pool'];
     }
 
-    $stmt = $pdo->prepare("INSERT INTO opportunities (lead_id, customer_id, name, contact_person, phone, requirement, status, currency, total_amount, owner, notes, pool, status_changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)");
-    $stmt->execute([
+    $insertParams = [
         $input['lead_id'] ?? null,
         $input['customer_id'] ?? null,
         $input['name'] ?? '',
@@ -1391,7 +1390,15 @@ function handleCreateOpportunity($pdo, $input) {
         $input['owner'] ?? '',
         $input['notes'] ?? '',
         $pool,
-    ]);
+    ];
+    try {
+        $stmt = $pdo->prepare("INSERT INTO opportunities (lead_id, customer_id, name, contact_person, phone, requirement, status, currency, total_amount, owner, notes, pool, status_changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)");
+        $stmt->execute($insertParams);
+    } catch (PDOException $e) {
+        // 回退：缺少 status_changed_at 列时，不包含该字段
+        $stmt = $pdo->prepare("INSERT INTO opportunities (lead_id, customer_id, name, contact_person, phone, requirement, status, currency, total_amount, owner, notes, pool) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->execute($insertParams);
+    }
     $newId = (int)$pdo->lastInsertId();
     $user = getCurrentUserInfo($pdo);
     if ($user) logOperation($pdo, $user['id'], $user['name'], '新建商机', 'opportunity', $newId, $input['name'] ?? '');
@@ -1431,12 +1438,7 @@ function handleUpdateOpportunity($pdo, $input) {
 
     // 检查状态是否发生变化，如果变化则更新 status_changed_at
     $statusChanged = ($merged['status'] !== $old['status']);
-    if ($statusChanged) {
-        $stmt = $pdo->prepare("UPDATE opportunities SET lead_id=?, customer_id=?, name=?, contact_person=?, phone=?, requirement=?, status=?, currency=?, total_amount=?, owner=?, notes=?, pool=?, updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
-    } else {
-        $stmt = $pdo->prepare("UPDATE opportunities SET lead_id=?, customer_id=?, name=?, contact_person=?, phone=?, requirement=?, status=?, currency=?, total_amount=?, owner=?, notes=?, pool=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
-    }
-    $stmt->execute([
+    $updateParams = [
         $merged['lead_id'],
         $merged['customer_id'],
         $merged['name'],
@@ -1450,7 +1452,16 @@ function handleUpdateOpportunity($pdo, $input) {
         $merged['notes'],
         $merged['pool'],
         $id,
-    ]);
+    ];
+    $baseSql = "UPDATE opportunities SET lead_id=?, customer_id=?, name=?, contact_person=?, phone=?, requirement=?, status=?, currency=?, total_amount=?, owner=?, notes=?, pool=?, updated_at=CURRENT_TIMESTAMP";
+    try {
+        $sql = $statusChanged ? ($baseSql . ", status_changed_at=CURRENT_TIMESTAMP WHERE id=?") : ($baseSql . " WHERE id=?");
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($updateParams);
+    } catch (PDOException $e) {
+        $stmt = $pdo->prepare($baseSql . " WHERE id=?");
+        $stmt->execute($updateParams);
+    }
     $user = getCurrentUserInfo($pdo);
     if ($user) logOperation($pdo, $user['id'], $user['name'], '编辑商机', 'opportunity', $id, $merged['name'] ?? '');
     jsonResponse(['success' => true]);
@@ -1485,8 +1496,20 @@ function handleClaimOpportunity($pdo, $input) {
     if ($opp['status'] !== 'developing') {
         jsonResponse(['success' => false, 'errorMessage' => '只有开发中的商机可以认领'], 400);
     }
-    $stmt = $pdo->prepare("UPDATE opportunities SET pool='private', owner=?, updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
-    $stmt->execute([$currentUserName, $id]);
+    try {
+        $stmt = $pdo->prepare("UPDATE opportunities SET pool='private', owner=?, updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
+        $stmt->execute([$currentUserName, $id]);
+    } catch (PDOException $e) {
+        // 回退：如果 status_changed_at 列确实不存在，先加列再重试；若仍失败则不更新该列
+        try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN status_changed_at DATETIME DEFAULT CURRENT_TIMESTAMP"); } catch (PDOException $e2) {}
+        try {
+            $stmt = $pdo->prepare("UPDATE opportunities SET pool='private', owner=?, updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
+            $stmt->execute([$currentUserName, $id]);
+        } catch (PDOException $e3) {
+            $stmt = $pdo->prepare("UPDATE opportunities SET pool='private', owner=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+            $stmt->execute([$currentUserName, $id]);
+        }
+    }
     logTransfer($pdo, $id, 'claim', $opp['owner'] ?? '', $currentUserName, 'public', 'private', $currentUserName, '从公海认领');
     jsonResponse(['success' => true]);
 }
@@ -1513,16 +1536,26 @@ function handleTransferOpportunity($pdo, $input) {
 
     if ($toPool === 'public') {
         // 退回公海
-        $stmt = $pdo->prepare("UPDATE opportunities SET pool='public', owner='', updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
-        $stmt->execute([$id]);
+        try {
+            $stmt = $pdo->prepare("UPDATE opportunities SET pool='public', owner='', updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
+            $stmt->execute([$id]);
+        } catch (PDOException $e) {
+            $stmt = $pdo->prepare("UPDATE opportunities SET pool='public', owner='', updated_at=CURRENT_TIMESTAMP WHERE id=?");
+            $stmt->execute([$id]);
+        }
         logTransfer($pdo, $id, 'release', $opp['owner'] ?? '', '', $opp['pool'] ?? 'private', 'public', $currentUserName, '退回公海');
     } else {
         // 转移给指定人 — 重置7天计时器
         if (!$newOwner) {
             jsonResponse(['success' => false, 'errorMessage' => '请选择转移目标'], 400);
         }
-        $stmt = $pdo->prepare("UPDATE opportunities SET owner=?, pool='private', updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
-        $stmt->execute([$newOwner, $id]);
+        try {
+            $stmt = $pdo->prepare("UPDATE opportunities SET owner=?, pool='private', updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
+            $stmt->execute([$newOwner, $id]);
+        } catch (PDOException $e) {
+            $stmt = $pdo->prepare("UPDATE opportunities SET owner=?, pool='private', updated_at=CURRENT_TIMESTAMP WHERE id=?");
+            $stmt->execute([$newOwner, $id]);
+        }
         logTransfer($pdo, $id, 'transfer', $opp['owner'] ?? '', $newOwner, $opp['pool'] ?? 'private', 'private', $currentUserName, "转移给{$newOwner}");
     }
     jsonResponse(['success' => true]);
