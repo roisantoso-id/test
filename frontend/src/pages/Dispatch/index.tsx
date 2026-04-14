@@ -21,7 +21,10 @@ import {
   List,
   Typography,
   Empty,
+  Card,
+  Tooltip,
 } from 'antd';
+import { FileOutlined } from '@ant-design/icons';
 import React, { useEffect, useRef, useState } from 'react';
 import { API_BASE_URL } from '@/services/config';
 
@@ -275,6 +278,66 @@ const Dispatch: React.FC = () => {
                 </Descriptions.Item>
               ) : null}
             </Descriptions>
+
+            {(detail.data.opp_requirement || detail.quotation_item?.notes || (detail.quotation_item?.quantity ?? 0) > 1) ? (
+              <>
+                <Typography.Title level={5} style={{ marginTop: 20 }}>办理要求</Typography.Title>
+                <Descriptions column={1} size="small" bordered>
+                  {detail.quotation_item?.quantity && detail.quotation_item.quantity > 1 ? (
+                    <Descriptions.Item label="办理数量">{detail.quotation_item.quantity}</Descriptions.Item>
+                  ) : null}
+                  {detail.quotation_item?.notes ? (
+                    <Descriptions.Item label="服务备注">
+                      <span style={{ whiteSpace: 'pre-wrap' }}>{detail.quotation_item.notes}</span>
+                    </Descriptions.Item>
+                  ) : null}
+                  {detail.data.opp_requirement ? (
+                    <Descriptions.Item label="商机需求">
+                      <span style={{ whiteSpace: 'pre-wrap' }}>{detail.data.opp_requirement}</span>
+                    </Descriptions.Item>
+                  ) : null}
+                </Descriptions>
+              </>
+            ) : null}
+
+            <Typography.Title level={5} style={{ marginTop: 24 }}>
+              客户已提交资料
+              {detail.required_customer_documents ? (
+                <Tooltip title={detail.required_customer_documents}>
+                  <Typography.Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>
+                    所需清单 ℹ️
+                  </Typography.Text>
+                </Tooltip>
+              ) : null}
+            </Typography.Title>
+            {(detail.customer_docs || []).length === 0 ? (
+              <Empty description="客户尚未提交资料" />
+            ) : (
+              <List
+                size="small"
+                grid={{ gutter: 12, column: 2, xs: 1, sm: 1, md: 2 }}
+                dataSource={detail.customer_docs}
+                renderItem={(d: any) => (
+                  <List.Item>
+                    <Card size="small" title={d.doc_name || d.document_name || d.name || '资料'}>
+                      {d.file_path ? (
+                        <a
+                          href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(d.file_path)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <FileOutlined /> {d.file_name || '下载文件'}
+                        </a>
+                      ) : (d.text_value || d.text_content) ? (
+                        <div style={{ whiteSpace: 'pre-wrap', color: '#333' }}>{d.text_value || d.text_content}</div>
+                      ) : (
+                        <span style={{ color: '#999' }}>暂无内容</span>
+                      )}
+                    </Card>
+                  </List.Item>
+                )}
+              />
+            )}
 
             <Typography.Title level={5} style={{ marginTop: 24 }}>
               交付步骤
