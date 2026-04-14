@@ -124,11 +124,9 @@ const CustomerPortal: React.FC = () => {
     return (
       <div style={portalStyles.bgLayer}>
         <Card style={portalStyles.card}>
-          <div style={{ textAlign: 'center' }}>
-            {brand}
-            <Divider />
-            <div style={{ color: '#c00' }}>链接无效：缺少参数</div>
-          </div>
+          <div style={{ marginBottom: 16 }}>{brand}</div>
+          <Divider style={{ margin: '12px 0' }} />
+          <div style={{ color: '#c00', textAlign: 'center' }}>链接无效：缺少参数</div>
         </Card>
       </div>
     );
@@ -138,7 +136,7 @@ const CustomerPortal: React.FC = () => {
     return (
       <div style={portalStyles.bgLayer}>
         <Card style={portalStyles.card}>
-          <div style={{ textAlign: 'center', marginBottom: 24 }}>
+          <div style={{ marginBottom: 28 }}>
             {brand}
           </div>
           <div style={{ textAlign: 'center', marginBottom: 16 }}>

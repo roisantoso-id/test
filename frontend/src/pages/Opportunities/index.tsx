@@ -1414,6 +1414,7 @@ const Opportunities: React.FC = () => {
                             <Text type="secondary">暂未配置所需办理资料，请点击右上角「配置所需资料」添加</Text>
                           ) : (
                             <List
+                              grid={{ gutter: 16, column: 2, xs: 1, sm: 1, md: 2 }}
                               dataSource={requiredDocs}
                               renderItem={(doc) => {
                                 const existing = productDocs.find(
@@ -1651,6 +1652,7 @@ const Opportunities: React.FC = () => {
         open={portalModalOpen}
         onCancel={() => setPortalModalOpen(false)}
         width={560}
+        zIndex={3000}
         footer={[
           <Popconfirm
             key="regen"
