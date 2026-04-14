@@ -1,13 +1,28 @@
 import { history, getLocale, setLocale } from '@umijs/max';
 import type { RequestConfig, RunTimeLayoutConfig } from '@umijs/max';
-import { message, Dropdown, Space, Avatar } from 'antd';
+import { message, Dropdown, Avatar, Modal, Form, Input, Tag } from 'antd';
 import {
   GlobalOutlined,
   LogoutOutlined,
   UserOutlined,
+  LockOutlined,
+  TeamOutlined,
+  CrownOutlined,
 } from '@ant-design/icons';
 import { API_BASE_URL } from '@/services/config';
-import React from 'react';
+import { changeOwnPassword } from '@/services/api';
+import React, { useState } from 'react';
+
+const roleLabels: Record<string, { label: string; color: string }> = {
+  admin: { label: '管理员', color: 'red' },
+  sales_manager: { label: '销售经理', color: 'blue' },
+  sales: { label: '销售', color: 'cyan' },
+  dispatcher: { label: '中台负责人', color: 'purple' },
+  visa_team: { label: '签证组', color: 'orange' },
+  legal_team: { label: '法务组', color: 'geekblue' },
+  tax_team: { label: '财税组', color: 'green' },
+  finance_team: { label: '内部财务组', color: 'gold' },
+};
 
 // Get current user info
 async function fetchUserInfo(): Promise<API.CurrentUser | undefined> {
@@ -74,6 +89,145 @@ const SelectLang: React.FC = () => {
   );
 };
 
+// Change Password Modal component
+const ChangePasswordModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
+  const [form] = Form.useForm();
+  const [loading, setLoading] = useState(false);
+
+  const handleOk = async () => {
+    try {
+      const values = await form.validateFields();
+      setLoading(true);
+      const res = await changeOwnPassword({
+        old_password: values.oldPassword,
+        new_password: values.newPassword,
+      });
+      if (res.success) {
+        message.success('密码修改成功');
+        form.resetFields();
+        onClose();
+      } else {
+        message.error(res.errorMessage || '修改失败');
+      }
+    } catch (e: any) {
+      if (e?.errorFields) return; // form validation error
+      message.error('修改失败');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Modal
+      title="修改密码"
+      open={open}
+      onOk={handleOk}
+      onCancel={() => { form.resetFields(); onClose(); }}
+      confirmLoading={loading}
+      destroyOnClose
+      width={400}
+    >
+      <Form form={form} layout="vertical" style={{ marginTop: 16 }}>
+        <Form.Item name="oldPassword" label="当前密码" rules={[{ required: true, message: '请输入当前密码' }]}>
+          <Input.Password prefix={<LockOutlined />} placeholder="输入当前密码" />
+        </Form.Item>
+        <Form.Item name="newPassword" label="新密码" rules={[{ required: true, min: 6, message: '新密码至少6位' }]}>
+          <Input.Password prefix={<LockOutlined />} placeholder="输入新密码（至少6位）" />
+        </Form.Item>
+        <Form.Item
+          name="confirmPassword"
+          label="确认新密码"
+          dependencies={['newPassword']}
+          rules={[
+            { required: true, message: '请确认新密码' },
+            ({ getFieldValue }) => ({
+              validator(_, value) {
+                if (!value || getFieldValue('newPassword') === value) return Promise.resolve();
+                return Promise.reject(new Error('两次密码输入不一致'));
+              },
+            }),
+          ]}
+        >
+          <Input.Password prefix={<LockOutlined />} placeholder="再次输入新密码" />
+        </Form.Item>
+      </Form>
+    </Modal>
+  );
+};
+
+// User dropdown with profile info
+const UserDropdown: React.FC<{
+  currentUser?: API.CurrentUser;
+  onLogout: () => void;
+}> = ({ currentUser, onLogout }) => {
+  const [pwdModalOpen, setPwdModalOpen] = useState(false);
+
+  const role = currentUser?.role || '';
+  const roleInfo = roleLabels[role] || { label: role, color: 'default' };
+  const showTeam = ['sales', 'sales_manager'].includes(role);
+
+  const items: any[] = [
+    {
+      key: 'profile',
+      disabled: true,
+      label: (
+        <div style={{ padding: '4px 0', minWidth: 180 }}>
+          <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 6 }}>
+            <UserOutlined style={{ marginRight: 6 }} />
+            {currentUser?.name || 'User'}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: showTeam ? 4 : 0 }}>
+            <span style={{ color: '#999', fontSize: 12 }}>角色：</span>
+            <Tag color={roleInfo.color} style={{ margin: 0, fontSize: 12 }}>{roleInfo.label}</Tag>
+          </div>
+          {showTeam && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ color: '#999', fontSize: 12 }}>分组：</span>
+              {currentUser?.team_name ? (
+                <Tag icon={<TeamOutlined />} color="purple" style={{ margin: 0, fontSize: 12 }}>{currentUser.team_name}</Tag>
+              ) : (
+                <span style={{ color: '#ccc', fontSize: 12 }}>未分组</span>
+              )}
+            </div>
+          )}
+        </div>
+      ),
+    },
+    { type: 'divider' },
+    {
+      key: 'changePwd',
+      icon: <LockOutlined />,
+      label: '修改密码',
+      onClick: () => setPwdModalOpen(true),
+    },
+    {
+      key: 'logout',
+      icon: <LogoutOutlined />,
+      label: '退出登录',
+      danger: true,
+      onClick: onLogout,
+    },
+  ];
+
+  return (
+    <>
+      <Dropdown menu={{ items }} placement="bottomRight" trigger={['click']}>
+        <span style={{ cursor: 'pointer', padding: '0 12px', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Avatar
+            size="small"
+            style={{ backgroundColor: '#0052D9' }}
+            icon={<UserOutlined />}
+          />
+          <span style={{ fontSize: 14 }}>
+            {currentUser?.name || 'User'}
+          </span>
+        </span>
+      </Dropdown>
+      <ChangePasswordModal open={pwdModalOpen} onClose={() => setPwdModalOpen(false)} />
+    </>
+  );
+};
+
 export const layout: RunTimeLayoutConfig = ({ initialState, setInitialState }) => {
   return {
     title: '斑兔企服',
@@ -95,42 +249,15 @@ export const layout: RunTimeLayoutConfig = ({ initialState, setInitialState }) =
     },
     actionsRender: () => [
       <SelectLang key="lang" />,
-      <Dropdown
+      <UserDropdown
         key="user"
-        menu={{
-          items: [
-            {
-              key: 'userinfo',
-              icon: <UserOutlined />,
-              label: initialState?.currentUser?.name || 'User',
-              disabled: true,
-            },
-            { type: 'divider' },
-            {
-              key: 'logout',
-              icon: <LogoutOutlined />,
-              label: '退出登录',
-              onClick: () => {
-                localStorage.removeItem('token');
-                setInitialState({ currentUser: undefined });
-                history.push('/user/login');
-              },
-            },
-          ],
+        currentUser={initialState?.currentUser}
+        onLogout={() => {
+          localStorage.removeItem('token');
+          setInitialState({ currentUser: undefined });
+          history.push('/user/login');
         }}
-        placement="bottomRight"
-      >
-        <span style={{ cursor: 'pointer', padding: '0 12px', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Avatar
-            size="small"
-            style={{ backgroundColor: '#0052D9' }}
-            icon={<UserOutlined />}
-          />
-          <span style={{ fontSize: 14 }}>
-            {initialState?.currentUser?.name || 'User'}
-          </span>
-        </span>
-      </Dropdown>,
+      />,
     ],
     avatarProps: false as any,
     onPageChange: () => {

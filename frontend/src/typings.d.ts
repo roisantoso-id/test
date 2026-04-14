@@ -7,6 +7,8 @@ declare namespace API {
     email?: string;
     lang?: string;
     modules?: string[]; // accessible module keys
+    team_id?: number;
+    team_name?: string;
   }
 
   interface LoginParams {

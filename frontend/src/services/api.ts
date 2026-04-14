@@ -83,6 +83,9 @@ export async function deleteCustomer(id: number) {
 export async function backfillGroupIds() {
   return request('', { method: 'POST', params: { action: 'backfillGroupIds' } });
 }
+export async function changeOwnPassword(data: { old_password: string; new_password: string }) {
+  return request('', { method: 'POST', params: { action: 'changeOwnPassword' }, data });
+}
 
 // Lead followups
 export async function getFollowups(lead_id: number) {

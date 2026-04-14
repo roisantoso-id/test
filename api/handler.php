@@ -203,6 +203,9 @@ try {
         case 'resetPassword':
             handleResetPassword($pdo, $input);
             break;
+        case 'changeOwnPassword':
+            handleChangeOwnPassword($pdo, $input);
+            break;
 
         // --- Sales Teams ---
         case 'getSalesTeams':
@@ -515,21 +518,25 @@ function handleLogin($pdo, $input) {
 
 function handleCurrentUser($pdo) {
     $userId = verifyToken();
-    $stmt = $pdo->prepare("SELECT id, username, name, role, email, lang FROM users WHERE id = ?");
+    $stmt = $pdo->prepare("SELECT u.id, u.username, u.name, u.role, u.email, u.lang, u.team_id, COALESCE(t.name, '') as team_name FROM users u LEFT JOIN sales_teams t ON u.team_id = t.id WHERE u.id = ?");
     $stmt->execute([$userId]);
     $user = $stmt->fetch();
 
     if ($user) {
         $user['id'] = (int)$user['id'];
+        $user['team_id'] = (int)($user['team_id'] ?? 0);
         // 加载该角色的模块权限
-        $permStmt = $pdo->prepare("SELECT modules FROM role_permissions WHERE role = ?");
-        $permStmt->execute([$user['role']]);
-        $permRow = $permStmt->fetch();
-        if ($permRow) {
-            $user['modules'] = json_decode($permRow['modules'], true) ?: [];
-        } else {
-            // 未配置权限的角色默认只看 dashboard
-            $user['modules'] = ['dashboard'];
+        try {
+            $permStmt = $pdo->prepare("SELECT modules FROM role_permissions WHERE role = ?");
+            $permStmt->execute([$user['role']]);
+            $permRow = $permStmt->fetch();
+            if ($permRow) {
+                $user['modules'] = json_decode($permRow['modules'], true) ?: [];
+            } else {
+                $user['modules'] = ['dashboard'];
+            }
+        } catch (PDOException $e) {
+            $user['modules'] = ['dashboard', 'customers', 'opportunities', 'delivery', 'pricing', 'channels', 'settings'];
         }
         jsonResponse(['success' => true, 'data' => $user]);
     } else {
@@ -2379,6 +2386,33 @@ function handleResetPassword($pdo, $input) {
     $stmt = $pdo->prepare("UPDATE users SET password = ? WHERE id = ?");
     $stmt->execute([$hashedPassword, $id]);
 
+    jsonResponse(['success' => true]);
+}
+
+function handleChangeOwnPassword($pdo, $input) {
+    $userId = verifyToken();
+    if (!$userId) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Unauthorized'], 401);
+    }
+    $oldPassword = $input['old_password'] ?? '';
+    $newPassword = $input['new_password'] ?? '';
+    if (!$oldPassword || !$newPassword) {
+        jsonResponse(['success' => false, 'errorMessage' => '请输入旧密码和新密码'], 400);
+    }
+    if (strlen($newPassword) < 6) {
+        jsonResponse(['success' => false, 'errorMessage' => '新密码至少6位'], 400);
+    }
+    // 验证旧密码
+    $stmt = $pdo->prepare("SELECT password FROM users WHERE id = ?");
+    $stmt->execute([$userId]);
+    $user = $stmt->fetch();
+    if (!$user || !password_verify($oldPassword, $user['password'])) {
+        jsonResponse(['success' => false, 'errorMessage' => '旧密码不正确'], 400);
+    }
+    // 更新密码
+    $hashedPassword = password_hash($newPassword, PASSWORD_DEFAULT);
+    $stmt = $pdo->prepare("UPDATE users SET password = ? WHERE id = ?");
+    $stmt->execute([$hashedPassword, $userId]);
     jsonResponse(['success' => true]);
 }
 
