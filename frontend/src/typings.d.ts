@@ -140,6 +140,9 @@ declare namespace API {
     status: string;
     description: string;
     required_documents: string; // JSON array string
+    subcategory?: string;
+    delivery_time?: string;
+    sla?: string;
   }
 
   interface OpportunityDocument {

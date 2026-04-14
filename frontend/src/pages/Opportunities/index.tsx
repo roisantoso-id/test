@@ -277,32 +277,84 @@ const Opportunities: React.FC = () => {
     {
       title: '服务内容',
       dataIndex: 'service_name',
-      width: 250,
-      render: (_: any, __: any, index: number) => (
-        <Select
-          showSearch
-          style={{ width: '100%' }}
-          value={quotationItems[index]?.product_id || undefined}
-          placeholder="选择服务项目"
-          optionFilterProp="label"
-          onChange={(v) => handleSelectProduct(index, v)}
-          options={products.map((p) => ({ label: `${p.code} ${p.name_zh}`, value: p.id }))}
-          allowClear
-          onClear={() => handleItemChange(index, 'service_name', '')}
-        />
-      ),
+      width: 460,
+      render: (_: any, __: any, index: number) => {
+        const currentPid = quotationItems[index]?.product_id;
+        const currentProduct = currentPid ? products.find((p) => p.id === currentPid) : undefined;
+        const selectedCategory = (quotationItems[index] as any)?._category || currentProduct?.category || '';
+        const selectedSubcategory = (quotationItems[index] as any)?._subcategory
+          || (currentProduct as any)?.subcategory || currentProduct?.type || '';
+
+        const categories = Array.from(new Set(products.map((p) => p.category).filter(Boolean)));
+        const subcategories = Array.from(new Set(
+          products
+            .filter((p) => p.category === selectedCategory)
+            .map((p) => (p as any).subcategory || p.type)
+            .filter(Boolean)
+        ));
+        const filteredProducts = products.filter((p) => {
+          if (selectedCategory && p.category !== selectedCategory) return false;
+          if (selectedSubcategory && ((p as any).subcategory || p.type) !== selectedSubcategory) return false;
+          return true;
+        });
+
+        const setMeta = (patch: any) => {
+          setQuotationItems((prev) => {
+            const next = [...prev];
+            next[index] = { ...next[index], ...patch };
+            return next;
+          });
+        };
+
+        return (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <Select
+              style={{ width: 120 }}
+              value={selectedCategory || undefined}
+              placeholder="分类"
+              allowClear
+              options={categories.map((c) => ({ label: c, value: c }))}
+              onChange={(v) => setMeta({ _category: v || '', _subcategory: '', product_id: null, service_name: '', unit_price: 0, amount: 0 })}
+            />
+            <Select
+              style={{ width: 160 }}
+              value={selectedSubcategory || undefined}
+              placeholder="子类"
+              allowClear
+              disabled={!selectedCategory}
+              options={subcategories.map((s) => ({ label: s, value: s }))}
+              onChange={(v) => setMeta({ _subcategory: v || '', product_id: null, service_name: '', unit_price: 0, amount: 0 })}
+            />
+            <Select
+              showSearch
+              style={{ width: 160, flex: 1, minWidth: 160 }}
+              value={currentPid || undefined}
+              placeholder="服务项目"
+              optionFilterProp="label"
+              onChange={(v) => handleSelectProduct(index, v)}
+              options={filteredProducts.map((p) => ({ label: `${p.code} ${p.name_zh}`, value: p.id }))}
+              allowClear
+              onClear={() => handleItemChange(index, 'service_name', '')}
+            />
+          </div>
+        );
+      },
     },
     {
       title: '办理时效',
       dataIndex: 'duration',
-      width: 100,
+      width: 110,
       render: (_: any, __: any, index: number) => {
         const pid = quotationItems[index]?.product_id;
         if (!pid) return '-';
-        const product = products.find((p) => p.id === pid);
-        if (!product?.description) return '-';
-        const match = product.description.match(/办理时长:\s*(.+?)(\n|$)/);
-        return match ? match[1] : '-';
+        const product = products.find((p) => p.id === pid) as any;
+        if (!product) return '-';
+        if (product.delivery_time) return product.delivery_time;
+        if (product.description) {
+          const match = String(product.description).match(/办理时长:\s*(.+?)(\n|$)/);
+          if (match) return match[1];
+        }
+        return '-';
       },
     },
     {
