@@ -1978,7 +1978,9 @@ function handleImportProducts($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => 'No products to import'], 400);
     }
     if (!empty($input['clear'])) {
+        try { $pdo->exec("PRAGMA foreign_keys = OFF"); } catch (PDOException $e) {}
         $pdo->exec("DELETE FROM products");
+        try { $pdo->exec("PRAGMA foreign_keys = ON"); } catch (PDOException $e) {}
     }
     $imported = insertProducts($pdo, $products);
     jsonResponse(['success' => true, 'imported' => $imported]);
@@ -1994,8 +1996,10 @@ function handleSeedProducts($pdo, $input) {
     if (!is_array($products)) {
         jsonResponse(['success' => false, 'errorMessage' => 'Invalid seed file'], 500);
     }
+    try { $pdo->exec("PRAGMA foreign_keys = OFF"); } catch (PDOException $e) {}
     $pdo->exec("DELETE FROM products");
     $imported = insertProducts($pdo, $products);
+    try { $pdo->exec("PRAGMA foreign_keys = ON"); } catch (PDOException $e) {}
     jsonResponse(['success' => true, 'imported' => $imported]);
 }
 
