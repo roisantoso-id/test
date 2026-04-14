@@ -1642,7 +1642,7 @@ const Opportunities: React.FC = () => {
                           disabled={!allDone}
                           onClick={async () => {
                             try {
-                              const res: any = await confirmStartDelivery(currentRow?.id as number);
+                              const res: any = await confirmStartDelivery(detailOpp?.id as number);
                               if (res.success) {
                                 message.success(`已推送 ${res.created} 个交付任务到中控管理`);
                                 loadTabData('documents');
