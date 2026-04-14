@@ -583,6 +583,14 @@ const Opportunities: React.FC = () => {
     { title: '商机名称', dataIndex: 'name', ellipsis: true },
     { title: '客户', dataIndex: 'customer_name', ellipsis: true },
     {
+      title: '客户群',
+      dataIndex: 'customer_group_name',
+      width: 160,
+      ellipsis: true,
+      search: false,
+      render: (_, r: any) => r.customer_group_name || <span style={{ color: '#ccc' }}>-</span>,
+    },
+    {
       title: '状态',
       dataIndex: 'status',
       width: 100,
@@ -1195,9 +1203,28 @@ const Opportunities: React.FC = () => {
                           );
                         }}
                       </Form.Item>
-                      {filteredAccounts.length > 0 && (
-                        <Form.Item name="account_id" label="收款账户" rules={[{ required: true }]}>
-                          <Select placeholder="选择收款账户">
+                      {selectedMethod && (
+                        <Form.Item
+                          name="account_id"
+                          label="收款账户"
+                          rules={[{ required: true, message: '请选择收款账户' }]}
+                          extra={
+                            filteredAccounts.length === 0 ? (
+                              <span style={{ color: '#ff4d4f' }}>
+                                暂未配置该付款方式的收款账户，请前往「系统设置 - 收款账户」添加
+                              </span>
+                            ) : null
+                          }
+                        >
+                          <Select
+                            placeholder={
+                              filteredAccounts.length === 0
+                                ? '暂无可选账户，请到系统设置添加'
+                                : '选择收款账户'
+                            }
+                            notFoundContent="暂无账户"
+                            disabled={filteredAccounts.length === 0}
+                          >
                             {filteredAccounts.map((a) => (
                               <Select.Option key={a.id} value={a.id}>
                                 {selectedMethod?.includes('_qr')
@@ -1427,6 +1454,19 @@ const Opportunities: React.FC = () => {
                                     actions={
                                       existing
                                         ? [
+                                            existing.file_path ? (
+                                              <a
+                                                key="preview"
+                                                onClick={() => {
+                                                  const url = existing.file_path?.startsWith('http')
+                                                    ? existing.file_path
+                                                    : `/${existing.file_path}`;
+                                                  window.open(url, '_blank', 'noopener,noreferrer');
+                                                }}
+                                              >
+                                                预览
+                                              </a>
+                                            ) : null,
                                             <Popconfirm key="del" title="确认删除?" onConfirm={async () => {
                                               await deleteOpportunityDocument(existing.id);
                                               message.success('已删除');
@@ -1434,7 +1474,7 @@ const Opportunities: React.FC = () => {
                                             }}>
                                               <a style={{ color: 'red' }}>删除</a>
                                             </Popconfirm>,
-                                          ]
+                                          ].filter(Boolean)
                                         : []
                                     }
                                   >
