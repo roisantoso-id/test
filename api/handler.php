@@ -1086,38 +1086,43 @@ function getSystemSetting($pdo, $key, $default = '') {
 }
 
 function autoRecycleOpportunities($pdo) {
-    // 检查是否启用自动流转
-    $enabled = getSystemSetting($pdo, 'opp_auto_recycle_enabled', '1');
-    if ($enabled !== '1') return [];
+    try {
+        // 确保 status_changed_at 列存在
+        try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN status_changed_at DATETIME DEFAULT CURRENT_TIMESTAMP"); } catch (PDOException $e) {}
 
-    // 读取配置的天数
-    $days = intval(getSystemSetting($pdo, 'opp_auto_recycle_days', '7'));
-    if ($days <= 0) $days = 7;
+        // 检查是否启用自动流转
+        $enabled = getSystemSetting($pdo, 'opp_auto_recycle_enabled', '1');
+        if ($enabled !== '1') return [];
 
-    // 自动流转回公海规则:
-    // 1. 仅限私海中 status='developing' 的商机（一旦变为其他状态就不再自动流转）
-    // 2. status_changed_at 超过配置天数没变化
-    // 3. 流转后记录日志
-    $stmt = $pdo->prepare("SELECT id, name, owner, pool, status, status_changed_at FROM opportunities WHERE pool='private' AND status='developing' AND status_changed_at <= datetime('now', '-' || ? || ' days')");
-    $stmt->execute([$days]);
-    $recycled = [];
-    while ($opp = $stmt->fetch()) {
-        // 流转回公海（保持 developing 状态）
-        $upd = $pdo->prepare("UPDATE opportunities SET pool='public', owner='', updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
-        $upd->execute([$opp['id']]);
-        // 记录流转日志
-        logTransfer($pdo, $opp['id'], 'auto_recycle', $opp['owner'], '', 'private', 'public', 'system',
-            "开发中超过{$days}天未变更状态，系统自动流转回公海");
-        // 记录活动日志
-        $actStmt = $pdo->prepare("INSERT INTO activities (content_zh, content_en, content_id, created_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)");
-        $actStmt->execute([
-            "商机【{$opp['name']}】开发中超过{$days}天未变更状态，已自动流转回公海（原负责人: {$opp['owner']}）",
-            "Opportunity [{$opp['name']}] auto-recycled to public pool after {$days} days in developing status (previous owner: {$opp['owner']})",
-            "Peluang [{$opp['name']}] otomatis dikembalikan ke kolam publik setelah {$days} hari dalam status pengembangan (pemilik sebelumnya: {$opp['owner']})"
-        ]);
-        $recycled[] = ['id' => $opp['id'], 'name' => $opp['name'], 'previous_owner' => $opp['owner'], 'days' => $days];
+        // 读取配置的天数
+        $days = intval(getSystemSetting($pdo, 'opp_auto_recycle_days', '7'));
+        if ($days <= 0) $days = 7;
+
+        // 自动流转回公海规则:
+        // 1. 仅限私海中 status='developing' 的商机（一旦变为其他状态就不再自动流转）
+        // 2. status_changed_at 超过配置天数没变化
+        // 3. 流转后记录日志
+        $stmt = $pdo->prepare("SELECT id, name, owner, pool, status, status_changed_at FROM opportunities WHERE pool='private' AND status='developing' AND status_changed_at <= datetime('now', '-' || ? || ' days')");
+        $stmt->execute([$days]);
+        $recycled = [];
+        while ($opp = $stmt->fetch()) {
+            $upd = $pdo->prepare("UPDATE opportunities SET pool='public', owner='', updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
+            $upd->execute([$opp['id']]);
+            logTransfer($pdo, $opp['id'], 'auto_recycle', $opp['owner'], '', 'private', 'public', 'system',
+                "开发中超过{$days}天未变更状态，系统自动流转回公海");
+            $actStmt = $pdo->prepare("INSERT INTO activities (content_zh, content_en, content_id, created_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)");
+            $actStmt->execute([
+                "商机【{$opp['name']}】开发中超过{$days}天未变更状态，已自动流转回公海（原负责人: {$opp['owner']}）",
+                "Opportunity [{$opp['name']}] auto-recycled to public pool after {$days} days in developing status (previous owner: {$opp['owner']})",
+                "Peluang [{$opp['name']}] otomatis dikembalikan ke kolam publik setelah {$days} hari dalam status pengembangan (pemilik sebelumnya: {$opp['owner']})"
+            ]);
+            $recycled[] = ['id' => $opp['id'], 'name' => $opp['name'], 'previous_owner' => $opp['owner'], 'days' => $days];
+        }
+        return $recycled;
+    } catch (PDOException $e) {
+        // 如果出错（如列不存在），静默失败，不影响正常查询
+        return [];
     }
-    return $recycled;
 }
 
 function handleAutoRecycleOpportunities($pdo) {
