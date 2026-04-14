@@ -1367,6 +1367,8 @@ function handleGetOpportunities($pdo) {
 }
 
 function handleCreateOpportunity($pdo, $input) {
+    // 确保 status_changed_at 列存在
+    try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN status_changed_at DATETIME DEFAULT CURRENT_TIMESTAMP"); } catch (PDOException $e) {}
     // 根据当前用户角色决定公海/私海: admin 和 sales_manager 默认创建到公海（供团队认领），其他角色创建到私海
     $role = getCurrentUserRole($pdo);
     $pool = in_array($role, ['admin', 'sales_manager']) ? 'public' : 'private';
@@ -1401,6 +1403,8 @@ function handleUpdateOpportunity($pdo, $input) {
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
+    // 确保 status_changed_at 列存在
+    try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN status_changed_at DATETIME DEFAULT CURRENT_TIMESTAMP"); } catch (PDOException $e) {}
 
     // 先读取现有数据，只覆盖传入的字段
     $existing = $pdo->prepare("SELECT * FROM opportunities WHERE id = ?");
@@ -1462,6 +1466,8 @@ function handleClaimOpportunity($pdo, $input) {
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
+    // 确保 status_changed_at 列存在（安全迁移）
+    try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN status_changed_at DATETIME DEFAULT CURRENT_TIMESTAMP"); } catch (PDOException $e) {}
     $role = getCurrentUserRole($pdo);
     if (!in_array($role, ['sales', 'sales_manager'])) {
         jsonResponse(['success' => false, 'errorMessage' => '只有销售和销售经理可以认领商机'], 403);
@@ -1492,6 +1498,8 @@ function handleTransferOpportunity($pdo, $input) {
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
+    // 确保 status_changed_at 列存在
+    try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN status_changed_at DATETIME DEFAULT CURRENT_TIMESTAMP"); } catch (PDOException $e) {}
     $currentUserName = getCurrentUserName($pdo);
     $stmt = $pdo->prepare("SELECT pool, owner, status FROM opportunities WHERE id = ?");
     $stmt->execute([$id]);
