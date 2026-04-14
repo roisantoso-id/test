@@ -491,9 +491,17 @@ const Opportunities: React.FC = () => {
         <Space>
           {poolTab === 'public' && isDeveloping && currentUser?.role && ['sales', 'sales_manager'].includes(currentUser.role) && (
             <a onClick={async () => {
-              await claimOpportunity(record.id);
-              message.success('认领成功');
-              actionRef.current?.reload();
+              try {
+                const res = await claimOpportunity(record.id);
+                if (res && res.success === false) {
+                  message.error(res.errorMessage || '认领失败');
+                  return;
+                }
+                message.success('认领成功');
+                actionRef.current?.reload();
+              } catch (err: any) {
+                message.error(err?.response?.data?.errorMessage || err?.message || '认领失败');
+              }
             }}><UserAddOutlined /> 认领</a>
           )}
           {isDeveloping && poolTab === 'private' && (

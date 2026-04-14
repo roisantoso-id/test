@@ -1367,10 +1367,10 @@ function handleGetOpportunities($pdo) {
 }
 
 function handleCreateOpportunity($pdo, $input) {
-    // 根据当前用户角色决定公海/私海
+    // 根据当前用户角色决定公海/私海: admin 和 sales_manager 默认创建到公海（供团队认领），其他角色创建到私海
     $role = getCurrentUserRole($pdo);
-    $pool = ($role === 'admin') ? 'public' : 'private';
-    // 允许前端指定 pool（管理员可以创建到私海）
+    $pool = in_array($role, ['admin', 'sales_manager']) ? 'public' : 'private';
+    // 允许前端指定 pool
     if (isset($input['pool']) && $input['pool'] !== '') {
         $pool = $input['pool'];
     }
