@@ -80,6 +80,9 @@ export async function saveCustomer(data: Partial<API.Customer>) {
 export async function deleteCustomer(id: number) {
   return request('', { method: 'POST', params: { action: 'deleteCustomer' }, data: { id } });
 }
+export async function backfillGroupIds() {
+  return request('', { method: 'POST', params: { action: 'backfillGroupIds' } });
+}
 
 // Lead followups
 export async function getFollowups(lead_id: number) {

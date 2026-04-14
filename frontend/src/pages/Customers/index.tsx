@@ -1,9 +1,9 @@
-import { getCustomers, saveCustomer, deleteCustomer, saveOpportunity, getCustomerSources, getChannels } from '@/services/api';
+import { getCustomers, saveCustomer, deleteCustomer, saveOpportunity, getCustomerSources, getChannels, backfillGroupIds } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDigit, ProFormDependency } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
-import { Button, message, Popconfirm, Space } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import { Button, message, Popconfirm, Space, Tooltip } from 'antd';
+import { PlusOutlined, ToolOutlined } from '@ant-design/icons';
 import React, { useRef, useState, useEffect } from 'react';
 
 const industryOptions = [
@@ -157,6 +157,26 @@ const Customers: React.FC = () => {
           return { data: res.data, total: res.total, success: res.success };
         }}
         toolBarRender={() => [
+          <Tooltip key="backfill" title="为所有空群编号的客户自动补齐编号">
+            <Button
+              icon={<ToolOutlined />}
+              onClick={async () => {
+                const res = await backfillGroupIds();
+                if (res.success) {
+                  if (res.updated > 0) {
+                    message.success(`已为 ${res.updated} 个客户补齐群编号`);
+                    actionRef.current?.reload();
+                  } else {
+                    message.info('所有客户都已有群编号，无需补齐');
+                  }
+                } else {
+                  message.error(res.errorMessage || '操作失败');
+                }
+              }}
+            >
+              补齐群编号
+            </Button>
+          </Tooltip>,
           <Button
             key="add"
             type="primary"

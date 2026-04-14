@@ -255,6 +255,9 @@ try {
         case 'importCustomers':
             handleImportCustomers($pdo, $input);
             break;
+        case 'backfillGroupIds':
+            handleBackfillGroupIds($pdo);
+            break;
 
         // --- Leads ---
         case 'getLeads':
@@ -795,7 +798,12 @@ function handleImportCustomers($pdo, $input) {
     foreach ($customers as $c) {
         $groupId = $c['group_id'] ?? '';
         $shortName = $c['short_name'] ?? '';
-        $groupName = $groupId ? ('[斑兔企服' . $groupId . '] ' . $shortName) : $shortName;
+
+        // 如果导入数据没有群编号，自动生成一个
+        if (empty($groupId)) {
+            $groupId = generateNextGroupId($pdo);
+        }
+        $groupName = '[斑兔企服' . $groupId . '] ' . $shortName;
 
         try {
             $stmt->execute([
@@ -822,6 +830,20 @@ function handleImportCustomers($pdo, $input) {
     }
 
     jsonResponse(['success' => true, 'imported' => $imported, 'skipped' => $skipped, 'total' => count($customers)]);
+}
+
+// 为所有空群编号的客户补齐编号
+function handleBackfillGroupIds($pdo) {
+    $stmt = $pdo->query("SELECT id, short_name FROM customers WHERE group_id IS NULL OR group_id = '' ORDER BY id ASC");
+    $updated = 0;
+    while ($row = $stmt->fetch()) {
+        $groupId = generateNextGroupId($pdo);
+        $groupName = '[斑兔企服' . $groupId . '] ' . ($row['short_name'] ?? '');
+        $upd = $pdo->prepare("UPDATE customers SET group_id = ?, group_name = ? WHERE id = ?");
+        $upd->execute([$groupId, $groupName, $row['id']]);
+        $updated++;
+    }
+    jsonResponse(['success' => true, 'updated' => $updated]);
 }
 
 function handleUpdateCustomer($pdo, $input) {
