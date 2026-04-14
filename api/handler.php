@@ -458,6 +458,12 @@ try {
         case 'importProducts':
             handleImportProducts($pdo, $input);
             break;
+        case 'seedProducts':
+            handleSeedProducts($pdo, $input);
+            break;
+        case 'deleteProduct':
+            handleDeleteProduct($pdo, $input);
+            break;
 
         default:
             jsonResponse(['success' => false, 'errorMessage' => 'Invalid action'], 400);
@@ -1974,29 +1980,68 @@ function handleImportProducts($pdo, $input) {
     if (!empty($input['clear'])) {
         $pdo->exec("DELETE FROM products");
     }
+    $imported = insertProducts($pdo, $products);
+    jsonResponse(['success' => true, 'imported' => $imported]);
+}
+
+function handleSeedProducts($pdo, $input) {
+    $seedFile = __DIR__ . '/../data/products_seed.json';
+    if (!file_exists($seedFile)) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Seed file not found'], 404);
+    }
+    $json = file_get_contents($seedFile);
+    $products = json_decode($json, true);
+    if (!is_array($products)) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Invalid seed file'], 500);
+    }
+    $pdo->exec("DELETE FROM products");
+    $imported = insertProducts($pdo, $products);
+    jsonResponse(['success' => true, 'imported' => $imported]);
+}
+
+function handleDeleteProduct($pdo, $input) {
+    $id = $input['id'] ?? 0;
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
+    $stmt = $pdo->prepare("DELETE FROM products WHERE id=?");
+    $stmt->execute([$id]);
+    jsonResponse(['success' => true]);
+}
+
+function insertProducts($pdo, $products) {
+    $sql = "INSERT INTO products (code, name_zh, name_en, name_id, type, category, subcategory, delivery_time, required_documents, delivery_documents, sla, commission_rate, cost_price, channel_price_idr, channel_price_cny, price_idr, price_cny, price, unit, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    try {
+        $stmt = $pdo->prepare($sql);
+    } catch (PDOException $e) {
+        // Fallback to original columns
+        $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, cost_price, channel_price_idr, channel_price_cny, price_idr, price_cny, price, unit, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $imported = 0;
+        foreach ($products as $p) {
+            $stmt->execute([
+                $p['code'] ?? '', $p['name_zh'] ?? '', $p['name_en'] ?? '', $p['name_id'] ?? '',
+                $p['type'] ?? '', $p['category'] ?? '',
+                $p['cost_price'] ?? 0, $p['channel_price_idr'] ?? 0, $p['channel_price_cny'] ?? 0,
+                $p['price_idr'] ?? 0, $p['price_cny'] ?? 0, $p['price_idr'] ?? 0,
+                'IDR', $p['status'] ?? 'active', $p['description'] ?? '',
+            ]);
+            $imported++;
+        }
+        return $imported;
+    }
     $imported = 0;
-    $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, cost_price, channel_price_idr, channel_price_cny, price_idr, price_cny, price, unit, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     foreach ($products as $p) {
         $stmt->execute([
-            $p['code'] ?? '',
-            $p['name_zh'] ?? '',
-            $p['name_en'] ?? '',
-            $p['name_id'] ?? '',
-            $p['type'] ?? '',
-            $p['category'] ?? '',
-            $p['cost_price'] ?? 0,
-            $p['channel_price_idr'] ?? 0,
-            $p['channel_price_cny'] ?? 0,
-            $p['price_idr'] ?? 0,
-            $p['price_cny'] ?? 0,
-            $p['price_idr'] ?? 0,
-            'IDR',
-            $p['status'] ?? 'active',
-            $p['description'] ?? '',
+            $p['code'] ?? '', $p['name_zh'] ?? '', $p['name_en'] ?? '', $p['name_id'] ?? '',
+            $p['type'] ?? '', $p['category'] ?? '',
+            $p['subcategory'] ?? '', $p['delivery_time'] ?? '',
+            $p['required_documents'] ?? '', $p['delivery_documents'] ?? '',
+            $p['sla'] ?? '', $p['commission_rate'] ?? 0,
+            $p['cost_price'] ?? 0, $p['channel_price_idr'] ?? 0, $p['channel_price_cny'] ?? 0,
+            $p['price_idr'] ?? 0, $p['price_cny'] ?? 0, $p['price_idr'] ?? 0,
+            'IDR', $p['status'] ?? 'active', $p['description'] ?? '',
         ]);
         $imported++;
     }
-    jsonResponse(['success' => true, 'imported' => $imported]);
+    return $imported;
 }
 
 // ==================== OPPORTUNITY STAGE ====================

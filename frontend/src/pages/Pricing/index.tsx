@@ -1,104 +1,178 @@
-import { getProducts, saveProduct } from '@/services/api';
+import { getProducts, saveProduct, seedProducts, importProducts, deleteProduct } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormDigit, ProFormTextArea } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
-import { Button, message, Tag } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import { Button, message, Tag, Popconfirm, Upload, Space } from 'antd';
+import { PlusOutlined, ImportOutlined, CloudDownloadOutlined, UploadOutlined } from '@ant-design/icons';
 import React, { useRef, useState } from 'react';
 
 const fmtPrice = (v: number) => v ? `Rp ${v.toLocaleString()}` : '-';
 const fmtCny = (v: number) => v ? `¥ ${v.toLocaleString()}` : '-';
+
+// Indonesian translation map (abbreviated forms)
+const ZH_TO_ID: [string, string][] = [
+  ['雅加达市内', 'Jkt Dalam'], ['雅加达市外', 'Jkt Luar'], ['非雅加达外岛', 'Luar Pulau'],
+  ['雅加达', 'Jkt'], ['外岛', 'Luar Pulau'],
+  ['商务考察', 'Kunj Bisnis'], ['参加展会', 'Pameran'], ['预投资考察', 'Pra-Inv'], ['技术指导', 'Tech Support'],
+  ['社会文化签', 'Visa Sosbud'], ['旅游签', 'Visa Turis'], ['商务签', 'Visa Bisnis'],
+  ['过桥签', 'Bridging'], ['工作签', 'Visa Kerja'], ['家属签', 'Visa Keluarga'],
+  ['退休签', 'Visa Pensiun'], ['投资签', 'Visa Investor'], ['学生签', 'Visa Pelajar'],
+  ['公司注册', 'Pendirian PT'], ['公司注销', 'Pembubaran PT'], ['公司变更', 'Perubahan PT'],
+  ['营业执照', 'NIB'], ['虚拟办公室', 'Virtual Office'], ['实体办公室', 'Kantor Fisik'],
+  ['商标注册', 'Daftar Merek'], ['进口许可', 'Izin Impor'], ['出口许可', 'Izin Ekspor'],
+  ['食品许可', 'Izin Makanan'], ['药品许可', 'Izin Obat'],
+  ['新办', 'Baru'], ['续签', 'Extend'], ['转签', 'Transfer'], ['加急', 'Urgent'], ['常规', 'Reguler'],
+  ['办公室', 'Kantor'], ['许可证', 'Izin'], ['许可', 'Izin'],
+  ['记账', 'Pembukuan'], ['报税', 'Lapor Pajak'], ['审计', 'Audit'],
+  ['月度', 'Bulanan'], ['年度', 'Tahunan'], ['季度', 'Triwulan'],
+  ['资质', 'Lisensi'], ['专利', 'Paten'], ['版权', 'Hak Cipta'],
+  ['公司', 'PT'], ['注册', 'Pendirian'], ['注销', 'Pembubaran'], ['变更', 'Perubahan'],
+  ['护照', 'Paspor'], ['身份证', 'KTP'], ['居留证', 'ITAS'], ['签证', 'Visa'],
+  ['转成', '→'], ['担保', 'Sponsor'],
+];
+
+function translateToId(zh: string): string {
+  if (!zh) return '';
+  let s = zh;
+  const sorted = [...ZH_TO_ID].sort((a, b) => b[0].length - a[0].length);
+  for (const [k, v] of sorted) s = s.split(k).join(v);
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+const CATEGORY_OPTIONS = [
+  { label: '签证', value: '签证' },
+  { label: '企业服务', value: '企业服务' },
+  { label: '财税服务', value: '财税服务' },
+  { label: '资质办理', value: '资质办理' },
+];
+
+const mapCategory = (cat: string) => {
+  const m: Record<string, string> = {
+    '签证办理': '签证', '工商服务': '企业服务',
+    '财税服务': '财税服务', '资质办理': '资质办理',
+  };
+  return m[cat] || cat || '';
+};
 
 const Pricing: React.FC = () => {
   const intl = useIntl();
   const actionRef = useRef<ActionType>();
   const [modalOpen, setModalOpen] = useState(false);
   const [currentRow, setCurrentRow] = useState<API.Product | undefined>();
+  const [importing, setImporting] = useState(false);
 
   const columns: ProColumns<API.Product>[] = [
-    { title: '编号', dataIndex: 'code', width: 90 },
-    { title: '服务项目', dataIndex: 'name_zh', ellipsis: true, width: 220 },
-    { title: '印尼语', dataIndex: 'name_id', ellipsis: true, search: false, hideInTable: true },
-    {
-      title: '分类',
-      dataIndex: 'category',
-      width: 80,
-      valueEnum: {
-        '签证': { text: '签证' },
-        '企业服务': { text: '企业服务' },
-        '财税服务': { text: '财税服务' },
-      },
-    },
-    {
-      title: '子类',
-      dataIndex: 'type',
-      width: 80,
-      valueEnum: {
-        '落地签': { text: '落地签' },
-        '商务签': { text: '商务签' },
-        '特殊事项': { text: '特殊事项' },
-      },
-    },
-    {
-      title: '成本价(IDR)',
-      dataIndex: 'cost_price',
-      search: false,
-      width: 120,
-      render: (_, r) => fmtPrice(r.cost_price),
-    },
-    {
-      title: '渠道价(IDR)',
-      dataIndex: 'channel_price_idr',
-      search: false,
-      width: 120,
-      render: (_, r) => fmtPrice(r.channel_price_idr),
-    },
-    {
-      title: '渠道价(CNY)',
-      dataIndex: 'channel_price_cny',
-      search: false,
-      width: 110,
-      render: (_, r) => fmtCny(r.channel_price_cny),
-    },
-    {
-      title: '直客价(IDR)',
-      dataIndex: 'price_idr',
-      search: false,
-      width: 120,
-      render: (_, r) => fmtPrice(r.price_idr),
-    },
-    {
-      title: '直客价(CNY)',
-      dataIndex: 'price_cny',
-      search: false,
-      width: 110,
-      render: (_, r) => fmtCny(r.price_cny),
-    },
-    {
-      title: '状态',
-      dataIndex: 'status',
-      width: 70,
+    { title: '编号', dataIndex: 'code', width: 80, fixed: 'left' },
+    { title: '服务项目', dataIndex: 'name_zh', ellipsis: true, width: 220, fixed: 'left' },
+    { title: '印尼语(简)', dataIndex: 'name_id', ellipsis: true, width: 180, search: false },
+    { title: '分类', dataIndex: 'category', width: 90,
+      valueEnum: Object.fromEntries(CATEGORY_OPTIONS.map(o => [o.value, { text: o.label }])) },
+    { title: '子类', dataIndex: 'subcategory', width: 160, ellipsis: true, search: false },
+    { title: '交付时效', dataIndex: 'delivery_time', width: 110, ellipsis: true, search: false },
+    { title: '成本(IDR)', dataIndex: 'cost_price', search: false, width: 110, render: (_, r) => fmtPrice((r as any).cost_price) },
+    { title: '渠道价(IDR)', dataIndex: 'channel_price_idr', search: false, width: 120, render: (_, r) => fmtPrice((r as any).channel_price_idr) },
+    { title: '渠道价(CNY)', dataIndex: 'channel_price_cny', search: false, width: 110, render: (_, r) => fmtCny((r as any).channel_price_cny) },
+    { title: '直客价(IDR)', dataIndex: 'price_idr', search: false, width: 120, render: (_, r) => fmtPrice((r as any).price_idr) },
+    { title: '直客价(CNY)', dataIndex: 'price_cny', search: false, width: 110, render: (_, r) => fmtCny((r as any).price_cny) },
+    { title: '状态', dataIndex: 'status', width: 70,
       render: (_, record) => (
         <Tag color={record.status === 'active' ? 'green' : 'red'}>
           {record.status === 'active' ? '在线' : '停用'}
         </Tag>
       ),
-      valueEnum: {
-        active: { text: '在线', status: 'Success' },
-        inactive: { text: '停用', status: 'Error' },
-      },
+      valueEnum: { active: { text: '在线', status: 'Success' }, inactive: { text: '停用', status: 'Error' } },
     },
     {
-      title: intl.formatMessage({ id: 'common.actions' }),
-      valueType: 'option',
-      width: 60,
-      render: (_, record) => (
-        <a onClick={() => { setCurrentRow(record); setModalOpen(true); }}>
-          编辑
-        </a>
-      ),
+      title: '操作', valueType: 'option', width: 110, fixed: 'right',
+      render: (_, record) => [
+        <a key="edit" onClick={() => { setCurrentRow(record); setModalOpen(true); }}>编辑</a>,
+        <Popconfirm key="del" title="确认删除？" onConfirm={async () => {
+          await deleteProduct(record.id);
+          message.success('已删除');
+          actionRef.current?.reload();
+        }}>
+          <a style={{ color: '#ff4d4f' }}>删除</a>
+        </Popconfirm>,
+      ],
     },
   ];
+
+  const handleSeed = async () => {
+    setImporting(true);
+    try {
+      const res: any = await seedProducts();
+      if (res?.success) {
+        message.success(`已导入 ${res.imported} 个标准产品`);
+        actionRef.current?.reload();
+      } else {
+        message.error(res?.errorMessage || '导入失败');
+      }
+    } catch (e: any) {
+      message.error(e?.message || '导入失败');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleExcelUpload = async (file: File) => {
+    setImporting(true);
+    try {
+      const XLSX = await import('xlsx');
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null });
+      // Header row is index 1 (row 0 is blank in template); data from index 2
+      let curCat = '', curSub = '';
+      const products: any[] = [];
+      let idx = 0;
+      for (let i = 2; i < rows.length; i++) {
+        const row = rows[i] || [];
+        const serviceItem = row[3];
+        if (!serviceItem) continue;
+        const cat = row[1] || curCat; if (row[1]) curCat = row[1];
+        const sub = row[2] || curSub; if (row[2]) curSub = row[2];
+        const nameZh = String(serviceItem).trim();
+        const nameIdExcel = (row[4] ? String(row[4]).trim() : '');
+        const nameId = nameIdExcel || translateToId(nameZh);
+        idx += 1;
+        const code = `ID${String(idx).padStart(3, '0')}`;
+        const num = (v: any) => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+        products.push({
+          code, name_zh: nameZh, name_en: '', name_id: nameId,
+          category: mapCategory(cat), type: sub, subcategory: sub,
+          status: (row[5] || '在线') === '在线' ? 'active' : 'inactive',
+          delivery_time: row[6] || '',
+          cost_price: num(row[7]),
+          channel_price_idr: num(row[8]),
+          channel_price_cny: num(row[9]),
+          price_idr: num(row[10]),
+          price_cny: num(row[11]),
+          required_documents: row[18] || '',
+          delivery_documents: row[19] || '',
+          sla: row[20] || '',
+          commission_rate: num(row[21]),
+          description: '',
+        });
+      }
+      if (!products.length) {
+        message.error('Excel 未识别到产品行');
+        return false;
+      }
+      const res: any = await importProducts({ products, clear: true });
+      if (res?.success) {
+        message.success(`已导入 ${res.imported} 个产品`);
+        actionRef.current?.reload();
+      } else {
+        message.error(res?.errorMessage || '导入失败');
+      }
+    } catch (e: any) {
+      message.error('解析 Excel 失败: ' + (e?.message || e));
+    } finally {
+      setImporting(false);
+    }
+    return false; // prevent auto-upload
+  };
 
   return (
     <>
@@ -107,17 +181,29 @@ const Pricing: React.FC = () => {
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
-        scroll={{ x: 1200 }}
+        scroll={{ x: 1600 }}
         request={async (params) => {
           const res = await getProducts(params);
           return { data: res.data, total: res.total, success: res.success };
         }}
         pagination={{ defaultPageSize: 20 }}
         toolBarRender={() => [
-          <Button key="add" type="primary" icon={<PlusOutlined />}
-            onClick={() => { setCurrentRow(undefined); setModalOpen(true); }}>
-            新增
-          </Button>,
+          <Space key="ops">
+            <Popconfirm
+              title="确认初始化？"
+              description="将清空所有现有产品并导入 140 个标准产品"
+              onConfirm={handleSeed}
+            >
+              <Button icon={<CloudDownloadOutlined />} loading={importing}>初始化标准产品</Button>
+            </Popconfirm>
+            <Upload accept=".xlsx,.xls" showUploadList={false} beforeUpload={handleExcelUpload}>
+              <Button icon={<UploadOutlined />} loading={importing}>Excel 导入</Button>
+            </Upload>
+            <Button type="primary" icon={<PlusOutlined />}
+              onClick={() => { setCurrentRow(undefined); setModalOpen(true); }}>
+              新增
+            </Button>
+          </Space>,
         ]}
       />
       <ModalForm
@@ -125,11 +211,12 @@ const Pricing: React.FC = () => {
         open={modalOpen}
         onOpenChange={setModalOpen}
         initialValues={currentRow}
-        modalProps={{ destroyOnClose: true, width: 700, styles: { body: { paddingTop: 24 } } }}
+        modalProps={{ destroyOnClose: true, width: 760, styles: { body: { paddingTop: 24 } } }}
         grid={true}
         rowProps={{ gutter: [24, 16] }}
         colProps={{ span: 12 }}
         onFinish={async (values) => {
+          if (!values.name_id && values.name_zh) values.name_id = translateToId(values.name_zh);
           await saveProduct({ ...values, id: currentRow?.id });
           message.success('保存成功');
           setModalOpen(false);
@@ -137,28 +224,25 @@ const Pricing: React.FC = () => {
           return true;
         }}
       >
-        <ProFormText name="code" label="编号" rules={[{ required: true }]} />
-        <ProFormText name="name_zh" label="服务项目" rules={[{ required: true }]} />
-        <ProFormText name="name_id" label="印尼语名称" />
-        <ProFormSelect name="category" label="服务分类" rules={[{ required: true }]} options={[
-          { label: '签证', value: '签证' },
-          { label: '企业服务', value: '企业服务' },
-          { label: '财税服务', value: '财税服务' },
-        ]} />
-        <ProFormSelect name="type" label="服务子类" options={[
-          { label: '落地签', value: '落地签' },
-          { label: '商务签', value: '商务签' },
-          { label: '特殊事项', value: '特殊事项' },
-        ]} />
+        <ProFormText name="code" label="编号" rules={[{ required: true }]} placeholder="如 ID001" />
         <ProFormSelect name="status" label="状态" initialValue="active" options={[
-          { label: '在线', value: 'active' },
-          { label: '停用', value: 'inactive' },
+          { label: '在线', value: 'active' }, { label: '停用', value: 'inactive' },
         ]} />
+        <ProFormText name="name_zh" label="服务项目" rules={[{ required: true }]} colProps={{ span: 24 }} />
+        <ProFormText name="name_id" label="印尼语(简)" colProps={{ span: 24 }}
+          extra="留空将根据中文名自动翻译" />
+        <ProFormSelect name="category" label="服务分类" rules={[{ required: true }]} options={CATEGORY_OPTIONS} />
+        <ProFormText name="subcategory" label="服务子类" />
+        <ProFormText name="delivery_time" label="交付时效" />
+        <ProFormText name="sla" label="SLA" />
         <ProFormDigit name="cost_price" label="成本价(IDR)" fieldProps={{ precision: 0 }} />
         <ProFormDigit name="channel_price_idr" label="渠道价(IDR)" fieldProps={{ precision: 0 }} />
         <ProFormDigit name="channel_price_cny" label="渠道价(CNY)" fieldProps={{ precision: 0 }} />
         <ProFormDigit name="price_idr" label="直客价(IDR)" fieldProps={{ precision: 0 }} />
         <ProFormDigit name="price_cny" label="直客价(CNY)" fieldProps={{ precision: 0 }} />
+        <ProFormDigit name="commission_rate" label="提成比例" fieldProps={{ precision: 4, step: 0.01 }} />
+        <ProFormTextArea colProps={{ span: 24 }} name="required_documents" label="所需资料" />
+        <ProFormTextArea colProps={{ span: 24 }} name="delivery_documents" label="交付资料" />
         <ProFormTextArea colProps={{ span: 24 }} name="description" label="备注" />
       </ModalForm>
     </>

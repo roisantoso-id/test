@@ -64,6 +64,16 @@ export async function saveProduct(data: Partial<API.Product>) {
   });
 }
 
+export async function importProducts(data: { products: any[]; clear?: boolean }) {
+  return request('', { method: 'POST', params: { action: 'importProducts' }, data });
+}
+export async function seedProducts() {
+  return request('', { method: 'POST', params: { action: 'seedProducts' } });
+}
+export async function deleteProduct(id: number) {
+  return request('', { method: 'POST', params: { action: 'deleteProduct' }, data: { id } });
+}
+
 export async function getDashboardStats() {
   return request<{ success: boolean; data: any }>('', {
     params: { action: 'getDashboard' },

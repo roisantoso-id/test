@@ -77,6 +77,12 @@ class Database {
         } catch (PDOException $e) {
             // Column already exists, ignore
         }
+        try { $pdo->exec("ALTER TABLE products ADD COLUMN subcategory TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE products ADD COLUMN delivery_time TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE products ADD COLUMN required_documents TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE products ADD COLUMN delivery_documents TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE products ADD COLUMN sla TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE products ADD COLUMN commission_rate REAL DEFAULT 0"); } catch (PDOException $e) {}
 
         // Customers
         $pdo->exec("CREATE TABLE IF NOT EXISTS customers (
