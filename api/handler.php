@@ -3503,14 +3503,9 @@ function handleGetDeliveryTaskDetail($pdo) {
     if (!$task) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
 
     // Attach customer-submitted docs (opp + product)
-    $d = $pdo->prepare("SELECT od.*, p.required_documents FROM opportunity_documents od LEFT JOIN products p ON od.product_id = p.id WHERE od.opportunity_id = ? AND od.product_id = ?");
+    $d = $pdo->prepare("SELECT od.*, p.required_documents FROM opportunity_documents od LEFT JOIN products p ON od.product_id = p.id WHERE od.opportunity_id = ? AND od.product_id = ? ORDER BY od.id");
     $d->execute([$task['opportunity_id'], $task['product_id']]);
     $customerDocs = $d->fetchAll();
-
-    // Also include docs without product_id (fallback for older records)
-    $d2 = $pdo->prepare("SELECT od.* FROM opportunity_documents od WHERE od.opportunity_id = ? AND (od.product_id IS NULL OR od.product_id = 0)");
-    $d2->execute([$task['opportunity_id']]);
-    foreach ($d2->fetchAll() as $r) { $customerDocs[] = $r; }
 
     // Product required docs template
     $p = $pdo->prepare("SELECT required_documents, delivery_documents FROM products WHERE id = ?");

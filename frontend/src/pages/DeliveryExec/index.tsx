@@ -374,7 +374,7 @@ const DeliveryExec: React.FC = () => {
                 dataSource={customerDocs}
                 renderItem={(d: any) => (
                   <List.Item>
-                    <Card size="small" title={d.document_name || d.name || '资料'}>
+                    <Card size="small" title={d.doc_name || d.document_name || d.name || '资料'}>
                       {d.file_path ? (
                         <a
                           href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(d.file_path)}`}
@@ -383,8 +383,8 @@ const DeliveryExec: React.FC = () => {
                         >
                           <FileOutlined /> {d.file_name || '下载文件'}
                         </a>
-                      ) : d.text_content ? (
-                        <div style={{ whiteSpace: 'pre-wrap', color: '#333' }}>{d.text_content}</div>
+                      ) : (d.text_value || d.text_content) ? (
+                        <div style={{ whiteSpace: 'pre-wrap', color: '#333' }}>{d.text_value || d.text_content}</div>
                       ) : (
                         <span style={{ color: '#999' }}>暂无内容</span>
                       )}
