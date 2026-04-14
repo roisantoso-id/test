@@ -4,6 +4,7 @@ import { CheckCircleFilled, ReloadOutlined } from '@ant-design/icons';
 interface SliderCaptchaProps {
   onSuccess: () => void;
   onReset?: () => void;
+  resetKey?: number; // change this to force reset from parent
 }
 
 const TRACK_W = 310;
@@ -11,7 +12,7 @@ const TRACK_H = 40;
 const THUMB_W = 46;
 const TOLERANCE = 4; // px tolerance for target position
 
-const SliderCaptcha: React.FC<SliderCaptchaProps> = ({ onSuccess, onReset }) => {
+const SliderCaptcha: React.FC<SliderCaptchaProps> = ({ onSuccess, onReset, resetKey }) => {
   const [target, setTarget] = useState(0);
   const [offsetX, setOffsetX] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -28,6 +29,16 @@ const SliderCaptcha: React.FC<SliderCaptchaProps> = ({ onSuccess, onReset }) => 
   useEffect(() => {
     setTarget(generateTarget());
   }, [generateTarget]);
+
+  // External reset trigger
+  useEffect(() => {
+    if (resetKey !== undefined && resetKey > 0) {
+      setOffsetX(0);
+      setVerified(false);
+      setFailed(false);
+      setTarget(generateTarget());
+    }
+  }, [resetKey]);
 
   const reset = () => {
     setOffsetX(0);

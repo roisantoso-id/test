@@ -114,6 +114,12 @@ const Login: React.FC = () => {
   const { setInitialState } = useModel('@@initialState');
   const intl = useIntl();
   const [captchaVerified, setCaptchaVerified] = useState(false);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
+
+  const resetCaptcha = () => {
+    setCaptchaVerified(false);
+    setCaptchaResetKey((k) => k + 1);
+  };
 
   const handleSubmit = async (values: API.LoginParams) => {
     if (!captchaVerified) {
@@ -131,10 +137,10 @@ const Login: React.FC = () => {
         return;
       }
       message.error(res.message || intl.formatMessage({ id: 'pages.login.failure' }));
-      setCaptchaVerified(false);
+      resetCaptcha();
     } catch (error) {
       message.error(intl.formatMessage({ id: 'pages.login.failure' }));
-      setCaptchaVerified(false);
+      resetCaptcha();
     }
   };
 
@@ -367,6 +373,7 @@ const Login: React.FC = () => {
               <SliderCaptcha
                 onSuccess={() => setCaptchaVerified(true)}
                 onReset={() => setCaptchaVerified(false)}
+                resetKey={captchaResetKey}
               />
             </div>
           </LoginForm>
