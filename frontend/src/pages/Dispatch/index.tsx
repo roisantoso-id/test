@@ -26,7 +26,37 @@ import {
 } from 'antd';
 import { FileOutlined } from '@ant-design/icons';
 import React, { useEffect, useRef, useState } from 'react';
+import dayjs from 'dayjs';
 import { API_BASE_URL } from '@/services/config';
+
+// Extract an integer "working days" estimate from free-text delivery_time
+// Examples: "5个工作日" → 5; "3-5 days" → 5 (use upper bound); "7 business days" → 7
+function parseDeliveryDays(s?: string): number | null {
+  if (!s) return null;
+  const nums = (s.match(/\d+/g) || []).map((n) => parseInt(n, 10)).filter((n) => n > 0 && n < 365);
+  if (nums.length === 0) return null;
+  return Math.max(...nums); // conservative: pick the upper bound
+}
+
+// Add N working days (Mon–Fri) to a start date
+function addWorkingDays(start: dayjs.Dayjs, days: number): dayjs.Dayjs {
+  let d = start;
+  let remaining = days;
+  while (remaining > 0) {
+    d = d.add(1, 'day');
+    const dow = d.day(); // 0=Sun, 6=Sat
+    if (dow !== 0 && dow !== 6) remaining -= 1;
+  }
+  return d;
+}
+
+// Suggested internal due date: N working days − 2 buffer (minimum 1 working day)
+function suggestDueDate(deliveryTime?: string): dayjs.Dayjs | null {
+  const n = parseDeliveryDays(deliveryTime);
+  if (!n) return null;
+  const effective = Math.max(1, n - 2);
+  return addWorkingDays(dayjs(), effective);
+}
 
 const TEAMS: Record<string, { label: string; color: string }> = {
   visa_team: { label: '签证组', color: 'orange' },
@@ -60,9 +90,10 @@ const Dispatch: React.FC = () => {
   const openAssign = async (row: any) => {
     setCurrent(row);
     form.resetFields();
+    const suggested = row.due_date ? dayjs(row.due_date) : suggestDueDate(row.product_delivery_time);
     form.setFieldsValue({
       priority: row.priority || 'normal',
-      due_date: undefined,
+      due_date: suggested || undefined,
       assigned_to: row.assigned_to || undefined,
     });
     const res = await getTeamMembers(row.assigned_team);
@@ -240,7 +271,15 @@ const Dispatch: React.FC = () => {
               options={Object.entries(PRIORITY).map(([k, v]) => ({ label: v.label, value: k }))}
             />
           </Form.Item>
-          <Form.Item label="截止日期" name="due_date">
+          <Form.Item
+            label="截止日期"
+            name="due_date"
+            extra={
+              current?.product_delivery_time
+                ? `服务交付时效：${current.product_delivery_time}；已按「交付时效 − 2 个工作日」推荐，可手动调整`
+                : '请根据实际办理周期设置'
+            }
+          >
             <DatePicker style={{ width: '100%' }} />
           </Form.Item>
         </Form>
