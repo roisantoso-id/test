@@ -15,7 +15,7 @@ import {
   Button, message, Space, Tag, Drawer, Table, InputNumber, Input, Select, Modal, Steps,
   Popconfirm, Upload, Card, Descriptions, Form, Radio, Divider, List, Typography, Row, Col, Image,
 } from 'antd';
-import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined } from '@ant-design/icons';
+import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined } from '@ant-design/icons';
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 
 const { Dragger } = Upload;
@@ -559,8 +559,8 @@ const Opportunities: React.FC = () => {
             type: 'tab',
             activeKey: poolTab,
             items: [
-              { key: 'private', label: '🔒 私海' },
-              { key: 'public', label: '🌐 公海' },
+              { key: 'private', label: <span><LockOutlined /> 私海</span> },
+              { key: 'public', label: <span><GlobalOutlined /> 公海</span> },
             ],
             onChange: (key) => { setPoolTab(key as string); },
           },
