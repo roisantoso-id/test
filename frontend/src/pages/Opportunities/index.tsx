@@ -14,7 +14,7 @@ import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea } from
 import { useIntl, useModel } from '@umijs/max';
 import {
   Button, message, Space, Tag, Drawer, Table, InputNumber, Input, Select, Modal, Steps,
-  Popconfirm, Upload, Card, Descriptions, Form, Radio, Divider, List, Typography, Row, Col, Image, Cascader,
+  Popconfirm, Upload, Card, Descriptions, Form, Radio, Divider, List, Typography, Row, Col, Image, Cascader, Tooltip,
 } from 'antd';
 import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined } from '@ant-design/icons';
 import React, { useRef, useState, useCallback, useEffect } from 'react';
@@ -585,10 +585,17 @@ const Opportunities: React.FC = () => {
     {
       title: '客户群',
       dataIndex: 'customer_group_name',
-      width: 160,
-      ellipsis: true,
+      width: 280,
+      ellipsis: { showTitle: true },
       search: false,
-      render: (_, r: any) => r.customer_group_name || <span style={{ color: '#ccc' }}>-</span>,
+      render: (_, r: any) =>
+        r.customer_group_name ? (
+          <Tooltip title={r.customer_group_name} placement="topLeft">
+            <span style={{ whiteSpace: 'nowrap' }}>{r.customer_group_name}</span>
+          </Tooltip>
+        ) : (
+          <span style={{ color: '#ccc' }}>-</span>
+        ),
     },
     {
       title: '状态',
