@@ -6,6 +6,8 @@ import {
   completeDeliveryTask,
   rejectDeliveryTask,
   deleteDeliveryFile,
+  submitDailyReport,
+  deleteDailyReport,
 } from '@/services/api';
 import { useModel, useIntl } from '@umijs/max';
 import { API_BASE_URL } from '@/services/config';
@@ -28,6 +30,12 @@ import {
   Segmented,
   Tooltip,
   Popconfirm,
+  Row,
+  Col,
+  Avatar,
+  Statistic,
+  Timeline,
+  Progress,
 } from 'antd';
 import {
   UploadOutlined,
@@ -189,94 +197,192 @@ const DeliveryExec: React.FC = () => {
   const files = detail ? parseList(detail.data.delivery_files) : [];
   const customerDocs = detail?.customer_docs || [];
 
+  const currentUser: any = (initialState as any)?.currentUser || {};
+  const userName = currentUser.name || currentUser.username || '';
+  const userRole = currentUser.role_name || currentUser.role || '';
+  const hour = new Date().getHours();
+  const greeting = hour < 6 ? '凌晨好' : hour < 11 ? '早安' : hour < 14 ? '午安' : hour < 18 ? '下午好' : '晚上好';
+
+  const countAll = tasks.length;
+  const countInProgress = tasks.filter((t) => t.status === 'in_progress').length;
+  const countAssigned = tasks.filter((t) => t.status === 'assigned').length;
+  const countCompleted = tasks.filter((t) => t.status === 'completed').length;
+
+  const recentEvents = [...tasks]
+    .filter((t) => t.assigned_at || t.updated_at)
+    .sort((a, b) => String(b.updated_at || b.assigned_at).localeCompare(String(a.updated_at || a.assigned_at)))
+    .slice(0, 8);
+
   return (
     <div style={{ padding: '12px 0' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16, alignItems: 'center' }}>
-        <Space>
-          <Typography.Title level={4} style={{ margin: 0 }}>
-            {intl.formatMessage({ id: 'deliveryExec.title' })}
-          </Typography.Title>
-          <Segmented
-            value={filter || 'all'}
-            onChange={(v) => setFilter(v === 'all' ? '' : String(v))}
-            options={[
-              { label: intl.formatMessage({ id: 'common.all' }), value: 'all' },
-              { label: intl.formatMessage({ id: 'deliveryExec.status.assigned' }), value: 'assigned' },
-              { label: intl.formatMessage({ id: 'deliveryExec.status.inProgress' }), value: 'in_progress' },
-              { label: intl.formatMessage({ id: 'deliveryExec.status.completed' }), value: 'completed' },
-            ]}
-          />
-        </Space>
-        <Button icon={<ReloadOutlined />} onClick={load} loading={loading}>
-          {intl.formatMessage({ id: 'common.refresh' })}
-        </Button>
-      </div>
+      <Card bordered={false} style={{ marginBottom: 16 }} bodyStyle={{ padding: '16px 24px' }}>
+        <Row align="middle" gutter={16}>
+          <Col flex="auto">
+            <Space size={16} align="center">
+              <Avatar size={56} style={{ background: '#1677ff', fontSize: 20 }}>
+                {userName.slice(0, 1).toUpperCase() || 'U'}
+              </Avatar>
+              <div>
+                <div style={{ fontSize: 18, fontWeight: 500 }}>
+                  {greeting}，{userName}，{intl.formatMessage({ id: 'deliveryExec.title' })}
+                </div>
+                <div style={{ color: '#888', fontSize: 13, marginTop: 2 }}>
+                  {userRole}{userRole ? ' · ' : ''}今日共 {countAll} 个任务,其中 {countInProgress} 个执行中
+                </div>
+              </div>
+            </Space>
+          </Col>
+          <Col>
+            <Space size={48}>
+              <Statistic title="任务总数" value={countAll} />
+              <Statistic title="执行中" value={countInProgress} valueStyle={{ color: '#fa8c16' }} />
+              <Statistic title="已完成" value={countCompleted} valueStyle={{ color: '#52c41a' }} />
+            </Space>
+          </Col>
+        </Row>
+      </Card>
 
-      {tasks.length === 0 ? (
-        <Empty description={loading ? intl.formatMessage({ id: 'common.loading' }) : intl.formatMessage({ id: 'common.noData2' })} />
-      ) : (
-        <div
-          style={{
-            display: 'grid',
-            gap: 12,
-            gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))',
-          }}
-        >
-          {tasks.map((t) => {
-            const s = STATUS[t.status];
-            const statusLabel = s ? intl.formatMessage({ id: s.labelKey }) : t.status;
-            const p = PRIORITY[t.priority || 'normal'];
-            const priorityLabel = p ? intl.formatMessage({ id: p.labelKey }) : '';
-            const pr = parseList(t.step_progress);
-            const totalSteps = parseList(t.delivery_steps).length;
-            const doneSteps = pr.filter((x: any) => x.status === 'done').length;
-            return (
-              <Card
-                key={t.id}
-                size="small"
-                hoverable
-                onClick={() => openDetail(t.id)}
-                title={
-                  <Space>
-                    <Badge status={s?.badge || 'default'} text={statusLabel} />
-                    {t.priority && t.priority !== 'normal' ? (
-                      <Tag color={p.color}>{priorityLabel}</Tag>
-                    ) : null}
-                  </Space>
-                }
-                extra={
-                  t.due_date ? <span style={{ color: '#ff4d4f', fontSize: 12 }}>{intl.formatMessage({ id: 'deliveryExec.dueBy' }, { date: t.due_date })}</span> : null
-                }
-              >
-                <div style={{ fontSize: 15, fontWeight: 500, marginBottom: 4 }}>{t.service_name}</div>
-                <div style={{ color: '#666', fontSize: 13 }}>
-                  {t.opportunity_name} · {t.customer_name}
-                </div>
-                <div style={{ marginTop: 10, fontSize: 12, color: '#999' }}>
-                  {intl.formatMessage({ id: 'deliveryExec.progress' }, { done: doneSteps, total: totalSteps, at: t.assigned_at || '-' })}
-                </div>
-                {t.rejection_reason ? (
-                  <div style={{ marginTop: 6, color: '#ff4d4f', fontSize: 12 }}>
-                    {intl.formatMessage({ id: 'deliveryExec.rejectedBefore' }, { reason: t.rejection_reason })}
-                  </div>
-                ) : null}
-                <div style={{ marginTop: 10, textAlign: 'right' }}>
-                  <Button
-                    type="primary"
-                    size="small"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openDetail(t.id);
-                    }}
-                  >
-                    {intl.formatMessage({ id: 'deliveryExec.viewDetail' })}
-                  </Button>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-      )}
+      <Row gutter={16}>
+        <Col xs={24} lg={16}>
+          <Card
+            bordered={false}
+            title={
+              <Space>
+                <span>进行中的项目</span>
+                <Segmented
+                  size="small"
+                  value={filter || 'all'}
+                  onChange={(v) => setFilter(v === 'all' ? '' : String(v))}
+                  options={[
+                    { label: intl.formatMessage({ id: 'common.all' }), value: 'all' },
+                    { label: intl.formatMessage({ id: 'deliveryExec.status.assigned' }), value: 'assigned' },
+                    { label: intl.formatMessage({ id: 'deliveryExec.status.inProgress' }), value: 'in_progress' },
+                    { label: intl.formatMessage({ id: 'deliveryExec.status.completed' }), value: 'completed' },
+                  ]}
+                />
+              </Space>
+            }
+            extra={
+              <Button type="link" size="small" icon={<ReloadOutlined />} onClick={load} loading={loading}>
+                {intl.formatMessage({ id: 'common.refresh' })}
+              </Button>
+            }
+            bodyStyle={{ padding: 12 }}
+          >
+            {tasks.length === 0 ? (
+              <Empty description={loading ? intl.formatMessage({ id: 'common.loading' }) : intl.formatMessage({ id: 'common.noData2' })} />
+            ) : (
+              <Row gutter={[12, 12]}>
+                {tasks.map((t) => {
+                  const s = STATUS[t.status];
+                  const statusLabel = s ? intl.formatMessage({ id: s.labelKey }) : t.status;
+                  const p = PRIORITY[t.priority || 'normal'];
+                  const priorityLabel = p ? intl.formatMessage({ id: p.labelKey }) : '';
+                  const pr = parseList(t.step_progress);
+                  const totalSteps = parseList(t.delivery_steps).length;
+                  const doneSteps = pr.filter((x: any) => x.status === 'done').length;
+                  const percent = totalSteps > 0 ? Math.round((doneSteps / totalSteps) * 100) : 0;
+                  const avatarColor = s?.color === 'green' ? '#52c41a'
+                    : s?.color === 'orange' ? '#fa8c16'
+                    : s?.color === 'blue' ? '#1677ff' : '#bfbfbf';
+                  return (
+                    <Col key={t.id} xs={24} sm={12} xl={8}>
+                      <Card
+                        size="small"
+                        hoverable
+                        onClick={() => openDetail(t.id)}
+                        style={{ height: '100%' }}
+                        bodyStyle={{ padding: 12 }}
+                      >
+                        <Space align="start" style={{ width: '100%' }}>
+                          <Avatar style={{ background: avatarColor }}>
+                            {(t.service_name || '').slice(0, 1)}
+                          </Avatar>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <span style={{ fontSize: 14, fontWeight: 500 }}>{t.service_name}</span>
+                              {t.priority && t.priority !== 'normal' ? (
+                                <Tag color={p.color}>{priorityLabel}</Tag>
+                              ) : null}
+                            </div>
+                            <div style={{ color: '#666', fontSize: 12, marginTop: 4 }}>
+                              {t.customer_name}
+                            </div>
+                          </div>
+                        </Space>
+                        <Progress percent={percent} size="small" style={{ marginTop: 10, marginBottom: 4 }} />
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: '#999' }}>
+                          <Badge status={s?.badge || 'default'} text={statusLabel} />
+                          <span>{t.due_date || t.assigned_at || '-'}</span>
+                        </div>
+                      </Card>
+                    </Col>
+                  );
+                })}
+              </Row>
+            )}
+          </Card>
+
+          <Card bordered={false} title="动态" style={{ marginTop: 16 }} bodyStyle={{ padding: '16px 24px' }}>
+            {recentEvents.length === 0 ? (
+              <Empty description={intl.formatMessage({ id: 'common.noData2' })} />
+            ) : (
+              <Timeline
+                items={recentEvents.map((t) => {
+                  const s = STATUS[t.status];
+                  const dotColor = s?.color === 'green' ? 'green'
+                    : s?.color === 'orange' ? 'orange'
+                    : s?.color === 'blue' ? 'blue' : 'gray';
+                  return {
+                    color: dotColor,
+                    children: (
+                      <>
+                        <a onClick={() => openDetail(t.id)}>{t.service_name}</a>
+                        <span style={{ color: '#666' }}> · {t.customer_name} · </span>
+                        <span style={{ color: '#999' }}>{s ? intl.formatMessage({ id: s.labelKey }) : t.status}</span>
+                        <div style={{ color: '#bbb', fontSize: 12 }}>{t.updated_at || t.assigned_at}</div>
+                      </>
+                    ),
+                  };
+                })}
+              />
+            )}
+          </Card>
+        </Col>
+
+        <Col xs={24} lg={8}>
+          <Card bordered={false} title="状态分布" bodyStyle={{ padding: '16px 20px' }}>
+            <div style={{ marginBottom: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+                <span>待开始</span><span>{countAssigned}</span>
+              </div>
+              <Progress percent={countAll ? Math.round((countAssigned / countAll) * 100) : 0} strokeColor="#1677ff" showInfo={false} />
+            </div>
+            <div style={{ marginBottom: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+                <span>执行中</span><span>{countInProgress}</span>
+              </div>
+              <Progress percent={countAll ? Math.round((countInProgress / countAll) * 100) : 0} strokeColor="#fa8c16" showInfo={false} />
+            </div>
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+                <span>已完成</span><span>{countCompleted}</span>
+              </div>
+              <Progress percent={countAll ? Math.round((countCompleted / countAll) * 100) : 0} strokeColor="#52c41a" showInfo={false} />
+            </div>
+          </Card>
+
+          <Card bordered={false} title="快速开始 / 便捷导航" style={{ marginTop: 16 }} bodyStyle={{ padding: '16px 20px' }}>
+            <Space wrap>
+              <Button size="small" onClick={() => setFilter('assigned')}>待开始任务</Button>
+              <Button size="small" onClick={() => setFilter('in_progress')}>执行中任务</Button>
+              <Button size="small" onClick={() => setFilter('completed')}>已完成任务</Button>
+              <Button size="small" onClick={() => setFilter('')}>全部任务</Button>
+              <Button size="small" icon={<ReloadOutlined />} onClick={load}>刷新</Button>
+            </Space>
+          </Card>
+        </Col>
+      </Row>
 
       <Drawer
         title={detail?.data ? `${intl.formatMessage({ id: 'deliveryExec.taskDetail' })} - ${detail.data.service_name}` : intl.formatMessage({ id: 'deliveryExec.taskDetail' })}
@@ -413,9 +519,26 @@ const DeliveryExec: React.FC = () => {
                   const pr = progress[idx] || { status: 'pending', notes: '' };
                   const readOnly =
                     detail.data.status === 'completed' || detail.data.status === 'awaiting_assignment';
+                  const stepFiles = files.filter((f: any) => f.tag === `step_${idx}`);
                   return {
                     title: (
                       <Space>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            width: 22,
+                            height: 22,
+                            borderRadius: '50%',
+                            background: pr.status === 'done' ? '#52c41a' : pr.status === 'doing' ? '#1677ff' : '#bfbfbf',
+                            color: '#fff',
+                            fontSize: 12,
+                            fontWeight: 600,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          {idx + 1}
+                        </span>
                         <span>{s.title}</span>
                         <Tag color={STEP_STATUS[pr.status]?.color || 'default'}>
                           {STEP_STATUS[pr.status] ? intl.formatMessage({ id: STEP_STATUS[pr.status].labelKey }) : pr.status}
@@ -448,6 +571,78 @@ const DeliveryExec: React.FC = () => {
                         ) : pr.notes ? (
                           <div style={{ color: '#666', fontSize: 12 }}>{intl.formatMessage({ id: 'deliveryExec.notesLabel' }, { notes: pr.notes })}</div>
                         ) : null}
+                        <div style={{ marginTop: 8, padding: 8, background: '#f7faff', borderRadius: 4 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                            <Typography.Text style={{ fontSize: 12, color: '#666' }}>
+                              本步骤交付资料 ({stepFiles.length})
+                            </Typography.Text>
+                            <Upload
+                              name="file"
+                              action={`${API_BASE_URL}?action=uploadDeliveryFile`}
+                              headers={{ Authorization: `Bearer ${token}` }}
+                              data={{ id: detail.data.id, tag: `step_${idx}` }}
+                              showUploadList={false}
+                              disabled={readOnly}
+                              onChange={(info) => {
+                                if (info.file.status === 'done') {
+                                  const res: any = info.file.response;
+                                  if (res?.success) {
+                                    message.success(intl.formatMessage({ id: 'deliveryExec.uploadSuccess' }, { name: info.file.name }));
+                                    reloadDetail();
+                                  } else {
+                                    message.error(res?.errorMessage || intl.formatMessage({ id: 'deliveryExec.uploadFailed' }));
+                                  }
+                                } else if (info.file.status === 'error') {
+                                  message.error(intl.formatMessage({ id: 'deliveryExec.uploadFailedName' }, { name: info.file.name }));
+                                }
+                              }}
+                            >
+                              <Button size="small" icon={<UploadOutlined />} disabled={readOnly}>
+                                上传资料
+                              </Button>
+                            </Upload>
+                          </div>
+                          {stepFiles.length > 0 ? (
+                            <List
+                              size="small"
+                              dataSource={stepFiles}
+                              renderItem={(f: any) => (
+                                <List.Item
+                                  style={{ padding: '4px 0' }}
+                                  actions={[
+                                    <a
+                                      key="dl"
+                                      href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(f.path)}`}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                    >
+                                      {intl.formatMessage({ id: 'common.download' })}
+                                    </a>,
+                                    !readOnly ? (
+                                      <Popconfirm
+                                        key="del"
+                                        title={intl.formatMessage({ id: 'deliveryExec.confirmDeleteFile' })}
+                                        onConfirm={() => handleDeleteFile(f.id)}
+                                      >
+                                        <a style={{ color: '#ff4d4f' }}>
+                                          <DeleteOutlined />
+                                        </a>
+                                      </Popconfirm>
+                                    ) : null,
+                                  ].filter(Boolean) as any}
+                                >
+                                  <Space size={6}>
+                                    <FileOutlined />
+                                    <span style={{ fontSize: 12 }}>{f.name}</span>
+                                    <span style={{ color: '#999', fontSize: 11 }}>
+                                      {(f.size / 1024).toFixed(1)} KB
+                                    </span>
+                                  </Space>
+                                </List.Item>
+                              )}
+                            />
+                          ) : null}
+                        </div>
                       </div>
                     ),
                   };
@@ -489,12 +684,14 @@ const DeliveryExec: React.FC = () => {
               <Button icon={<UploadOutlined />}>{intl.formatMessage({ id: 'deliveryExec.uploadFile' })}</Button>
             </Upload>
             <div style={{ marginTop: 12 }}>
-              {files.length === 0 ? (
-                <Empty description={intl.formatMessage({ id: 'deliveryExec.noDeliveryFiles' })} />
-              ) : (
+              {(() => {
+                const otherFiles = files.filter((f: any) => !(f.tag || '').startsWith('step_'));
+                return otherFiles.length === 0 ? (
+                  <Empty description={intl.formatMessage({ id: 'deliveryExec.noDeliveryFiles' })} />
+                ) : (
                 <List
                   size="small"
-                  dataSource={files}
+                  dataSource={otherFiles}
                   renderItem={(f: any) => (
                     <List.Item
                       actions={[
@@ -532,8 +729,18 @@ const DeliveryExec: React.FC = () => {
                     </List.Item>
                   )}
                 />
-              )}
+                );
+              })()}
             </div>
+
+            <Typography.Title level={5} style={{ marginTop: 24 }}>日报</Typography.Title>
+            <DailyReports
+              taskId={detail.data.id}
+              reports={parseList(detail.data.daily_reports)}
+              currentUserId={(initialState as any)?.currentUser?.id}
+              readOnly={detail.data.status === 'completed' || detail.data.status === 'awaiting_assignment'}
+              onChange={reloadDetail}
+            />
           </>
         )}
       </Drawer>
@@ -579,6 +786,121 @@ const StepEditor: React.FC<{ step: any; onSave: (status: string, notes: string) 
           {intl.formatMessage({ id: 'deliveryExec.save' })}
         </Button>
       </div>
+    </div>
+  );
+};
+
+const DailyReports: React.FC<{
+  taskId: number;
+  reports: any[];
+  currentUserId?: number;
+  readOnly?: boolean;
+  onChange: () => void;
+}> = ({ taskId, reports, currentUserId, readOnly, onChange }) => {
+  const [content, setContent] = useState('');
+  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [saving, setSaving] = useState(false);
+
+  const submit = async () => {
+    if (!content.trim()) {
+      message.warning('请填写日报内容');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res: any = await submitDailyReport({ id: taskId, report_date: date, content: content.trim() });
+      if (res.success) {
+        message.success('日报已提交');
+        setContent('');
+        onChange();
+      } else {
+        message.error(res.errorMessage || '提交失败');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async (rid: string) => {
+    const res: any = await deleteDailyReport({ id: taskId, report_id: rid });
+    if (res.success) {
+      message.success('已删除');
+      onChange();
+    } else {
+      message.error(res.errorMessage || '删除失败');
+    }
+  };
+
+  const sorted = [...reports].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+
+  return (
+    <div>
+      {!readOnly ? (
+        <div style={{ padding: 12, background: '#fafafa', borderRadius: 4, marginBottom: 12 }}>
+          <Space style={{ marginBottom: 8 }}>
+            <span style={{ fontSize: 13, color: '#666' }}>日期:</span>
+            <Input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              style={{ width: 160 }}
+              size="small"
+            />
+          </Space>
+          <Input.TextArea
+            rows={3}
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            placeholder="今日进展、遇到的问题、明日计划..."
+          />
+          <div style={{ marginTop: 8, textAlign: 'right' }}>
+            <Button type="primary" size="small" loading={saving} onClick={submit}>
+              提交日报
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {sorted.length === 0 ? (
+        <Empty description="暂无日报" />
+      ) : (
+        <List
+          size="small"
+          dataSource={sorted}
+          renderItem={(r: any) => (
+            <List.Item
+              actions={
+                !readOnly && (r.author_id === currentUserId)
+                  ? [
+                      <Popconfirm
+                        key="del"
+                        title="删除这条日报?"
+                        onConfirm={() => remove(r.id)}
+                      >
+                        <a style={{ color: '#ff4d4f' }}>
+                          <DeleteOutlined />
+                        </a>
+                      </Popconfirm>,
+                    ]
+                  : []
+              }
+            >
+              <List.Item.Meta
+                title={
+                  <Space>
+                    <Tag color="blue">{r.date}</Tag>
+                    <span style={{ fontSize: 13 }}>{r.author_name || '-'}</span>
+                    <span style={{ color: '#999', fontSize: 12 }}>{r.created_at}</span>
+                  </Space>
+                }
+                description={
+                  <div style={{ whiteSpace: 'pre-wrap', color: '#333', marginTop: 4 }}>{r.content}</div>
+                }
+              />
+            </List.Item>
+          )}
+        />
+      )}
     </div>
   );
 };

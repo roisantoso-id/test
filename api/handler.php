@@ -519,6 +519,12 @@ try {
         case 'rejectDeliveryTask':
             handleRejectDeliveryTask($pdo, $input);
             break;
+        case 'submitDailyReport':
+            handleSubmitDailyReport($pdo, $input);
+            break;
+        case 'deleteDailyReport':
+            handleDeleteDailyReport($pdo, $input);
+            break;
         case 'getTeamMembers':
             handleGetTeamMembers($pdo);
             break;
@@ -3755,6 +3761,59 @@ function handleRejectDeliveryTask($pdo, $input) {
     $upd = $pdo->prepare("UPDATE delivery_tasks SET status='awaiting_assignment', assigned_to=0, assigned_to_name='', rejection_reason=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
     $upd->execute([$reason, $id]);
     jsonResponse(['success' => true]);
+}
+
+function handleSubmitDailyReport($pdo, $input) {
+    $userId = verifyToken();
+    $id = (int)($input['id'] ?? 0);
+    $content = trim((string)($input['content'] ?? ''));
+    $reportDate = trim((string)($input['report_date'] ?? date('Y-m-d')));
+    if (!$id || $content === '') jsonResponse(['success' => false, 'errorMessage' => '内容不能为空'], 400);
+    $t = $pdo->prepare("SELECT assigned_to, daily_reports FROM delivery_tasks WHERE id=?");
+    $t->execute([$id]);
+    $row = $t->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
+    if ((int)$row['assigned_to'] !== $userId && !isUserAdmin($pdo, $userId)) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    $me = getCurrentUserInfo($pdo);
+    $authorName = $me ? ($me['name'] ?? $me['username'] ?? '') : '';
+    $list = json_decode($row['daily_reports'] ?: '[]', true) ?: [];
+    $list[] = [
+        'id' => uniqid('dr_'),
+        'date' => $reportDate,
+        'content' => $content,
+        'author_id' => $userId,
+        'author_name' => $authorName,
+        'created_at' => date('Y-m-d H:i:s'),
+    ];
+    $upd = $pdo->prepare("UPDATE delivery_tasks SET daily_reports=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $upd->execute([json_encode($list, JSON_UNESCAPED_UNICODE), $id]);
+    jsonResponse(['success' => true, 'reports' => $list]);
+}
+
+function handleDeleteDailyReport($pdo, $input) {
+    $userId = verifyToken();
+    $id = (int)($input['id'] ?? 0);
+    $reportId = (string)($input['report_id'] ?? '');
+    if (!$id || !$reportId) jsonResponse(['success' => false, 'errorMessage' => 'id and report_id required'], 400);
+    $t = $pdo->prepare("SELECT assigned_to, daily_reports FROM delivery_tasks WHERE id=?");
+    $t->execute([$id]);
+    $row = $t->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
+    $isAdmin = isUserAdmin($pdo, $userId);
+    $list = json_decode($row['daily_reports'] ?: '[]', true) ?: [];
+    $newList = [];
+    foreach ($list as $r) {
+        if (($r['id'] ?? '') === $reportId) {
+            if ((int)($r['author_id'] ?? 0) !== $userId && !$isAdmin) {
+                jsonResponse(['success' => false, 'errorMessage' => '只能删除自己的日报'], 403);
+            }
+            continue;
+        }
+        $newList[] = $r;
+    }
+    $upd = $pdo->prepare("UPDATE delivery_tasks SET daily_reports=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $upd->execute([json_encode($newList, JSON_UNESCAPED_UNICODE), $id]);
+    jsonResponse(['success' => true, 'reports' => $newList]);
 }
 
 function handleGetTeamMembers($pdo) {

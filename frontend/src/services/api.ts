@@ -273,6 +273,12 @@ export async function completeDeliveryTask(id: number) {
 export async function rejectDeliveryTask(data: { id: number; reason: string }) {
   return request('', { method: 'POST', params: { action: 'rejectDeliveryTask' }, data });
 }
+export async function submitDailyReport(data: { id: number; report_date?: string; content: string }) {
+  return request('', { method: 'POST', params: { action: 'submitDailyReport' }, data });
+}
+export async function deleteDailyReport(data: { id: number; report_id: string }) {
+  return request('', { method: 'POST', params: { action: 'deleteDailyReport' }, data });
+}
 export async function getTeamMembers(team: string) {
   return request('', { params: { action: 'getTeamMembers', team } });
 }

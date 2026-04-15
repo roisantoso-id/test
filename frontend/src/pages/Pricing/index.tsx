@@ -349,7 +349,23 @@ const Pricing: React.FC = () => {
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-              <strong style={{ color: '#666' }}>步骤 {idx + 1}</strong>
+              <span
+                style={{
+                  flex: '0 0 28px',
+                  width: 28,
+                  height: 28,
+                  borderRadius: '50%',
+                  background: '#1677ff',
+                  color: '#fff',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                {idx + 1}
+              </span>
               <Input
                 value={s.title}
                 placeholder="步骤标题（如：审核客户资料）"

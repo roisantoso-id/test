@@ -107,6 +107,7 @@ class Database {
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN period_label TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN period_start DATE"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN scheduled_activate_at DATE"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN daily_reports TEXT DEFAULT ''"); } catch (PDOException $e) {}
 
         // Customers
         $pdo->exec("CREATE TABLE IF NOT EXISTS customers (
