@@ -367,3 +367,8 @@ export async function testWecomSend() {
     params: { action: 'testWecomSend' },
   });
 }
+export async function getWecomUsers(refresh?: boolean) {
+  return request<{ success: boolean; data: { userid: string; name: string }[]; cached_at?: number; from_cache?: boolean; errorMessage?: string }>('', {
+    params: { action: 'getWecomUsers', ...(refresh ? { refresh: 1 } : {}) },
+  });
+}

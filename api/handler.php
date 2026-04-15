@@ -695,6 +695,9 @@ try {
         case 'testWecomSend':
             handleTestWecomSend($pdo);
             break;
+        case 'getWecomUsers':
+            handleGetWecomUsers($pdo);
+            break;
 
         default:
             jsonResponse(['success' => false, 'errorMessage' => 'Invalid action'], 400);
@@ -3982,6 +3985,72 @@ function handleTestWecomSend($pdo) {
     } catch (Exception $e) {
         jsonResponse(['success' => false, 'errorMessage' => $e->getMessage()]);
     }
+}
+
+// 拉取企微通讯录用户列表（缓存在 system_settings；支持 refresh=1 强制刷新）
+function handleGetWecomUsers($pdo) {
+    $userId = verifyToken();
+    if (!isUserAdmin($pdo, $userId)) jsonResponse(['success' => false, 'errorMessage' => '仅管理员可操作'], 403);
+    $force = !empty($_GET['refresh']);
+    $settings = getSystemSettingsMap($pdo);
+    if (($settings['wecom_enabled'] ?? '0') !== '1') {
+        jsonResponse(['success' => false, 'errorMessage' => '请先开启企业微信推送并填写 CorpID/AgentID/Secret']);
+    }
+    $corpid = trim($settings['wecom_corpid'] ?? '');
+    $secret = trim($settings['wecom_secret'] ?? '');
+    if (!$corpid || !$secret) {
+        jsonResponse(['success' => false, 'errorMessage' => 'CorpID 或 Secret 未配置']);
+    }
+
+    $cachedAt = (int)($settings['wecom_users_cache_time'] ?? 0);
+    $cachedJson = $settings['wecom_users_cache'] ?? '';
+    if (!$force && $cachedJson && $cachedAt > 0) {
+        $list = json_decode($cachedJson, true);
+        if (is_array($list)) {
+            jsonResponse(['success' => true, 'data' => $list, 'cached_at' => $cachedAt, 'from_cache' => true]);
+        }
+    }
+
+    try {
+        $token = getWecomAccessToken($pdo, $corpid, $secret);
+    } catch (Exception $e) {
+        jsonResponse(['success' => false, 'errorMessage' => $e->getMessage()]);
+    }
+
+    // 1) 拉部门
+    $deptResp = wecomHttpGet('https://qyapi.weixin.qq.com/cgi-bin/department/simplelist?access_token=' . urlencode($token));
+    if (!$deptResp || ($deptResp['errcode'] ?? -1) !== 0) {
+        // 兼容：老版用 /cgi-bin/department/list
+        $deptResp = wecomHttpGet('https://qyapi.weixin.qq.com/cgi-bin/department/list?access_token=' . urlencode($token));
+    }
+    if (!$deptResp || ($deptResp['errcode'] ?? -1) !== 0) {
+        jsonResponse(['success' => false, 'errorMessage' => '拉取部门失败: ' . ($deptResp['errmsg'] ?? 'unknown')]);
+    }
+    $depts = $deptResp['department_id'] ?? $deptResp['department'] ?? [];
+
+    // 2) 逐部门拉用户
+    $byUserid = [];
+    foreach ($depts as $d) {
+        $did = is_array($d) ? ($d['id'] ?? 0) : (int)$d;
+        if (!$did) continue;
+        $uResp = wecomHttpGet('https://qyapi.weixin.qq.com/cgi-bin/user/simplelist?access_token=' . urlencode($token) . '&department_id=' . $did);
+        if (!$uResp || ($uResp['errcode'] ?? -1) !== 0) continue;
+        foreach (($uResp['userlist'] ?? []) as $u) {
+            $uid = $u['userid'] ?? '';
+            if (!$uid) continue;
+            if (!isset($byUserid[$uid])) {
+                $byUserid[$uid] = ['userid' => $uid, 'name' => $u['name'] ?? $uid];
+            }
+        }
+    }
+    $list = array_values($byUserid);
+    usort($list, function($a, $b) { return strcmp($a['name'], $b['name']); });
+
+    $now = time();
+    setSystemSetting($pdo, 'wecom_users_cache', json_encode($list, JSON_UNESCAPED_UNICODE));
+    setSystemSetting($pdo, 'wecom_users_cache_time', (string)$now);
+
+    jsonResponse(['success' => true, 'data' => $list, 'cached_at' => $now, 'from_cache' => false]);
 }
 
 // 根据 opportunities.owner (姓名字符串) 查找对应的 user_id

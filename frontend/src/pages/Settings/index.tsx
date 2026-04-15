@@ -7,6 +7,7 @@ import {
   getSystemSettings, saveSystemSettings,
   getLoginLogs, getOperationLogs,
   testWecomSend,
+  getWecomUsers,
 } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDigit, ProFormDependency } from '@ant-design/pro-components';
@@ -308,10 +309,31 @@ const UserManagementTab: React.FC = () => {
   const [pwdModalOpen, setPwdModalOpen] = useState(false);
   const [pwdUserId, setPwdUserId] = useState<number>(0);
   const [teams, setTeams] = useState<any[]>([]);
+  const [wecomUsers, setWecomUsers] = useState<{ userid: string; name: string }[]>([]);
+  const [wecomLoading, setWecomLoading] = useState(false);
+  const [wecomCachedAt, setWecomCachedAt] = useState<number>(0);
 
   useEffect(() => {
     getSalesTeams().then((res) => setTeams(res.data || []));
   }, []);
+
+  const loadWecomUsers = async (force?: boolean) => {
+    setWecomLoading(true);
+    try {
+      const res: any = await getWecomUsers(force);
+      if (res.success) {
+        setWecomUsers(res.data || []);
+        setWecomCachedAt(res.cached_at || 0);
+        if (force) message.success(`已刷新，共 ${(res.data || []).length} 人`);
+      } else {
+        message.warning(res.errorMessage || '获取企微用户失败');
+      }
+    } catch (e: any) {
+      message.warning(e?.message || '获取企微用户失败');
+    } finally {
+      setWecomLoading(false);
+    }
+  };
 
   const columns: ProColumns[] = [
     { title: '用户名', dataIndex: 'username', width: 120 },
@@ -380,7 +402,11 @@ const UserManagementTab: React.FC = () => {
       <ModalForm
         title={currentRow ? '编辑用户' : '新增用户'}
         open={modalOpen}
-        onOpenChange={(open) => { if (!open) setCurrentRow(undefined); setModalOpen(open); }}
+        onOpenChange={(open) => {
+          if (!open) setCurrentRow(undefined);
+          setModalOpen(open);
+          if (open && wecomUsers.length === 0 && !wecomLoading) loadWecomUsers(false);
+        }}
         initialValues={currentRow || { status: 'active', role: 'sales', lang: 'zh' }}
         modalProps={{ destroyOnClose: true, width: 600, styles: { body: { paddingTop: 24 } } }}
         grid={true}
@@ -415,7 +441,34 @@ const UserManagementTab: React.FC = () => {
         />
         <ProFormText name="email" label="邮箱" placeholder="邮箱地址" />
         <ProFormText name="phone" label="手机" placeholder="手机号码" />
-        <ProFormText name="wecom_userid" label="企微 UserID" placeholder="企业微信中此员工的 UserID，用于推送通知（可在企微管理后台查看）" />
+        <ProFormSelect
+          name="wecom_userid"
+          label="企微账号"
+          placeholder={wecomLoading ? '加载中…' : '从企业微信通讯录中选择'}
+          options={wecomUsers.map((u) => ({ label: `${u.name}（${u.userid}）`, value: u.userid }))}
+          fieldProps={{
+            showSearch: true,
+            allowClear: true,
+            loading: wecomLoading,
+            optionFilterProp: 'label',
+            notFoundContent: wecomLoading ? <Spin size="small" /> : '暂无数据，请先在"站内信"里配置企业微信并启用',
+            dropdownRender: (menu: any) => (
+              <>
+                {menu}
+                <Divider style={{ margin: '4px 0' }} />
+                <div style={{ padding: '4px 8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {wecomCachedAt ? `缓存于 ${new Date(wecomCachedAt * 1000).toLocaleString()}` : '尚未拉取'}
+                  </Typography.Text>
+                  <Button type="link" size="small" loading={wecomLoading}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => loadWecomUsers(true)}>刷新</Button>
+                </div>
+              </>
+            ),
+          }}
+          extra="从企业微信通讯录中选择该员工；未开启企微推送时此项可留空"
+        />
         <ProFormSelect name="status" label="状态"
           options={[{ label: '启用', value: 'active' }, { label: '停用', value: 'inactive' }]} />
         <ProFormSelect name="lang" label="语言"
