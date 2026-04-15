@@ -3482,8 +3482,8 @@ function handleGetMyDeliveryTasks($pdo) {
     $rStmt = $pdo->prepare("SELECT role FROM users WHERE id = ?");
     $rStmt->execute([$userId]);
     $role = $rStmt->fetchColumn() ?: '';
-    $isAdmin = ($role === 'admin');
-    if ($isAdmin) {
+    $isPrivileged = in_array($role, ['admin', 'dispatcher'], true);
+    if ($isPrivileged) {
         $sql = "SELECT dt.*, u.name as assigned_user_name FROM delivery_tasks dt LEFT JOIN users u ON dt.assigned_to=u.id WHERE 1=1";
         $params = [];
     } else {
@@ -3502,6 +3502,14 @@ function isUserAdmin($pdo, $userId) {
     $s = $pdo->prepare("SELECT role FROM users WHERE id = ?");
     $s->execute([$userId]);
     return (string)$s->fetchColumn() === 'admin';
+}
+
+// Helper: returns true if the user can view/operate ANY delivery task
+// (admin + dispatcher = 中控). Team-ops still restricted to the assignee.
+function isDeliveryPrivileged($pdo, $userId) {
+    $s = $pdo->prepare("SELECT role FROM users WHERE id = ?");
+    $s->execute([$userId]);
+    return in_array((string)$s->fetchColumn(), ['admin', 'dispatcher'], true);
 }
 
 function handleGetDeliveryTaskDetail($pdo) {
