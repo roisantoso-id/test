@@ -11,6 +11,7 @@ import {
 } from '@ant-design/icons';
 import { API_BASE_URL } from '@/services/config';
 import { changeOwnPassword } from '@/services/api';
+import NotificationBell from '@/components/NotificationBell';
 import React, { useState } from 'react';
 
 const roleLabels: Record<string, { label: string; color: string }> = {
@@ -249,6 +250,7 @@ export const layout: RunTimeLayoutConfig = ({ initialState, setInitialState }) =
     },
     actionsRender: () => [
       <SelectLang key="lang" />,
+      <NotificationBell key="notifications" />,
       <UserDropdown
         key="user"
         currentUser={initialState?.currentUser}

@@ -6,15 +6,17 @@ import {
   getRolePermissions, saveRolePermissions,
   getSystemSettings, saveSystemSettings,
   getLoginLogs, getOperationLogs,
+  testWecomSend,
 } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDigit, ProFormDependency } from '@ant-design/pro-components';
-import { Button, message, Popconfirm, Tag, Card, Tabs, Upload, Space, Tooltip, Checkbox, Table as AntTable, Spin, Form, Select, Switch, Descriptions, Divider, Typography } from 'antd';
+import { Button, message, Popconfirm, Tag, Card, Tabs, Upload, Space, Tooltip, Checkbox, Table as AntTable, Spin, Form, Select, Switch, Descriptions, Divider, Typography, Input } from 'antd';
 import {
   PlusOutlined, UploadOutlined, TeamOutlined, UserOutlined, CrownOutlined,
   SafetyOutlined, DashboardOutlined, FundOutlined, SendOutlined, DeploymentUnitOutlined,
   DollarOutlined, SettingOutlined, ClockCircleOutlined,
   FileTextOutlined, LoginOutlined, CheckCircleOutlined, CloseCircleOutlined,
+  BellOutlined, WechatOutlined, ExperimentOutlined,
 } from '@ant-design/icons';
 import { API_BASE_URL } from '@/services/config';
 import React, { useEffect, useRef, useState } from 'react';
@@ -413,6 +415,7 @@ const UserManagementTab: React.FC = () => {
         />
         <ProFormText name="email" label="邮箱" placeholder="邮箱地址" />
         <ProFormText name="phone" label="手机" placeholder="手机号码" />
+        <ProFormText name="wecom_userid" label="企微 UserID" placeholder="企业微信中此员工的 UserID，用于推送通知（可在企微管理后台查看）" />
         <ProFormSelect name="status" label="状态"
           options={[{ label: '启用', value: 'active' }, { label: '停用', value: 'inactive' }]} />
         <ProFormSelect name="lang" label="语言"
@@ -949,6 +952,158 @@ const SystemLogsTab: React.FC = () => {
   );
 };
 
+// ==================== 站内信设置 ====================
+const NotificationConfigTab: React.FC = () => {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [enabled, setEnabled] = useState(false);
+  const [corpid, setCorpid] = useState('');
+  const [agentid, setAgentid] = useState('');
+  const [secret, setSecret] = useState('');
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const res = await getSystemSettings();
+      if (res.success) {
+        const map: Record<string, string> = {};
+        (res.data || []).forEach((s: any) => { map[s.setting_key] = s.setting_value; });
+        setEnabled(map['wecom_enabled'] === '1');
+        setCorpid(map['wecom_corpid'] || '');
+        setAgentid(map['wecom_agentid'] || '');
+        setSecret(map['wecom_secret'] || '');
+      }
+    } catch (e: any) {
+      message.error('加载配置失败: ' + (e?.message || ''));
+    }
+    setLoading(false);
+  };
+  useEffect(() => { load(); }, []);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const res = await saveSystemSettings([
+        { setting_key: 'wecom_enabled', setting_value: enabled ? '1' : '0' },
+        { setting_key: 'wecom_corpid', setting_value: corpid.trim() },
+        { setting_key: 'wecom_agentid', setting_value: agentid.trim() },
+        { setting_key: 'wecom_secret', setting_value: secret.trim() },
+        // 修改凭证后清掉 access_token 缓存
+        { setting_key: 'wecom_access_token_expire', setting_value: '0' },
+      ]);
+      if (res.success) message.success('已保存');
+      else message.error(res.errorMessage || '保存失败');
+    } catch (e: any) {
+      message.error('保存失败: ' + (e?.message || ''));
+    }
+    setSaving(false);
+  };
+
+  const handleTest = async () => {
+    setTesting(true);
+    try {
+      const res: any = await testWecomSend();
+      if (res.success) message.success(res.message || '已发送');
+      else message.error(res.errorMessage || '测试失败');
+    } catch (e: any) {
+      message.error('测试失败: ' + (e?.message || ''));
+    }
+    setTesting(false);
+  };
+
+  if (loading) return <Spin style={{ display: 'block', margin: '40px auto' }} />;
+
+  return (
+    <div style={{ maxWidth: 760 }}>
+      <Card
+        title={<><BellOutlined style={{ marginRight: 8 }} />站内信</>}
+        size="small"
+        style={{ marginBottom: 16 }}
+      >
+        <Text type="secondary" style={{ lineHeight: 1.8 }}>
+          系统会在关键事件发生时给相关人员发送站内信，显示在顶部铃铛图标里。已接入的触发点：
+          <ul style={{ paddingLeft: 20, margin: '8px 0' }}>
+            <li>交付组完成某个服务的交付任务 → 通知对应商机的销售负责人</li>
+          </ul>
+          更多触发点将陆续接入（如商机认领、付款到账等）。
+        </Text>
+      </Card>
+
+      <Card
+        title={<><WechatOutlined style={{ marginRight: 8, color: '#07c160' }} />企业微信推送（可选）</>}
+        size="small"
+      >
+        <Text type="secondary" style={{ display: 'block', marginBottom: 16, lineHeight: 1.8 }}>
+          开启后，每条站内信会同时推送到对应用户的企业微信。需要在企微管理后台创建一个「自建应用」，
+          然后把下面三项凭证填入；同时在「账户管理」里给每个用户填写对应的企微 UserID。
+          <br />
+          凭证获取路径：企业微信管理后台 → 应用管理 → 自建 → 选择应用 → 查看 <Text code>AgentId</Text> 和 <Text code>Secret</Text>；
+          企业 ID 在「我的企业 → 企业信息」页。
+        </Text>
+
+        <div style={{ display: 'flex', alignItems: 'center', marginBottom: 20, gap: 12 }}>
+          <Text strong>启用企业微信推送：</Text>
+          <Switch
+            checked={enabled}
+            onChange={setEnabled}
+            checkedChildren="开"
+            unCheckedChildren="关"
+          />
+          {!enabled && <Tag>关闭后仅显示站内信</Tag>}
+        </div>
+
+        <div style={{ marginBottom: 12 }}>
+          <Text strong style={{ display: 'block', marginBottom: 4 }}>企业 ID (CorpID)</Text>
+          <Input
+            value={corpid}
+            onChange={(e) => setCorpid(e.target.value)}
+            placeholder="ww1234567890abcdef"
+          />
+        </div>
+
+        <div style={{ marginBottom: 12 }}>
+          <Text strong style={{ display: 'block', marginBottom: 4 }}>应用 AgentId</Text>
+          <Input
+            value={agentid}
+            onChange={(e) => setAgentid(e.target.value)}
+            placeholder="1000002"
+          />
+        </div>
+
+        <div style={{ marginBottom: 20 }}>
+          <Text strong style={{ display: 'block', marginBottom: 4 }}>应用 Secret</Text>
+          <Input.Password
+            value={secret}
+            onChange={(e) => setSecret(e.target.value)}
+            placeholder="自建应用 Secret"
+            autoComplete="new-password"
+          />
+        </div>
+
+        <Divider style={{ margin: '16px 0' }} />
+
+        <Space>
+          <Button type="primary" onClick={handleSave} loading={saving}>
+            保存配置
+          </Button>
+          <Button
+            icon={<ExperimentOutlined />}
+            onClick={handleTest}
+            loading={testing}
+            disabled={!enabled}
+          >
+            发送测试消息给我
+          </Button>
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            测试会用你当前账号的企微 UserID 发送
+          </Text>
+        </Space>
+      </Card>
+    </div>
+  );
+};
+
 // ==================== 主页面 ====================
 const Settings: React.FC = () => {
   return (
@@ -959,6 +1114,7 @@ const Settings: React.FC = () => {
           { key: 'users', label: '账户管理', children: <UserManagementTab /> },
           { key: 'teams', label: '销售分组', children: <SalesTeamTab /> },
           { key: 'salesConfig', label: '销售配置', children: <SalesConfigTab /> },
+          { key: 'notifications', label: '站内信', children: <NotificationConfigTab /> },
           { key: 'permissions', label: '权限配置', children: <RolePermissionTab /> },
           { key: 'payment', label: '收款账户', children: <PaymentAccountTab /> },
           { key: 'source', label: '客户来源', children: <CustomerSourceTab /> },

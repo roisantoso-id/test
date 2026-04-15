@@ -332,3 +332,38 @@ export async function getLoginLogs(params?: any) {
 export async function getOperationLogs(params?: any) {
   return request('', { params: { action: 'getOperationLogs', ...params } });
 }
+
+// Notifications (站内信)
+export interface NotificationItem {
+  id: number;
+  type: string;
+  title: string;
+  content: string;
+  link_url: string;
+  ref_type: string;
+  ref_id: number;
+  is_read: number;
+  created_at: string;
+}
+export async function getNotifications(params?: { limit?: number; unread?: 0 | 1 }) {
+  return request<{ success: boolean; data: NotificationItem[]; unreadCount: number }>('', {
+    params: { action: 'getNotifications', ...(params || {}) },
+  });
+}
+export async function getUnreadNotificationCount() {
+  return request<{ success: boolean; count: number }>('', {
+    params: { action: 'getUnreadNotificationCount' },
+  });
+}
+export async function markNotificationRead(id: number) {
+  return request('', { method: 'POST', params: { action: 'markNotificationRead' }, data: { id } });
+}
+export async function markAllNotificationsRead() {
+  return request('', { method: 'POST', params: { action: 'markAllNotificationsRead' } });
+}
+export async function testWecomSend() {
+  return request<{ success: boolean; message?: string; errorMessage?: string }>('', {
+    method: 'POST',
+    params: { action: 'testWecomSend' },
+  });
+}

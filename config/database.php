@@ -517,6 +517,8 @@ class Database {
 
         // Migration: add team_id to users
         try { $pdo->exec("ALTER TABLE users ADD COLUMN team_id INTEGER DEFAULT 0"); } catch (PDOException $e) {}
+        // Migration: add wecom_userid to users (企业微信 UserID，用于推送站内信)
+        try { $pdo->exec("ALTER TABLE users ADD COLUMN wecom_userid TEXT DEFAULT ''"); } catch (PDOException $e) {}
 
         // Migration: add group_number_prefix to sales_teams
         try { $pdo->exec("ALTER TABLE sales_teams ADD COLUMN group_number_prefix TEXT DEFAULT ''"); } catch (PDOException $e) {}
@@ -619,6 +621,24 @@ class Database {
             ip TEXT DEFAULT '',
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )");
+
+        // Notifications (站内信) — generic, reusable for multiple notification types
+        // type 示例: delivery_task_completed / delivery_task_assigned / opp_assigned / opp_payment_received ...
+        // link_url 前端点击跳转路径，例如 /opportunities?oppId=123&tab=delivery
+        $pdo->exec("CREATE TABLE IF NOT EXISTS notifications (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            type TEXT NOT NULL,
+            title TEXT NOT NULL,
+            content TEXT DEFAULT '',
+            link_url TEXT DEFAULT '',
+            ref_type TEXT DEFAULT '',
+            ref_id INTEGER DEFAULT 0,
+            is_read INTEGER DEFAULT 0,
+            read_at DATETIME DEFAULT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_notifications_user_unread ON notifications(user_id, is_read, created_at)"); } catch (PDOException $e) {}
 
         // Migration: add status_changed_at to opportunities for auto-recycle tracking
         try {

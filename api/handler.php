@@ -535,6 +535,22 @@ try {
             handleSaveCategoryCollectionModes($pdo, $input);
             break;
 
+        case 'getNotifications':
+            handleGetNotifications($pdo);
+            break;
+        case 'getUnreadNotificationCount':
+            handleGetUnreadNotificationCount($pdo);
+            break;
+        case 'markNotificationRead':
+            handleMarkNotificationRead($pdo, $input);
+            break;
+        case 'markAllNotificationsRead':
+            handleMarkAllNotificationsRead($pdo);
+            break;
+        case 'testWecomSend':
+            handleTestWecomSend($pdo);
+            break;
+
         default:
             jsonResponse(['success' => false, 'errorMessage' => 'Invalid action'], 400);
     }
@@ -2974,7 +2990,7 @@ function handleGetUsers($pdo) {
     $status = $_GET['status'] ?? '';
     $keyword = $_GET['keyword'] ?? '';
 
-    $sql = "SELECT u.id, u.username, u.name, u.role, u.email, u.phone, u.status, u.lang, u.team_id, u.created_at,
+    $sql = "SELECT u.id, u.username, u.name, u.role, u.email, u.phone, u.status, u.lang, u.team_id, u.wecom_userid, u.created_at,
             t.name as team_name
             FROM users u LEFT JOIN sales_teams t ON u.team_id = t.id WHERE 1=1";
     $params = [];
@@ -3022,7 +3038,7 @@ function handleCreateUser($pdo, $input) {
 
     $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
 
-    $stmt = $pdo->prepare("INSERT INTO users (username, password, name, role, email, phone, status, lang, team_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt = $pdo->prepare("INSERT INTO users (username, password, name, role, email, phone, status, lang, team_id, wecom_userid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     $stmt->execute([
         $username,
         $hashedPassword,
@@ -3033,6 +3049,7 @@ function handleCreateUser($pdo, $input) {
         $input['status'] ?? 'active',
         $input['lang'] ?? 'zh',
         intval($input['team_id'] ?? 0),
+        trim((string)($input['wecom_userid'] ?? '')),
     ]);
 
     $newUserId = (int)$pdo->lastInsertId();
@@ -3057,7 +3074,7 @@ function handleUpdateUser($pdo, $input) {
         }
     }
 
-    $stmt = $pdo->prepare("UPDATE users SET username=?, name=?, role=?, email=?, phone=?, status=?, lang=?, team_id=? WHERE id=?");
+    $stmt = $pdo->prepare("UPDATE users SET username=?, name=?, role=?, email=?, phone=?, status=?, lang=?, team_id=?, wecom_userid=? WHERE id=?");
     $stmt->execute([
         $username,
         $input['name'] ?? '',
@@ -3067,6 +3084,7 @@ function handleUpdateUser($pdo, $input) {
         $input['status'] ?? 'active',
         $input['lang'] ?? 'zh',
         intval($input['team_id'] ?? 0),
+        trim((string)($input['wecom_userid'] ?? '')),
         $id,
     ]);
 
@@ -3641,6 +3659,217 @@ function isUserAdmin($pdo, $userId) {
     return (string)$s->fetchColumn() === 'admin';
 }
 
+// ===== 站内信 / Notifications =====
+
+// GET 最近 N 条通知（默认 20）
+function handleGetNotifications($pdo) {
+    $userId = verifyToken();
+    $limit = max(1, min(100, (int)($_GET['limit'] ?? 20)));
+    $onlyUnread = (int)($_GET['unread'] ?? 0) === 1;
+    $sql = "SELECT id, type, title, content, link_url, ref_type, ref_id, is_read, created_at FROM notifications WHERE user_id = ?";
+    if ($onlyUnread) $sql .= " AND is_read = 0";
+    $sql .= " ORDER BY id DESC LIMIT " . $limit;
+    $s = $pdo->prepare($sql);
+    $s->execute([$userId]);
+    $rows = $s->fetchAll();
+    // unread count
+    $c = $pdo->prepare("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0");
+    $c->execute([$userId]);
+    jsonResponse(['success' => true, 'data' => $rows, 'unreadCount' => (int)$c->fetchColumn()]);
+}
+
+function handleGetUnreadNotificationCount($pdo) {
+    $userId = verifyToken();
+    $c = $pdo->prepare("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0");
+    $c->execute([$userId]);
+    jsonResponse(['success' => true, 'count' => (int)$c->fetchColumn()]);
+}
+
+function handleMarkNotificationRead($pdo, $input) {
+    $userId = verifyToken();
+    $id = (int)($input['id'] ?? 0);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $s = $pdo->prepare("UPDATE notifications SET is_read = 1, read_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?");
+    $s->execute([$id, $userId]);
+    jsonResponse(['success' => true]);
+}
+
+function handleMarkAllNotificationsRead($pdo) {
+    $userId = verifyToken();
+    $s = $pdo->prepare("UPDATE notifications SET is_read = 1, read_at = CURRENT_TIMESTAMP WHERE user_id = ? AND is_read = 0");
+    $s->execute([$userId]);
+    jsonResponse(['success' => true]);
+}
+
+// createNotification: 写入一条站内信。$userId 必填；若找不到用户则静默忽略（不影响主流程）。
+// 如果启用了企业微信，会异步（同进程内静默调用，失败不影响主流程）同时推送到企微。
+function createNotification($pdo, $userId, $type, $title, $content = '', $linkUrl = '', $refType = '', $refId = 0) {
+    if (!$userId) return false;
+    $newId = false;
+    try {
+        $stmt = $pdo->prepare("INSERT INTO notifications (user_id, type, title, content, link_url, ref_type, ref_id) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        $stmt->execute([(int)$userId, $type, $title, $content, $linkUrl, $refType, (int)$refId]);
+        $newId = (int)$pdo->lastInsertId();
+    } catch (PDOException $e) {
+        error_log('createNotification failed: ' . $e->getMessage());
+        return false;
+    }
+    // 同时推送到企业微信（失败不影响主流程）
+    try { sendWecomMessage($pdo, (int)$userId, $title, $content, $linkUrl); } catch (Exception $e) {
+        error_log('sendWecomMessage failed: ' . $e->getMessage());
+    }
+    return $newId;
+}
+
+// ===== 企业微信推送 =====
+// 读取系统设置为 key=>value map
+function getSystemSettingsMap($pdo) {
+    static $cache = null;
+    if ($cache !== null) return $cache;
+    $cache = [];
+    try {
+        $rows = $pdo->query("SELECT setting_key, setting_value FROM system_settings")->fetchAll();
+        foreach ($rows as $r) { $cache[$r['setting_key']] = $r['setting_value']; }
+    } catch (PDOException $e) {}
+    return $cache;
+}
+
+function setSystemSetting($pdo, $key, $value) {
+    try {
+        $s = $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+                           ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value, updated_at=CURRENT_TIMESTAMP");
+        $s->execute([$key, (string)$value]);
+    } catch (PDOException $e) { error_log('setSystemSetting failed: ' . $e->getMessage()); }
+}
+
+// 获取企微 access_token（缓存在 system_settings，7200 秒）
+function getWecomAccessToken($pdo, $corpid, $secret) {
+    $settings = getSystemSettingsMap($pdo);
+    $token = $settings['wecom_access_token'] ?? '';
+    $expireAt = (int)($settings['wecom_access_token_expire'] ?? 0);
+    if ($token && $expireAt > time() + 60) return $token;
+
+    $url = 'https://qyapi.weixin.qq.com/cgi-bin/gettoken?corpid=' . urlencode($corpid) . '&corpsecret=' . urlencode($secret);
+    $resp = wecomHttpGet($url);
+    if (!$resp || ($resp['errcode'] ?? -1) !== 0) {
+        throw new Exception('获取企微 access_token 失败: ' . ($resp['errmsg'] ?? 'unknown'));
+    }
+    $token = $resp['access_token'];
+    $expiresIn = (int)($resp['expires_in'] ?? 7200);
+    setSystemSetting($pdo, 'wecom_access_token', $token);
+    setSystemSetting($pdo, 'wecom_access_token_expire', (string)(time() + $expiresIn));
+    // 清缓存以便下次读到新值
+    // （cache 是函数 static，这里简单忽略；下一次进程会重读）
+    return $token;
+}
+
+function wecomHttpGet($url) {
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8]);
+    $body = curl_exec($ch);
+    curl_close($ch);
+    if (!$body) return null;
+    return json_decode($body, true);
+}
+
+function wecomHttpPost($url, $payload) {
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 8,
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+    ]);
+    $body = curl_exec($ch);
+    curl_close($ch);
+    if (!$body) return null;
+    return json_decode($body, true);
+}
+
+// 发送企业微信消息（textcard）。返回 true 表示已发送或无需发送；false 表示失败。
+function sendWecomMessage($pdo, $userId, $title, $content, $linkUrl = '') {
+    $settings = getSystemSettingsMap($pdo);
+    if (($settings['wecom_enabled'] ?? '0') !== '1') return true; // 未开启，跳过
+    $corpid = trim($settings['wecom_corpid'] ?? '');
+    $agentid = trim($settings['wecom_agentid'] ?? '');
+    $secret = trim($settings['wecom_secret'] ?? '');
+    if (!$corpid || !$agentid || !$secret) return false;
+
+    // 查询 wecom_userid
+    $s = $pdo->prepare("SELECT wecom_userid, username, name FROM users WHERE id = ?");
+    $s->execute([$userId]);
+    $u = $s->fetch();
+    if (!$u) return false;
+    $wxUserId = trim((string)($u['wecom_userid'] ?? ''));
+    if (!$wxUserId) {
+        // 没配置企微 UserID 则跳过（不算失败）
+        return true;
+    }
+
+    $token = getWecomAccessToken($pdo, $corpid, $secret);
+    if (!$token) return false;
+
+    // 构造 textcard（标题 + 描述 + 点击链接）
+    $description = mb_substr((string)$content, 0, 200);
+    // 企微 textcard 必须有 url；没链接时使用一个占位（避免 API 拒绝）
+    $url = $linkUrl ?: '';
+    $payload = [
+        'touser' => $wxUserId,
+        'agentid' => (int)$agentid,
+        'safe' => 0,
+    ];
+    if ($url) {
+        $payload['msgtype'] = 'textcard';
+        $payload['textcard'] = [
+            'title' => mb_substr((string)$title, 0, 128),
+            'description' => '<div class="gray">' . date('Y-m-d H:i') . '</div><div class="normal">' . htmlspecialchars($description, ENT_QUOTES, 'UTF-8') . '</div>',
+            'url' => $url,
+            'btntxt' => '查看详情',
+        ];
+    } else {
+        $payload['msgtype'] = 'text';
+        $payload['text'] = ['content' => $title . "\n" . $description];
+    }
+
+    $endpoint = 'https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token=' . urlencode($token);
+    $resp = wecomHttpPost($endpoint, $payload);
+    if (!$resp) return false;
+    if (($resp['errcode'] ?? -1) === 42001 || ($resp['errcode'] ?? -1) === 40014) {
+        // token 失效：清掉缓存让下次重取
+        setSystemSetting($pdo, 'wecom_access_token_expire', '0');
+        return false;
+    }
+    return ($resp['errcode'] ?? -1) === 0;
+}
+
+// 测试推送：给当前登录用户发一条
+function handleTestWecomSend($pdo) {
+    $userId = verifyToken();
+    if (!isUserAdmin($pdo, $userId)) jsonResponse(['success' => false, 'errorMessage' => '仅管理员可操作'], 403);
+    $me = $pdo->prepare("SELECT wecom_userid, name FROM users WHERE id = ?");
+    $me->execute([$userId]);
+    $u = $me->fetch();
+    if (!$u || !$u['wecom_userid']) {
+        jsonResponse(['success' => false, 'errorMessage' => '当前管理员未配置企微 UserID，无法测试（请先在账户管理里填写）']);
+    }
+    try {
+        $ok = sendWecomMessage($pdo, $userId, '【测试】BantuCRM 企业微信推送', '如果你看到这条消息，说明企业微信推送已配置成功。', '');
+        if ($ok) jsonResponse(['success' => true, 'message' => '已发送，请查收企业微信']);
+        jsonResponse(['success' => false, 'errorMessage' => '推送失败，请检查 corpid/agentid/secret 及 UserID']);
+    } catch (Exception $e) {
+        jsonResponse(['success' => false, 'errorMessage' => $e->getMessage()]);
+    }
+}
+
+// 根据 opportunities.owner (姓名字符串) 查找对应的 user_id
+function findUserIdByName($pdo, $name) {
+    if (!$name) return 0;
+    $s = $pdo->prepare("SELECT id FROM users WHERE name = ? LIMIT 1");
+    $s->execute([$name]);
+    return (int)$s->fetchColumn();
+}
+
 // Helper: returns true if the user can view/operate ANY delivery task
 // (admin + dispatcher = 中控). Team-ops still restricted to the assignee.
 function isDeliveryPrivileged($pdo, $userId) {
@@ -3851,6 +4080,29 @@ function handleCompleteDeliveryTask($pdo, $input) {
     }
     $upd = $pdo->prepare("UPDATE delivery_tasks SET status='completed', completed_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=?");
     $upd->execute([$id]);
+
+    // 发送站内信：通知该商机的销售负责人
+    try {
+        $oppStmt = $pdo->prepare("SELECT id, name, owner FROM opportunities WHERE id = ?");
+        $oppStmt->execute([$row['opportunity_id']]);
+        $opp = $oppStmt->fetch();
+        if ($opp) {
+            $ownerUserId = findUserIdByName($pdo, $opp['owner'] ?? '');
+            if ($ownerUserId) {
+                $svc = $row['service_name'] ?: '交付任务';
+                createNotification(
+                    $pdo,
+                    $ownerUserId,
+                    'delivery_task_completed',
+                    "交付完成：{$svc}",
+                    "商机「{$opp['name']}」的「{$svc}」已由交付组完成，可通知客户下载交付资料。",
+                    '/opportunities?oppId=' . (int)$opp['id'] . '&tab=delivery',
+                    'opportunity',
+                    (int)$opp['id']
+                );
+            }
+        }
+    } catch (Exception $e) { error_log('notify on complete delivery failed: ' . $e->getMessage()); }
 
     // If all tasks of this opportunity completed, advance opp status based on payment ratio
     $pend = $pdo->prepare("SELECT COUNT(*) FROM delivery_tasks WHERE opportunity_id=? AND status != 'completed'");

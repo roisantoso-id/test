@@ -1345,10 +1345,10 @@ const Opportunities: React.FC = () => {
                       <div>
                         <div style={{ fontWeight: 600, marginBottom: 4 }}>
                           <GlobalOutlined style={{ marginRight: 6, color: '#0052D9' }} />
-                          客户自助提交资料链接
+                          客户专属链接（资料提交 / 交付成果下载）
                         </div>
                         <div style={{ color: '#666', fontSize: 12 }}>
-                          生成专属链接发送给客户，客户凭密码即可在线上传资料
+                          生成专属链接发送给客户，客户凭密码即可在线上传所需资料；任务完成后也可通过同一链接下载交付成果
                         </div>
                       </div>
                       <Button
