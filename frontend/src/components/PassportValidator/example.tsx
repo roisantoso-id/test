@@ -1,4 +1,4 @@
-import { Modal, Typography } from 'antd';
+import { Modal, Typography, Button } from 'antd';
 import { InfoCircleOutlined } from '@ant-design/icons';
 import React, { useState } from 'react';
 
@@ -42,17 +42,15 @@ export const PassportExampleButton: React.FC<{ children?: React.ReactNode; size?
   const [open, setOpen] = useState(false);
   return (
     <>
-      <a
-        onClick={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          setOpen(true);
-        }}
-        style={{ fontSize: size === 'small' ? 12 : 13 }}
+      <Button
+        type="link"
+        size={size || 'small'}
+        icon={<InfoCircleOutlined />}
+        onClick={() => setOpen(true)}
+        style={{ padding: 0, height: 'auto', fontSize: size === 'small' ? 12 : 13 }}
       >
-        <InfoCircleOutlined style={{ marginRight: 4 }} />
         {children || '护照拍摄示例'}
-      </a>
+      </Button>
       <Modal
         title="护照拍摄要求"
         open={open}

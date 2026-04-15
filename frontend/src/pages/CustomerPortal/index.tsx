@@ -337,7 +337,6 @@ const portalStyles: Record<string, React.CSSProperties> = {
     inset: 0,
     background: 'linear-gradient(160deg, #eef3fc 0%, #f5f7fa 60%, #fff 100%)',
     overflowY: 'auto',
-    zIndex: 2000,
   },
   card: {
     width: 380,

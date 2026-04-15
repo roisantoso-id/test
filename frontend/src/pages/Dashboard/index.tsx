@@ -22,7 +22,8 @@ const formatIDR = (v: number) => {
 
 const Dashboard: React.FC = () => {
   const { data, loading } = useRequest(getDashboardStats);
-  const stats = data?.data;
+  // umi useRequest may auto-unwrap {success,data}; fall back to raw if already unwrapped
+  const stats: any = (data as any)?.data ?? data;
 
   if (loading) return <Spin size="large" style={{ display: 'block', margin: '100px auto' }} />;
 
