@@ -23,6 +23,7 @@ import {
   Empty,
   Card,
   Tooltip,
+  Steps,
 } from 'antd';
 import { FileOutlined } from '@ant-design/icons';
 import React, { useEffect, useRef, useState } from 'react';
@@ -69,6 +70,13 @@ const STATUS: Record<string, { label: string; badge: any; color: string }> = {
   assigned: { label: '已分配', badge: 'processing', color: 'blue' },
   in_progress: { label: '进行中', badge: 'warning', color: 'orange' },
   completed: { label: '已完成', badge: 'success', color: 'green' },
+};
+
+const STEP_STATUS: Record<string, { label: string; color: string }> = {
+  pending: { label: '未开始', color: 'default' },
+  doing: { label: '进行中', color: 'processing' },
+  done: { label: '已完成', color: 'success' },
+  blocked: { label: '受阻', color: 'error' },
 };
 
 const PRIORITY: Record<string, { label: string; color: string }> = {
@@ -297,6 +305,7 @@ const Dispatch: React.FC = () => {
               <Descriptions.Item label="商机">{detail.data.opportunity_name}</Descriptions.Item>
               <Descriptions.Item label="客户">{detail.data.customer_name}</Descriptions.Item>
               <Descriptions.Item label="服务">{detail.data.service_name}</Descriptions.Item>
+              <Descriptions.Item label="负责销售">{detail.data.opp_owner || '-'}</Descriptions.Item>
               <Descriptions.Item label="执行组">
                 <Tag color={TEAMS[detail.data.assigned_team]?.color}>
                   {TEAMS[detail.data.assigned_team]?.label || detail.data.assigned_team}
@@ -305,7 +314,14 @@ const Dispatch: React.FC = () => {
               <Descriptions.Item label="执行人">
                 {detail.data.assigned_user_name || detail.data.assigned_to_name || '未分配'}
               </Descriptions.Item>
-              <Descriptions.Item label="状态">
+              <Descriptions.Item label="截止日期">{detail.data.due_date || '-'}</Descriptions.Item>
+              <Descriptions.Item label="优先级">
+                {(() => {
+                  const p = PRIORITY[detail.data.priority || 'normal'];
+                  return <Tag color={p.color}>{p.label}</Tag>;
+                })()}
+              </Descriptions.Item>
+              <Descriptions.Item label="状态" span={2}>
                 <Badge
                   status={STATUS[detail.data.status]?.badge || 'default'}
                   text={STATUS[detail.data.status]?.label || detail.data.status}
@@ -384,41 +400,57 @@ const Dispatch: React.FC = () => {
             {steps.length === 0 ? (
               <Empty description="未配置交付步骤" />
             ) : (
-              <List
-                size="small"
-                dataSource={steps}
-                renderItem={(s: any, idx: number) => {
-                  const pr = progress[idx] || {};
-                  const done = pr.status === 'done';
-                  return (
-                    <List.Item>
-                      <List.Item.Meta
-                        title={
-                          <Space>
-                            <Tag color={done ? 'green' : 'default'}>{done ? '已完成' : '未完成'}</Tag>
-                            {s.title}
-                          </Space>
-                        }
-                        description={
-                          <div>
-                            <div>{s.description}</div>
-                            {pr.notes ? <div style={{ color: '#666' }}>备注：{pr.notes}</div> : null}
-                            {pr.completed_at ? (
-                              <div style={{ color: '#999', fontSize: 12 }}>
-                                {pr.completed_by} · {pr.completed_at}
-                              </div>
-                            ) : null}
+              <Steps
+                direction="vertical"
+                current={-1}
+                items={steps.map((s: any, idx: number) => {
+                  const pr = progress[idx] || { status: 'pending', notes: '' };
+                  return {
+                    title: (
+                      <Space>
+                        <span>{s.title}</span>
+                        <Tag color={STEP_STATUS[pr.status]?.color || 'default'}>
+                          {STEP_STATUS[pr.status]?.label || pr.status}
+                        </Tag>
+                      </Space>
+                    ),
+                    status:
+                      pr.status === 'done'
+                        ? 'finish'
+                        : pr.status === 'doing'
+                        ? 'process'
+                        : pr.status === 'blocked'
+                        ? 'error'
+                        : 'wait',
+                    description: (
+                      <div style={{ marginTop: 4 }}>
+                        {s.description ? (
+                          <div style={{ color: '#666', marginBottom: 6 }}>{s.description}</div>
+                        ) : null}
+                        {pr.notes ? (
+                          <div style={{ color: '#333', fontSize: 13, marginBottom: 4 }}>备注：{pr.notes}</div>
+                        ) : null}
+                        {pr.completed_at ? (
+                          <div style={{ fontSize: 12, color: '#999' }}>
+                            {pr.completed_by} · {pr.completed_at}
                           </div>
-                        }
-                      />
-                    </List.Item>
-                  );
-                }}
+                        ) : null}
+                      </div>
+                    ),
+                  };
+                })}
               />
             )}
 
             <Typography.Title level={5} style={{ marginTop: 24 }}>
               交付文件 ({files.length})
+              {detail.required_delivery_documents ? (
+                <Tooltip title={detail.required_delivery_documents}>
+                  <Typography.Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>
+                    所需清单 ℹ️
+                  </Typography.Text>
+                </Tooltip>
+              ) : null}
             </Typography.Title>
             {files.length === 0 ? (
               <Empty description="暂无交付文件" />
