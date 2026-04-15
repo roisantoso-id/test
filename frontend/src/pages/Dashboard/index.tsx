@@ -51,12 +51,9 @@ const Dashboard: React.FC = () => {
         >
           <div style={{ display: 'flex', alignItems: 'center', marginBottom: 10 }}>
             <AlertOutlined style={{ color: '#fa8c16', fontSize: 18, marginRight: 8 }} />
-            <Title level={5} style={{ margin: 0 }}>待收尾款提醒</Title>
-            <Tag color="orange" style={{ marginLeft: 12 }}>{pendingFinalPayments.length} 个商机</Tag>
+            <Title level={5} style={{ margin: 0 }}>{intl.formatMessage({ id: 'dashboard.pendingFinalPaymentsTitle' })}</Title>
+            <Tag color="orange" style={{ marginLeft: 12 }}>{pendingFinalPayments.length}</Tag>
           </div>
-          <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 10 }}>
-            以下商机的交付任务已完成，请尽快联系客户收取尾款。
-          </Text>
           <Table
             size="small"
             dataSource={pendingFinalPayments}
@@ -64,24 +61,24 @@ const Dashboard: React.FC = () => {
             pagination={false}
             onRow={(r: any) => ({ onClick: () => history.push(`/opportunities?id=${r.id}`), style: { cursor: 'pointer' } })}
             columns={[
-              { title: '商机名称', dataIndex: 'name', ellipsis: true },
-              { title: '客户', dataIndex: 'customer_name', width: 160, ellipsis: true },
+              { title: intl.formatMessage({ id: 'dashboard.col.oppName' }), dataIndex: 'name', ellipsis: true },
+              { title: intl.formatMessage({ id: 'dashboard.col.customer' }), dataIndex: 'customer_name', width: 160, ellipsis: true },
               {
-                title: '总额',
+                title: intl.formatMessage({ id: 'dashboard.col.totalAmount' }),
                 dataIndex: 'total_amount',
                 width: 140,
                 align: 'right',
                 render: (v: number) => <Text>{(v || 0).toLocaleString()}</Text>,
               },
               {
-                title: '已收',
+                title: intl.formatMessage({ id: 'dashboard.col.paidAmount' }),
                 dataIndex: 'paid_amount',
                 width: 140,
                 align: 'right',
                 render: (v: number) => <Text type="secondary">{(v || 0).toLocaleString()}</Text>,
               },
               {
-                title: '待收尾款',
+                title: intl.formatMessage({ id: 'dashboard.col.pendingAmount' }),
                 width: 140,
                 align: 'right',
                 render: (_: any, r: any) => {
@@ -89,7 +86,7 @@ const Dashboard: React.FC = () => {
                   return <Text strong style={{ color: '#fa8c16' }}>{bal.toLocaleString()}</Text>;
                 },
               },
-              { title: '交付完成时间', dataIndex: 'updated_at', width: 160 },
+              { title: intl.formatMessage({ id: 'dashboard.col.deliveredAt' }), dataIndex: 'updated_at', width: 160 },
             ]}
           />
         </Card>

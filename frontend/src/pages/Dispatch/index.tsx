@@ -28,6 +28,7 @@ import {
 import { FileOutlined } from '@ant-design/icons';
 import React, { useEffect, useRef, useState } from 'react';
 import dayjs from 'dayjs';
+import { useIntl } from '@umijs/max';
 import { API_BASE_URL } from '@/services/config';
 
 // Extract an integer "working days" estimate from free-text delivery_time
@@ -86,6 +87,7 @@ const PRIORITY: Record<string, { label: string; color: string }> = {
 };
 
 const Dispatch: React.FC = () => {
+  const intl = useIntl();
   const actionRef = useRef<ActionType>();
   const [assignOpen, setAssignOpen] = useState(false);
   const [current, setCurrent] = useState<any>(null);
@@ -228,7 +230,7 @@ const Dispatch: React.FC = () => {
       />
 
       <Modal
-        title={current ? `分配任务 - ${current.service_name}` : '分配任务'}
+        title={current ? `${intl.formatMessage({ id: 'dispatch.assignTitle' })} - ${current.service_name}` : intl.formatMessage({ id: 'dispatch.assignTitle' })}
         open={assignOpen}
         onCancel={() => setAssignOpen(false)}
         onOk={handleAssign}
@@ -284,8 +286,8 @@ const Dispatch: React.FC = () => {
             name="due_date"
             extra={
               current?.product_delivery_time
-                ? `服务交付时效：${current.product_delivery_time}；已按「交付时效 − 2 个工作日」推荐，可手动调整`
-                : '请根据实际办理周期设置'
+                ? intl.formatMessage({ id: 'dispatch.dueDateHint' }, { time: current.product_delivery_time })
+                : undefined
             }
           >
             <DatePicker style={{ width: '100%' }} />
@@ -294,7 +296,7 @@ const Dispatch: React.FC = () => {
       </Modal>
 
       <Drawer
-        title={detail?.data ? `任务详情 - ${detail.data.service_name}` : '任务详情'}
+        title={detail?.data ? `${intl.formatMessage({ id: 'dispatch.taskDetail' })} - ${detail.data.service_name}` : intl.formatMessage({ id: 'dispatch.taskDetail' })}
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
         width="60vw"
@@ -305,7 +307,7 @@ const Dispatch: React.FC = () => {
               <Descriptions.Item label="商机">{detail.data.opportunity_name}</Descriptions.Item>
               <Descriptions.Item label="客户">{detail.data.customer_name}</Descriptions.Item>
               <Descriptions.Item label="服务">{detail.data.service_name}</Descriptions.Item>
-              <Descriptions.Item label="负责销售">{detail.data.opp_owner || '-'}</Descriptions.Item>
+              <Descriptions.Item label={intl.formatMessage({ id: 'dispatch.owner' })}>{detail.data.opp_owner || '-'}</Descriptions.Item>
               <Descriptions.Item label="执行组">
                 <Tag color={TEAMS[detail.data.assigned_team]?.color}>
                   {TEAMS[detail.data.assigned_team]?.label || detail.data.assigned_team}
@@ -360,7 +362,7 @@ const Dispatch: React.FC = () => {
               {detail.required_customer_documents ? (
                 <Tooltip title={detail.required_customer_documents}>
                   <Typography.Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>
-                    所需清单 ℹ️
+                    {intl.formatMessage({ id: 'dispatch.requiredDocs' })} ℹ️
                   </Typography.Text>
                 </Tooltip>
               ) : null}
@@ -447,7 +449,7 @@ const Dispatch: React.FC = () => {
               {detail.required_delivery_documents ? (
                 <Tooltip title={detail.required_delivery_documents}>
                   <Typography.Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>
-                    所需清单 ℹ️
+                    {intl.formatMessage({ id: 'dispatch.requiredDocs' })} ℹ️
                   </Typography.Text>
                 </Tooltip>
               ) : null}

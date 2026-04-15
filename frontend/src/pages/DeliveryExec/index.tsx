@@ -7,7 +7,7 @@ import {
   rejectDeliveryTask,
   deleteDeliveryFile,
 } from '@/services/api';
-import { useModel } from '@umijs/max';
+import { useModel, useIntl } from '@umijs/max';
 import { API_BASE_URL } from '@/services/config';
 import {
   Card,
@@ -60,6 +60,7 @@ const PRIORITY: Record<string, { label: string; color: string }> = {
 };
 
 const DeliveryExec: React.FC = () => {
+  const intl = useIntl();
   const { initialState } = useModel('@@initialState');
   const token = (initialState as any)?.currentUser?.token || localStorage.getItem('token') || '';
 
@@ -266,7 +267,7 @@ const DeliveryExec: React.FC = () => {
                       openDetail(t.id);
                     }}
                   >
-                    查看详情 / 办理
+                    {intl.formatMessage({ id: 'deliveryExec.viewDetail' })}
                   </Button>
                 </div>
               </Card>
@@ -336,7 +337,7 @@ const DeliveryExec: React.FC = () => {
 
             {(detail.data.opp_requirement || detail.quotation_item?.notes || detail.quotation_item?.quantity > 1) ? (
               <>
-                <Typography.Title level={5} style={{ marginTop: 20 }}>办理要求</Typography.Title>
+                <Typography.Title level={5} style={{ marginTop: 20 }}>{intl.formatMessage({ id: 'deliveryExec.requirement' })}</Typography.Title>
                 <Descriptions column={1} size="small" bordered>
                   {detail.quotation_item?.quantity && detail.quotation_item.quantity > 1 ? (
                     <Descriptions.Item label="办理数量">{detail.quotation_item.quantity}</Descriptions.Item>
@@ -356,11 +357,11 @@ const DeliveryExec: React.FC = () => {
             ) : null}
 
             <Typography.Title level={5} style={{ marginTop: 24 }}>
-              客户已提交资料
+              {intl.formatMessage({ id: 'deliveryExec.customerDocs' })}
               {detail.required_customer_documents ? (
                 <Tooltip title={detail.required_customer_documents}>
                   <Typography.Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>
-                    所需清单 ℹ️
+                    {intl.formatMessage({ id: 'dispatch.requiredDocs' })} ℹ️
                   </Typography.Text>
                 </Tooltip>
               ) : null}
@@ -374,7 +375,7 @@ const DeliveryExec: React.FC = () => {
                 dataSource={customerDocs}
                 renderItem={(d: any) => (
                   <List.Item>
-                    <Card size="small" title={d.doc_name || d.document_name || d.name || '资料'}>
+                    <Card size="small" title={d.doc_name || d.document_name || d.name || intl.formatMessage({ id: 'deliveryExec.document' })}>
                       {d.file_path ? (
                         <a
                           href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(d.file_path)}`}
@@ -386,7 +387,7 @@ const DeliveryExec: React.FC = () => {
                       ) : (d.text_value || d.text_content) ? (
                         <div style={{ whiteSpace: 'pre-wrap', color: '#333' }}>{d.text_value || d.text_content}</div>
                       ) : (
-                        <span style={{ color: '#999' }}>暂无内容</span>
+                        <span style={{ color: '#999' }}>{intl.formatMessage({ id: 'deliveryExec.noContent' })}</span>
                       )}
                     </Card>
                   </List.Item>
@@ -395,7 +396,7 @@ const DeliveryExec: React.FC = () => {
             )}
 
             <Typography.Title level={5} style={{ marginTop: 24 }}>
-              交付步骤
+              {intl.formatMessage({ id: 'deliveryExec.deliverySteps' })}
             </Typography.Title>
             {steps.length === 0 ? (
               <Empty description="未配置交付步骤" />
@@ -450,11 +451,11 @@ const DeliveryExec: React.FC = () => {
             )}
 
             <Typography.Title level={5} style={{ marginTop: 24 }}>
-              交付文件
+              {intl.formatMessage({ id: 'deliveryExec.deliveryFiles' })}
               {detail.required_delivery_documents ? (
                 <Tooltip title={detail.required_delivery_documents}>
                   <Typography.Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>
-                    所需清单 ℹ️
+                    {intl.formatMessage({ id: 'dispatch.requiredDocs' })} ℹ️
                   </Typography.Text>
                 </Tooltip>
               ) : null}
@@ -480,7 +481,7 @@ const DeliveryExec: React.FC = () => {
                 }
               }}
             >
-              <Button icon={<UploadOutlined />}>上传交付文件</Button>
+              <Button icon={<UploadOutlined />}>{intl.formatMessage({ id: 'deliveryExec.uploadFile' })}</Button>
             </Upload>
             <div style={{ marginTop: 12 }}>
               {files.length === 0 ? (

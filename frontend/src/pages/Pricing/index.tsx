@@ -271,8 +271,8 @@ const Pricing: React.FC = () => {
         pagination={{ defaultPageSize: 20 }}
         toolBarRender={() => [
           <Space key="ops">
-            <Button icon={<SettingOutlined />} onClick={openModeConfig}>分类采集模式</Button>
-            <Button icon={<DownloadOutlined />} onClick={downloadTemplate}>下载模板</Button>
+            <Button icon={<SettingOutlined />} onClick={openModeConfig}>{intl.formatMessage({ id: 'pricing.collectionMode' })}</Button>
+            <Button icon={<DownloadOutlined />} onClick={downloadTemplate}>{intl.formatMessage({ id: 'pricing.downloadTemplate' })}</Button>
             <Upload accept=".xlsx,.xls" showUploadList={false} beforeUpload={handleExcelUpload}>
               <Button icon={<UploadOutlined />} loading={importing}>Excel 导入</Button>
             </Upload>
