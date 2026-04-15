@@ -190,6 +190,16 @@ function finalizeOperationLog($response) {
         $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
         $stmt = $db->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
         $stmt->execute([$ctx['user_id'], $ctx['username'], $ctx['action'], $ctx['target_type'], $ctx['target_id'], $ctx['detail'], $ip]);
+        // 保留 30 天：每天最多清理一次，避免每次写入都扫全表
+        try {
+            $lastPrune = (int)($db->query("SELECT setting_value FROM system_settings WHERE setting_key='operation_logs_last_prune'")->fetchColumn() ?: 0);
+            if (time() - $lastPrune > 86400) {
+                $db->exec("DELETE FROM operation_logs WHERE created_at < datetime('now', '-30 days')");
+                $db->exec("DELETE FROM login_logs WHERE created_at < datetime('now', '-30 days')");
+                $up = $db->prepare("INSERT INTO system_settings (setting_key, setting_value, updated_at) VALUES ('operation_logs_last_prune', ?, CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value, updated_at=CURRENT_TIMESTAMP");
+                $up->execute([(string)time()]);
+            }
+        } catch (Exception $e) { /* 忽略清理失败 */ }
     } catch (Exception $e) {
         // 日志失败不影响主流程
         error_log('finalizeOperationLog failed: ' . $e->getMessage());
