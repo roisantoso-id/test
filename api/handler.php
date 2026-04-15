@@ -1499,9 +1499,9 @@ function handleGetOpportunities($pdo) {
 function handleCreateOpportunity($pdo, $input) {
     // 确保 status_changed_at 列存在
     try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN status_changed_at DATETIME DEFAULT CURRENT_TIMESTAMP"); } catch (PDOException $e) {}
-    // 根据当前用户角色决定公海/私海: admin 和 sales_manager 默认创建到公海（供团队认领），其他角色创建到私海
+    // 默认公海/私海: 只有 admin 默认创建到公海（方便分配）；sales_manager / sales 都默认放到自己的私海
     $role = getCurrentUserRole($pdo);
-    $pool = in_array($role, ['admin', 'sales_manager']) ? 'public' : 'private';
+    $pool = ($role === 'admin') ? 'public' : 'private';
     // 允许前端指定 pool
     if (isset($input['pool']) && $input['pool'] !== '') {
         $pool = $input['pool'];
