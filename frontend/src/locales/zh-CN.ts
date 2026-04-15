@@ -363,6 +363,7 @@ export default {
   'deliveryExec.confirmCompleteDesc': '请确认所有步骤都已完成并上传必要文件',
   'deliveryExec.labelOpp': '商机',
   'deliveryExec.labelOwner': '负责销售',
+  'deliveryExec.labelExecutor': '负责执行',
   'deliveryExec.labelService': '服务',
   'deliveryExec.labelDueDate': '截止日期',
   'deliveryExec.labelStatus': '状态',

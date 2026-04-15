@@ -321,6 +321,9 @@ const DeliveryExec: React.FC = () => {
             <Descriptions column={2} size="small" bordered>
               <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelOpp' })}>{detail.data.opportunity_name}</Descriptions.Item>
               <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelOwner' })}>{detail.data.opp_owner || '-'}</Descriptions.Item>
+              <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelExecutor' })}>
+                {detail.data.assigned_user_name || detail.data.assigned_to_name || '-'}
+              </Descriptions.Item>
               <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelService' })}>{detail.data.service_name}</Descriptions.Item>
               <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelDueDate' })}>{detail.data.due_date || '-'}</Descriptions.Item>
               <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelStatus' })}>

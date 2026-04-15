@@ -363,6 +363,7 @@ export default {
   'deliveryExec.confirmCompleteDesc': 'Please confirm all steps are done and required files uploaded',
   'deliveryExec.labelOpp': 'Opportunity',
   'deliveryExec.labelOwner': 'Sales Owner',
+  'deliveryExec.labelExecutor': 'Executor',
   'deliveryExec.labelService': 'Service',
   'deliveryExec.labelDueDate': 'Due Date',
   'deliveryExec.labelStatus': 'Status',

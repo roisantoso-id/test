@@ -363,6 +363,7 @@ export default {
   'deliveryExec.confirmCompleteDesc': 'Pastikan semua langkah selesai dan file yang diperlukan telah diunggah',
   'deliveryExec.labelOpp': 'Peluang',
   'deliveryExec.labelOwner': 'Sales Penanggung Jawab',
+  'deliveryExec.labelExecutor': 'Pelaksana',
   'deliveryExec.labelService': 'Layanan',
   'deliveryExec.labelDueDate': 'Tenggat Waktu',
   'deliveryExec.labelStatus': 'Status',
