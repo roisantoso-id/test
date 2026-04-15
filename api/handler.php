@@ -2637,6 +2637,7 @@ function handlePortalUpload($pdo) {
     $sel = $pdo->prepare("SELECT id FROM opportunity_documents WHERE opportunity_id = ? AND product_id = ? AND doc_name = ? LIMIT 1");
     $sel->execute([$opp['id'], $productId, $docName]);
     $ex = $sel->fetch();
+    $isNew = !$ex;
     if ($ex) {
         $up = $pdo->prepare("UPDATE opportunity_documents SET doc_type='file', file_path=?, file_name=?, status='submitted' WHERE id=?");
         $up->execute([$relative, $origName, $ex['id']]);
@@ -2645,15 +2646,16 @@ function handlePortalUpload($pdo) {
         $ins = $pdo->prepare("INSERT INTO opportunity_documents (opportunity_id, product_id, doc_name, doc_type, file_path, file_name, status) VALUES (?, ?, ?, 'file', ?, ?, 'submitted')");
         $ins->execute([$opp['id'], $productId, $docName, $relative, $origName]);
         $docId = (int)$pdo->lastInsertId();
-        // 通知商机负责人：客户新提交了一份资料（仅首次提交此 doc，避免覆盖时重复推送）
-        $ownerUserId = findUserIdByName($pdo, $opp['owner'] ?? '');
-        if ($ownerUserId) {
-            createNotification($pdo, $ownerUserId, 'portal_document_submitted',
-                "客户已提交资料：{$docName}",
-                "商机「" . ($opp['name'] ?? '') . "」的客户通过专属链接提交了「{$docName}」。",
-                '/opportunities?oppId=' . (int)$opp['id'] . '&tab=documents',
-                'opportunity', (int)$opp['id']);
-        }
+    }
+    // 通知商机负责人：客户提交/更新了一份资料
+    $ownerUserId = findUserIdByName($pdo, $opp['owner'] ?? '');
+    if ($ownerUserId) {
+        $verb = $isNew ? '提交' : '更新';
+        createNotification($pdo, $ownerUserId, 'portal_document_submitted',
+            "客户已{$verb}资料：{$docName}",
+            "商机「" . ($opp['name'] ?? '') . "」的客户通过专属链接{$verb}了「{$docName}」。",
+            '/opportunities?oppId=' . (int)$opp['id'] . '&tab=documents',
+            'opportunity', (int)$opp['id']);
     }
 
     jsonResponse(['success' => true, 'id' => $docId, 'file_name' => $origName, 'file_path' => $relative]);
@@ -2670,6 +2672,7 @@ function handlePortalSubmitText($pdo, $input) {
     $sel = $pdo->prepare("SELECT id FROM opportunity_documents WHERE opportunity_id = ? AND product_id = ? AND doc_name = ? LIMIT 1");
     $sel->execute([$opp['id'], $productId, $docName]);
     $ex = $sel->fetch();
+    $isNew = !$ex;
     if ($ex) {
         $up = $pdo->prepare("UPDATE opportunity_documents SET doc_type='text', text_value=?, status='submitted' WHERE id=?");
         $up->execute([$textValue, $ex['id']]);
@@ -2678,15 +2681,16 @@ function handlePortalSubmitText($pdo, $input) {
         $ins = $pdo->prepare("INSERT INTO opportunity_documents (opportunity_id, product_id, doc_name, doc_type, text_value, status) VALUES (?, ?, ?, 'text', ?, 'submitted')");
         $ins->execute([$opp['id'], $productId, $docName, $textValue]);
         $docId = (int)$pdo->lastInsertId();
-        // 通知商机负责人：客户新提交了一份资料
-        $ownerUserId = findUserIdByName($pdo, $opp['owner'] ?? '');
-        if ($ownerUserId) {
-            createNotification($pdo, $ownerUserId, 'portal_document_submitted',
-                "客户已提交资料：{$docName}",
-                "商机「" . ($opp['name'] ?? '') . "」的客户通过专属链接提交了「{$docName}」。",
-                '/opportunities?oppId=' . (int)$opp['id'] . '&tab=documents',
-                'opportunity', (int)$opp['id']);
-        }
+    }
+    // 通知商机负责人：客户提交/更新了一份资料
+    $ownerUserId = findUserIdByName($pdo, $opp['owner'] ?? '');
+    if ($ownerUserId) {
+        $verb = $isNew ? '提交' : '更新';
+        createNotification($pdo, $ownerUserId, 'portal_document_submitted',
+            "客户已{$verb}资料：{$docName}",
+            "商机「" . ($opp['name'] ?? '') . "」的客户通过专属链接{$verb}了「{$docName}」。",
+            '/opportunities?oppId=' . (int)$opp['id'] . '&tab=documents',
+            'opportunity', (int)$opp['id']);
     }
     jsonResponse(['success' => true, 'id' => $docId]);
 }
@@ -3109,7 +3113,7 @@ function handleCreateOpportunityPayment($pdo, $input) {
 
     $newPaymentId = (int)$pdo->lastInsertId();
 
-    // 通知商机负责人 + 交付中控
+    // 通知商机负责人（中控不需要）
     $oppRow = $pdo->prepare("SELECT name, owner, currency FROM opportunities WHERE id=?");
     $oppRow->execute([$opportunityId]);
     $oppInfo = $oppRow->fetch();
@@ -3118,15 +3122,15 @@ function handleCreateOpportunityPayment($pdo, $input) {
         $ccy = $input['quotation_currency'] ?: ($oppInfo['currency'] ?? '');
         $oppName = $oppInfo['name'] ?? '';
         $creator = getCurrentUserName($pdo);
-        $title = "新增收款：{$oppName}";
-        $content = "{$creator} 在「{$oppName}」新增收款 {$amt} {$ccy}。";
-        $link = '/opportunities?oppId=' . (int)$opportunityId . '&tab=payment';
         $myId = currentUserIdSafe();
         $ownerUserId = findUserIdByName($pdo, $oppInfo['owner'] ?? '');
         if ($ownerUserId && $ownerUserId !== $myId) {
-            createNotification($pdo, $ownerUserId, 'payment_created', $title, $content, $link, 'opportunity', (int)$opportunityId);
+            createNotification($pdo, $ownerUserId, 'payment_created',
+                "新增收款：{$oppName}",
+                "{$creator} 在「{$oppName}」新增收款 {$amt} {$ccy}。",
+                '/opportunities?oppId=' . (int)$opportunityId . '&tab=payment',
+                'opportunity', (int)$opportunityId);
         }
-        notifyByRoles($pdo, ['admin', 'dispatcher'], 'payment_created', $title, $content, $link, 'opportunity', (int)$opportunityId, $myId);
     }
 
     jsonResponse(['success' => true, 'id' => $newPaymentId]);
@@ -4516,7 +4520,7 @@ function handleSubmitDailyReport($pdo, $input) {
     $content = trim((string)($input['content'] ?? ''));
     $reportDate = trim((string)($input['report_date'] ?? date('Y-m-d')));
     if (!$id || $content === '') jsonResponse(['success' => false, 'errorMessage' => '内容不能为空'], 400);
-    $t = $pdo->prepare("SELECT assigned_to, daily_reports FROM delivery_tasks WHERE id=?");
+    $t = $pdo->prepare("SELECT assigned_to, daily_reports, opportunity_id, opportunity_name, service_name FROM delivery_tasks WHERE id=?");
     $t->execute([$id]);
     $row = $t->fetch();
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
@@ -4534,6 +4538,25 @@ function handleSubmitDailyReport($pdo, $input) {
     ];
     $upd = $pdo->prepare("UPDATE delivery_tasks SET daily_reports=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
     $upd->execute([json_encode($list, JSON_UNESCAPED_UNICODE), $id]);
+
+    // 通知该商机的销售负责人
+    if (!empty($row['opportunity_id'])) {
+        $oppRow = $pdo->prepare("SELECT owner FROM opportunities WHERE id=?");
+        $oppRow->execute([$row['opportunity_id']]);
+        $ownerName = $oppRow->fetchColumn() ?: '';
+        $ownerUserId = findUserIdByName($pdo, $ownerName);
+        if ($ownerUserId && $ownerUserId !== $userId) {
+            $svc = $row['service_name'] ?: '交付任务';
+            $opn = $row['opportunity_name'] ?: '';
+            $excerpt = mb_substr($content, 0, 80);
+            createNotification($pdo, $ownerUserId, 'delivery_daily_report',
+                "交付日报：{$svc}",
+                "{$authorName} 提交了「{$opn} - {$svc}」{$reportDate} 的日报：{$excerpt}",
+                '/opportunities?oppId=' . (int)$row['opportunity_id'] . '&tab=delivery',
+                'delivery_task', (int)$id);
+        }
+    }
+
     jsonResponse(['success' => true, 'reports' => $list]);
 }
 
