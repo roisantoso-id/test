@@ -258,16 +258,13 @@ const Customers: React.FC = () => {
           return true;
         }}
       >
+        <ProFormText name="name" label="商机名称" rules={[{ required: true }]} />
         <ProFormText name="customer_name" label={intl.formatMessage({ id: 'contracts.customer' })} disabled />
-        <ProFormText name="name" label={intl.formatMessage({ id: 'opportunities.name' })} rules={[{ required: true }]} />
-        <ProFormText name="contact_person" label={intl.formatMessage({ id: 'leads.contact' })} />
-        <ProFormText name="phone" label={intl.formatMessage({ id: 'leads.phone' })} />
-        <ProFormTextArea colProps={{ span: 24 }} name="requirement" label={intl.formatMessage({ id: 'opportunities.requirement' })} />
-        <ProFormSelect name="status" label={intl.formatMessage({ id: 'opportunities.status' })} options={statusOptions} initialValue="quoting" />
-        <ProFormSelect name="currency" label={intl.formatMessage({ id: 'opportunities.currency' })} options={currencyOptions} initialValue="IDR" />
-        <ProFormDigit name="total_amount" label={intl.formatMessage({ id: 'opportunities.totalAmount' })} />
-        <ProFormText name="owner" label={intl.formatMessage({ id: 'opportunities.owner' })} />
-        <ProFormTextArea colProps={{ span: 24 }} name="notes" label={intl.formatMessage({ id: 'common.notes' })} />
+        <ProFormText name="contact_person" label="联系人" />
+        <ProFormTextArea colProps={{ span: 24 }} name="requirement" label="需求描述" />
+        {/* 状态 / 负责人 不在表单中手动编辑：
+            - 状态由「确认开始交付执行」按钮等业务动作驱动
+            - 负责人由 认领 / 转移 / 创建时自动取当前用户 管理 */}
       </ModalForm>
     </>
   );

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Input, message, Upload, Tag, Spin, Divider, Card } from 'antd';
 import { UploadOutlined, CheckCircleOutlined, ClockCircleOutlined, FileTextOutlined, LockOutlined, SafetyOutlined } from '@ant-design/icons';
 import { API_BASE_URL } from '@/services/config';
+import { PassportUploadButton, PassportExampleButton, isPassportDoc } from '@/components/PassportValidator';
 
 interface RequiredDoc { name: string; type: 'file' | 'text' }
 interface PortalItem {
@@ -227,6 +228,11 @@ const CustomerPortal: React.FC = () => {
                           {doc.type === 'file' ? '上传文件/图片' : '填写文本'}
                         </Tag>
                         {submitted && <Tag color="success">已提交</Tag>}
+                        {doc.type === 'file' && isPassportDoc(doc.name) && (
+                          <span style={{ marginLeft: 'auto' }}>
+                            <PassportExampleButton />
+                          </span>
+                        )}
                       </div>
                       {doc.type === 'file' ? (
                         <div>
@@ -235,13 +241,13 @@ const CustomerPortal: React.FC = () => {
                               <FileTextOutlined style={{ marginRight: 4 }} />已上传：{existing.file_name}（可重新上传覆盖）
                             </div>
                           )}
-                          <Upload
-                            name="file"
-                            showUploadList={false}
-                            customRequest={async ({ file, onSuccess, onError }) => {
-                              try {
+                          {isPassportDoc(doc.name) ? (
+                            <PassportUploadButton
+                              accept="image/*,application/pdf"
+                              buttonProps={{ type: submitted ? 'default' : 'primary' }}
+                              doUpload={async (f: File) => {
                                 const fd = new FormData();
-                                fd.append('file', file as Blob);
+                                fd.append('file', f);
                                 fd.append('token', token);
                                 fd.append('password', password);
                                 fd.append('product_id', String(item.product_id));
@@ -251,24 +257,49 @@ const CustomerPortal: React.FC = () => {
                                   body: fd,
                                 });
                                 const data = await res.json();
-                                if (data.success) {
-                                  message.success('上传成功');
-                                  onSuccess?.(data, file as any);
-                                  loadInfo();
-                                } else {
-                                  message.error(data.errorMessage || '上传失败');
-                                  onError?.(new Error(data.errorMessage || 'failed'));
+                                if (!data.success) throw new Error(data.errorMessage || '上传失败');
+                                message.success('上传成功');
+                                loadInfo();
+                              }}
+                            >
+                              {submitted ? '重新上传护照' : '选择护照图片上传'}
+                            </PassportUploadButton>
+                          ) : (
+                            <Upload
+                              name="file"
+                              showUploadList={false}
+                              customRequest={async ({ file, onSuccess, onError }) => {
+                                try {
+                                  const fd = new FormData();
+                                  fd.append('file', file as Blob);
+                                  fd.append('token', token);
+                                  fd.append('password', password);
+                                  fd.append('product_id', String(item.product_id));
+                                  fd.append('doc_name', doc.name);
+                                  const res = await fetch(`${API_BASE_URL}?action=portalUpload`, {
+                                    method: 'POST',
+                                    body: fd,
+                                  });
+                                  const data = await res.json();
+                                  if (data.success) {
+                                    message.success('上传成功');
+                                    onSuccess?.(data, file as any);
+                                    loadInfo();
+                                  } else {
+                                    message.error(data.errorMessage || '上传失败');
+                                    onError?.(new Error(data.errorMessage || 'failed'));
+                                  }
+                                } catch (e: any) {
+                                  message.error(e?.message || '上传失败');
+                                  onError?.(e);
                                 }
-                              } catch (e: any) {
-                                message.error(e?.message || '上传失败');
-                                onError?.(e);
-                              }
-                            }}
-                          >
-                            <Button icon={<UploadOutlined />} type={submitted ? 'default' : 'primary'}>
-                              {submitted ? '重新上传' : '选择文件上传'}
-                            </Button>
-                          </Upload>
+                              }}
+                            >
+                              <Button icon={<UploadOutlined />} type={submitted ? 'default' : 'primary'}>
+                                {submitted ? '重新上传' : '选择文件上传'}
+                              </Button>
+                            </Upload>
+                          )}
                         </div>
                       ) : (
                         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>

@@ -1,197 +1,349 @@
 import { getDashboardStats } from '@/services/api';
-import { StatisticCard, ProCard } from '@ant-design/pro-components';
-import { useIntl, useRequest, history } from '@umijs/max';
-import { Col, Row, Table, Tag, Spin, Progress, Card, Typography, Space, Tooltip, Badge, Empty } from 'antd';
+import { ProCard } from '@ant-design/pro-components';
+import { useRequest, history } from '@umijs/max';
+import { Col, Row, Table, Tag, Spin, Progress, Card, Typography, Tooltip, Badge, Empty, List, Avatar } from 'antd';
 import {
-  TeamOutlined, FileTextOutlined, DollarOutlined, RiseOutlined,
-  FundProjectionScreenOutlined, UserAddOutlined, ThunderboltOutlined,
-  ClockCircleOutlined, TrophyOutlined, AlertOutlined, CarryOutOutlined,
+  DollarOutlined, RiseOutlined, FallOutlined,
+  FundProjectionScreenOutlined, FilterOutlined,
+  TrophyOutlined, AlertOutlined, CarryOutOutlined,
+  CheckCircleOutlined, FileTextOutlined, WarningOutlined, TeamOutlined,
 } from '@ant-design/icons';
 import React from 'react';
 
 const { Text, Title } = Typography;
 
+const formatIDR = (v: number) => {
+  if (!v) return '0';
+  if (v >= 1_000_000_000) return `${(v / 1_000_000_000).toFixed(2)}B`;
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
+  if (v >= 1_000) return `${(v / 1_000).toFixed(1)}K`;
+  return String(Math.round(v));
+};
+
 const Dashboard: React.FC = () => {
-  const intl = useIntl();
   const { data, loading } = useRequest(getDashboardStats);
   const stats = data?.data;
 
   if (loading) return <Spin size="large" style={{ display: 'block', margin: '100px auto' }} />;
 
   const oppByStatus = stats?.oppByStatus || {};
+  const oppValueByStatus = stats?.oppValueByStatus || {};
   const oppTotal = stats?.oppTotal || 0;
+  const pipelineValue = stats?.pipelineValue || 0;
   const monthlyRevenue = stats?.monthlyRevenue || [];
   const deliveryByStatus = stats?.deliveryByStatus || {};
-  const topSales = stats?.topSales || [];
+  const deliveryTotal = stats?.deliveryTotal || 0;
+  const deliveryCompletionRate = stats?.deliveryCompletionRate || 0;
+  const overdueTasks = stats?.overdueTasks || [];
+  const overdueCount = stats?.overdueCount || 0;
+  const topSalesByRevenue = stats?.topSalesByRevenue || [];
   const pendingPayments = stats?.pendingPayments || [];
   const pendingFinalPayments = stats?.pendingFinalPayments || [];
+  const recentDailyReports = stats?.recentDailyReports || [];
+  const revenueThisMonth = stats?.revenueThisMonth || 0;
+  const revenueGrowth = stats?.revenueGrowth || 0;
+  const wonThisMonthCount = stats?.wonThisMonthCount || 0;
+  const wonThisMonthAmount = stats?.wonThisMonthAmount || 0;
+  const newCustomersThisMonth = stats?.newCustomersThisMonth || 0;
+  const newOppsThisMonth = stats?.newOppsThisMonth || 0;
   const maxMonthly = Math.max(...monthlyRevenue.map((m: any) => m.amount), 1);
 
-  const statusLabels: Record<string, { label: string; color: string }> = {
-    developing: { label: intl.formatMessage({ id: 'dashboard.developing' }), color: '#1890ff' },
-    delivering: { label: intl.formatMessage({ id: 'dashboard.delivering' }), color: '#faad14' },
-    pending_payment: { label: intl.formatMessage({ id: 'dashboard.pendingPayment' }), color: '#fa8c16' },
-    completed: { label: intl.formatMessage({ id: 'dashboard.completed' }), color: '#52c41a' },
+  // Conversion funnel: 客户 → 商机 → 成交
+  const customerCount = stats?.customerCount || 0;
+  const wonCount = (oppByStatus.pending_payment || 0) + (oppByStatus.completed || 0);
+  const customerToOpp = customerCount > 0 ? Math.round((oppTotal / customerCount) * 100) : 0;
+  const oppToWon = oppTotal > 0 ? Math.round((wonCount / oppTotal) * 100) : 0;
+  const recentOpportunities = stats?.recentOpportunities || [];
+  const recentCustomers = stats?.recentCustomers || [];
+
+  const stageMeta: Record<string, { label: string; color: string }> = {
+    developing: { label: '开发中', color: '#1890ff' },
+    delivering: { label: '交付中', color: '#faad14' },
+    pending_payment: { label: '待回款', color: '#fa8c16' },
+    completed: { label: '已完成', color: '#52c41a' },
   };
 
-  const deliveryLabels: Record<string, { label: string; color: string }> = {
-    pending: { label: intl.formatMessage({ id: 'dashboard.tasksPending' }), color: 'default' },
-    assigned: { label: intl.formatMessage({ id: 'dashboard.tasksAssigned' }), color: 'processing' },
-    in_progress: { label: intl.formatMessage({ id: 'dashboard.tasksInProgress' }), color: 'warning' },
-    completed: { label: intl.formatMessage({ id: 'dashboard.tasksCompleted' }), color: 'success' },
+  const deliveryMeta: Record<string, { label: string; color: any }> = {
+    awaiting_assignment: { label: '待分配', color: 'default' },
+    assigned: { label: '已分配', color: 'processing' },
+    in_progress: { label: '进行中', color: 'warning' },
+    completed: { label: '已完成', color: 'success' },
+    rejected: { label: '已拒绝', color: 'error' },
   };
 
   return (
     <div>
-      {/* Sales reminder: pending final payments for me */}
-      {pendingFinalPayments.length > 0 && (
-        <Card
-          style={{ marginBottom: 16, borderLeft: '4px solid #fa8c16' }}
-          bodyStyle={{ padding: '16px 20px' }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', marginBottom: 10 }}>
-            <AlertOutlined style={{ color: '#fa8c16', fontSize: 18, marginRight: 8 }} />
-            <Title level={5} style={{ margin: 0 }}>{intl.formatMessage({ id: 'dashboard.pendingFinalPaymentsTitle' })}</Title>
-            <Tag color="orange" style={{ marginLeft: 12 }}>{pendingFinalPayments.length}</Tag>
-          </div>
-          <Table
-            size="small"
-            dataSource={pendingFinalPayments}
-            rowKey="id"
-            pagination={false}
-            onRow={(r: any) => ({ onClick: () => history.push(`/opportunities?id=${r.id}`), style: { cursor: 'pointer' } })}
-            columns={[
-              { title: intl.formatMessage({ id: 'dashboard.col.oppName' }), dataIndex: 'name', ellipsis: true },
-              { title: intl.formatMessage({ id: 'dashboard.col.customer' }), dataIndex: 'customer_name', width: 160, ellipsis: true },
-              {
-                title: intl.formatMessage({ id: 'dashboard.col.totalAmount' }),
-                dataIndex: 'total_amount',
-                width: 140,
-                align: 'right',
-                render: (v: number) => <Text>{(v || 0).toLocaleString()}</Text>,
-              },
-              {
-                title: intl.formatMessage({ id: 'dashboard.col.paidAmount' }),
-                dataIndex: 'paid_amount',
-                width: 140,
-                align: 'right',
-                render: (v: number) => <Text type="secondary">{(v || 0).toLocaleString()}</Text>,
-              },
-              {
-                title: intl.formatMessage({ id: 'dashboard.col.pendingAmount' }),
-                width: 140,
-                align: 'right',
-                render: (_: any, r: any) => {
-                  const bal = (r.total_amount || 0) - (r.paid_amount || 0);
-                  return <Text strong style={{ color: '#fa8c16' }}>{bal.toLocaleString()}</Text>;
-                },
-              },
-              { title: intl.formatMessage({ id: 'dashboard.col.deliveredAt' }), dataIndex: 'updated_at', width: 160 },
-            ]}
-          />
-        </Card>
-      )}
-
-      {/* Row 1: Key Stats */}
+      {/* ====== KPI Row 1: Overall scale ====== */}
       <Row gutter={[16, 16]}>
-        <Col xs={24} sm={12} lg={6}>
-          <Card hoverable bodyStyle={{ padding: '20px 24px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Col xs={12} sm={12} lg={6}>
+          <Card hoverable bodyStyle={{ padding: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
-                <Text type="secondary" style={{ fontSize: 13 }}>{intl.formatMessage({ id: 'dashboard.oppTotal' })}</Text>
+                <Text type="secondary" style={{ fontSize: 13 }}>客户总数</Text>
+                <Title level={3} style={{ margin: '4px 0 0', color: '#722ed1' }}>{customerCount}</Title>
+                <div style={{ marginTop: 6, fontSize: 12 }}>
+                  <Text type="secondary">本月新增 {newCustomersThisMonth}</Text>
+                </div>
+              </div>
+              <div style={{ width: 44, height: 44, borderRadius: 10, background: '#f9f0ff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <TeamOutlined style={{ fontSize: 22, color: '#722ed1' }} />
+              </div>
+            </div>
+          </Card>
+        </Col>
+        <Col xs={12} sm={12} lg={6}>
+          <Card hoverable bodyStyle={{ padding: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <div>
+                <Text type="secondary" style={{ fontSize: 13 }}>商机总数</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: '#1890ff' }}>{oppTotal}</Title>
+                <div style={{ marginTop: 6, fontSize: 12 }}>
+                  <Text type="secondary">开发 {oppByStatus.developing || 0} · 交付 {oppByStatus.delivering || 0}</Text>
+                </div>
               </div>
-              <div style={{ width: 48, height: 48, borderRadius: 12, background: '#e6f4ff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <FundProjectionScreenOutlined style={{ fontSize: 24, color: '#1890ff' }} />
+              <div style={{ width: 44, height: 44, borderRadius: 10, background: '#e6f4ff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <FundProjectionScreenOutlined style={{ fontSize: 22, color: '#1890ff' }} />
               </div>
-            </div>
-            <div style={{ marginTop: 12, display: 'flex', gap: 8 }}>
-              <Tag color="blue">{oppByStatus.developing || 0} {intl.formatMessage({ id: 'dashboard.developing' })}</Tag>
-              <Tag color="orange">{oppByStatus.delivering || 0} {intl.formatMessage({ id: 'dashboard.delivering' })}</Tag>
             </div>
           </Card>
         </Col>
-        <Col xs={24} sm={12} lg={6}>
-          <Card hoverable bodyStyle={{ padding: '20px 24px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Col xs={12} sm={12} lg={6}>
+          <Card hoverable bodyStyle={{ padding: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
-                <Text type="secondary" style={{ fontSize: 13 }}>{intl.formatMessage({ id: 'dashboard.customerTotal' })}</Text>
-                <Title level={3} style={{ margin: '4px 0 0', color: '#722ed1' }}>{stats?.customerCount || 0}</Title>
+                <Text type="secondary" style={{ fontSize: 13 }}>累计成交</Text>
+                <Title level={3} style={{ margin: '4px 0 0', color: '#52c41a' }}>{wonCount}</Title>
+                <div style={{ marginTop: 6, fontSize: 12 }}>
+                  <Text type="secondary">已完成 {oppByStatus.completed || 0} · 待回款 {oppByStatus.pending_payment || 0}</Text>
+                </div>
               </div>
-              <div style={{ width: 48, height: 48, borderRadius: 12, background: '#f9f0ff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <TeamOutlined style={{ fontSize: 24, color: '#722ed1' }} />
+              <div style={{ width: 44, height: 44, borderRadius: 10, background: '#f6ffed', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <CheckCircleOutlined style={{ fontSize: 22, color: '#52c41a' }} />
               </div>
-            </div>
-            <div style={{ marginTop: 12 }}>
-              <Tag icon={<UserAddOutlined />} color="purple">{intl.formatMessage({ id: 'dashboard.newThisMonth' })} {stats?.newCustomersThisMonth || 0}</Tag>
             </div>
           </Card>
         </Col>
-        <Col xs={24} sm={12} lg={6}>
-          <Card hoverable bodyStyle={{ padding: '20px 24px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Col xs={12} sm={12} lg={6}>
+          <Card hoverable bodyStyle={{ padding: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
-                <Text type="secondary" style={{ fontSize: 13 }}>{intl.formatMessage({ id: 'dashboard.leadTotal' })}</Text>
-                <Title level={3} style={{ margin: '4px 0 0', color: '#13c2c2' }}>{stats?.leadCount || 0}</Title>
+                <Text type="secondary" style={{ fontSize: 13 }}>累计营收</Text>
+                <Title level={3} style={{ margin: '4px 0 0', color: '#faad14' }}>{formatIDR(stats?.totalRevenue || 0)}</Title>
+                <div style={{ marginTop: 6, fontSize: 12 }}>
+                  <Text type="secondary">IDR（全部回款）</Text>
+                </div>
               </div>
-              <div style={{ width: 48, height: 48, borderRadius: 12, background: '#e6fffb', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <ThunderboltOutlined style={{ fontSize: 24, color: '#13c2c2' }} />
+              <div style={{ width: 44, height: 44, borderRadius: 10, background: '#fffbe6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <DollarOutlined style={{ fontSize: 22, color: '#faad14' }} />
               </div>
-            </div>
-            <div style={{ marginTop: 12 }}>
-              <Tag icon={<RiseOutlined />} color="cyan">{intl.formatMessage({ id: 'dashboard.newThisMonth' })} {stats?.newLeadsThisMonth || 0}</Tag>
-            </div>
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} lg={6}>
-          <Card hoverable bodyStyle={{ padding: '20px 24px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <Text type="secondary" style={{ fontSize: 13 }}>{intl.formatMessage({ id: 'dashboard.totalRevenue' })}</Text>
-                <Title level={3} style={{ margin: '4px 0 0', color: '#faad14' }}>
-                  {((stats?.totalRevenue || 0) / 1000000).toFixed(1)}M
-                </Title>
-              </div>
-              <div style={{ width: 48, height: 48, borderRadius: 12, background: '#fffbe6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <DollarOutlined style={{ fontSize: 24, color: '#faad14' }} />
-              </div>
-            </div>
-            <div style={{ marginTop: 12 }}>
-              <Text type="secondary" style={{ fontSize: 12 }}>IDR {(stats?.totalRevenue || 0).toLocaleString()}</Text>
             </div>
           </Card>
         </Col>
       </Row>
 
-      {/* Row 2: Pipeline + Revenue Trend */}
+      {/* ====== KPI Row 2: This month / pipeline / overdue ====== */}
+      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+        <Col xs={12} sm={12} lg={6}>
+          <Card hoverable bodyStyle={{ padding: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <div>
+                <Text type="secondary" style={{ fontSize: 13 }}>本月营收</Text>
+                <Title level={3} style={{ margin: '4px 0 0', color: '#faad14' }}>{formatIDR(revenueThisMonth)}</Title>
+                <div style={{ marginTop: 6, fontSize: 12 }}>
+                  {revenueGrowth >= 0 ? (
+                    <Text type="success"><RiseOutlined /> {revenueGrowth}% 环比</Text>
+                  ) : (
+                    <Text type="danger"><FallOutlined /> {Math.abs(revenueGrowth)}% 环比</Text>
+                  )}
+                </div>
+              </div>
+              <div style={{ width: 44, height: 44, borderRadius: 10, background: '#fffbe6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <DollarOutlined style={{ fontSize: 22, color: '#faad14' }} />
+              </div>
+            </div>
+          </Card>
+        </Col>
+        <Col xs={12} sm={12} lg={6}>
+          <Card hoverable bodyStyle={{ padding: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <div>
+                <Text type="secondary" style={{ fontSize: 13 }}>本月成交</Text>
+                <Title level={3} style={{ margin: '4px 0 0', color: '#52c41a' }}>{wonThisMonthCount}</Title>
+                <div style={{ marginTop: 6, fontSize: 12 }}>
+                  <Text type="secondary">金额 {formatIDR(wonThisMonthAmount)}</Text>
+                </div>
+              </div>
+              <div style={{ width: 44, height: 44, borderRadius: 10, background: '#f6ffed', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <CheckCircleOutlined style={{ fontSize: 22, color: '#52c41a' }} />
+              </div>
+            </div>
+          </Card>
+        </Col>
+        <Col xs={12} sm={12} lg={6}>
+          <Card hoverable bodyStyle={{ padding: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <div>
+                <Text type="secondary" style={{ fontSize: 13 }}>在途商机总额</Text>
+                <Title level={3} style={{ margin: '4px 0 0', color: '#1890ff' }}>{formatIDR(pipelineValue)}</Title>
+                <div style={{ marginTop: 6, fontSize: 12 }}>
+                  <Text type="secondary">开发 + 交付 + 待回款</Text>
+                </div>
+              </div>
+              <div style={{ width: 44, height: 44, borderRadius: 10, background: '#e6f4ff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <FundProjectionScreenOutlined style={{ fontSize: 22, color: '#1890ff' }} />
+              </div>
+            </div>
+          </Card>
+        </Col>
+        <Col xs={12} sm={12} lg={6}>
+          <Card hoverable bodyStyle={{ padding: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <div>
+                <Text type="secondary" style={{ fontSize: 13 }}>逾期交付任务</Text>
+                <Title level={3} style={{ margin: '4px 0 0', color: overdueCount > 0 ? '#ff4d4f' : '#999' }}>{overdueCount}</Title>
+                <div style={{ marginTop: 6, fontSize: 12 }}>
+                  <Text type="secondary">完成率 {deliveryCompletionRate}%</Text>
+                </div>
+              </div>
+              <div style={{ width: 44, height: 44, borderRadius: 10, background: overdueCount > 0 ? '#fff1f0' : '#fafafa', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <WarningOutlined style={{ fontSize: 22, color: overdueCount > 0 ? '#ff4d4f' : '#999' }} />
+              </div>
+            </div>
+          </Card>
+        </Col>
+      </Row>
+
+      {/* ====== Overdue alert + Pending final payments (for sales) ====== */}
+      {(overdueTasks.length > 0 || pendingFinalPayments.length > 0) && (
+        <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+          {overdueTasks.length > 0 && (
+            <Col xs={24} lg={pendingFinalPayments.length > 0 ? 12 : 24}>
+              <Card
+                style={{ borderLeft: '4px solid #ff4d4f' }}
+                bodyStyle={{ padding: '14px 18px' }}
+                title={<><WarningOutlined style={{ color: '#ff4d4f' }} /> 逾期任务预警 <Tag color="red">{overdueCount}</Tag></>}
+                size="small"
+              >
+                <Table
+                  size="small"
+                  dataSource={overdueTasks}
+                  rowKey="id"
+                  pagination={false}
+                  onRow={() => ({ onClick: () => history.push('/delivery-exec'), style: { cursor: 'pointer' } })}
+                  columns={[
+                    { title: '任务', dataIndex: 'service_name', ellipsis: true },
+                    { title: '客户群', dataIndex: 'customer_group_name', width: 160, ellipsis: true },
+                    { title: '负责人', dataIndex: 'assigned_to_name', width: 90, ellipsis: true },
+                    { title: '截止日', dataIndex: 'due_date', width: 100, render: (v: string) => <Text type="danger">{v}</Text> },
+                  ]}
+                />
+              </Card>
+            </Col>
+          )}
+          {pendingFinalPayments.length > 0 && (
+            <Col xs={24} lg={overdueTasks.length > 0 ? 12 : 24}>
+              <Card
+                style={{ borderLeft: '4px solid #fa8c16' }}
+                bodyStyle={{ padding: '14px 18px' }}
+                title={<><AlertOutlined style={{ color: '#fa8c16' }} /> 待回款提醒（我的） <Tag color="orange">{pendingFinalPayments.length}</Tag></>}
+                size="small"
+              >
+                <Table
+                  size="small"
+                  dataSource={pendingFinalPayments}
+                  rowKey="id"
+                  pagination={false}
+                  onRow={(r: any) => ({ onClick: () => history.push(`/opportunities?id=${r.id}`), style: { cursor: 'pointer' } })}
+                  columns={[
+                    { title: '商机', dataIndex: 'name', ellipsis: true },
+                    { title: '客户', dataIndex: 'customer_name', width: 140, ellipsis: true },
+                    {
+                      title: '尾款',
+                      width: 120,
+                      align: 'right',
+                      render: (_: any, r: any) => {
+                        const bal = (r.total_amount || 0) - (r.paid_amount || 0);
+                        return <Text strong style={{ color: '#fa8c16' }}>{formatIDR(bal)}</Text>;
+                      },
+                    },
+                  ]}
+                />
+              </Card>
+            </Col>
+          )}
+        </Row>
+      )}
+
+      {/* ====== Conversion funnel + Pipeline by stage ====== */}
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col xs={24} lg={10}>
-          <ProCard title={<><FundProjectionScreenOutlined /> {intl.formatMessage({ id: 'dashboard.oppPipeline' })}</>} bordered bodyStyle={{ padding: '16px 24px' }}>
-            {Object.entries(statusLabels).map(([key, { label, color }]) => {
+          <ProCard title={<><FilterOutlined /> 转化漏斗</>} bordered bodyStyle={{ padding: '20px 24px' }}>
+            <div style={{ marginBottom: 20 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                <Text>客户</Text><Text strong>{customerCount}</Text>
+              </div>
+              <div style={{ height: 28, background: '#e6f4ff', borderRadius: 4, display: 'flex', alignItems: 'center', paddingLeft: 12 }}>
+                <Text style={{ color: '#1890ff', fontSize: 12 }}>本月新增 {newCustomersThisMonth}</Text>
+              </div>
+            </div>
+            <div style={{ textAlign: 'center', color: '#999', fontSize: 12, marginBottom: 8 }}>↓ 商机转化率 {customerToOpp}%</div>
+            <div style={{ marginBottom: 20 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                <Text>商机</Text><Text strong>{oppTotal}</Text>
+              </div>
+              <div style={{ height: 28, background: '#fff7e6', borderRadius: 4, display: 'flex', alignItems: 'center', paddingLeft: 12, width: '80%' }}>
+                <Text style={{ color: '#faad14', fontSize: 12 }}>本月新增 {newOppsThisMonth} · 开发中 {oppByStatus.developing || 0} · 交付中 {oppByStatus.delivering || 0}</Text>
+              </div>
+            </div>
+            <div style={{ textAlign: 'center', color: '#999', fontSize: 12, marginBottom: 8 }}>↓ 赢单率 {oppToWon}%</div>
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                <Text>成交</Text><Text strong>{wonCount}</Text>
+              </div>
+              <div style={{ height: 28, background: '#f6ffed', borderRadius: 4, display: 'flex', alignItems: 'center', paddingLeft: 12, width: '60%' }}>
+                <Text style={{ color: '#52c41a', fontSize: 12 }}>已完成 {oppByStatus.completed || 0} · 待回款 {oppByStatus.pending_payment || 0}</Text>
+              </div>
+            </div>
+          </ProCard>
+        </Col>
+        <Col xs={24} lg={14}>
+          <ProCard title={<><FundProjectionScreenOutlined /> 商机阶段分布</>} bordered bodyStyle={{ padding: '20px 24px' }}>
+            {Object.entries(stageMeta).map(([key, { label, color }]) => {
               const count = oppByStatus[key] || 0;
+              const amount = oppValueByStatus[key] || 0;
               const pct = oppTotal > 0 ? Math.round((count / oppTotal) * 100) : 0;
               return (
-                <div key={key} style={{ marginBottom: 16 }}>
+                <div key={key} style={{ marginBottom: 14 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
                     <Text style={{ fontSize: 13 }}>{label}</Text>
-                    <Text strong>{count} <Text type="secondary" style={{ fontSize: 12 }}>({pct}%)</Text></Text>
+                    <div>
+                      <Text strong>{count}</Text>
+                      <Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>({pct}%)</Text>
+                      <Text style={{ marginLeft: 12, color }} strong>{formatIDR(amount)}</Text>
+                    </div>
                   </div>
                   <Progress percent={pct} strokeColor={color} showInfo={false} size="small" />
                 </div>
               );
             })}
-            <div style={{ borderTop: '1px solid #f0f0f0', paddingTop: 12, marginTop: 4, display: 'flex', justifyContent: 'space-between' }}>
-              <Text type="secondary">{intl.formatMessage({ id: 'dashboard.publicPool' })}</Text>
-              <Tag color="blue">{stats?.oppByPool?.public || 0}</Tag>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
-              <Text type="secondary">{intl.formatMessage({ id: 'dashboard.privatePool' })}</Text>
-              <Tag color="green">{stats?.oppByPool?.private || 0}</Tag>
+            <div style={{ borderTop: '1px solid #f0f0f0', paddingTop: 12, marginTop: 8, display: 'flex', justifyContent: 'space-between' }}>
+              <div>
+                <Text type="secondary">公海池</Text>
+                <Tag color="blue" style={{ marginLeft: 8 }}>{stats?.oppByPool?.public || 0}</Tag>
+              </div>
+              <div>
+                <Text type="secondary">私有池</Text>
+                <Tag color="green" style={{ marginLeft: 8 }}>{stats?.oppByPool?.private || 0}</Tag>
+              </div>
             </div>
           </ProCard>
         </Col>
-        <Col xs={24} lg={14}>
-          <ProCard title={<><DollarOutlined /> {intl.formatMessage({ id: 'dashboard.revenueTrend' })}</>} bordered bodyStyle={{ padding: '16px 24px' }}>
+      </Row>
+
+      {/* ====== Revenue trend ====== */}
+      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+        <Col xs={24}>
+          <ProCard title={<><DollarOutlined /> 近 6 个月营收走势</>} bordered bodyStyle={{ padding: '16px 24px' }}>
             <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, height: 180 }}>
               {monthlyRevenue.map((m: any, i: number) => {
                 const h = maxMonthly > 0 ? Math.max((m.amount / maxMonthly) * 160, 4) : 4;
@@ -200,11 +352,11 @@ const Dashboard: React.FC = () => {
                   <Tooltip key={m.month} title={`${m.month}: IDR ${m.amount.toLocaleString()}`}>
                     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                       <Text style={{ fontSize: 11, color: '#999', marginBottom: 4 }}>
-                        {m.amount > 0 ? `${(m.amount / 1000000).toFixed(1)}M` : '-'}
+                        {m.amount > 0 ? formatIDR(m.amount) : '-'}
                       </Text>
                       <div style={{
                         width: '100%',
-                        maxWidth: 48,
+                        maxWidth: 64,
                         height: h,
                         borderRadius: '6px 6px 2px 2px',
                         background: isLast
@@ -212,9 +364,7 @@ const Dashboard: React.FC = () => {
                           : 'linear-gradient(180deg, #91caff, #bae0ff)',
                         transition: 'height 0.5s ease',
                       }} />
-                      <Text style={{ fontSize: 11, color: '#999', marginTop: 6 }}>
-                        {m.month.slice(5)}{intl.formatMessage({ id: 'dashboard.month' })}
-                      </Text>
+                      <Text style={{ fontSize: 11, color: '#999', marginTop: 6 }}>{m.month.slice(5)}月</Text>
                     </div>
                   </Tooltip>
                 );
@@ -224,51 +374,58 @@ const Dashboard: React.FC = () => {
         </Col>
       </Row>
 
-      {/* Row 3: Delivery + Top Sales + Pending */}
+      {/* ====== Delivery + Sales ranking + Pending payments ====== */}
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col xs={24} lg={8}>
-          <ProCard title={<><CarryOutOutlined /> {intl.formatMessage({ id: 'dashboard.deliveryTasks' })}</>} bordered bodyStyle={{ padding: '16px 24px' }}>
-            {Object.entries(deliveryLabels).map(([key, { label, color }]) => {
+          <ProCard title={<><CarryOutOutlined /> 交付任务总览</>} bordered bodyStyle={{ padding: '16px 24px' }}>
+            <div style={{ textAlign: 'center', marginBottom: 16 }}>
+              <Progress
+                type="dashboard"
+                percent={deliveryCompletionRate}
+                size={120}
+                strokeColor={{ '0%': '#108ee9', '100%': '#87d068' }}
+                format={(p) => <div><div style={{ fontSize: 22, fontWeight: 600 }}>{p}%</div><div style={{ fontSize: 11, color: '#999' }}>完成率</div></div>}
+              />
+            </div>
+            {Object.entries(deliveryMeta).map(([key, { label, color }]) => {
               const count = deliveryByStatus[key] || 0;
+              if (count === 0) return null;
               return (
-                <div key={key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid #fafafa' }}>
-                  <Badge status={color as any} text={<Text style={{ fontSize: 13 }}>{label}</Text>} />
-                  <Text strong style={{ fontSize: 15 }}>{count}</Text>
+                <div key={key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 0', borderBottom: '1px solid #fafafa' }}>
+                  <Badge status={color} text={<Text style={{ fontSize: 13 }}>{label}</Text>} />
+                  <Text strong style={{ fontSize: 14 }}>{count}</Text>
                 </div>
               );
             })}
-            <div style={{ textAlign: 'center', marginTop: 12 }}>
-              <Text type="secondary" style={{ fontSize: 12 }}>
-                {intl.formatMessage({ id: 'dashboard.totalTasks' }, { count: Object.values(deliveryByStatus).reduce((a: number, b: number) => a + b, 0) })}
-              </Text>
+            <div style={{ textAlign: 'center', marginTop: 10 }}>
+              <Text type="secondary" style={{ fontSize: 12 }}>共 {deliveryTotal} 个任务</Text>
             </div>
           </ProCard>
         </Col>
         <Col xs={24} lg={8}>
-          <ProCard title={<><TrophyOutlined /> {intl.formatMessage({ id: 'dashboard.salesRanking' })}</>} bordered bodyStyle={{ padding: '16px 24px' }}>
-            {topSales.length === 0 ? (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={intl.formatMessage({ id: 'common.noData' })} />
+          <ProCard title={<><TrophyOutlined /> 销售业绩榜（按成交额）</>} bordered bodyStyle={{ padding: '16px 24px' }}>
+            {topSalesByRevenue.length === 0 ? (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无数据" />
             ) : (
-              topSales.map((s: any, i: number) => {
+              topSalesByRevenue.map((s: any, i: number) => {
                 const medals = ['#FFD700', '#C0C0C0', '#CD7F32'];
+                const maxAmt = Math.max(...topSalesByRevenue.map((x: any) => x.won_amount), 1);
+                const pct = Math.round((s.won_amount / maxAmt) * 100);
                 return (
-                  <div key={s.owner} style={{ display: 'flex', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid #fafafa' }}>
-                    <div style={{
-                      width: 24, height: 24, borderRadius: '50%', marginRight: 12,
-                      background: i < 3 ? medals[i] : '#f0f0f0',
-                      color: i < 3 ? '#fff' : '#999',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: 12, fontWeight: 700,
-                    }}>
-                      {i + 1}
+                  <div key={s.owner} style={{ padding: '8px 0', borderBottom: '1px solid #fafafa' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', marginBottom: 4 }}>
+                      <div style={{
+                        width: 22, height: 22, borderRadius: '50%', marginRight: 10,
+                        background: i < 3 ? medals[i] : '#f0f0f0',
+                        color: i < 3 ? '#fff' : '#999',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        fontSize: 11, fontWeight: 700,
+                      }}>{i + 1}</div>
+                      <Text style={{ fontSize: 13, flex: 1 }}>{s.owner}</Text>
+                      <Text strong style={{ fontSize: 13, color: '#faad14' }}>{formatIDR(s.won_amount)}</Text>
                     </div>
-                    <div style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 13 }}>{s.owner}</Text>
-                    </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <Text strong>{s.opp_count}</Text>
-                      <Text type="secondary" style={{ fontSize: 11, marginLeft: 4 }}>{intl.formatMessage({ id: 'dashboard.deals' })}</Text>
-                    </div>
+                    <Progress percent={pct} showInfo={false} size="small" strokeColor="#faad14" />
+                    <Text type="secondary" style={{ fontSize: 11 }}>{s.won_count} 单成交</Text>
                   </div>
                 );
               })
@@ -276,17 +433,19 @@ const Dashboard: React.FC = () => {
           </ProCard>
         </Col>
         <Col xs={24} lg={8}>
-          <ProCard title={<><AlertOutlined style={{ color: '#fa8c16' }} /> {intl.formatMessage({ id: 'dashboard.pendingPayments' })}</>} bordered bodyStyle={{ padding: '16px 24px' }}>
+          <ProCard title={<><AlertOutlined style={{ color: '#fa8c16' }} /> 待回款商机</>} bordered bodyStyle={{ padding: '16px 24px' }}>
             {pendingPayments.length === 0 ? (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={intl.formatMessage({ id: 'dashboard.noPendingPayments' })} />
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无待回款" />
             ) : (
               pendingPayments.map((p: any) => (
-                <div key={p.id} style={{ padding: '8px 0', borderBottom: '1px solid #fafafa' }}>
+                <div
+                  key={p.id}
+                  style={{ padding: '8px 0', borderBottom: '1px solid #fafafa', cursor: 'pointer' }}
+                  onClick={() => history.push(`/opportunities?id=${p.id}`)}
+                >
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <Text style={{ fontSize: 13 }} ellipsis={{ tooltip: p.name }}>{p.name}</Text>
-                    <Text strong style={{ color: '#fa8c16', fontSize: 13 }}>
-                      {(p.total_amount || 0).toLocaleString()}
-                    </Text>
+                    <Text strong style={{ color: '#fa8c16', fontSize: 13 }}>{formatIDR(p.total_amount || 0)}</Text>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 2 }}>
                     <Text type="secondary" style={{ fontSize: 11 }}>{p.customer_name}</Text>
@@ -299,51 +458,83 @@ const Dashboard: React.FC = () => {
         </Col>
       </Row>
 
-      {/* Row 4: Recent leads + Activities */}
+      {/* ====== Recent opportunities + Recent customers ====== */}
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col xs={24} lg={12}>
-          <ProCard title={<><ThunderboltOutlined /> {intl.formatMessage({ id: 'dashboard.recentLeads' })}</>} bordered>
+          <ProCard title={<><FundProjectionScreenOutlined /> 最新商机</>} bordered>
             <Table
               size="small"
-              dataSource={stats?.recentLeads || []}
+              dataSource={recentOpportunities}
               rowKey="id"
               pagination={false}
+              onRow={(r: any) => ({ onClick: () => history.push(`/opportunities?id=${r.id}`), style: { cursor: 'pointer' } })}
               columns={[
-                { title: intl.formatMessage({ id: 'leads.name' }), dataIndex: 'name', ellipsis: true },
+                { title: '商机', dataIndex: 'name', ellipsis: true },
+                { title: '客户群', dataIndex: 'customer_group_name', width: 160, ellipsis: true },
                 {
-                  title: intl.formatMessage({ id: 'leads.status' }),
+                  title: '状态',
                   dataIndex: 'status',
                   width: 90,
                   render: (s: string) => {
-                    const colors: Record<string, string> = {
-                      new: 'blue', contacted: 'cyan', qualified: 'green',
-                      proposal: 'orange', negotiation: 'gold', won: 'success', lost: 'error',
-                    };
-                    return <Tag color={colors[s] || 'default'}>{s}</Tag>;
+                    const meta = stageMeta[s];
+                    return meta ? <Tag color={meta.color}>{meta.label}</Tag> : <Tag>{s}</Tag>;
                   },
                 },
                 {
-                  title: intl.formatMessage({ id: 'leads.amount' }),
-                  dataIndex: 'expected_amount',
-                  width: 140,
-                  render: (v: number) => `IDR ${(v || 0).toLocaleString()}`,
+                  title: '金额',
+                  dataIndex: 'total_amount',
+                  width: 100,
+                  align: 'right',
+                  render: (v: number) => formatIDR(v || 0),
                 },
               ]}
             />
           </ProCard>
         </Col>
         <Col xs={24} lg={12}>
-          <ProCard title={<><ClockCircleOutlined /> {intl.formatMessage({ id: 'dashboard.recentActivities' })}</>} bordered>
+          <ProCard title={<><TeamOutlined /> 最新客户</>} bordered>
             <Table
               size="small"
-              dataSource={stats?.recentActivities || []}
+              dataSource={recentCustomers}
               rowKey="id"
               pagination={false}
+              onRow={() => ({ onClick: () => history.push('/customers'), style: { cursor: 'pointer' } })}
               columns={[
-                { title: intl.formatMessage({ id: 'common.content' }), dataIndex: 'content_zh', ellipsis: true },
-                { title: intl.formatMessage({ id: 'common.time' }), dataIndex: 'created_at', width: 160 },
+                { title: '客户群名', dataIndex: 'group_name', ellipsis: true },
+                { title: '简称', dataIndex: 'short_name', width: 120, ellipsis: true },
+                { title: '行业', dataIndex: 'industry', width: 110, ellipsis: true },
+                { title: '级别', dataIndex: 'level', width: 70, render: (v: string) => v ? <Tag>{v}</Tag> : '-' },
               ]}
             />
+          </ProCard>
+        </Col>
+      </Row>
+
+      {/* ====== Recent daily reports ====== */}
+      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+        <Col xs={24}>
+          <ProCard title={<><FileTextOutlined /> 最新项目日报</>} bordered bodyStyle={{ padding: '8px 16px' }}>
+            {recentDailyReports.length === 0 ? (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无日报" />
+            ) : (
+              <List
+                dataSource={recentDailyReports}
+                renderItem={(r: any) => (
+                  <List.Item style={{ padding: '10px 0' }}>
+                    <List.Item.Meta
+                      avatar={<Avatar style={{ background: '#1890ff' }}>{(r.author || '?').slice(0, 1)}</Avatar>}
+                      title={
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                          <Text style={{ fontSize: 13 }}>{r.author} · <Text type="secondary" style={{ fontSize: 12 }}>{r.service_name}</Text></Text>
+                          <Text type="secondary" style={{ fontSize: 11 }}>{r.report_date}</Text>
+                        </div>
+                      }
+                      description={<Text style={{ fontSize: 12, color: '#555' }} ellipsis={{ tooltip: r.content }}>{r.content}</Text>}
+                    />
+                  </List.Item>
+                )}
+              />
+            )}
           </ProCard>
         </Col>
       </Row>

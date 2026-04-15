@@ -814,13 +814,24 @@ function handleGetDashboard($pdo) {
     $me = $meStmt->fetch();
     $myName = $me ? $me['name'] : '';
 
-    $leadCount = (int)$pdo->query("SELECT COUNT(*) FROM leads")->fetchColumn();
     $contractCount = (int)$pdo->query("SELECT COUNT(*) FROM contracts")->fetchColumn();
     $customerCount = (int)$pdo->query("SELECT COUNT(*) FROM customers")->fetchColumn();
     $totalRevenue = (float)$pdo->query("SELECT COALESCE(SUM(amount), 0) FROM finance WHERE type='income'")->fetchColumn();
 
-    // Recent leads (last 5)
-    $recentLeads = $pdo->query("SELECT * FROM leads ORDER BY created_at DESC LIMIT 5")->fetchAll();
+    // Recent opportunities (last 8)
+    $recentOpportunities = $pdo->query("
+        SELECT o.id, o.name, o.status, o.total_amount, o.owner, o.created_at,
+               c.group_name as customer_group_name
+        FROM opportunities o
+        LEFT JOIN customers c ON o.customer_id = c.id
+        ORDER BY o.created_at DESC LIMIT 8
+    ")->fetchAll();
+
+    // Recent customers (last 8)
+    $recentCustomers = $pdo->query("
+        SELECT id, group_name, short_name, industry, level, created_at
+        FROM customers ORDER BY created_at DESC LIMIT 8
+    ")->fetchAll();
 
     // Recent activities (last 10)
     $recentActivities = $pdo->query("SELECT * FROM activities ORDER BY created_at DESC LIMIT 10")->fetchAll();
@@ -828,12 +839,18 @@ function handleGetDashboard($pdo) {
     // --- Enhanced stats ---
 
     // Opportunity counts by status
-    $oppByStatus = $pdo->query("SELECT status, COUNT(*) as count FROM opportunities GROUP BY status")->fetchAll();
+    $oppByStatus = $pdo->query("SELECT status, COUNT(*) as count, COALESCE(SUM(total_amount),0) as amount FROM opportunities GROUP BY status")->fetchAll();
     $oppStatusMap = [];
+    $oppValueByStatus = [];
     $oppTotal = 0;
+    $pipelineValue = 0;
     foreach ($oppByStatus as $row) {
         $oppStatusMap[$row['status']] = (int)$row['count'];
+        $oppValueByStatus[$row['status']] = (float)$row['amount'];
         $oppTotal += (int)$row['count'];
+        if (in_array($row['status'], ['developing', 'delivering', 'pending_payment'])) {
+            $pipelineValue += (float)$row['amount'];
+        }
     }
 
     // Opportunity counts by pool
@@ -857,15 +874,67 @@ function handleGetDashboard($pdo) {
     $thisMonthEnd = date('Y-m-t');
     $newCustomersThisMonth = (int)$pdo->prepare("SELECT COUNT(*) FROM customers WHERE created_at >= ?")->execute([$thisMonthStart]) ? $pdo->query("SELECT COUNT(*) FROM customers WHERE created_at >= '$thisMonthStart'")->fetchColumn() : 0;
     $newOppsThisMonth = (int)$pdo->query("SELECT COUNT(*) FROM opportunities WHERE created_at >= '$thisMonthStart'")->fetchColumn();
-    $newLeadsThisMonth = (int)$pdo->query("SELECT COUNT(*) FROM leads WHERE created_at >= '$thisMonthStart'")->fetchColumn();
 
     // Delivery tasks summary
     $deliveryByStatus = $pdo->query("SELECT status, COUNT(*) as count FROM delivery_tasks GROUP BY status")->fetchAll();
     $deliveryMap = [];
-    foreach ($deliveryByStatus as $row) { $deliveryMap[$row['status']] = (int)$row['count']; }
+    $deliveryTotal = 0;
+    foreach ($deliveryByStatus as $row) {
+        $deliveryMap[$row['status']] = (int)$row['count'];
+        $deliveryTotal += (int)$row['count'];
+    }
+    $deliveryCompletionRate = $deliveryTotal > 0 ? round(($deliveryMap['completed'] ?? 0) / $deliveryTotal * 100, 1) : 0;
+
+    // Overdue delivery tasks (past due_date, not completed/awaiting_assignment)
+    $today = date('Y-m-d');
+    $overdueStmt = $pdo->prepare("
+        SELECT dt.id, dt.service_name, dt.due_date, dt.assigned_to_name, dt.priority,
+               o.name as opportunity_name, c.group_name as customer_group_name
+        FROM delivery_tasks dt
+        LEFT JOIN opportunities o ON dt.opportunity_id = o.id
+        LEFT JOIN customers c ON o.customer_id = c.id
+        WHERE dt.due_date != '' AND dt.due_date < ? AND dt.status NOT IN ('completed', 'awaiting_assignment')
+        ORDER BY dt.due_date ASC LIMIT 10
+    ");
+    $overdueStmt->execute([$today]);
+    $overdueTasks = $overdueStmt->fetchAll();
+    $overdueCount = (int)$pdo->query("SELECT COUNT(*) FROM delivery_tasks WHERE due_date != '' AND due_date < '$today' AND status NOT IN ('completed', 'awaiting_assignment')")->fetchColumn();
+
+    // Won opportunities this month (reached pending_payment or completed)
+    $wonThisMonthStmt = $pdo->prepare("SELECT COUNT(*) as c, COALESCE(SUM(total_amount),0) as a FROM opportunities WHERE status IN ('pending_payment','completed') AND updated_at >= ?");
+    $wonThisMonthStmt->execute([$thisMonthStart]);
+    $wonThisMonth = $wonThisMonthStmt->fetch();
+
+    // Revenue this month vs last month
+    $revenueThisMonth = (float)$monthlyRevenue[count($monthlyRevenue) - 1]['amount'];
+    $revenueLastMonth = count($monthlyRevenue) >= 2 ? (float)$monthlyRevenue[count($monthlyRevenue) - 2]['amount'] : 0;
+    $revenueGrowth = $revenueLastMonth > 0 ? round(($revenueThisMonth - $revenueLastMonth) / $revenueLastMonth * 100, 1) : 0;
 
     // Top sales (by opportunity count, private pool)
     $topSales = $pdo->query("SELECT owner, COUNT(*) as opp_count, SUM(total_amount) as total_amount FROM opportunities WHERE owner != '' AND pool='private' GROUP BY owner ORDER BY opp_count DESC LIMIT 5")->fetchAll();
+
+    // Top sales by won revenue (pending_payment + completed)
+    $topSalesByRevenue = $pdo->query("SELECT owner, COUNT(*) as won_count, COALESCE(SUM(total_amount),0) as won_amount FROM opportunities WHERE owner != '' AND status IN ('pending_payment','completed') GROUP BY owner ORDER BY won_amount DESC LIMIT 5")->fetchAll();
+
+    // Recent daily reports (flatten from delivery_tasks.daily_reports JSON)
+    $recentDailyReports = [];
+    $drStmt = $pdo->query("SELECT dt.id, dt.service_name, dt.daily_reports, o.name as opportunity_name FROM delivery_tasks dt LEFT JOIN opportunities o ON dt.opportunity_id=o.id WHERE dt.daily_reports != '' AND dt.daily_reports != '[]'");
+    while ($row = $drStmt->fetch()) {
+        $reports = json_decode($row['daily_reports'] ?: '[]', true) ?: [];
+        foreach ($reports as $r) {
+            $recentDailyReports[] = [
+                'task_id' => $row['id'],
+                'service_name' => $row['service_name'],
+                'opportunity_name' => $row['opportunity_name'],
+                'author' => $r['author'] ?? '',
+                'report_date' => $r['report_date'] ?? '',
+                'content' => $r['content'] ?? '',
+                'created_at' => $r['created_at'] ?? ($r['report_date'] ?? ''),
+            ];
+        }
+    }
+    usort($recentDailyReports, function($a, $b) { return strcmp($b['created_at'] ?? '', $a['created_at'] ?? ''); });
+    $recentDailyReports = array_slice($recentDailyReports, 0, 8);
 
     // Pending payments (opportunities in pending_payment status)
     $pendingPayments = $pdo->query("SELECT o.id, o.name, o.total_amount, o.owner, c.name as customer_name FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id WHERE o.status = 'pending_payment' ORDER BY o.updated_at DESC LIMIT 5")->fetchAll();
@@ -886,24 +955,36 @@ function handleGetDashboard($pdo) {
     jsonResponse([
         'success' => true,
         'data' => [
-            'leadCount' => $leadCount,
             'contractCount' => $contractCount,
             'customerCount' => $customerCount,
             'totalRevenue' => $totalRevenue,
-            'recentLeads' => $recentLeads,
+            'recentOpportunities' => $recentOpportunities,
+            'recentCustomers' => $recentCustomers,
             'recentActivities' => $recentActivities,
             // Enhanced
             'oppTotal' => $oppTotal,
             'oppByStatus' => $oppStatusMap,
+            'oppValueByStatus' => $oppValueByStatus,
+            'pipelineValue' => $pipelineValue,
             'oppByPool' => $oppPoolMap,
             'monthlyRevenue' => $monthlyRevenue,
+            'revenueThisMonth' => $revenueThisMonth,
+            'revenueLastMonth' => $revenueLastMonth,
+            'revenueGrowth' => $revenueGrowth,
             'newCustomersThisMonth' => (int)$newCustomersThisMonth,
             'newOppsThisMonth' => (int)$newOppsThisMonth,
-            'newLeadsThisMonth' => (int)$newLeadsThisMonth,
+            'wonThisMonthCount' => (int)($wonThisMonth['c'] ?? 0),
+            'wonThisMonthAmount' => (float)($wonThisMonth['a'] ?? 0),
             'deliveryByStatus' => $deliveryMap,
+            'deliveryTotal' => $deliveryTotal,
+            'deliveryCompletionRate' => $deliveryCompletionRate,
+            'overdueTasks' => $overdueTasks,
+            'overdueCount' => $overdueCount,
             'topSales' => $topSales,
+            'topSalesByRevenue' => $topSalesByRevenue,
             'pendingPayments' => $pendingPayments,
             'pendingFinalPayments' => $pendingFinalPayments,
+            'recentDailyReports' => $recentDailyReports,
             'myName' => $myName,
         ],
     ]);
@@ -1716,7 +1797,7 @@ function handleGetTransferLogs($pdo) {
 }
 
 function handleGetSalesUsers($pdo) {
-    $stmt = $pdo->query("SELECT u.id, u.name, u.role, u.team_id, t.name as team_name FROM users u LEFT JOIN sales_teams t ON u.team_id = t.id WHERE u.status='active' ORDER BY u.name");
+    $stmt = $pdo->query("SELECT u.id, u.name, u.role, u.team_id, t.name as team_name FROM users u LEFT JOIN sales_teams t ON u.team_id = t.id WHERE u.status='active' AND u.role IN ('sales','sales_manager') ORDER BY u.name");
     $data = $stmt->fetchAll();
     jsonResponse(['success' => true, 'data' => $data]);
 }
@@ -3496,11 +3577,28 @@ function handleGetMyDeliveryTasks($pdo) {
     $rStmt->execute([$userId]);
     $role = $rStmt->fetchColumn() ?: '';
     $isPrivileged = in_array($role, ['admin', 'dispatcher'], true);
+    $baseSelect = "SELECT dt.*, u.name as assigned_user_name, c.group_name as customer_group_name FROM delivery_tasks dt LEFT JOIN users u ON dt.assigned_to=u.id LEFT JOIN opportunities o ON dt.opportunity_id=o.id LEFT JOIN customers c ON o.customer_id=c.id";
     if ($isPrivileged) {
-        $sql = "SELECT dt.*, u.name as assigned_user_name FROM delivery_tasks dt LEFT JOIN users u ON dt.assigned_to=u.id WHERE 1=1";
+        $sql = $baseSelect . " WHERE 1=1";
         $params = [];
+    } else if ($role === 'sales_manager') {
+        // sales_manager sees:
+        //   (a) delivery tasks assigned directly to them, OR
+        //   (b) tasks whose opportunity owner is themselves or a member of any team they manage
+        $sql = $baseSelect . " WHERE (dt.assigned_to = ? OR o.owner IN (
+            SELECT name FROM users WHERE id = ?
+            UNION
+            SELECT u2.name FROM users u2 WHERE u2.team_id IN (SELECT id FROM sales_teams WHERE manager_id = ?)
+        ))";
+        $params = [$userId, $userId, $userId];
+    } else if ($role === 'sales') {
+        // sales sees:
+        //   (a) delivery tasks assigned directly to them, OR
+        //   (b) tasks generated from opportunities they own (read-only)
+        $sql = $baseSelect . " WHERE (dt.assigned_to = ? OR o.owner = (SELECT name FROM users WHERE id = ?))";
+        $params = [$userId, $userId];
     } else {
-        $sql = "SELECT dt.* FROM delivery_tasks dt WHERE dt.assigned_to = ?";
+        $sql = $baseSelect . " WHERE dt.assigned_to = ?";
         $params = [$userId];
     }
     if ($status) { $sql .= " AND dt.status = ?"; $params[] = $status; }

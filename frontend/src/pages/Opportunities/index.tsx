@@ -17,6 +17,7 @@ import {
   Popconfirm, Upload, Card, Descriptions, Form, Radio, Divider, List, Typography, Row, Col, Image, Cascader, Tooltip,
 } from 'antd';
 import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined } from '@ant-design/icons';
+import { PassportUploadButton, PassportExampleButton, isPassportDoc } from '@/components/PassportValidator';
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 
 const { Dragger } = Upload;
@@ -1499,6 +1500,11 @@ const Opportunities: React.FC = () => {
                                           {doc.type === 'file' ? '上传文件' : '填写文本'}
                                         </Tag>
                                         {isSubmitted && <Tag color="success">已提交</Tag>}
+                                        {doc.type === 'file' && isPassportDoc(doc.name) && (
+                                          <span style={{ marginLeft: 'auto' }}>
+                                            <PassportExampleButton size="small" />
+                                          </span>
+                                        )}
                                       </div>
                                       {doc.type === 'file' ? (
                                         existing && existing.file_name ? (
@@ -1506,6 +1512,38 @@ const Opportunities: React.FC = () => {
                                             <FileTextOutlined style={{ marginRight: 4 }} />
                                             <Text>{existing.file_name}</Text>
                                           </div>
+                                        ) : isPassportDoc(doc.name) ? (
+                                          <PassportUploadButton
+                                            accept="image/*,application/pdf"
+                                            buttonProps={{ size: 'small' }}
+                                            doUpload={async (f: File) => {
+                                              const fd = new FormData();
+                                              fd.append('file', f);
+                                              fd.append('opportunity_id', String(detailOpp?.id || ''));
+                                              fd.append('file_type', 'document');
+                                              const res = await fetch(`${API_BASE_URL}?action=uploadFile`, {
+                                                method: 'POST',
+                                                headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` },
+                                                body: fd,
+                                              });
+                                              const json = await res.json();
+                                              if (!json.success) throw new Error(json.errorMessage || '上传失败');
+                                              await saveOpportunityDocument({
+                                                id: existing?.id,
+                                                opportunity_id: detailOpp?.id,
+                                                product_id: product.id,
+                                                doc_name: doc.name,
+                                                doc_type: 'file',
+                                                file_path: json.data?.file_path || '',
+                                                file_name: f.name,
+                                                status: 'submitted',
+                                              });
+                                              message.success('上传成功');
+                                              loadTabData('documents');
+                                            }}
+                                          >
+                                            上传护照
+                                          </PassportUploadButton>
                                         ) : (
                                           <Upload
                                             name="file"

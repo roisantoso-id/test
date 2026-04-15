@@ -208,10 +208,13 @@ const DeliveryExec: React.FC = () => {
   const countAssigned = tasks.filter((t) => t.status === 'assigned').length;
   const countCompleted = tasks.filter((t) => t.status === 'completed').length;
 
-  const recentEvents = [...tasks]
-    .filter((t) => t.assigned_at || t.updated_at)
-    .sort((a, b) => String(b.updated_at || b.assigned_at).localeCompare(String(a.updated_at || a.assigned_at)))
-    .slice(0, 8);
+  const recentReports = tasks
+    .flatMap((t: any) => {
+      const list = parseList(t.daily_reports);
+      return list.map((r: any) => ({ ...r, task: t }));
+    })
+    .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+    .slice(0, 10);
 
   return (
     <div style={{ padding: '12px 0' }}>
@@ -299,14 +302,14 @@ const DeliveryExec: React.FC = () => {
                             {(t.service_name || '').slice(0, 1)}
                           </Avatar>
                           <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                              <span style={{ fontSize: 14, fontWeight: 500 }}>{t.service_name}</span>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                              <span style={{ fontSize: 14, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.service_name}</span>
                               {t.priority && t.priority !== 'normal' ? (
-                                <Tag color={p.color}>{priorityLabel}</Tag>
+                                <Tag color={p.color} style={{ marginInlineEnd: 0, flexShrink: 0 }}>{priorityLabel}</Tag>
                               ) : null}
                             </div>
-                            <div style={{ color: '#666', fontSize: 12, marginTop: 4 }}>
-                              {t.customer_name}
+                            <div style={{ color: '#666', fontSize: 12, marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {t.customer_group_name || t.customer_name}
                             </div>
                           </div>
                         </Space>
@@ -323,28 +326,26 @@ const DeliveryExec: React.FC = () => {
             )}
           </Card>
 
-          <Card bordered={false} title="动态" style={{ marginTop: 16 }} bodyStyle={{ padding: '16px 24px' }}>
-            {recentEvents.length === 0 ? (
-              <Empty description={intl.formatMessage({ id: 'common.noData2' })} />
+          <Card bordered={false} title="项目日报" style={{ marginTop: 16 }} bodyStyle={{ padding: '16px 24px' }}>
+            {recentReports.length === 0 ? (
+              <Empty description="暂无日报" />
             ) : (
               <Timeline
-                items={recentEvents.map((t) => {
-                  const s = STATUS[t.status];
-                  const dotColor = s?.color === 'green' ? 'green'
-                    : s?.color === 'orange' ? 'orange'
-                    : s?.color === 'blue' ? 'blue' : 'gray';
-                  return {
-                    color: dotColor,
-                    children: (
-                      <>
-                        <a onClick={() => openDetail(t.id)}>{t.service_name}</a>
-                        <span style={{ color: '#666' }}> · {t.customer_name} · </span>
-                        <span style={{ color: '#999' }}>{s ? intl.formatMessage({ id: s.labelKey }) : t.status}</span>
-                        <div style={{ color: '#bbb', fontSize: 12 }}>{t.updated_at || t.assigned_at}</div>
-                      </>
-                    ),
-                  };
-                })}
+                items={recentReports.map((r: any) => ({
+                  color: 'blue',
+                  children: (
+                    <>
+                      <Space size={6} wrap>
+                        <Tag color="blue" style={{ marginInlineEnd: 0 }}>{r.date}</Tag>
+                        <a onClick={() => openDetail(r.task.id)}>{r.task.service_name}</a>
+                        <span style={{ color: '#666' }}>· {r.task.customer_group_name || r.task.customer_name}</span>
+                        <span style={{ color: '#999', fontSize: 12 }}>· {r.author_name || '-'}</span>
+                      </Space>
+                      <div style={{ marginTop: 4, color: '#333', whiteSpace: 'pre-wrap' }}>{r.content}</div>
+                      <div style={{ color: '#bbb', fontSize: 12, marginTop: 2 }}>{r.created_at}</div>
+                    </>
+                  ),
+                }))}
               />
             )}
           </Card>
@@ -391,6 +392,13 @@ const DeliveryExec: React.FC = () => {
         width="70vw"
         extra={
           detail?.data ? (
+            (() => {
+              const cuId = (initialState as any)?.currentUser?.id;
+              const cuRole = (initialState as any)?.currentUser?.role;
+              const isAdmin = cuRole === 'admin';
+              const isAssignee = Number(detail.data.assigned_to) === Number(cuId);
+              if (!isAdmin && !isAssignee) return null;
+              return (
             <Space>
               {detail.data.status === 'assigned' ? (
                 <>
@@ -419,6 +427,8 @@ const DeliveryExec: React.FC = () => {
                 </>
               ) : null}
             </Space>
+              );
+            })()
           ) : null
         }
       >
@@ -512,49 +522,49 @@ const DeliveryExec: React.FC = () => {
             {steps.length === 0 ? (
               <Empty description={intl.formatMessage({ id: 'deliveryExec.stepsNotConfigured' })} />
             ) : (
-              <Steps
-                direction="vertical"
-                current={-1}
-                items={steps.map((s: any, idx: number) => {
+              <div>
+                {steps.map((s: any, idx: number) => {
                   const pr = progress[idx] || { status: 'pending', notes: '' };
+                  const _cuId = (initialState as any)?.currentUser?.id;
+                  const _cuRole = (initialState as any)?.currentUser?.role;
+                  const _viewerReadOnly = _cuRole !== 'admin' && Number(detail.data.assigned_to) !== Number(_cuId);
                   const readOnly =
+                    _viewerReadOnly ||
                     detail.data.status === 'completed' || detail.data.status === 'awaiting_assignment';
                   const stepFiles = files.filter((f: any) => f.tag === `step_${idx}`);
-                  return {
-                    title: (
-                      <Space>
+                  const dotColor = pr.status === 'done' ? '#52c41a' : pr.status === 'doing' ? '#1677ff' : pr.status === 'blocked' ? '#ff4d4f' : '#bfbfbf';
+                  return (
+                    <div key={idx} style={{ display: 'flex', gap: 12, paddingBottom: 16 }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flex: '0 0 28px' }}>
                         <span
                           style={{
                             display: 'inline-flex',
-                            width: 22,
-                            height: 22,
+                            width: 26,
+                            height: 26,
                             borderRadius: '50%',
-                            background: pr.status === 'done' ? '#52c41a' : pr.status === 'doing' ? '#1677ff' : '#bfbfbf',
+                            background: dotColor,
                             color: '#fff',
-                            fontSize: 12,
+                            fontSize: 13,
                             fontWeight: 600,
                             alignItems: 'center',
                             justifyContent: 'center',
+                            flexShrink: 0,
                           }}
                         >
                           {idx + 1}
                         </span>
-                        <span>{s.title}</span>
-                        <Tag color={STEP_STATUS[pr.status]?.color || 'default'}>
-                          {STEP_STATUS[pr.status] ? intl.formatMessage({ id: STEP_STATUS[pr.status].labelKey }) : pr.status}
-                        </Tag>
-                      </Space>
-                    ),
-                    status:
-                      pr.status === 'done'
-                        ? 'finish'
-                        : pr.status === 'doing'
-                        ? 'process'
-                        : pr.status === 'blocked'
-                        ? 'error'
-                        : 'wait',
-                    description: (
-                      <div style={{ marginTop: 4 }}>
+                        {idx < steps.length - 1 ? (
+                          <div style={{ flex: 1, width: 1, background: '#f0f0f0', marginTop: 4 }} />
+                        ) : null}
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <Space style={{ marginBottom: 4 }}>
+                          <span style={{ fontWeight: 500 }}>{s.title}</span>
+                          <Tag color={STEP_STATUS[pr.status]?.color || 'default'}>
+                            {STEP_STATUS[pr.status] ? intl.formatMessage({ id: STEP_STATUS[pr.status].labelKey }) : pr.status}
+                          </Tag>
+                        </Space>
+                        <div style={{ marginTop: 4 }}>
                         {s.description ? (
                           <div style={{ color: '#666', marginBottom: 6 }}>{s.description}</div>
                         ) : null}
@@ -644,10 +654,11 @@ const DeliveryExec: React.FC = () => {
                           ) : null}
                         </div>
                       </div>
-                    ),
-                  };
+                    </div>
+                  </div>
+                  );
                 })}
-              />
+              </div>
             )}
 
             <Typography.Title level={5} style={{ marginTop: 24 }}>
@@ -738,7 +749,10 @@ const DeliveryExec: React.FC = () => {
               taskId={detail.data.id}
               reports={parseList(detail.data.daily_reports)}
               currentUserId={(initialState as any)?.currentUser?.id}
-              readOnly={detail.data.status === 'completed' || detail.data.status === 'awaiting_assignment'}
+              readOnly={
+                (((initialState as any)?.currentUser?.role !== 'admin' && Number(detail.data.assigned_to) !== Number((initialState as any)?.currentUser?.id)) ||
+                 detail.data.status === 'completed' || detail.data.status === 'awaiting_assignment')
+              }
               onChange={reloadDetail}
             />
           </>
