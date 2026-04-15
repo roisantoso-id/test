@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, Input, message, Upload, Tag, Spin, Divider, Card } from 'antd';
-import { UploadOutlined, CheckCircleOutlined, ClockCircleOutlined, FileTextOutlined, LockOutlined, SafetyOutlined } from '@ant-design/icons';
+import { Button, Input, message, Upload, Tag, Spin, Divider, Card, Tabs, Empty } from 'antd';
+import { UploadOutlined, CheckCircleOutlined, ClockCircleOutlined, FileTextOutlined, LockOutlined, SafetyOutlined, DownloadOutlined, InboxOutlined } from '@ant-design/icons';
 import { API_BASE_URL } from '@/services/config';
 import { PassportUploadButton, PassportExampleButton, isPassportDoc } from '@/components/PassportValidator';
 
@@ -21,10 +21,25 @@ interface PortalDoc {
   text_value?: string;
   status?: string;
 }
+interface DeliveryFile {
+  id: string;
+  name: string;
+  path: string;
+  size: number;
+  uploaded_at: string;
+}
+interface DeliveryGroup {
+  product_id: number;
+  service_name: string;
+  status: string;
+  completed: boolean;
+  files: DeliveryFile[];
+}
 interface PortalInfo {
   opportunity: { id: number; opp_no: string; customer_name: string };
   items: PortalItem[];
   documents: PortalDoc[];
+  deliveries?: DeliveryGroup[];
 }
 
 const parseRequiredDocs = (raw: string): RequiredDoc[] => {
@@ -189,20 +204,45 @@ const CustomerPortal: React.FC = () => {
         </div>
 
         <Card style={{ borderRadius: 12 }}>
-          <div style={{ marginBottom: 12 }}>
-            <h2 style={{ margin: 0, fontSize: 18 }}>请提交以下办理资料</h2>
-            <div style={{ color: '#888', fontSize: 13, marginTop: 4 }}>
-              提交后我方会尽快处理。您可以反复提交以更新资料。
-            </div>
-          </div>
-
           {loading && <Spin />}
+          <Tabs
+            defaultActiveKey="submit"
+            items={[
+              {
+                key: 'submit',
+                label: <span><UploadOutlined /> 资料提交</span>,
+                children: renderSubmitTab(),
+              },
+              {
+                key: 'download',
+                label: <span><DownloadOutlined /> 交付成果</span>,
+                children: renderDownloadTab(),
+              },
+            ]}
+          />
+        </Card>
+        <div style={{ textAlign: 'center', marginTop: 24, color: '#aaa', fontSize: 12 }}>
+          © {new Date().getFullYear()} 斑兔企服 BANTUQIFU. All rights reserved. · www.bantuqifu.com
+        </div>
+      </div>
+    </div>
+  );
 
-          {info?.items?.length === 0 && (
-            <div style={{ color: '#888' }}>暂无需要提交的资料</div>
-          )}
+  function renderSubmitTab() {
+    return (
+      <>
+        <div style={{ marginBottom: 12 }}>
+          <h3 style={{ margin: 0, fontSize: 16 }}>请提交以下办理资料</h3>
+          <div style={{ color: '#888', fontSize: 13, marginTop: 4 }}>
+            提交后我方会尽快处理。您可以反复提交以更新资料。
+          </div>
+        </div>
 
-          {info?.items?.map((item) => {
+        {info?.items?.length === 0 && (
+          <div style={{ color: '#888' }}>暂无需要提交的资料</div>
+        )}
+
+        {info?.items?.map((item) => {
             const docs = parseRequiredDocs(item.required_documents || '');
             return (
               <Card
@@ -321,14 +361,97 @@ const CustomerPortal: React.FC = () => {
               </Card>
             );
           })}
-        </Card>
+      </>
+    );
+  }
 
-        <div style={{ textAlign: 'center', marginTop: 24, color: '#aaa', fontSize: 12 }}>
-          © {new Date().getFullYear()} 斑兔企服 BANTUQIFU. All rights reserved. · www.bantuqifu.com
+  function renderDownloadTab() {
+    const groups = info?.deliveries || [];
+    const totalFiles = groups.reduce((s, g) => s + (g.files?.length || 0), 0);
+    const formatSize = (n: number) => {
+      if (!n) return '';
+      if (n >= 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
+      if (n >= 1024) return `${(n / 1024).toFixed(0)} KB`;
+      return `${n} B`;
+    };
+    return (
+      <>
+        <div style={{ marginBottom: 12 }}>
+          <h3 style={{ margin: 0, fontSize: 16 }}>办理交付成果</h3>
+          <div style={{ color: '#888', fontSize: 13, marginTop: 4 }}>
+            这里展示我方完成办理后交付给您的文件，可直接下载保存。
+          </div>
         </div>
-      </div>
-    </div>
-  );
+
+        {groups.length === 0 && (
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无办理项目" />
+        )}
+
+        {groups.length > 0 && totalFiles === 0 && (
+          <div style={{ padding: '24px 12px', textAlign: 'center', color: '#888', background: '#fafafa', borderRadius: 8 }}>
+            <InboxOutlined style={{ fontSize: 36, color: '#bbb', marginBottom: 8 }} />
+            <div>办理进行中，完成后可在此下载交付材料</div>
+          </div>
+        )}
+
+        {groups.map((g) => (
+          <Card
+            key={g.product_id}
+            type="inner"
+            title={
+              <span>
+                <FileTextOutlined style={{ marginRight: 8, color: '#0052D9' }} />
+                {g.service_name}
+                {g.completed ? (
+                  <Tag color="success" style={{ marginLeft: 8 }}>已完成</Tag>
+                ) : (
+                  <Tag color="processing" style={{ marginLeft: 8 }}>办理中</Tag>
+                )}
+              </span>
+            }
+            style={{ marginTop: 16, borderRadius: 8 }}
+          >
+            {g.files.length === 0 ? (
+              <div style={{ color: '#aaa', fontSize: 13 }}>暂无交付文件</div>
+            ) : (
+              g.files.map((f) => (
+                <div
+                  key={f.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '10px 0',
+                    borderTop: '1px solid #f0f0f0',
+                    gap: 12,
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 500, wordBreak: 'break-all' }}>
+                      <FileTextOutlined style={{ marginRight: 6, color: '#52c41a' }} />{f.name}
+                    </div>
+                    <div style={{ fontSize: 11, color: '#999', marginTop: 2 }}>
+                      {formatSize(f.size)}{f.size && f.uploaded_at ? ' · ' : ''}{f.uploaded_at}
+                    </div>
+                  </div>
+                  <Button
+                    type="primary"
+                    icon={<DownloadOutlined />}
+                    size="small"
+                    href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(f.path)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    下载
+                  </Button>
+                </div>
+              ))
+            )}
+          </Card>
+        ))}
+      </>
+    );
+  }
 };
 
 const portalStyles: Record<string, React.CSSProperties> = {

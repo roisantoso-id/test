@@ -2355,6 +2355,31 @@ function handlePortalInfo($pdo) {
     $docsStmt->execute([$opp['id']]);
     $existingDocs = $docsStmt->fetchAll();
 
+    // Fetch delivery files per product (only show files from completed tasks to customer)
+    $dtStmt = $pdo->prepare("SELECT product_id, service_name, status, delivery_files FROM delivery_tasks WHERE opportunity_id = ?");
+    $dtStmt->execute([$opp['id']]);
+    $deliveries = [];
+    while ($row = $dtStmt->fetch()) {
+        $files = json_decode($row['delivery_files'] ?: '[]', true) ?: [];
+        // Only expose non-internal fields (drop uploader user_id)
+        $publicFiles = array_map(function ($f) {
+            return [
+                'id' => $f['id'] ?? '',
+                'name' => $f['name'] ?? '',
+                'path' => $f['path'] ?? '',
+                'size' => (int)($f['size'] ?? 0),
+                'uploaded_at' => $f['uploaded_at'] ?? '',
+            ];
+        }, $files);
+        $deliveries[] = [
+            'product_id' => (int)$row['product_id'],
+            'service_name' => $row['service_name'],
+            'status' => $row['status'],
+            'completed' => $row['status'] === 'completed',
+            'files' => $publicFiles,
+        ];
+    }
+
     jsonResponse([
         'success' => true,
         'opportunity' => [
@@ -2364,6 +2389,7 @@ function handlePortalInfo($pdo) {
         ],
         'items' => $items,
         'documents' => $existingDocs,
+        'deliveries' => $deliveries,
     ]);
 }
 
