@@ -1507,6 +1507,13 @@ function handleCreateOpportunity($pdo, $input) {
         $pool = $input['pool'];
     }
 
+    // owner 不再由前端表单传入：默认取当前用户姓名
+    $owner = $input['owner'] ?? '';
+    if ($owner === '') {
+        $me = getCurrentUserInfo($pdo);
+        $owner = $me ? ($me['name'] ?? '') : '';
+    }
+
     $insertParams = [
         $input['lead_id'] ?? null,
         $input['customer_id'] ?? null,
@@ -1517,7 +1524,7 @@ function handleCreateOpportunity($pdo, $input) {
         $input['status'] ?? 'developing',
         $input['currency'] ?? 'IDR',
         $input['total_amount'] ?? 0,
-        $input['owner'] ?? '',
+        $owner,
         $input['notes'] ?? '',
         $pool,
     ];

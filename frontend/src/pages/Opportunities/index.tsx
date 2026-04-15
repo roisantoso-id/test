@@ -772,8 +772,9 @@ const Opportunities: React.FC = () => {
         />
         <ProFormText name="contact_person" label="联系人" />
         <ProFormTextArea colProps={{ span: 24 }} name="requirement" label="需求描述" />
-        <ProFormSelect name="status" label="状态" options={statusOptions.map((o) => ({ label: o.label, value: o.value }))} initialValue="developing" />
-        <ProFormSelect name="owner" label="负责人" options={salesUsers.map((u) => ({ label: u.name, value: u.name }))} showSearch />
+        {/* 状态 / 负责人 不在表单中手动编辑：
+            - 状态由「确认开始交付执行」按钮等业务动作驱动
+            - 负责人由 认领 / 转移 / 创建时自动取当前用户 管理 */}
       </ModalForm>
 
       {/* Transfer Modal */}
