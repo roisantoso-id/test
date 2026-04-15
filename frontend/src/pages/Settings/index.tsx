@@ -832,13 +832,34 @@ const actionLabelMap: Record<string, { label: string; color: string }> = {
   '删除用户': { label: '删除用户', color: 'red' },
 };
 
+function getActionColor(action: string): string {
+  if (!action) return 'default';
+  if (/新建|创建|添加|生成/.test(action)) return 'green';
+  if (/删除|打回|驳回|释放/.test(action)) return 'red';
+  if (/编辑|修改|更新|保存|设置|配置/.test(action)) return 'blue';
+  if (/认领|转让|分配|指派|转交/.test(action)) return 'purple';
+  if (/开始|启动|完成|确认|提交/.test(action)) return 'cyan';
+  if (/导入|导出|上传|下载/.test(action)) return 'gold';
+  return 'default';
+}
+
 const targetTypeMap: Record<string, string> = {
   customer: '客户',
   lead: '线索',
   opportunity: '商机',
   user: '用户',
-  contract: '合同',
+  team: '销售分组',
+  role_permission: '角色权限',
+  system_settings: '系统设置',
+  followup: '跟进',
+  source: '客户来源',
   channel: '渠道',
+  delivery_task: '交付任务',
+  payment_account: '收款账户',
+  contract: '合同',
+  product: '产品',
+  category: '分类',
+  system: '系统',
 };
 
 const LoginLogsSubTab: React.FC = () => {
@@ -898,7 +919,8 @@ const OperationLogsSubTab: React.FC = () => {
       title: '操作', dataIndex: 'action', width: 120,
       render: (_, record: any) => {
         const info = actionLabelMap[record.action];
-        return info ? <Tag color={info.color}>{info.label}</Tag> : <Tag>{record.action}</Tag>;
+        if (info) return <Tag color={info.color}>{info.label}</Tag>;
+        return <Tag color={getActionColor(record.action)}>{record.action}</Tag>;
       },
     },
     {

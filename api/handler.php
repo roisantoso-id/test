@@ -49,8 +49,151 @@ if ($method === 'POST') {
 
 function jsonResponse($data, $code = 200) {
     http_response_code($code);
+    // 统一操作日志：若路由阶段设置了日志上下文且响应成功，则在返回前写入 operation_logs
+    if (!empty($GLOBALS['operation_log_ctx']) && is_array($data) && !empty($data['success']) && $code < 400) {
+        finalizeOperationLog($data);
+    }
     echo json_encode($data, JSON_UNESCAPED_UNICODE);
     exit;
+}
+
+// 行为→[日志标签, 目标类型] 映射。仅登记具有审计价值的变更类动作；
+// 只读/公开/客户侧/心跳类动作不在此列表。
+function getActionLogMap() {
+    return [
+        // 用户 / 角色 / 分组
+        'createUser' => ['新建用户', 'user'],
+        'updateUser' => ['编辑用户', 'user'],
+        'deleteUser' => ['删除用户', 'user'],
+        'resetPassword' => ['重置密码', 'user'],
+        'changeOwnPassword' => ['修改自己密码', 'user'],
+        'createSalesTeam' => ['新建销售分组', 'team'],
+        'updateSalesTeam' => ['编辑销售分组', 'team'],
+        'deleteSalesTeam' => ['删除销售分组', 'team'],
+        'saveRolePermissions' => ['修改角色权限', 'role_permission'],
+        'saveSystemSettings' => ['修改系统设置', 'system_settings'],
+        // 客户
+        'createCustomer' => ['新建客户', 'customer'],
+        'updateCustomer' => ['编辑客户', 'customer'],
+        'deleteCustomer' => ['删除客户', 'customer'],
+        'importCustomers' => ['导入客户', 'customer'],
+        // 线索
+        'createLead' => ['新建线索', 'lead'],
+        'updateLead' => ['编辑线索', 'lead'],
+        'deleteLead' => ['删除线索', 'lead'],
+        'releaseLeadToPublic' => ['线索退回公海', 'lead'],
+        'claimLead' => ['认领线索', 'lead'],
+        'addFollowup' => ['添加跟进', 'followup'],
+        'convertToOpportunity' => ['线索转商机', 'lead'],
+        // 商机
+        'createOpportunity' => ['新建商机', 'opportunity'],
+        'updateOpportunity' => ['编辑商机', 'opportunity'],
+        'claimOpportunity' => ['认领商机', 'opportunity'],
+        'transferOpportunity' => ['转让商机', 'opportunity'],
+        'autoRecycleOpportunities' => ['自动回收商机', 'opportunity'],
+        'saveQuotationItems' => ['修改报价项', 'opportunity'],
+        'updateOpportunityStage' => ['更新商机阶段', 'opportunity'],
+        'deleteOpportunityFile' => ['删除商机文件', 'opportunity'],
+        'saveOpportunityDocument' => ['保存商机文档', 'opportunity'],
+        'deleteOpportunityDocument' => ['删除商机文档', 'opportunity'],
+        'updateProductDocuments' => ['修改商品所需资料', 'opportunity'],
+        'createOpportunityPayment' => ['登记收款', 'opportunity'],
+        'deleteOpportunityPayment' => ['删除收款', 'opportunity'],
+        'generateCustomerPortal' => ['生成客户门户链接', 'opportunity'],
+        'confirmStartDelivery' => ['确认开始交付', 'opportunity'],
+        // 客户来源 / 渠道
+        'saveCustomerSource' => ['保存客户来源', 'source'],
+        'deleteCustomerSource' => ['删除客户来源', 'source'],
+        'createChannel' => ['新建渠道', 'channel'],
+        'updateChannel' => ['编辑渠道', 'channel'],
+        'deleteChannel' => ['删除渠道', 'channel'],
+        // 交付任务（中控 / 执行）
+        'createDeliveryTasks' => ['拆单创建交付任务', 'delivery_task'],
+        'updateDeliveryTask' => ['编辑交付任务', 'delivery_task'],
+        'deleteDeliveryTask' => ['删除交付任务', 'delivery_task'],
+        'assignDeliveryTask' => ['分配交付任务', 'delivery_task'],
+        'startDeliveryTask' => ['开始交付任务', 'delivery_task'],
+        'updateDeliveryStep' => ['更新交付步骤', 'delivery_task'],
+        'uploadDeliveryFile' => ['上传交付文件', 'delivery_task'],
+        'deleteDeliveryFile' => ['删除交付文件', 'delivery_task'],
+        'completeDeliveryTask' => ['完成交付任务', 'delivery_task'],
+        'rejectDeliveryTask' => ['打回交付任务', 'delivery_task'],
+        'submitDailyReport' => ['提交日报', 'delivery_task'],
+        'deleteDailyReport' => ['删除日报', 'delivery_task'],
+        // 收款账户 / 合同 / 产品
+        'createPaymentAccount' => ['新建收款账户', 'payment_account'],
+        'updatePaymentAccount' => ['编辑收款账户', 'payment_account'],
+        'deletePaymentAccount' => ['删除收款账户', 'payment_account'],
+        'createContract' => ['新建合同', 'contract'],
+        'updateContract' => ['编辑合同', 'contract'],
+        'createProduct' => ['新建产品', 'product'],
+        'updateProduct' => ['编辑产品', 'product'],
+        'deleteProduct' => ['删除产品', 'product'],
+        'importProducts' => ['导入产品', 'product'],
+        'updateProductDeliverySteps' => ['修改产品交付步骤', 'product'],
+        'saveCategoryCollectionModes' => ['修改分类提交模式', 'category'],
+        // 系统
+        'testWecomSend' => ['测试企微推送', 'system'],
+    ];
+}
+
+// 路由阶段调用：记录上下文（含用户、标签、初步 target_id、detail）
+function prepareOperationLog($pdo, $action, $input, $userId) {
+    $map = getActionLogMap();
+    if (!isset($map[$action])) return;
+    list($label, $targetType) = $map[$action];
+
+    // 获取用户名（用于日志展示）
+    $uname = '';
+    try {
+        $s = $pdo->prepare("SELECT name, username FROM users WHERE id = ?");
+        $s->execute([$userId]);
+        $u = $s->fetch();
+        if ($u) $uname = $u['name'] ?: $u['username'] ?: '';
+    } catch (PDOException $e) {}
+
+    // 初步 target_id: 优先 input['id']
+    $targetId = (int)($input['id'] ?? 0);
+
+    // detail: 从 input 常见字段里选一个
+    $detail = '';
+    foreach (['name', 'title', 'service_name', 'product_name', 'code', 'username', 'contact_person', 'setting_key', 'reason'] as $k) {
+        if (!empty($input[$k]) && is_scalar($input[$k])) { $detail = (string)$input[$k]; break; }
+    }
+    // 部分场景带数值类 detail
+    if ($detail === '' && isset($input['amount'])) $detail = 'amount=' . $input['amount'];
+
+    $GLOBALS['operation_log_ctx'] = [
+        'user_id' => $userId,
+        'username' => $uname,
+        'action' => $label,
+        'target_type' => $targetType,
+        'target_id' => $targetId,
+        'detail' => $detail,
+    ];
+}
+
+// jsonResponse 成功返回前调用：补齐 target_id（创建场景从响应里拿），然后写入日志
+function finalizeOperationLog($response) {
+    $ctx = $GLOBALS['operation_log_ctx'];
+    unset($GLOBALS['operation_log_ctx']); // 防止重入
+    if (!$ctx['user_id']) return;
+    // 创建类：若 ctx 里没 id，从响应里拿
+    if (!$ctx['target_id']) {
+        if (!empty($response['id'])) $ctx['target_id'] = (int)$response['id'];
+        elseif (!empty($response['data']['id'])) $ctx['target_id'] = (int)$response['data']['id'];
+    }
+    try {
+        global $pdo;
+        $db = $GLOBALS['pdo'] ?? null;
+        if (!$db) { $db = Database::getInstance()->getConnection(); }
+        $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+        $stmt = $db->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        $stmt->execute([$ctx['user_id'], $ctx['username'], $ctx['action'], $ctx['target_type'], $ctx['target_id'], $ctx['detail'], $ip]);
+    } catch (Exception $e) {
+        // 日志失败不影响主流程
+        error_log('finalizeOperationLog failed: ' . $e->getMessage());
+    }
 }
 
 function generateToken($userId) {
@@ -173,6 +316,8 @@ if (!in_array($action, $publicActions)) {
     if (!$userId) {
         jsonResponse(['success' => false, 'errorMessage' => 'Unauthorized', 'errorCode' => 401], 401);
     }
+    // 准备操作日志上下文（映射表命中才记录，jsonResponse 成功时落库）
+    prepareOperationLog($pdo, $action, $input, $userId);
 }
 
 // ==================== ROUTING ====================
@@ -1087,9 +1232,6 @@ function handleCreateCustomer($pdo, $input) {
     $stmt->execute([$id]);
     $customer = $stmt->fetch();
 
-    $user = getCurrentUserInfo($pdo);
-    if ($user) logOperation($pdo, $user['id'], $user['name'], '新建客户', 'customer', $id, $input['name'] ?? '');
-
     jsonResponse(['success' => true, 'id' => $id, 'data' => $customer]);
 }
 
@@ -1197,8 +1339,6 @@ function handleUpdateCustomer($pdo, $input) {
         $input['notes'] ?? '',
         $id,
     ]);
-    $user = getCurrentUserInfo($pdo);
-    if ($user) logOperation($pdo, $user['id'], $user['name'], '编辑客户', 'customer', $id, $input['name'] ?? '');
     jsonResponse(['success' => true]);
 }
 
@@ -1215,8 +1355,6 @@ function handleDeleteCustomer($pdo, $input) {
     $stmt = $pdo->prepare("DELETE FROM customers WHERE id = ?");
     $stmt->execute([$id]);
     $pdo->exec("PRAGMA foreign_keys = ON");
-    $user = getCurrentUserInfo($pdo);
-    if ($user) logOperation($pdo, $user['id'], $user['name'], '删除客户', 'customer', $id, $nameRow['name'] ?? '');
     jsonResponse(['success' => true]);
 }
 
@@ -1291,8 +1429,6 @@ function handleCreateLead($pdo, $input) {
         $input['requirement'] ?? '',
     ]);
     $newLeadId = (int)$pdo->lastInsertId();
-    $user = getCurrentUserInfo($pdo);
-    if ($user) logOperation($pdo, $user['id'], $user['name'], '新建线索', 'lead', $newLeadId, $input['name'] ?? '');
     jsonResponse(['success' => true, 'id' => $newLeadId]);
 }
 
@@ -1316,8 +1452,6 @@ function handleUpdateLead($pdo, $input) {
         $input['requirement'] ?? '',
         $id,
     ]);
-    $user = getCurrentUserInfo($pdo);
-    if ($user) logOperation($pdo, $user['id'], $user['name'], '编辑线索', 'lead', $id, $input['name'] ?? '');
     jsonResponse(['success' => true]);
 }
 
@@ -1331,8 +1465,6 @@ function handleDeleteLead($pdo, $input) {
     $nameRow = $nameStmt->fetch();
     $stmt = $pdo->prepare("DELETE FROM leads WHERE id = ?");
     $stmt->execute([$id]);
-    $user = getCurrentUserInfo($pdo);
-    if ($user) logOperation($pdo, $user['id'], $user['name'], '删除线索', 'lead', $id, $nameRow['name'] ?? '');
     jsonResponse(['success' => true]);
 }
 
@@ -1640,8 +1772,6 @@ function handleCreateOpportunity($pdo, $input) {
         $stmt->execute($insertParams);
     }
     $newId = (int)$pdo->lastInsertId();
-    $user = getCurrentUserInfo($pdo);
-    if ($user) logOperation($pdo, $user['id'], $user['name'], '新建商机', 'opportunity', $newId, $input['name'] ?? '');
     jsonResponse(['success' => true, 'id' => $newId]);
 }
 
@@ -1702,8 +1832,6 @@ function handleUpdateOpportunity($pdo, $input) {
         $stmt = $pdo->prepare($baseSql . " WHERE id=?");
         $stmt->execute($updateParams);
     }
-    $user = getCurrentUserInfo($pdo);
-    if ($user) logOperation($pdo, $user['id'], $user['name'], '编辑商机', 'opportunity', $id, $merged['name'] ?? '');
     jsonResponse(['success' => true]);
 }
 
@@ -3053,8 +3181,6 @@ function handleCreateUser($pdo, $input) {
     ]);
 
     $newUserId = (int)$pdo->lastInsertId();
-    $user = getCurrentUserInfo($pdo);
-    if ($user) logOperation($pdo, $user['id'], $user['name'], '新建用户', 'user', $newUserId, $name . ' (' . $role . ')');
     jsonResponse(['success' => true, 'id' => $newUserId]);
 }
 
@@ -3088,8 +3214,6 @@ function handleUpdateUser($pdo, $input) {
         $id,
     ]);
 
-    $user = getCurrentUserInfo($pdo);
-    if ($user) logOperation($pdo, $user['id'], $user['name'], '编辑用户', 'user', $id, ($input['name'] ?? '') . ' (' . ($input['role'] ?? '') . ')');
     jsonResponse(['success' => true]);
 }
 
@@ -3113,8 +3237,6 @@ function handleDeleteUser($pdo, $input) {
     $stmt = $pdo->prepare("DELETE FROM users WHERE id = ?");
     $stmt->execute([$id]);
 
-    $user = getCurrentUserInfo($pdo);
-    if ($user) logOperation($pdo, $user['id'], $user['name'], '删除用户', 'user', $id, ($nameRow['name'] ?? '') . ' (' . ($nameRow['username'] ?? '') . ')');
     jsonResponse(['success' => true]);
 }
 
