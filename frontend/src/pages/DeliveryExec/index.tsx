@@ -39,24 +39,24 @@ import {
 } from '@ant-design/icons';
 import React, { useEffect, useState } from 'react';
 
-const STATUS: Record<string, { label: string; badge: any; color: string }> = {
-  awaiting_assignment: { label: '待分配', badge: 'default', color: 'default' },
-  assigned: { label: '待开始', badge: 'processing', color: 'blue' },
-  in_progress: { label: '进行中', badge: 'warning', color: 'orange' },
-  completed: { label: '已完成', badge: 'success', color: 'green' },
+const STATUS: Record<string, { labelKey: string; badge: any; color: string }> = {
+  awaiting_assignment: { labelKey: 'deliveryExec.status.awaitingAssignment', badge: 'default', color: 'default' },
+  assigned: { labelKey: 'deliveryExec.status.assigned', badge: 'processing', color: 'blue' },
+  in_progress: { labelKey: 'deliveryExec.status.inProgress', badge: 'warning', color: 'orange' },
+  completed: { labelKey: 'deliveryExec.status.completed', badge: 'success', color: 'green' },
 };
 
-const STEP_STATUS: Record<string, { label: string; color: string }> = {
-  pending: { label: '未开始', color: 'default' },
-  doing: { label: '进行中', color: 'processing' },
-  done: { label: '已完成', color: 'success' },
-  blocked: { label: '受阻', color: 'error' },
+const STEP_STATUS: Record<string, { labelKey: string; color: string }> = {
+  pending: { labelKey: 'deliveryExec.step.pending', color: 'default' },
+  doing: { labelKey: 'deliveryExec.step.doing', color: 'processing' },
+  done: { labelKey: 'deliveryExec.step.done', color: 'success' },
+  blocked: { labelKey: 'deliveryExec.step.blocked', color: 'error' },
 };
 
-const PRIORITY: Record<string, { label: string; color: string }> = {
-  normal: { label: '普通', color: 'default' },
-  urgent: { label: '紧急', color: 'red' },
-  critical: { label: '非常紧急', color: 'volcano' },
+const PRIORITY: Record<string, { labelKey: string; color: string }> = {
+  normal: { labelKey: 'deliveryExec.priority.normal', color: 'default' },
+  urgent: { labelKey: 'deliveryExec.priority.urgent', color: 'red' },
+  critical: { labelKey: 'deliveryExec.priority.critical', color: 'volcano' },
 };
 
 const DeliveryExec: React.FC = () => {
@@ -87,7 +87,7 @@ const DeliveryExec: React.FC = () => {
   const openDetail = async (id: number) => {
     const res: any = await getDeliveryTaskDetail(id);
     if (!res.success) {
-      message.error(res.errorMessage || '加载失败');
+      message.error(res.errorMessage || intl.formatMessage({ id: 'deliveryExec.loadFailed' }));
       return;
     }
     setDetail(res);
@@ -105,39 +105,39 @@ const DeliveryExec: React.FC = () => {
   const handleStart = async (id: number) => {
     const res: any = await startDeliveryTask(id);
     if (res.success) {
-      message.success('已开始任务');
+      message.success(intl.formatMessage({ id: 'deliveryExec.started' }));
       reloadDetail();
     } else {
-      message.error(res.errorMessage || '操作失败');
+      message.error(res.errorMessage || intl.formatMessage({ id: 'deliveryExec.opFailed' }));
     }
   };
 
   const handleReject = async (id: number) => {
     let reason = '';
     Modal.confirm({
-      title: '打回任务',
+      title: intl.formatMessage({ id: 'deliveryExec.rejectTitle' }),
       content: (
         <Input.TextArea
           autoFocus
           rows={4}
-          placeholder="请说明打回原因（如资料不完整等）"
+          placeholder={intl.formatMessage({ id: 'deliveryExec.rejectPlaceholder' })}
           onChange={(e) => (reason = e.target.value)}
         />
       ),
-      okText: '确认打回',
+      okText: intl.formatMessage({ id: 'deliveryExec.rejectOk' }),
       okButtonProps: { danger: true },
       onOk: async () => {
         if (!reason.trim()) {
-          message.warning('请填写打回原因');
+          message.warning(intl.formatMessage({ id: 'deliveryExec.rejectReasonRequired' }));
           throw new Error('empty');
         }
         const res: any = await rejectDeliveryTask({ id, reason: reason.trim() });
         if (res.success) {
-          message.success('已打回');
+          message.success(intl.formatMessage({ id: 'deliveryExec.rejected' }));
           setDrawerOpen(false);
           reloadDetail();
         } else {
-          message.error(res.errorMessage || '打回失败');
+          message.error(res.errorMessage || intl.formatMessage({ id: 'deliveryExec.rejectFailed' }));
           throw new Error('fail');
         }
       },
@@ -147,11 +147,11 @@ const DeliveryExec: React.FC = () => {
   const handleComplete = async (id: number) => {
     const res: any = await completeDeliveryTask(id);
     if (res.success) {
-      message.success('任务已完成');
+      message.success(intl.formatMessage({ id: 'deliveryExec.taskCompleted' }));
       setDrawerOpen(false);
       reloadDetail();
     } else {
-      message.error(res.errorMessage || '完成失败');
+      message.error(res.errorMessage || intl.formatMessage({ id: 'deliveryExec.completeFailed' }));
     }
   };
 
@@ -159,10 +159,10 @@ const DeliveryExec: React.FC = () => {
     const id = detail.data.id;
     const res: any = await updateDeliveryStep({ id, index, status, notes });
     if (res.success) {
-      message.success('已保存');
+      message.success(intl.formatMessage({ id: 'deliveryExec.saved' }));
       reloadDetail();
     } else {
-      message.error(res.errorMessage || '保存失败');
+      message.error(res.errorMessage || intl.formatMessage({ id: 'deliveryExec.saveFailed' }));
     }
   };
 
@@ -170,10 +170,10 @@ const DeliveryExec: React.FC = () => {
     const id = detail.data.id;
     const res: any = await deleteDeliveryFile({ id, file_id: fileId });
     if (res.success) {
-      message.success('已删除');
+      message.success(intl.formatMessage({ id: 'deliveryExec.deleted' }));
       reloadDetail();
     } else {
-      message.error(res.errorMessage || '删除失败');
+      message.error(res.errorMessage || intl.formatMessage({ id: 'deliveryExec.deleteFailed' }));
     }
   };
 
@@ -194,26 +194,26 @@ const DeliveryExec: React.FC = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16, alignItems: 'center' }}>
         <Space>
           <Typography.Title level={4} style={{ margin: 0 }}>
-            我的交付任务
+            {intl.formatMessage({ id: 'deliveryExec.title' })}
           </Typography.Title>
           <Segmented
             value={filter || 'all'}
             onChange={(v) => setFilter(v === 'all' ? '' : String(v))}
             options={[
-              { label: '全部', value: 'all' },
-              { label: '待开始', value: 'assigned' },
-              { label: '进行中', value: 'in_progress' },
-              { label: '已完成', value: 'completed' },
+              { label: intl.formatMessage({ id: 'common.all' }), value: 'all' },
+              { label: intl.formatMessage({ id: 'deliveryExec.status.assigned' }), value: 'assigned' },
+              { label: intl.formatMessage({ id: 'deliveryExec.status.inProgress' }), value: 'in_progress' },
+              { label: intl.formatMessage({ id: 'deliveryExec.status.completed' }), value: 'completed' },
             ]}
           />
         </Space>
         <Button icon={<ReloadOutlined />} onClick={load} loading={loading}>
-          刷新
+          {intl.formatMessage({ id: 'common.refresh' })}
         </Button>
       </div>
 
       {tasks.length === 0 ? (
-        <Empty description={loading ? '加载中...' : '暂无任务'} />
+        <Empty description={loading ? intl.formatMessage({ id: 'common.loading' }) : intl.formatMessage({ id: 'common.noData2' })} />
       ) : (
         <div
           style={{
@@ -223,8 +223,10 @@ const DeliveryExec: React.FC = () => {
           }}
         >
           {tasks.map((t) => {
-            const s = STATUS[t.status] || { label: t.status, badge: 'default' };
+            const s = STATUS[t.status];
+            const statusLabel = s ? intl.formatMessage({ id: s.labelKey }) : t.status;
             const p = PRIORITY[t.priority || 'normal'];
+            const priorityLabel = p ? intl.formatMessage({ id: p.labelKey }) : '';
             const pr = parseList(t.step_progress);
             const totalSteps = parseList(t.delivery_steps).length;
             const doneSteps = pr.filter((x: any) => x.status === 'done').length;
@@ -236,14 +238,14 @@ const DeliveryExec: React.FC = () => {
                 onClick={() => openDetail(t.id)}
                 title={
                   <Space>
-                    <Badge status={s.badge} text={s.label} />
+                    <Badge status={s?.badge || 'default'} text={statusLabel} />
                     {t.priority && t.priority !== 'normal' ? (
-                      <Tag color={p.color}>{p.label}</Tag>
+                      <Tag color={p.color}>{priorityLabel}</Tag>
                     ) : null}
                   </Space>
                 }
                 extra={
-                  t.due_date ? <span style={{ color: '#ff4d4f', fontSize: 12 }}>截止 {t.due_date}</span> : null
+                  t.due_date ? <span style={{ color: '#ff4d4f', fontSize: 12 }}>{intl.formatMessage({ id: 'deliveryExec.dueBy' }, { date: t.due_date })}</span> : null
                 }
               >
                 <div style={{ fontSize: 15, fontWeight: 500, marginBottom: 4 }}>{t.service_name}</div>
@@ -251,11 +253,11 @@ const DeliveryExec: React.FC = () => {
                   {t.opportunity_name} · {t.customer_name}
                 </div>
                 <div style={{ marginTop: 10, fontSize: 12, color: '#999' }}>
-                  进度 {doneSteps}/{totalSteps} 步 · 分配 {t.assigned_at || '-'}
+                  {intl.formatMessage({ id: 'deliveryExec.progress' }, { done: doneSteps, total: totalSteps, at: t.assigned_at || '-' })}
                 </div>
                 {t.rejection_reason ? (
                   <div style={{ marginTop: 6, color: '#ff4d4f', fontSize: 12 }}>
-                    曾打回：{t.rejection_reason}
+                    {intl.formatMessage({ id: 'deliveryExec.rejectedBefore' }, { reason: t.rejection_reason })}
                   </div>
                 ) : null}
                 <div style={{ marginTop: 10, textAlign: 'right' }}>
@@ -277,7 +279,7 @@ const DeliveryExec: React.FC = () => {
       )}
 
       <Drawer
-        title={detail?.data ? `任务详情 - ${detail.data.service_name}` : '任务详情'}
+        title={detail?.data ? `${intl.formatMessage({ id: 'deliveryExec.taskDetail' })} - ${detail.data.service_name}` : intl.formatMessage({ id: 'deliveryExec.taskDetail' })}
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width="70vw"
@@ -287,25 +289,25 @@ const DeliveryExec: React.FC = () => {
               {detail.data.status === 'assigned' ? (
                 <>
                   <Button icon={<RollbackOutlined />} danger onClick={() => handleReject(detail.data.id)}>
-                    打回
+                    {intl.formatMessage({ id: 'deliveryExec.reject' })}
                   </Button>
                   <Button type="primary" onClick={() => handleStart(detail.data.id)}>
-                    开始任务
+                    {intl.formatMessage({ id: 'deliveryExec.start' })}
                   </Button>
                 </>
               ) : null}
               {detail.data.status === 'in_progress' ? (
                 <>
                   <Button icon={<RollbackOutlined />} danger onClick={() => handleReject(detail.data.id)}>
-                    打回
+                    {intl.formatMessage({ id: 'deliveryExec.reject' })}
                   </Button>
                   <Popconfirm
-                    title="确认完成整个任务？"
-                    description="请确认所有步骤都已完成并上传必要文件"
+                    title={intl.formatMessage({ id: 'deliveryExec.confirmComplete' })}
+                    description={intl.formatMessage({ id: 'deliveryExec.confirmCompleteDesc' })}
                     onConfirm={() => handleComplete(detail.data.id)}
                   >
                     <Button type="primary" icon={<CheckCircleOutlined />}>
-                      完成任务
+                      {intl.formatMessage({ id: 'deliveryExec.complete' })}
                     </Button>
                   </Popconfirm>
                 </>
@@ -317,20 +319,20 @@ const DeliveryExec: React.FC = () => {
         {detail?.data && (
           <>
             <Descriptions column={2} size="small" bordered>
-              <Descriptions.Item label="商机">{detail.data.opportunity_name}</Descriptions.Item>
-              <Descriptions.Item label="负责销售">{detail.data.opp_owner || '-'}</Descriptions.Item>
-              <Descriptions.Item label="服务">{detail.data.service_name}</Descriptions.Item>
-              <Descriptions.Item label="截止日期">{detail.data.due_date || '-'}</Descriptions.Item>
-              <Descriptions.Item label="状态">
+              <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelOpp' })}>{detail.data.opportunity_name}</Descriptions.Item>
+              <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelOwner' })}>{detail.data.opp_owner || '-'}</Descriptions.Item>
+              <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelService' })}>{detail.data.service_name}</Descriptions.Item>
+              <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelDueDate' })}>{detail.data.due_date || '-'}</Descriptions.Item>
+              <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelStatus' })}>
                 <Badge
                   status={STATUS[detail.data.status]?.badge || 'default'}
-                  text={STATUS[detail.data.status]?.label || detail.data.status}
+                  text={STATUS[detail.data.status] ? intl.formatMessage({ id: STATUS[detail.data.status].labelKey }) : detail.data.status}
                 />
               </Descriptions.Item>
-              <Descriptions.Item label="优先级">
+              <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelPriority' })}>
                 {(() => {
                   const p = PRIORITY[detail.data.priority || 'normal'];
-                  return <Tag color={p.color}>{p.label}</Tag>;
+                  return <Tag color={p.color}>{intl.formatMessage({ id: p.labelKey })}</Tag>;
                 })()}
               </Descriptions.Item>
             </Descriptions>
@@ -340,15 +342,15 @@ const DeliveryExec: React.FC = () => {
                 <Typography.Title level={5} style={{ marginTop: 20 }}>{intl.formatMessage({ id: 'deliveryExec.requirement' })}</Typography.Title>
                 <Descriptions column={1} size="small" bordered>
                   {detail.quotation_item?.quantity && detail.quotation_item.quantity > 1 ? (
-                    <Descriptions.Item label="办理数量">{detail.quotation_item.quantity}</Descriptions.Item>
+                    <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelQuantity' })}>{detail.quotation_item.quantity}</Descriptions.Item>
                   ) : null}
                   {detail.quotation_item?.notes ? (
-                    <Descriptions.Item label="服务备注">
+                    <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelServiceNotes' })}>
                       <span style={{ whiteSpace: 'pre-wrap' }}>{detail.quotation_item.notes}</span>
                     </Descriptions.Item>
                   ) : null}
                   {detail.data.opp_requirement ? (
-                    <Descriptions.Item label="商机需求">
+                    <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelOppRequirement' })}>
                       <span style={{ whiteSpace: 'pre-wrap' }}>{detail.data.opp_requirement}</span>
                     </Descriptions.Item>
                   ) : null}
@@ -367,7 +369,7 @@ const DeliveryExec: React.FC = () => {
               ) : null}
             </Typography.Title>
             {customerDocs.length === 0 ? (
-              <Empty description="客户尚未提交资料" />
+              <Empty description={intl.formatMessage({ id: 'deliveryExec.customerNotSubmitted' })} />
             ) : (
               <List
                 size="small"
@@ -382,7 +384,7 @@ const DeliveryExec: React.FC = () => {
                           target="_blank"
                           rel="noreferrer"
                         >
-                          <FileOutlined /> {d.file_name || '下载文件'}
+                          <FileOutlined /> {d.file_name || intl.formatMessage({ id: 'deliveryExec.downloadFile' })}
                         </a>
                       ) : (d.text_value || d.text_content) ? (
                         <div style={{ whiteSpace: 'pre-wrap', color: '#333' }}>{d.text_value || d.text_content}</div>
@@ -399,7 +401,7 @@ const DeliveryExec: React.FC = () => {
               {intl.formatMessage({ id: 'deliveryExec.deliverySteps' })}
             </Typography.Title>
             {steps.length === 0 ? (
-              <Empty description="未配置交付步骤" />
+              <Empty description={intl.formatMessage({ id: 'deliveryExec.stepsNotConfigured' })} />
             ) : (
               <Steps
                 direction="vertical"
@@ -413,7 +415,7 @@ const DeliveryExec: React.FC = () => {
                       <Space>
                         <span>{s.title}</span>
                         <Tag color={STEP_STATUS[pr.status]?.color || 'default'}>
-                          {STEP_STATUS[pr.status]?.label || pr.status}
+                          {STEP_STATUS[pr.status] ? intl.formatMessage({ id: STEP_STATUS[pr.status].labelKey }) : pr.status}
                         </Tag>
                       </Space>
                     ),
@@ -441,7 +443,7 @@ const DeliveryExec: React.FC = () => {
                             onSave={(status, notes) => updateStep(idx, status, notes)}
                           />
                         ) : pr.notes ? (
-                          <div style={{ color: '#666', fontSize: 12 }}>备注：{pr.notes}</div>
+                          <div style={{ color: '#666', fontSize: 12 }}>{intl.formatMessage({ id: 'deliveryExec.notesLabel' }, { notes: pr.notes })}</div>
                         ) : null}
                       </div>
                     ),
@@ -471,13 +473,13 @@ const DeliveryExec: React.FC = () => {
                 if (info.file.status === 'done') {
                   const res: any = info.file.response;
                   if (res?.success) {
-                    message.success(`${info.file.name} 上传成功`);
+                    message.success(intl.formatMessage({ id: 'deliveryExec.uploadSuccess' }, { name: info.file.name }));
                     reloadDetail();
                   } else {
-                    message.error(res?.errorMessage || '上传失败');
+                    message.error(res?.errorMessage || intl.formatMessage({ id: 'deliveryExec.uploadFailed' }));
                   }
                 } else if (info.file.status === 'error') {
-                  message.error(`${info.file.name} 上传失败`);
+                  message.error(intl.formatMessage({ id: 'deliveryExec.uploadFailedName' }, { name: info.file.name }));
                 }
               }}
             >
@@ -485,7 +487,7 @@ const DeliveryExec: React.FC = () => {
             </Upload>
             <div style={{ marginTop: 12 }}>
               {files.length === 0 ? (
-                <Empty description="暂无交付文件" />
+                <Empty description={intl.formatMessage({ id: 'deliveryExec.noDeliveryFiles' })} />
               ) : (
                 <List
                   size="small"
@@ -499,15 +501,15 @@ const DeliveryExec: React.FC = () => {
                           target="_blank"
                           rel="noreferrer"
                         >
-                          下载
+                          {intl.formatMessage({ id: 'common.download' })}
                         </a>,
                         <Popconfirm
                           key="del"
-                          title="确认删除该文件？"
+                          title={intl.formatMessage({ id: 'deliveryExec.confirmDeleteFile' })}
                           onConfirm={() => handleDeleteFile(f.id)}
                         >
                           <a style={{ color: '#ff4d4f' }}>
-                            <DeleteOutlined /> 删除
+                            <DeleteOutlined /> {intl.formatMessage({ id: 'deliveryExec.delete' })}
                           </a>
                         </Popconfirm>,
                       ]}
@@ -540,6 +542,7 @@ const StepEditor: React.FC<{ step: any; onSave: (status: string, notes: string) 
   step,
   onSave,
 }) => {
+  const intl = useIntl();
   const [notes, setNotes] = useState(step.notes || '');
   const [status, setStatus] = useState(step.status || 'pending');
 
@@ -558,7 +561,7 @@ const StepEditor: React.FC<{ step: any; onSave: (status: string, notes: string) 
             type={status === k ? 'primary' : 'default'}
             onClick={() => setStatus(k)}
           >
-            {v.label}
+            {intl.formatMessage({ id: v.labelKey })}
           </Button>
         ))}
       </Space>
@@ -566,11 +569,11 @@ const StepEditor: React.FC<{ step: any; onSave: (status: string, notes: string) 
         rows={2}
         value={notes}
         onChange={(e) => setNotes(e.target.value)}
-        placeholder="进展备注（选填）"
+        placeholder={intl.formatMessage({ id: 'deliveryExec.progressNotes' })}
       />
       <div style={{ marginTop: 6, textAlign: 'right' }}>
         <Button size="small" type="primary" onClick={() => onSave(status, notes)}>
-          保存
+          {intl.formatMessage({ id: 'deliveryExec.save' })}
         </Button>
       </div>
     </div>

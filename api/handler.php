@@ -3478,13 +3478,30 @@ function handleGetDispatchTasks($pdo) {
 function handleGetMyDeliveryTasks($pdo) {
     $userId = verifyToken();
     $status = $_GET['status'] ?? '';
-    $sql = "SELECT dt.* FROM delivery_tasks dt WHERE dt.assigned_to = ?";
-    $params = [$userId];
+    // Admin sees ALL delivery tasks across teams/assignees
+    $rStmt = $pdo->prepare("SELECT role FROM users WHERE id = ?");
+    $rStmt->execute([$userId]);
+    $role = $rStmt->fetchColumn() ?: '';
+    $isAdmin = ($role === 'admin');
+    if ($isAdmin) {
+        $sql = "SELECT dt.*, u.name as assigned_user_name FROM delivery_tasks dt LEFT JOIN users u ON dt.assigned_to=u.id WHERE 1=1";
+        $params = [];
+    } else {
+        $sql = "SELECT dt.* FROM delivery_tasks dt WHERE dt.assigned_to = ?";
+        $params = [$userId];
+    }
     if ($status) { $sql .= " AND dt.status = ?"; $params[] = $status; }
     $sql .= " ORDER BY CASE dt.status WHEN 'assigned' THEN 1 WHEN 'in_progress' THEN 2 WHEN 'completed' THEN 3 ELSE 9 END, dt.assigned_at DESC";
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+}
+
+// Helper: returns true if the given user is admin.
+function isUserAdmin($pdo, $userId) {
+    $s = $pdo->prepare("SELECT role FROM users WHERE id = ?");
+    $s->execute([$userId]);
+    return (string)$s->fetchColumn() === 'admin';
 }
 
 function handleGetDeliveryTaskDetail($pdo) {
@@ -3550,8 +3567,13 @@ function handleStartDeliveryTask($pdo, $input) {
     $userId = verifyToken();
     $id = (int)($input['id'] ?? 0);
     if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
-    $stmt = $pdo->prepare("UPDATE delivery_tasks SET status='in_progress', started_at=COALESCE(started_at, CURRENT_TIMESTAMP), updated_at=CURRENT_TIMESTAMP WHERE id=? AND assigned_to=?");
-    $stmt->execute([$id, $userId]);
+    if (isUserAdmin($pdo, $userId)) {
+        $stmt = $pdo->prepare("UPDATE delivery_tasks SET status='in_progress', started_at=COALESCE(started_at, CURRENT_TIMESTAMP), updated_at=CURRENT_TIMESTAMP WHERE id=?");
+        $stmt->execute([$id]);
+    } else {
+        $stmt = $pdo->prepare("UPDATE delivery_tasks SET status='in_progress', started_at=COALESCE(started_at, CURRENT_TIMESTAMP), updated_at=CURRENT_TIMESTAMP WHERE id=? AND assigned_to=?");
+        $stmt->execute([$id, $userId]);
+    }
     jsonResponse(['success' => true]);
 }
 
@@ -3567,7 +3589,7 @@ function handleUpdateDeliveryStep($pdo, $input) {
     $t->execute([$id]);
     $row = $t->fetch();
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
-    if ((int)$row['assigned_to'] !== $userId) jsonResponse(['success' => false, 'errorMessage' => '只能更新自己的任务'], 403);
+    if ((int)$row['assigned_to'] !== $userId && !isUserAdmin($pdo, $userId)) jsonResponse(['success' => false, 'errorMessage' => '只能更新自己的任务'], 403);
 
     $progress = json_decode($row['step_progress'] ?: '[]', true) ?: [];
     // Get current user name
@@ -3604,7 +3626,7 @@ function handleUploadDeliveryFile($pdo) {
     $t->execute([$id]);
     $row = $t->fetch();
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
-    if ((int)$row['assigned_to'] !== $userId) jsonResponse(['success' => false, 'errorMessage' => '只能上传自己任务的文件'], 403);
+    if ((int)$row['assigned_to'] !== $userId && !isUserAdmin($pdo, $userId)) jsonResponse(['success' => false, 'errorMessage' => '只能上传自己任务的文件'], 403);
 
     $file = $_FILES['file'];
     if ($file['error'] !== UPLOAD_ERR_OK) jsonResponse(['success' => false, 'errorMessage' => 'Upload error'], 400);
@@ -3648,7 +3670,7 @@ function handleDeleteDeliveryFile($pdo, $input) {
     $t->execute([$id]);
     $row = $t->fetch();
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
-    if ((int)$row['assigned_to'] !== $userId) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    if ((int)$row['assigned_to'] !== $userId && !isUserAdmin($pdo, $userId)) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
 
     $list = json_decode($row['delivery_files'] ?: '[]', true) ?: [];
     $newList = [];
@@ -3673,7 +3695,7 @@ function handleCompleteDeliveryTask($pdo, $input) {
     $t->execute([$id]);
     $row = $t->fetch();
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
-    if ((int)$row['assigned_to'] !== $userId) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    if ((int)$row['assigned_to'] !== $userId && !isUserAdmin($pdo, $userId)) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
 
     // validate all steps done
     $progress = json_decode($row['step_progress'] ?: '[]', true) ?: [];
@@ -3713,7 +3735,7 @@ function handleRejectDeliveryTask($pdo, $input) {
     $t->execute([$id]);
     $row = $t->fetch();
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
-    if ((int)$row['assigned_to'] !== $userId) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    if ((int)$row['assigned_to'] !== $userId && !isUserAdmin($pdo, $userId)) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
 
     $upd = $pdo->prepare("UPDATE delivery_tasks SET status='awaiting_assignment', assigned_to=0, assigned_to_name='', rejection_reason=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
     $upd->execute([$reason, $id]);
