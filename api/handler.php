@@ -1635,6 +1635,22 @@ function autoRecycleOpportunities($pdo) {
                 "Peluang [{$opp['name']}] otomatis dikembalikan ke kolam publik setelah {$days} hari dalam status pengembangan (pemilik sebelumnya: {$opp['owner']})"
             ]);
             $recycled[] = ['id' => $opp['id'], 'name' => $opp['name'], 'previous_owner' => $opp['owner'], 'days' => $days];
+            // 通知原负责人
+            $prevOwnerId = findUserIdByName($pdo, $opp['owner'] ?? '');
+            if ($prevOwnerId) {
+                createNotification($pdo, $prevOwnerId, 'opportunity_auto_recycled',
+                    "商机已自动流转回公海：{$opp['name']}",
+                    "开发中超过 {$days} 天未变更状态，系统已自动流转回公海。",
+                    '/opportunities?pool=public&oppId=' . (int)$opp['id'],
+                    'opportunity', (int)$opp['id']);
+            }
+            // 通知所有销售/销售经理：公海新增
+            notifyByRoles($pdo, ['sales', 'sales_manager'], 'opportunity_in_public_pool',
+                "公海新增商机：{$opp['name']}",
+                "有商机因超期自动流转回公海，可前往认领。",
+                '/opportunities?pool=public&oppId=' . (int)$opp['id'],
+                'opportunity', (int)$opp['id'],
+                $prevOwnerId);
         }
         return $recycled;
     } catch (PDOException $e) {
@@ -1775,6 +1791,18 @@ function handleCreateOpportunity($pdo, $input) {
         $stmt->execute($insertParams);
     }
     $newId = (int)$pdo->lastInsertId();
+
+    // 公海新增商机：通知所有销售和销售经理
+    if ($pool === 'public') {
+        $oppName = $input['name'] ?? '';
+        notifyByRoles($pdo, ['sales', 'sales_manager'], 'opportunity_in_public_pool',
+            "公海新增商机：{$oppName}",
+            "有新商机进入公海，可前往认领。",
+            '/opportunities?pool=public&oppId=' . $newId,
+            'opportunity', $newId,
+            currentUserIdSafe());
+    }
+
     jsonResponse(['success' => true, 'id' => $newId]);
 }
 
@@ -1915,6 +1943,24 @@ function handleTransferOpportunity($pdo, $input) {
             $stmt->execute([$id]);
         }
         logTransfer($pdo, $id, 'release', $opp['owner'] ?? '', '', $opp['pool'] ?? 'private', 'public', $currentUserName, '退回公海');
+        // 通知原 owner + 所有销售/销售经理
+        $prevOwnerId = findUserIdByName($pdo, $opp['owner'] ?? '');
+        $oppNameRow = $pdo->prepare("SELECT name FROM opportunities WHERE id=?");
+        $oppNameRow->execute([$id]);
+        $oppName = $oppNameRow->fetchColumn() ?: '';
+        if ($prevOwnerId) {
+            createNotification($pdo, $prevOwnerId, 'opportunity_released',
+                "商机已被转回公海：{$oppName}",
+                "由 {$currentUserName} 操作退回公海。",
+                '/opportunities?pool=public&oppId=' . (int)$id,
+                'opportunity', (int)$id);
+        }
+        notifyByRoles($pdo, ['sales', 'sales_manager'], 'opportunity_in_public_pool',
+            "公海新增商机：{$oppName}",
+            "有商机被转回公海，可前往认领。",
+            '/opportunities?pool=public&oppId=' . (int)$id,
+            'opportunity', (int)$id,
+            currentUserIdSafe());
     } else {
         // 转移给指定人 — 重置7天计时器
         if (!$newOwner) {
@@ -1928,6 +1974,18 @@ function handleTransferOpportunity($pdo, $input) {
             $stmt->execute([$newOwner, $id]);
         }
         logTransfer($pdo, $id, 'transfer', $opp['owner'] ?? '', $newOwner, $opp['pool'] ?? 'private', 'private', $currentUserName, "转移给{$newOwner}");
+        // 通知新 owner
+        $newOwnerId = findUserIdByName($pdo, $newOwner);
+        if ($newOwnerId) {
+            $oppNameRow = $pdo->prepare("SELECT name FROM opportunities WHERE id=?");
+            $oppNameRow->execute([$id]);
+            $oppName = $oppNameRow->fetchColumn() ?: '';
+            createNotification($pdo, $newOwnerId, 'opportunity_transferred',
+                "商机转让给你：{$oppName}",
+                "由 {$currentUserName} 转让，原负责人：" . ($opp['owner'] ?: '公海'),
+                '/opportunities?oppId=' . (int)$id,
+                'opportunity', (int)$id);
+        }
     }
     jsonResponse(['success' => true]);
 }
@@ -2587,6 +2645,15 @@ function handlePortalUpload($pdo) {
         $ins = $pdo->prepare("INSERT INTO opportunity_documents (opportunity_id, product_id, doc_name, doc_type, file_path, file_name, status) VALUES (?, ?, ?, 'file', ?, ?, 'submitted')");
         $ins->execute([$opp['id'], $productId, $docName, $relative, $origName]);
         $docId = (int)$pdo->lastInsertId();
+        // 通知商机负责人：客户新提交了一份资料（仅首次提交此 doc，避免覆盖时重复推送）
+        $ownerUserId = findUserIdByName($pdo, $opp['owner'] ?? '');
+        if ($ownerUserId) {
+            createNotification($pdo, $ownerUserId, 'portal_document_submitted',
+                "客户已提交资料：{$docName}",
+                "商机「" . ($opp['name'] ?? '') . "」的客户通过专属链接提交了「{$docName}」。",
+                '/opportunities?oppId=' . (int)$opp['id'] . '&tab=documents',
+                'opportunity', (int)$opp['id']);
+        }
     }
 
     jsonResponse(['success' => true, 'id' => $docId, 'file_name' => $origName, 'file_path' => $relative]);
@@ -2611,6 +2678,15 @@ function handlePortalSubmitText($pdo, $input) {
         $ins = $pdo->prepare("INSERT INTO opportunity_documents (opportunity_id, product_id, doc_name, doc_type, text_value, status) VALUES (?, ?, ?, 'text', ?, 'submitted')");
         $ins->execute([$opp['id'], $productId, $docName, $textValue]);
         $docId = (int)$pdo->lastInsertId();
+        // 通知商机负责人：客户新提交了一份资料
+        $ownerUserId = findUserIdByName($pdo, $opp['owner'] ?? '');
+        if ($ownerUserId) {
+            createNotification($pdo, $ownerUserId, 'portal_document_submitted',
+                "客户已提交资料：{$docName}",
+                "商机「" . ($opp['name'] ?? '') . "」的客户通过专属链接提交了「{$docName}」。",
+                '/opportunities?oppId=' . (int)$opp['id'] . '&tab=documents',
+                'opportunity', (int)$opp['id']);
+        }
     }
     jsonResponse(['success' => true, 'id' => $docId]);
 }
@@ -2627,8 +2703,25 @@ function handleUpdateOpportunityStage($pdo, $input) {
     if (!in_array($stage, $validStages)) {
         jsonResponse(['success' => false, 'errorMessage' => 'Invalid stage. Must be one of: ' . implode(', ', $validStages)], 400);
     }
+    // 读取旧 stage 用于判断是否真的推进到关键阶段
+    $oldRow = $pdo->prepare("SELECT stage, name, owner FROM opportunities WHERE id=?");
+    $oldRow->execute([$id]);
+    $oldOpp = $oldRow->fetch();
     $stmt = $pdo->prepare("UPDATE opportunities SET stage=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
     $stmt->execute([$stage, $id]);
+
+    // 关键阶段推进：通知交付中控
+    if ($oldOpp && $oldOpp['stage'] !== $stage && in_array($stage, ['contract', 'payment'], true)) {
+        $stageLabel = $stage === 'contract' ? '已签约' : '已付款';
+        $oppName = $oldOpp['name'] ?? '';
+        $ownerName = $oldOpp['owner'] ?? '';
+        notifyByRoles($pdo, ['admin', 'dispatcher'], 'opportunity_stage_advanced',
+            "商机进入{$stageLabel}：{$oppName}",
+            "销售 {$ownerName} 的商机阶段已推进到「{$stageLabel}」。",
+            '/opportunities?oppId=' . (int)$id,
+            'opportunity', (int)$id);
+    }
+
     jsonResponse(['success' => true]);
 }
 
@@ -3014,7 +3107,29 @@ function handleCreateOpportunityPayment($pdo, $input) {
         $input['notes'] ?? '',
     ]);
 
-    jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
+    $newPaymentId = (int)$pdo->lastInsertId();
+
+    // 通知商机负责人 + 交付中控
+    $oppRow = $pdo->prepare("SELECT name, owner, currency FROM opportunities WHERE id=?");
+    $oppRow->execute([$opportunityId]);
+    $oppInfo = $oppRow->fetch();
+    if ($oppInfo) {
+        $amt = $input['amount'] ?? 0;
+        $ccy = $input['quotation_currency'] ?: ($oppInfo['currency'] ?? '');
+        $oppName = $oppInfo['name'] ?? '';
+        $creator = getCurrentUserName($pdo);
+        $title = "新增收款：{$oppName}";
+        $content = "{$creator} 在「{$oppName}」新增收款 {$amt} {$ccy}。";
+        $link = '/opportunities?oppId=' . (int)$opportunityId . '&tab=payment';
+        $myId = currentUserIdSafe();
+        $ownerUserId = findUserIdByName($pdo, $oppInfo['owner'] ?? '');
+        if ($ownerUserId && $ownerUserId !== $myId) {
+            createNotification($pdo, $ownerUserId, 'payment_created', $title, $content, $link, 'opportunity', (int)$opportunityId);
+        }
+        notifyByRoles($pdo, ['admin', 'dispatcher'], 'payment_created', $title, $content, $link, 'opportunity', (int)$opportunityId, $myId);
+    }
+
+    jsonResponse(['success' => true, 'id' => $newPaymentId]);
 }
 
 function handleGetOpportunityPayments($pdo) {
@@ -3723,6 +3838,15 @@ function handleConfirmStartDelivery($pdo, $input) {
     // Advance opp stage → delivering
     try { $pdo->prepare("UPDATE opportunities SET status='delivering', updated_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$oppId]); } catch (PDOException $e) {}
 
+    // 通知交付中控：销售已确认开始交付，可派单
+    if ($created > 0) {
+        notifyByRoles($pdo, ['admin', 'dispatcher'], 'delivery_ready_for_dispatch',
+            "待派单：{$opp['name']}",
+            "销售 " . ($opp['owner'] ?? '') . " 已确认开始交付，共 {$created} 个交付任务待派单。",
+            '/delivery/dispatch?oppId=' . (int)$oppId,
+            'opportunity', (int)$oppId);
+    }
+
     jsonResponse(['success' => true, 'created' => $created]);
 }
 
@@ -3844,6 +3968,30 @@ function createNotification($pdo, $userId, $type, $title, $content = '', $linkUr
         error_log('sendWecomMessage failed: ' . $e->getMessage());
     }
     return $newId;
+}
+
+// notifyByRoles: 给指定角色的所有启用用户批量发站内信。返回实际发出条数。
+function notifyByRoles($pdo, array $roles, $type, $title, $content, $linkUrl = '', $refType = '', $refId = 0, $excludeUserId = 0) {
+    if (empty($roles)) return 0;
+    $roles = array_values($roles);
+    $place = implode(',', array_fill(0, count($roles), '?'));
+    $sql = "SELECT id FROM users WHERE status='active' AND role IN ($place)";
+    $args = $roles;
+    if ($excludeUserId) { $sql .= " AND id <> ?"; $args[] = (int)$excludeUserId; }
+    try {
+        $s = $pdo->prepare($sql);
+        $s->execute($args);
+    } catch (PDOException $e) { return 0; }
+    $n = 0;
+    while ($uid = $s->fetchColumn()) {
+        if (createNotification($pdo, (int)$uid, $type, $title, $content, $linkUrl, $refType, $refId)) $n++;
+    }
+    return $n;
+}
+
+// currentUserIdSafe: 不抛错地读当前登录用户 ID，适合在 handler 已完成校验后触发通知排除自身
+function currentUserIdSafe() {
+    try { return verifyToken(); } catch (Exception $e) { return 0; }
 }
 
 // ===== 企业微信推送 =====
@@ -4125,6 +4273,22 @@ function handleAssignDeliveryTask($pdo, $input) {
     $priority = $input['priority'] ?? 'normal';
     $stmt = $pdo->prepare("UPDATE delivery_tasks SET assigned_to=?, assigned_to_name=?, status='assigned', assigned_at=CURRENT_TIMESTAMP, due_date=?, priority=?, rejection_reason='', updated_at=CURRENT_TIMESTAMP WHERE id=?");
     $stmt->execute([$assignTo, $user['name'], $dueDate, $priority, $id]);
+
+    // 通知被派单人
+    $taskInfo = $pdo->prepare("SELECT opportunity_id, opportunity_name, service_name FROM delivery_tasks WHERE id=?");
+    $taskInfo->execute([$id]);
+    $ti = $taskInfo->fetch();
+    if ($ti) {
+        $svc = $ti['service_name'] ?: '交付任务';
+        $opn = $ti['opportunity_name'] ?: '';
+        $dueHint = $dueDate ? "，截止 {$dueDate}" : '';
+        createNotification($pdo, (int)$assignTo, 'delivery_task_assigned',
+            "新交付任务：{$svc}",
+            "已派给你「{$opn} - {$svc}」，优先级 {$priority}{$dueHint}。",
+            '/delivery/my?taskId=' . (int)$id,
+            'delivery_task', (int)$id);
+    }
+
     jsonResponse(['success' => true]);
 }
 
@@ -4327,6 +4491,22 @@ function handleRejectDeliveryTask($pdo, $input) {
 
     $upd = $pdo->prepare("UPDATE delivery_tasks SET status='awaiting_assignment', assigned_to=0, assigned_to_name='', rejection_reason=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
     $upd->execute([$reason, $id]);
+
+    // 通知交付中控：任务被打回
+    $taskInfo = $pdo->prepare("SELECT opportunity_id, opportunity_name, service_name FROM delivery_tasks WHERE id=?");
+    $taskInfo->execute([$id]);
+    $ti = $taskInfo->fetch();
+    $rejectorName = getCurrentUserName($pdo);
+    if ($ti) {
+        $svc = $ti['service_name'] ?: '交付任务';
+        $opn = $ti['opportunity_name'] ?: '';
+        notifyByRoles($pdo, ['admin', 'dispatcher'], 'delivery_task_rejected',
+            "交付任务被打回：{$svc}",
+            "{$rejectorName} 打回了「{$opn} - {$svc}」，原因：{$reason}",
+            '/delivery/dispatch?taskId=' . (int)$id,
+            'delivery_task', (int)$id);
+    }
+
     jsonResponse(['success' => true]);
 }
 
