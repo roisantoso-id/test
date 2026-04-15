@@ -291,4 +291,41 @@ export default {
   'payment.idr_public': 'IDR Corporate',
   'payment.idr_private': 'IDR Personal',
   'payment.idr_qr': 'IDR QR Code',
+
+  // Pricing - category collection mode
+  'pricing.downloadTemplate': 'Download Template',
+  'pricing.collectionMode': 'Category Collection Mode',
+  'pricing.mode.perUnit': 'Per Unit (one document set per applicant / unit)',
+  'pricing.mode.periodic': 'Periodic (one document set renewed per period)',
+  'pricing.deliverySteps': 'Delivery Steps',
+  'pricing.deliveryTime': 'Delivery Time',
+
+  // Dashboard - pending final payments
+  'dashboard.pendingFinalPaymentsTitle': 'Pending Final Payments',
+  'dashboard.col.oppName': 'Opportunity',
+  'dashboard.col.customer': 'Customer',
+  'dashboard.col.totalAmount': 'Total',
+  'dashboard.col.paidAmount': 'Paid',
+  'dashboard.col.pendingAmount': 'Outstanding',
+  'dashboard.col.deliveredAt': 'Delivered At',
+
+  // Delivery Exec
+  'deliveryExec.viewDetail': 'View Detail / Process',
+  'deliveryExec.basicInfo': 'Basic Info',
+  'deliveryExec.requirement': 'Requirements',
+  'deliveryExec.customerDocs': 'Customer Submitted Documents',
+  'deliveryExec.deliverySteps': 'Delivery Steps',
+  'deliveryExec.deliveryFiles': 'Delivery Files',
+  'deliveryExec.uploadFile': 'Upload File',
+  'deliveryExec.markComplete': 'Mark Complete',
+  'deliveryExec.noContent': 'No content',
+  'deliveryExec.document': 'Document',
+
+  // Dispatch
+  'dispatch.assignTitle': 'Assign Task',
+  'dispatch.owner': 'Sales Owner',
+  'dispatch.dueDateHint': 'Service delivery time: {time}; suggested as (delivery time − 2 working days)',
+  'dispatch.requiredDocs': 'Required Documents',
+  'dispatch.taskDetail': 'Task Detail',
+  'dispatch.projectInfo': 'Project Info',
 };

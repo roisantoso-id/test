@@ -291,4 +291,41 @@ export default {
   'payment.idr_public': '印尼盾对公',
   'payment.idr_private': '印尼盾对私',
   'payment.idr_qr': '印尼盾二维码',
+
+  // Pricing - category collection mode
+  'pricing.downloadTemplate': '下载导入模板',
+  'pricing.collectionMode': '分类采集模式',
+  'pricing.mode.perUnit': '按件采集（每位申请人/每件一组资料）',
+  'pricing.mode.periodic': '周期采集（一组资料按周期续期）',
+  'pricing.deliverySteps': '交付步骤',
+  'pricing.deliveryTime': '交付时效',
+
+  // Dashboard - pending final payments
+  'dashboard.pendingFinalPaymentsTitle': '待收尾款提醒',
+  'dashboard.col.oppName': '商机名称',
+  'dashboard.col.customer': '客户',
+  'dashboard.col.totalAmount': '总额',
+  'dashboard.col.paidAmount': '已收',
+  'dashboard.col.pendingAmount': '待收尾款',
+  'dashboard.col.deliveredAt': '交付完成时间',
+
+  // Delivery Exec
+  'deliveryExec.viewDetail': '查看详情 / 办理',
+  'deliveryExec.basicInfo': '基本描述',
+  'deliveryExec.requirement': '办理要求',
+  'deliveryExec.customerDocs': '客户已提交资料',
+  'deliveryExec.deliverySteps': '交付步骤',
+  'deliveryExec.deliveryFiles': '交付文件',
+  'deliveryExec.uploadFile': '上传文件',
+  'deliveryExec.markComplete': '标记完成',
+  'deliveryExec.noContent': '暂无内容',
+  'deliveryExec.document': '资料',
+
+  // Dispatch
+  'dispatch.assignTitle': '分配任务',
+  'dispatch.owner': '负责销售',
+  'dispatch.dueDateHint': '服务交付时效：{time}；已按「交付时效 − 2 个工作日」推荐',
+  'dispatch.requiredDocs': '所需清单',
+  'dispatch.taskDetail': '任务详情',
+  'dispatch.projectInfo': '项目信息',
 };

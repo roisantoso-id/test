@@ -291,4 +291,41 @@ export default {
   'payment.idr_public': 'IDR Perusahaan',
   'payment.idr_private': 'IDR Pribadi',
   'payment.idr_qr': 'IDR Kode QR',
+
+  // Pricing - category collection mode
+  'pricing.downloadTemplate': 'Unduh Template',
+  'pricing.collectionMode': 'Mode Pengumpulan Kategori',
+  'pricing.mode.perUnit': 'Per Unit (satu set dokumen per pemohon / unit)',
+  'pricing.mode.periodic': 'Periodik (satu set dokumen diperbarui per periode)',
+  'pricing.deliverySteps': 'Langkah Pengiriman',
+  'pricing.deliveryTime': 'Waktu Pengiriman',
+
+  // Dashboard - pending final payments
+  'dashboard.pendingFinalPaymentsTitle': 'Pembayaran Akhir Tertunda',
+  'dashboard.col.oppName': 'Peluang',
+  'dashboard.col.customer': 'Pelanggan',
+  'dashboard.col.totalAmount': 'Total',
+  'dashboard.col.paidAmount': 'Dibayar',
+  'dashboard.col.pendingAmount': 'Belum Dibayar',
+  'dashboard.col.deliveredAt': 'Waktu Pengiriman',
+
+  // Delivery Exec
+  'deliveryExec.viewDetail': 'Lihat Detail / Proses',
+  'deliveryExec.basicInfo': 'Info Dasar',
+  'deliveryExec.requirement': 'Persyaratan',
+  'deliveryExec.customerDocs': 'Dokumen yang Dikirim Pelanggan',
+  'deliveryExec.deliverySteps': 'Langkah Pengiriman',
+  'deliveryExec.deliveryFiles': 'File Pengiriman',
+  'deliveryExec.uploadFile': 'Unggah File',
+  'deliveryExec.markComplete': 'Tandai Selesai',
+  'deliveryExec.noContent': 'Tidak ada konten',
+  'deliveryExec.document': 'Dokumen',
+
+  // Dispatch
+  'dispatch.assignTitle': 'Tetapkan Tugas',
+  'dispatch.owner': 'Sales Penanggung Jawab',
+  'dispatch.dueDateHint': 'Waktu pengiriman layanan: {time}; disarankan (waktu pengiriman − 2 hari kerja)',
+  'dispatch.requiredDocs': 'Dokumen Diperlukan',
+  'dispatch.taskDetail': 'Detail Tugas',
+  'dispatch.projectInfo': 'Info Proyek',
 };
