@@ -167,7 +167,7 @@ const DeliveryExec: React.FC = () => {
       reloadDetail();
     } else {
       if (res.error_code === 'costs_required') {
-        message.warning('请先登记交付成本');
+        message.warning(intl.formatMessage({ id: 'pages.deliveryExec.costRequired' }));
         openCostModal();
       } else {
         message.error(res.errorMessage || intl.formatMessage({ id: 'deliveryExec.completeFailed' }));
@@ -226,7 +226,7 @@ const DeliveryExec: React.FC = () => {
         setCostRows([{ amount: 0, currency: 'IDR', notes: '' }]);
       }
     } catch (e: any) {
-      message.error('加载失败：' + (e?.message || e));
+      message.error(intl.formatMessage({ id: 'pages.deliveryExec.loadFailedWith' }, { msg: e?.message || String(e) }));
     } finally {
       setCostLoading(false);
     }
@@ -249,16 +249,16 @@ const DeliveryExec: React.FC = () => {
     const tid = Number(detail.data.id);
     let items: any[] = [];
     if (noExternalCost) {
-      items = [{ amount: 0, currency: 'IDR', notes: '自营/无外部成本' }];
+      items = [{ amount: 0, currency: 'IDR', notes: intl.formatMessage({ id: 'pages.deliveryExec.selfOperatedNote' }) }];
     } else {
       if (costVendors.length === 0) {
-        message.warning('该服务未预设供应商，请联系管理员维护后再完成任务，或勾选"本任务无外部成本"');
+        message.warning(intl.formatMessage({ id: 'pages.deliveryExec.noVendorWarn' }));
         return;
       }
       for (const r of costRows) {
         const amt = Number(r.amount) || 0;
         if (amt > 0 && !r.vendor_id) {
-          message.warning('金额大于 0 时必须选择供应商');
+          message.warning(intl.formatMessage({ id: 'pages.deliveryExec.vendorRequired' }));
           return;
         }
         items.push({
@@ -269,13 +269,13 @@ const DeliveryExec: React.FC = () => {
         });
       }
       if (items.length === 0) {
-        message.warning('请至少登记一条成本记录');
+        message.warning(intl.formatMessage({ id: 'pages.deliveryExec.atLeastOneRow' }));
         return;
       }
     }
     const res: any = await submitTaskCosts({ task_id: tid, items });
     if (!res.success) {
-      message.error(res.errorMessage || '成本登记失败');
+      message.error(res.errorMessage || intl.formatMessage({ id: 'pages.deliveryExec.costSubmitFailed' }));
       return;
     }
     // 接着完成任务
@@ -320,7 +320,17 @@ const DeliveryExec: React.FC = () => {
   const userName = currentUser.name || currentUser.username || '';
   const userRole = currentUser.role_name || currentUser.role || '';
   const hour = new Date().getHours();
-  const greeting = hour < 6 ? '凌晨好' : hour < 11 ? '早安' : hour < 14 ? '午安' : hour < 18 ? '下午好' : '晚上好';
+  const greetingKey =
+    hour < 6
+      ? 'pages.deliveryExec.greetingDawn'
+      : hour < 11
+      ? 'pages.deliveryExec.greetingMorning'
+      : hour < 14
+      ? 'pages.deliveryExec.greetingNoon'
+      : hour < 18
+      ? 'pages.deliveryExec.greetingAfternoon'
+      : 'pages.deliveryExec.greetingEvening';
+  const greeting = intl.formatMessage({ id: greetingKey });
 
   const countAll = tasks.length;
   const countInProgress = tasks.filter((t) => t.status === 'in_progress').length;
@@ -346,19 +356,19 @@ const DeliveryExec: React.FC = () => {
               </Avatar>
               <div>
                 <div style={{ fontSize: 18, fontWeight: 500 }}>
-                  {greeting}，{userName}，{intl.formatMessage({ id: 'deliveryExec.title' })}
+                  {greeting}, {userName} · {intl.formatMessage({ id: 'deliveryExec.title' })}
                 </div>
                 <div style={{ color: '#888', fontSize: 13, marginTop: 2 }}>
-                  {userRole}{userRole ? ' · ' : ''}今日共 {countAll} 个任务,其中 {countInProgress} 个执行中
+                  {userRole}{userRole ? ' · ' : ''}{intl.formatMessage({ id: 'pages.deliveryExec.headerSummary' }, { all: countAll, inProgress: countInProgress })}
                 </div>
               </div>
             </Space>
           </Col>
           <Col>
             <Space size={48}>
-              <Statistic title="任务总数" value={countAll} />
-              <Statistic title="执行中" value={countInProgress} valueStyle={{ color: '#fa8c16' }} />
-              <Statistic title="已完成" value={countCompleted} valueStyle={{ color: '#52c41a' }} />
+              <Statistic title={intl.formatMessage({ id: 'pages.deliveryExec.statTotal' })} value={countAll} />
+              <Statistic title={intl.formatMessage({ id: 'pages.deliveryExec.statInProgress' })} value={countInProgress} valueStyle={{ color: '#fa8c16' }} />
+              <Statistic title={intl.formatMessage({ id: 'pages.deliveryExec.statCompleted' })} value={countCompleted} valueStyle={{ color: '#52c41a' }} />
             </Space>
           </Col>
         </Row>
@@ -370,7 +380,7 @@ const DeliveryExec: React.FC = () => {
             bordered={false}
             title={
               <Space>
-                <span>进行中的项目</span>
+                <span>{intl.formatMessage({ id: 'pages.deliveryExec.projectsOngoing' })}</span>
                 <Segmented
                   size="small"
                   value={filter || 'all'}
@@ -445,9 +455,9 @@ const DeliveryExec: React.FC = () => {
             )}
           </Card>
 
-          <Card bordered={false} title="项目日报" style={{ marginTop: 16 }} bodyStyle={{ padding: '16px 24px' }}>
+          <Card bordered={false} title={intl.formatMessage({ id: 'pages.deliveryExec.projectReports' })} style={{ marginTop: 16 }} bodyStyle={{ padding: '16px 24px' }}>
             {recentReports.length === 0 ? (
-              <Empty description="暂无日报" />
+              <Empty description={intl.formatMessage({ id: 'pages.deliveryExec.noReports' })} />
             ) : (
               <Timeline
                 items={recentReports.map((r: any) => ({
@@ -471,34 +481,34 @@ const DeliveryExec: React.FC = () => {
         </Col>
 
         <Col xs={24} lg={8}>
-          <Card bordered={false} title="状态分布" bodyStyle={{ padding: '16px 20px' }}>
+          <Card bordered={false} title={intl.formatMessage({ id: 'pages.deliveryExec.statusDistribution' })} bodyStyle={{ padding: '16px 20px' }}>
             <div style={{ marginBottom: 12 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                <span>待开始</span><span>{countAssigned}</span>
+                <span>{intl.formatMessage({ id: 'pages.deliveryExec.statPending' })}</span><span>{countAssigned}</span>
               </div>
               <Progress percent={countAll ? Math.round((countAssigned / countAll) * 100) : 0} strokeColor="#1677ff" showInfo={false} />
             </div>
             <div style={{ marginBottom: 12 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                <span>执行中</span><span>{countInProgress}</span>
+                <span>{intl.formatMessage({ id: 'pages.deliveryExec.statInProgress' })}</span><span>{countInProgress}</span>
               </div>
               <Progress percent={countAll ? Math.round((countInProgress / countAll) * 100) : 0} strokeColor="#fa8c16" showInfo={false} />
             </div>
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                <span>已完成</span><span>{countCompleted}</span>
+                <span>{intl.formatMessage({ id: 'pages.deliveryExec.statCompleted' })}</span><span>{countCompleted}</span>
               </div>
               <Progress percent={countAll ? Math.round((countCompleted / countAll) * 100) : 0} strokeColor="#52c41a" showInfo={false} />
             </div>
           </Card>
 
-          <Card bordered={false} title="快速开始 / 便捷导航" style={{ marginTop: 16 }} bodyStyle={{ padding: '16px 20px' }}>
+          <Card bordered={false} title={intl.formatMessage({ id: 'pages.deliveryExec.quickNav' })} style={{ marginTop: 16 }} bodyStyle={{ padding: '16px 20px' }}>
             <Space wrap>
-              <Button size="small" onClick={() => setFilter('assigned')}>待开始任务</Button>
-              <Button size="small" onClick={() => setFilter('in_progress')}>执行中任务</Button>
-              <Button size="small" onClick={() => setFilter('completed')}>已完成任务</Button>
-              <Button size="small" onClick={() => setFilter('')}>全部任务</Button>
-              <Button size="small" icon={<ReloadOutlined />} onClick={load}>刷新</Button>
+              <Button size="small" onClick={() => setFilter('assigned')}>{intl.formatMessage({ id: 'pages.deliveryExec.navPending' })}</Button>
+              <Button size="small" onClick={() => setFilter('in_progress')}>{intl.formatMessage({ id: 'pages.deliveryExec.navInProgress' })}</Button>
+              <Button size="small" onClick={() => setFilter('completed')}>{intl.formatMessage({ id: 'pages.deliveryExec.navCompleted' })}</Button>
+              <Button size="small" onClick={() => setFilter('')}>{intl.formatMessage({ id: 'pages.deliveryExec.navAll' })}</Button>
+              <Button size="small" icon={<ReloadOutlined />} onClick={load}>{intl.formatMessage({ id: 'pages.deliveryExec.navRefresh' })}</Button>
             </Space>
           </Card>
         </Col>
@@ -697,7 +707,7 @@ const DeliveryExec: React.FC = () => {
                         <div style={{ marginTop: 8, padding: 8, background: '#f7faff', borderRadius: 4 }}>
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
                             <Typography.Text style={{ fontSize: 12, color: '#666' }}>
-                              本步骤交付资料 ({stepFiles.length})
+                              {intl.formatMessage({ id: 'pages.deliveryExec.stepFiles' }, { count: stepFiles.length })}
                             </Typography.Text>
                             <Upload.Dragger
                               name="file"
@@ -728,7 +738,7 @@ const DeliveryExec: React.FC = () => {
                               }}
                             >
                               <Typography.Text style={{ fontSize: 12, color: '#1677ff' }}>
-                                <UploadOutlined /> 点击选择 / 拖拽文件到此上传
+                                <UploadOutlined /> {intl.formatMessage({ id: 'pages.deliveryExec.uploadHint' })}
                               </Typography.Text>
                             </Upload.Dragger>
                           </div>
@@ -864,7 +874,7 @@ const DeliveryExec: React.FC = () => {
               })()}
             </div>
 
-            <Typography.Title level={5} style={{ marginTop: 24 }}>日报</Typography.Title>
+            <Typography.Title level={5} style={{ marginTop: 24 }}>{intl.formatMessage({ id: 'pages.deliveryExec.dailyReport' })}</Typography.Title>
             <DailyReports
               taskId={detail.data.id}
               reports={parseList(detail.data.daily_reports)}
@@ -882,21 +892,21 @@ const DeliveryExec: React.FC = () => {
       <Modal
         title={
           <span>
-            <DollarOutlined /> 登记交付成本{detail?.data ? ` - ${detail.data.service_name}` : ''}
+            <DollarOutlined /> {intl.formatMessage({ id: 'pages.deliveryExec.costModalTitle' })}{detail?.data ? ` - ${detail.data.service_name}` : ''}
           </span>
         }
         open={costModalOpen}
         onCancel={() => setCostModalOpen(false)}
         onOk={submitCostsAndComplete}
-        okText="提交成本并完成任务"
+        okText={intl.formatMessage({ id: 'pages.deliveryExec.costModalOk' })}
         width={780}
         destroyOnClose
       >
         <div style={{ color: '#666', marginBottom: 12, fontSize: 13 }}>
-          完成交付前需登记本次交付的外部成本（支付给供应商的金额）。登记后财务将按供应商汇总并统一结算。
+          {intl.formatMessage({ id: 'pages.deliveryExec.costModalDesc' })}
         </div>
         {costLoading ? (
-          <div style={{ color: '#999' }}>加载中…</div>
+          <div style={{ color: '#999' }}>{intl.formatMessage({ id: 'pages.deliveryExec.costLoading' })}</div>
         ) : (
           <>
             <Checkbox
@@ -904,7 +914,7 @@ const DeliveryExec: React.FC = () => {
               onChange={(e) => setNoExternalCost(e.target.checked)}
               style={{ marginBottom: 12 }}
             >
-              本任务无外部成本（自营 / 全内部人力）
+              {intl.formatMessage({ id: 'pages.deliveryExec.noExternalCost' })}
             </Checkbox>
             {!noExternalCost && costVendors.length === 0 ? (
               <div
@@ -920,20 +930,20 @@ const DeliveryExec: React.FC = () => {
                 }}
               >
                 <div style={{ fontWeight: 600, marginBottom: 4 }}>
-                  ⚠️ 无法登记成本 — 该服务未预设任何供应商
+                  {intl.formatMessage({ id: 'pages.deliveryExec.noVendorTitle' })}
                 </div>
                 <div>
-                  请 <strong>联系管理员 / 财务</strong> 先在「服务管理 → 供应商」里为该服务挂上供应商，然后回来继续。
+                  {intl.formatMessage({ id: 'pages.deliveryExec.contactAdminPrefix' })}<strong>{intl.formatMessage({ id: 'pages.deliveryExec.contactAdminBold' })}</strong>{intl.formatMessage({ id: 'pages.deliveryExec.contactAdminSuffix' })}
                 </div>
                 <div style={{ marginTop: 6, color: '#595959' }}>
-                  如本任务确实无外部成本（内部自营 / 全员工人力），请在上方勾选「本任务无外部成本」后提交。
+                  {intl.formatMessage({ id: 'pages.deliveryExec.noVendorHint' })}
                 </div>
               </div>
             ) : null}
             {!noExternalCost && costVendors.length > 0 && (
               <>
                 <div style={{ fontWeight: 500, marginBottom: 8 }}>
-                  成本明细（可多条）
+                  {intl.formatMessage({ id: 'pages.deliveryExec.costDetailTitle' })}
                 </div>
                 {costRows.map((r, idx) => (
                   <div
@@ -952,7 +962,7 @@ const DeliveryExec: React.FC = () => {
                   >
                     <div>
                       <Select
-                        placeholder="选择供应商"
+                        placeholder={intl.formatMessage({ id: 'pages.deliveryExec.selectVendor' })}
                         value={r.vendor_id}
                         style={{ width: '100%' }}
                         onChange={(v) => {
@@ -975,7 +985,7 @@ const DeliveryExec: React.FC = () => {
                         optionFilterProp="label"
                       />
                       <Input
-                        placeholder="备注（选填）"
+                        placeholder={intl.formatMessage({ id: 'pages.deliveryExec.notesOptional' })}
                         value={r.notes}
                         onChange={(e) => updateCostRow(idx, { notes: e.target.value })}
                         style={{ marginTop: 6 }}
@@ -986,7 +996,7 @@ const DeliveryExec: React.FC = () => {
                       min={0}
                       onChange={(v) => updateCostRow(idx, { amount: Number(v) || 0 })}
                       style={{ width: '100%' }}
-                      placeholder="金额"
+                      placeholder={intl.formatMessage({ id: 'pages.deliveryExec.amount' })}
                     />
                     <Select
                       value={r.currency}
@@ -1013,7 +1023,7 @@ const DeliveryExec: React.FC = () => {
                   onClick={addCostRow}
                   style={{ marginTop: 4 }}
                 >
-                  添加成本记录
+                  {intl.formatMessage({ id: 'pages.deliveryExec.addCostRow' })}
                 </Button>
               </>
             )}
@@ -1021,7 +1031,7 @@ const DeliveryExec: React.FC = () => {
             {existingCosts.filter((c: any) => c.status === 'settled').length > 0 && (
               <div style={{ marginTop: 16, fontSize: 12, color: '#888' }}>
                 <Typography.Text type="secondary">
-                  已结算成本（不可修改）：
+                  {intl.formatMessage({ id: 'pages.deliveryExec.settledCosts' })}
                 </Typography.Text>
                 {existingCosts
                   .filter((c: any) => c.status === 'settled')
@@ -1088,24 +1098,25 @@ const DailyReports: React.FC<{
   readOnly?: boolean;
   onChange: () => void;
 }> = ({ taskId, reports, currentUserId, readOnly, onChange }) => {
+  const intl = useIntl();
   const [content, setContent] = useState('');
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [saving, setSaving] = useState(false);
 
   const submit = async () => {
     if (!content.trim()) {
-      message.warning('请填写日报内容');
+      message.warning(intl.formatMessage({ id: 'pages.deliveryExec.reportContentRequired' }));
       return;
     }
     setSaving(true);
     try {
       const res: any = await submitDailyReport({ id: taskId, report_date: date, content: content.trim() });
       if (res.success) {
-        message.success('日报已提交');
+        message.success(intl.formatMessage({ id: 'pages.deliveryExec.reportSubmitted' }));
         setContent('');
         onChange();
       } else {
-        message.error(res.errorMessage || '提交失败');
+        message.error(res.errorMessage || intl.formatMessage({ id: 'pages.deliveryExec.submitFailed' }));
       }
     } finally {
       setSaving(false);
@@ -1115,10 +1126,10 @@ const DailyReports: React.FC<{
   const remove = async (rid: string) => {
     const res: any = await deleteDailyReport({ id: taskId, report_id: rid });
     if (res.success) {
-      message.success('已删除');
+      message.success(intl.formatMessage({ id: 'pages.deliveryExec.deletedMsg' }));
       onChange();
     } else {
-      message.error(res.errorMessage || '删除失败');
+      message.error(res.errorMessage || intl.formatMessage({ id: 'pages.deliveryExec.deleteFailedMsg' }));
     }
   };
 
@@ -1129,7 +1140,7 @@ const DailyReports: React.FC<{
       {!readOnly ? (
         <div style={{ padding: 12, background: '#fafafa', borderRadius: 4, marginBottom: 12 }}>
           <Space style={{ marginBottom: 8 }}>
-            <span style={{ fontSize: 13, color: '#666' }}>日期:</span>
+            <span style={{ fontSize: 13, color: '#666' }}>{intl.formatMessage({ id: 'pages.deliveryExec.dateLabel' })}</span>
             <Input
               type="date"
               value={date}
@@ -1142,18 +1153,18 @@ const DailyReports: React.FC<{
             rows={3}
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            placeholder="今日进展、遇到的问题、明日计划..."
+            placeholder={intl.formatMessage({ id: 'pages.deliveryExec.reportPlaceholder' })}
           />
           <div style={{ marginTop: 8, textAlign: 'right' }}>
             <Button type="primary" size="small" loading={saving} onClick={submit}>
-              提交日报
+              {intl.formatMessage({ id: 'pages.deliveryExec.submitReport' })}
             </Button>
           </div>
         </div>
       ) : null}
 
       {sorted.length === 0 ? (
-        <Empty description="暂无日报" />
+        <Empty description={intl.formatMessage({ id: 'pages.deliveryExec.noReports' })} />
       ) : (
         <List
           size="small"
@@ -1165,7 +1176,7 @@ const DailyReports: React.FC<{
                   ? [
                       <Popconfirm
                         key="del"
-                        title="删除这条日报?"
+                        title={intl.formatMessage({ id: 'pages.deliveryExec.confirmDeleteReport' })}
                         onConfirm={() => remove(r.id)}
                       >
                         <a style={{ color: '#ff4d4f' }}>
