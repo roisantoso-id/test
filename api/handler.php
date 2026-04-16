@@ -4210,8 +4210,8 @@ function isOpportunityFullyClosed($pdo, $oppId) {
         $tp->execute([$oppId]);
         if ((int)$tp->fetchColumn() > 0) return false;
 
-        // task_costs 中不能有 pending
-        $cp = $pdo->prepare("SELECT COUNT(*) FROM task_costs WHERE opportunity_id=? AND status='pending'");
+        // task_costs 中不能有 pending（但 0 元/无供应商的自营占位记录视为无需结算，不阻塞结清）
+        $cp = $pdo->prepare("SELECT COUNT(*) FROM task_costs WHERE opportunity_id=? AND status='pending' AND amount>0 AND vendor_id>0");
         $cp->execute([$oppId]);
         if ((int)$cp->fetchColumn() > 0) return false;
     } catch (PDOException $e) { return false; }
