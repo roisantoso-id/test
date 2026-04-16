@@ -24,48 +24,38 @@ import React, { useRef, useState, useCallback, useEffect } from 'react';
 const { Dragger } = Upload;
 const { Text } = Typography;
 
-const statusOptions = [
-  { label: '开发中', value: 'developing', color: 'processing' },
-  { label: '交付中', value: 'delivering', color: 'warning' },
-  { label: '待收尾款', value: 'pending_payment', color: 'orange' },
-  { label: '已完结', value: 'completed', color: 'success' },
-];
-
-const stageLabels: Record<string, string> = {
-  quotation: '报价表',
-  contract: '签约',
-  invoice: '收款',
-  payment: '付款凭证',
-  documents: '确认办理资料',
-  completed: '已完成',
-};
-
-const paymentMethodLabels: Record<string, string> = {
-  rmb_public: '人民币对公',
-  rmb_private: '人民币对私',
-  rmb_public_qr: '人民币对公二维码',
-  rmb_private_qr: '人民币对私二维码',
-  idr_public: '印尼盾对公',
-  idr_private: '印尼盾对私',
-  idr_qr: '印尼盾二维码',
-};
-
-// Tax config per payment method
-const taxConfigs: Record<string, { label: string; rate: number; type: string; formula?: string }[]> = {
-  rmb_public: [{ label: '增值税 1% (客户承担)', rate: 0.01, type: 'rmb_1pct', formula: 'customer_rmb' }],
-  rmb_private: [{ label: '0 税率', rate: 0, type: 'none' }],
-  rmb_public_qr: [{ label: '增值税 1% (客户承担)', rate: 0.01, type: 'rmb_1pct', formula: 'customer_rmb' }],
-  rmb_private_qr: [{ label: '0 税率', rate: 0, type: 'none' }],
+// Tax config per payment method (labels resolved in component via i18n)
+const taxConfigs: Record<string, { labelKey: string; rate: number; type: string; formula?: string }[]> = {
+  rmb_public: [{ labelKey: 'pages.opportunities.invoice.tax.rmb1pctCustomer', rate: 0.01, type: 'rmb_1pct', formula: 'customer_rmb' }],
+  rmb_private: [{ labelKey: 'pages.opportunities.invoice.tax.zero', rate: 0, type: 'none' }],
+  rmb_public_qr: [{ labelKey: 'pages.opportunities.invoice.tax.rmb1pctCustomer', rate: 0.01, type: 'rmb_1pct', formula: 'customer_rmb' }],
+  rmb_private_qr: [{ labelKey: 'pages.opportunities.invoice.tax.zero', rate: 0, type: 'none' }],
   idr_public: [
-    { label: '客户承担税费 (报价/0.98×0.02)', rate: 0, type: 'idr_customer_tax', formula: 'customer' },
-    { label: '斑兔承担税费 2%', rate: 0.02, type: 'idr_company_tax' },
+    { labelKey: 'pages.opportunities.invoice.tax.idrCustomerOpt', rate: 0, type: 'idr_customer_tax', formula: 'customer' },
+    { labelKey: 'pages.opportunities.invoice.tax.idrCompanyOpt', rate: 0.02, type: 'idr_company_tax' },
   ],
-  idr_private: [{ label: '0 税率', rate: 0, type: 'none' }],
-  idr_qr: [{ label: '0 税率', rate: 0, type: 'none' }],
+  idr_private: [{ labelKey: 'pages.opportunities.invoice.tax.zero', rate: 0, type: 'none' }],
+  idr_qr: [{ labelKey: 'pages.opportunities.invoice.tax.zero', rate: 0, type: 'none' }],
 };
 
 const Opportunities: React.FC = () => {
   const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
+  const statusOptions = [
+    { label: t('pages.opportunities.status.developing'), value: 'developing', color: 'processing' },
+    { label: t('pages.opportunities.status.delivering'), value: 'delivering', color: 'warning' },
+    { label: t('pages.opportunities.status.pendingPayment'), value: 'pending_payment', color: 'orange' },
+    { label: t('pages.opportunities.status.completed'), value: 'completed', color: 'success' },
+  ];
+  const paymentMethodLabels: Record<string, string> = {
+    rmb_public: t('pages.opportunities.invoice.method.rmbPublic'),
+    rmb_private: t('pages.opportunities.invoice.method.rmbPrivate'),
+    rmb_public_qr: t('pages.opportunities.invoice.method.rmbPublicQr'),
+    rmb_private_qr: t('pages.opportunities.invoice.method.rmbPrivateQr'),
+    idr_public: t('pages.opportunities.invoice.method.idrPublic'),
+    idr_private: t('pages.opportunities.invoice.method.idrPrivate'),
+    idr_qr: t('pages.opportunities.invoice.method.idrQr'),
+  };
   const { initialState } = useModel('@@initialState');
   const currentUser = initialState?.currentUser;
   const actionRef = useRef<ActionType>();
@@ -104,10 +94,10 @@ const Opportunities: React.FC = () => {
     });
     if (res.success) {
       setFollowupInput('');
-      message.success('已添加跟进');
+      message.success(t('pages.opportunities.msg.followupAdded'));
       loadFollowups(detailOpp.id);
     } else {
-      message.error(res.errorMessage || '添加失败');
+      message.error(res.errorMessage || t('pages.opportunities.msg.addFail'));
     }
   };
   const handleDeleteFollowup = async (id: number) => {
@@ -115,7 +105,7 @@ const Opportunities: React.FC = () => {
     if (res.success) {
       if (detailOpp) loadFollowups(detailOpp.id);
     } else {
-      message.error(res.errorMessage || '删除失败');
+      message.error(res.errorMessage || t('pages.opportunities.msg.deleteFail'));
     }
   };
 
@@ -162,7 +152,7 @@ const Opportunities: React.FC = () => {
     const start = ta.selectionStart;
     const end = ta.selectionEnd;
     if (start === end) {
-      message.info('请先选中要标红的文字');
+      message.info(t('pages.opportunities.msg.selectRedFirst'));
       return;
     }
     const before = notesEditText.slice(0, start);
@@ -373,7 +363,7 @@ const Opportunities: React.FC = () => {
         discount_type: discountType,
         discount_value: discountValue,
       } as any);
-      message.success('保存成功');
+      message.success(t('pages.opportunities.msg.saveSuccess'));
       actionRef.current?.reload();
     } finally {
       setSaving(false);
@@ -382,12 +372,12 @@ const Opportunities: React.FC = () => {
 
   const quotationColumns = [
     {
-      title: '序号',
+      title: t('pages.opportunities.quot.col.no'),
       width: 50,
       render: (_: any, __: any, index: number) => index + 1,
     },
     {
-      title: '服务内容',
+      title: t('pages.opportunities.quot.col.service'),
       dataIndex: 'service_name',
       width: 320,
       render: (_: any, __: any, index: number) => {
@@ -397,8 +387,8 @@ const Opportunities: React.FC = () => {
         // Build cascader tree: category -> subcategory -> product
         const catMap = new Map<string, Map<string, API.Product[]>>();
         for (const p of products) {
-          const cat = p.category || '其他';
-          const sub = (p as any).subcategory || p.type || '默认';
+          const cat = p.category || t('pages.opportunities.quot.cat.other');
+          const sub = (p as any).subcategory || p.type || t('pages.opportunities.quot.subcat.default');
           if (!catMap.has(cat)) catMap.set(cat, new Map());
           const subMap = catMap.get(cat)!;
           if (!subMap.has(sub)) subMap.set(sub, []);
@@ -419,8 +409,8 @@ const Opportunities: React.FC = () => {
 
         const currentValue = currentProduct
           ? [
-              currentProduct.category || '其他',
-              (currentProduct as any).subcategory || currentProduct.type || '默认',
+              currentProduct.category || t('pages.opportunities.quot.cat.other'),
+              (currentProduct as any).subcategory || currentProduct.type || t('pages.opportunities.quot.subcat.default'),
               currentProduct.id,
             ]
           : undefined;
@@ -430,7 +420,7 @@ const Opportunities: React.FC = () => {
             style={{ width: '100%' }}
             value={currentValue as any}
             options={options}
-            placeholder="选择：分类 / 子类 / 服务项目"
+            placeholder={t('pages.opportunities.quot.cascader.placeholder')}
             showSearch={{
               filter: (input, path) =>
                 path.some((o) => String(o.label).toLowerCase().includes(input.toLowerCase())),
@@ -454,7 +444,7 @@ const Opportunities: React.FC = () => {
       },
     },
     {
-      title: '办理时效',
+      title: t('pages.opportunities.quot.col.duration'),
       dataIndex: 'duration',
       width: 140,
       render: (_: any, __: any, index: number) => {
@@ -467,8 +457,8 @@ const Opportunities: React.FC = () => {
         if (direct && channel && direct !== channel) {
           return (
             <div style={{ fontSize: 12, lineHeight: 1.4 }}>
-              <div>直客: {direct}</div>
-              <div style={{ color: '#888' }}>渠道: {channel}</div>
+              <div>{t('pages.opportunities.quot.duration.direct')}: {direct}</div>
+              <div style={{ color: '#888' }}>{t('pages.opportunities.quot.duration.channel')}: {channel}</div>
             </div>
           );
         }
@@ -476,7 +466,7 @@ const Opportunities: React.FC = () => {
       },
     },
     {
-      title: '数量',
+      title: t('pages.opportunities.quot.col.qty'),
       dataIndex: 'quantity',
       width: 80,
       render: (_: any, __: any, index: number) => (
@@ -489,7 +479,7 @@ const Opportunities: React.FC = () => {
       ),
     },
     {
-      title: `单价(${quotationCurrency})`,
+      title: t('pages.opportunities.quot.col.unitPrice', { ccy: quotationCurrency }),
       dataIndex: 'unit_price',
       width: 120,
       render: (_: any, __: any, index: number) => (
@@ -503,7 +493,7 @@ const Opportunities: React.FC = () => {
       ),
     },
     {
-      title: `小计(${quotationCurrency})`,
+      title: t('pages.opportunities.quot.col.subtotal', { ccy: quotationCurrency }),
       dataIndex: 'amount',
       width: 100,
       render: (_: any, __: any, index: number) => (
@@ -511,7 +501,7 @@ const Opportunities: React.FC = () => {
       ),
     },
     {
-      title: '备注',
+      title: t('pages.opportunities.quot.col.notes'),
       dataIndex: 'notes',
       width: 80,
       render: (_: any, __: any, index: number) => {
@@ -529,7 +519,7 @@ const Opportunities: React.FC = () => {
               setNotesEditText(raw);
             }}
           >
-            {has ? '查看备注' : '添加备注'}
+            {has ? t('pages.opportunities.quot.notes.view') : t('pages.opportunities.quot.notes.add')}
           </Button>
         );
       },
@@ -538,7 +528,7 @@ const Opportunities: React.FC = () => {
       title: '',
       width: 40,
       render: (_: any, __: any, index: number) => (
-        <Popconfirm title="确认删除?" onConfirm={() => handleRemoveItem(index)}>
+        <Popconfirm title={t('pages.opportunities.quot.confirmDelete')} onConfirm={() => handleRemoveItem(index)}>
           <Button type="text" danger icon={<DeleteOutlined />} size="small" />
         </Popconfirm>
       ),
@@ -558,10 +548,10 @@ const Opportunities: React.FC = () => {
     },
     onChange(info: any) {
       if (info.file.status === 'done') {
-        message.success(`${info.file.name} 上传成功`);
+        message.success(`${info.file.name} ${t('pages.opportunities.msg.uploadSuccess')}`);
         loadTabData(fileType === 'contract' ? 'contract' : 'payment');
       } else if (info.file.status === 'error') {
-        message.error(`${info.file.name} 上传失败`);
+        message.error(`${info.file.name} ${t('pages.opportunities.msg.uploadFail')}`);
       }
     },
     showUploadList: false,
@@ -608,7 +598,7 @@ const Opportunities: React.FC = () => {
         exchange_rate: exchangeRate || 0,
         quotation_currency: quotationCurrency,
       });
-      message.success('收据已创建');
+      message.success(t('pages.opportunities.msg.receiptCreated'));
       // 保留付款方式、税率、比例、收款账户等选项，不重置表单
       loadTabData('invoice');
     } catch (e) {
@@ -620,9 +610,9 @@ const Opportunities: React.FC = () => {
 
   // ==================== Columns ====================
   const columns: ProColumns<API.Opportunity>[] = [
-    { title: '商机编号', dataIndex: 'id', width: 80, search: false, fixed: 'left' },
+    { title: t('pages.opportunities.col.id'), dataIndex: 'id', width: 80, search: false, fixed: 'left' },
     {
-      title: '商机名称',
+      title: t('pages.opportunities.col.name'),
       dataIndex: 'name',
       width: 220,
       ellipsis: { showTitle: true },
@@ -634,7 +624,7 @@ const Opportunities: React.FC = () => {
       ),
     },
     {
-      title: '客户',
+      title: t('pages.opportunities.col.customer'),
       dataIndex: 'customer_name',
       width: 150,
       ellipsis: { showTitle: true },
@@ -645,7 +635,7 @@ const Opportunities: React.FC = () => {
       ),
     },
     {
-      title: '客户群',
+      title: t('pages.opportunities.col.customerGroup'),
       dataIndex: 'customer_group_name',
       width: 220,
       ellipsis: { showTitle: true },
@@ -660,7 +650,7 @@ const Opportunities: React.FC = () => {
         ),
     },
     {
-      title: '状态',
+      title: t('pages.opportunities.col.status'),
       dataIndex: 'status',
       width: 100,
       render: (_, record) => {
@@ -669,16 +659,16 @@ const Opportunities: React.FC = () => {
       },
       valueEnum: Object.fromEntries(statusOptions.map((o) => [o.value, { text: o.label }])),
     },
-    { title: '负责人', dataIndex: 'owner', width: 100 },
+    { title: t('pages.opportunities.col.owner'), dataIndex: 'owner', width: 100 },
     {
-      title: '创建时间',
+      title: t('pages.opportunities.col.createdAt'),
       dataIndex: 'created_at',
       valueType: 'dateTime',
       width: 170,
       search: false,
     },
     {
-      title: '自动流转',
+      title: t('pages.opportunities.col.autoRecycle'),
       dataIndex: 'status_changed_at',
       width: 120,
       search: false,
@@ -692,17 +682,17 @@ const Opportunities: React.FC = () => {
         const now = new Date();
         const totalMs = recycleDays * 24 * 60 * 60 * 1000;
         const diffMs = totalMs - (now.getTime() - changedAt.getTime());
-        if (diffMs <= 0) return <Tag color="red">即将流转</Tag>;
+        if (diffMs <= 0) return <Tag color="red">{t('pages.opportunities.recycle.aboutToRecycle')}</Tag>;
         const daysLeft = Math.ceil(diffMs / (24 * 60 * 60 * 1000));
         const hoursLeft = Math.ceil(diffMs / (60 * 60 * 1000));
         if (daysLeft <= 2) {
-          return <Tag color="orange" icon={<ClockCircleOutlined />}>{hoursLeft < 24 ? `${hoursLeft}h` : `${daysLeft}天`}</Tag>;
+          return <Tag color="orange" icon={<ClockCircleOutlined />}>{hoursLeft < 24 ? t('pages.opportunities.recycle.hours', { n: hoursLeft }) : t('pages.opportunities.recycle.days', { n: daysLeft })}</Tag>;
         }
-        return <Tag color="blue">{daysLeft}天</Tag>;
+        return <Tag color="blue">{t('pages.opportunities.recycle.days', { n: daysLeft })}</Tag>;
       },
     },
     {
-      title: '操作',
+      title: t('pages.opportunities.col.actions'),
       valueType: 'option',
       width: 220,
       fixed: 'right',
@@ -715,30 +705,30 @@ const Opportunities: React.FC = () => {
               try {
                 const res = await claimOpportunity(record.id);
                 if (res && res.success === false) {
-                  message.error(res.errorMessage || '认领失败');
+                  message.error(res.errorMessage || t('pages.opportunities.msg.claimFail'));
                   return;
                 }
-                message.success('认领成功');
+                message.success(t('pages.opportunities.msg.claimSuccess'));
                 actionRef.current?.reload();
               } catch (err: any) {
-                message.error(err?.response?.data?.errorMessage || err?.message || '认领失败');
+                message.error(err?.response?.data?.errorMessage || err?.message || t('pages.opportunities.msg.claimFail'));
               }
-            }}><UserAddOutlined /> 认领</a>
+            }}><UserAddOutlined /> {t('pages.opportunities.action.claim')}</a>
           )}
           {isDeveloping && poolTab === 'private' && (
             <a onClick={() => {
               setTransferOppId(record.id);
               setTransferTarget('');
               setTransferModalOpen(true);
-            }}><SwapOutlined /> 转移</a>
+            }}><SwapOutlined /> {t('pages.opportunities.action.transfer')}</a>
           )}
           <a onClick={async () => {
             const res = await getTransferLogs(record.id);
             const logs = res.data || [];
             Modal.info({
-              title: '流转记录',
+              title: t('pages.opportunities.transferLog.title'),
               width: 600,
-              content: logs.length === 0 ? <div style={{ padding: 16, color: '#999' }}>暂无流转记录</div> : (
+              content: logs.length === 0 ? <div style={{ padding: 16, color: '#999' }}>{t('pages.opportunities.transferLog.empty')}</div> : (
                 <List
                   size="small"
                   dataSource={logs}
@@ -747,11 +737,11 @@ const Opportunities: React.FC = () => {
                     <List.Item>
                       <div>
                         <Tag color={log.action === 'claim' ? 'green' : log.action === 'release' ? 'orange' : log.action === 'auto_recycle' ? 'red' : 'blue'}>
-                          {log.action === 'claim' ? '认领' : log.action === 'release' ? '退回公海' : log.action === 'auto_recycle' ? '⏰ 自动流转' : '转移'}
+                          {log.action === 'claim' ? t('pages.opportunities.transferLog.action.claim') : log.action === 'release' ? t('pages.opportunities.transferLog.action.release') : log.action === 'auto_recycle' ? t('pages.opportunities.transferLog.action.autoRecycle') : t('pages.opportunities.transferLog.action.transfer')}
                         </Tag>
                         <span>{log.notes}</span>
                         <span style={{ color: '#999', marginLeft: 8, fontSize: 12 }}>
-                          操作人: {log.operator} | {log.created_at}
+                          {t('pages.opportunities.transferLog.operator')}: {log.operator} | {log.created_at}
                         </span>
                       </div>
                     </List.Item>
@@ -759,9 +749,9 @@ const Opportunities: React.FC = () => {
                 />
               ),
             });
-          }}>流转记录</a>
-          <a onClick={() => { setCurrentRow(record); setModalOpen(true); }}>编辑</a>
-          <a onClick={() => openDetail(record)}>详情</a>
+          }}>{t('pages.opportunities.action.transferLog')}</a>
+          <a onClick={() => { setCurrentRow(record); setModalOpen(true); }}>{t('pages.opportunities.action.edit')}</a>
+          <a onClick={() => openDetail(record)}>{t('pages.opportunities.action.detail')}</a>
         </Space>
         );
       },
@@ -772,7 +762,7 @@ const Opportunities: React.FC = () => {
   return (
     <>
       <ProTable<API.Opportunity>
-        headerTitle="商机管理"
+        headerTitle={t('pages.opportunities.headerTitle')}
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
@@ -789,8 +779,8 @@ const Opportunities: React.FC = () => {
             type: 'tab',
             activeKey: poolTab,
             items: [
-              { key: 'private', label: <span><LockOutlined /> 私海</span> },
-              { key: 'public', label: <span><GlobalOutlined /> 公海</span> },
+              { key: 'private', label: <span><LockOutlined /> {t('pages.opportunities.tab.private')}</span> },
+              { key: 'public', label: <span><GlobalOutlined /> {t('pages.opportunities.tab.public')}</span> },
             ],
             onChange: (key) => { setPoolTab(key as string); },
           },
@@ -798,14 +788,14 @@ const Opportunities: React.FC = () => {
         toolBarRender={() => [
           <Button key="add" type="primary" icon={<PlusOutlined />}
             onClick={() => { setCurrentRow(undefined); setModalOpen(true); }}>
-            新增
+            {t('pages.opportunities.action.add')}
           </Button>,
         ]}
       />
 
       {/* Create/Edit Modal */}
       <ModalForm
-        title={currentRow ? '编辑商机' : '新增商机'}
+        title={currentRow ? t('pages.opportunities.modal.editTitle') : t('pages.opportunities.modal.addTitle')}
         open={modalOpen}
         onOpenChange={setModalOpen}
         initialValues={currentRow}
@@ -815,16 +805,16 @@ const Opportunities: React.FC = () => {
         colProps={{ span: 12 }}
         onFinish={async (values) => {
           await saveOpportunity({ ...values, id: currentRow?.id });
-          message.success('保存成功');
+          message.success(t('pages.opportunities.msg.saveSuccess'));
           setModalOpen(false);
           actionRef.current?.reload();
           return true;
         }}
       >
-        <ProFormText name="name" label="商机名称" rules={[{ required: true }]} />
+        <ProFormText name="name" label={t('pages.opportunities.form.name')} rules={[{ required: true }]} />
         <ProFormSelect
           name="customer_id"
-          label="客户"
+          label={t('pages.opportunities.form.customer')}
           showSearch
           request={async () => {
             const res = await getCustomers({ pageSize: 999 });
@@ -834,8 +824,8 @@ const Opportunities: React.FC = () => {
             }));
           }}
         />
-        <ProFormText name="contact_person" label="联系人" />
-        <ProFormTextArea colProps={{ span: 24 }} name="requirement" label="需求描述" />
+        <ProFormText name="contact_person" label={t('pages.opportunities.form.contactPerson')} />
+        <ProFormTextArea colProps={{ span: 24 }} name="requirement" label={t('pages.opportunities.form.requirement')} />
         {/* 状态 / 负责人 不在表单中手动编辑：
             - 状态由「确认开始交付执行」按钮等业务动作驱动
             - 负责人由 认领 / 转移 / 创建时自动取当前用户 管理 */}
@@ -843,17 +833,17 @@ const Opportunities: React.FC = () => {
 
       {/* Transfer Modal */}
       <Modal
-        title="转移商机"
+        title={t('pages.opportunities.transfer.title')}
         open={transferModalOpen}
         onCancel={() => setTransferModalOpen(false)}
         onOk={async () => {
           if (transferTarget === '__public__') {
             await transferOpportunity({ id: transferOppId, to_pool: 'public' });
-            message.success('已退回公海');
+            message.success(t('pages.opportunities.msg.returnedToPublic'));
           } else {
-            if (!transferTarget) { message.warning('请选择转移目标'); return; }
+            if (!transferTarget) { message.warning(t('pages.opportunities.msg.selectTransferTarget')); return; }
             await transferOpportunity({ id: transferOppId, new_owner: transferTarget });
-            message.success('转移成功');
+            message.success(t('pages.opportunities.msg.transferSuccess'));
           }
           setTransferModalOpen(false);
           actionRef.current?.reload();
@@ -861,19 +851,19 @@ const Opportunities: React.FC = () => {
       >
         <Select
           style={{ width: '100%', marginTop: 16 }}
-          placeholder="选择转移目标或退回公海"
+          placeholder={t('pages.opportunities.transfer.placeholder')}
           value={transferTarget || undefined}
           onChange={(v) => setTransferTarget(v)}
           options={[
-            { label: '🌐 退回公海', value: '__public__' },
-            ...salesUsers.map((u) => ({ label: `${u.name} (${u.role === 'admin' ? '管理员' : u.role === 'sales_manager' ? '销售经理' : '销售'})`, value: u.name })),
+            { label: `🌐 ${t('pages.opportunities.transfer.returnPublic')}`, value: '__public__' },
+            ...salesUsers.map((u) => ({ label: `${u.name} (${u.role === 'admin' ? t('pages.opportunities.transfer.role.admin') : u.role === 'sales_manager' ? t('pages.opportunities.transfer.role.salesManager') : t('pages.opportunities.transfer.role.sales')})`, value: u.name })),
           ]}
         />
       </Modal>
 
       {/* Detail Drawer with Stage Tabs */}
       <Drawer
-        title={detailOpp ? `商机详情 - ${detailOpp.name}` : '商机详情'}
+        title={detailOpp ? t('pages.opportunities.detail.titleWithName', { name: detailOpp.name }) : t('pages.opportunities.detail.title')}
         width="70vw"
         open={detailOpen}
         onClose={() => { setDetailOpen(false); setDetailOpp(undefined); }}
@@ -887,13 +877,13 @@ const Opportunities: React.FC = () => {
             title={
               <span>
                 <EditOutlined style={{ marginRight: 6 }} />
-                跟进记录 <Text type="secondary" style={{ fontSize: 12 }}>（{followups.length}）</Text>
+                {t('pages.opportunities.followup.title')} <Text type="secondary" style={{ fontSize: 12 }}>{t('pages.opportunities.followup.count', { n: followups.length })}</Text>
               </span>
             }
             extra={
               followups.length > 3 ? (
                 <a onClick={() => setFollowupsExpanded((s) => !s)}>
-                  {followupsExpanded ? '收起' : `查看全部 (${followups.length})`}
+                  {followupsExpanded ? t('pages.opportunities.followup.collapse') : t('pages.opportunities.followup.viewAll', { n: followups.length })}
                 </a>
               ) : null
             }
@@ -902,7 +892,7 @@ const Opportunities: React.FC = () => {
               <Input.TextArea
                 rows={2}
                 value={followupInput}
-                placeholder="记录一次沟通 / 电话 / 会议 / 微信沟通..."
+                placeholder={t('pages.opportunities.followup.placeholder')}
                 onChange={(e) => setFollowupInput(e.target.value)}
               />
               <Button
@@ -910,17 +900,17 @@ const Opportunities: React.FC = () => {
                 onClick={handleAddFollowup}
                 disabled={!followupInput.trim()}
               >
-                添加
+                {t('pages.opportunities.followup.add')}
               </Button>
             </div>
             {followups.length === 0 ? (
               <Text type="secondary" style={{ fontSize: 12 }}>
-                暂无跟进记录。提示：超过
+                {t('pages.opportunities.followup.empty.prefix')}
                 <Text strong>
                   {' '}
-                  N 天无跟进
+                  {t('pages.opportunities.followup.empty.bold')}
                 </Text>{' '}
-                的私海商机将被系统自动退回公海。
+                {t('pages.opportunities.followup.empty.suffix')}
               </Text>
             ) : (
               <div>
@@ -948,7 +938,7 @@ const Opportunities: React.FC = () => {
                         {f.author_name || '-'} · {f.created_at}
                       </span>
                       <Popconfirm
-                        title="删除该跟进记录？"
+                        title={t('pages.opportunities.followup.confirmDelete')}
                         onConfirm={() => handleDeleteFollowup(f.id)}
                       >
                         <a style={{ color: '#ff4d4f', fontSize: 12 }}>
@@ -971,32 +961,32 @@ const Opportunities: React.FC = () => {
             style={{ marginBottom: 24 }}
             size="small"
             items={[
-              { title: '报价表' },
-              { title: '签约' },
-              { title: '收款' },
-              { title: '付款凭证' },
-              { title: '办理资料' },
+              { title: t('pages.opportunities.step.quotation') },
+              { title: t('pages.opportunities.step.contract') },
+              { title: t('pages.opportunities.step.invoice') },
+              { title: t('pages.opportunities.step.payment') },
+              { title: t('pages.opportunities.step.documents') },
             ]}
           />
           {activeTab === 'quotation' && (
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
                     <Space>
-                      <Text strong style={{ fontSize: 16 }}>斑兔企服 服务报价表</Text>
+                      <Text strong style={{ fontSize: 16 }}>{t('pages.opportunities.quot.title')}</Text>
                       <Select
                         value={quotationCurrency}
                         onChange={(v) => handleCurrencyChange(v)}
                         style={{ width: 120 }}
                         options={[
-                          { label: '人民币 CNY', value: 'CNY' },
-                          { label: '印尼盾 IDR', value: 'IDR' },
+                          { label: t('pages.opportunities.quot.currency.cny'), value: 'CNY' },
+                          { label: t('pages.opportunities.quot.currency.idr'), value: 'IDR' },
                         ]}
                       />
                     </Space>
                     <Space>
-                      <Button type="primary" loading={saving} onClick={handleSaveQuotation}>保存报价</Button>
+                      <Button type="primary" loading={saving} onClick={handleSaveQuotation}>{t('pages.opportunities.quot.save')}</Button>
                       {quotationItems.length > 0 && (
-                        <Button onClick={() => setPreviewOpen(true)} icon={<FileTextOutlined />}>预览报价单</Button>
+                        <Button onClick={() => setPreviewOpen(true)} icon={<FileTextOutlined />}>{t('pages.opportunities.quot.previewBtn')}</Button>
                       )}
                     </Space>
                   </div>
@@ -1013,20 +1003,20 @@ const Opportunities: React.FC = () => {
                       return (
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
                         <Button type="dashed" icon={<PlusOutlined />} onClick={handleAddItem}>
-                          添加服务项目
+                          {t('pages.opportunities.quot.addService')}
                         </Button>
                         <div style={{ textAlign: 'right', minWidth: 320 }}>
                           <div style={{ marginBottom: 6 }}>
-                            <Text type="secondary" style={{ marginRight: 8 }}>折扣:</Text>
+                            <Text type="secondary" style={{ marginRight: 8 }}>{t('pages.opportunities.quot.discount')}</Text>
                             <Select
                               size="small"
                               style={{ width: 100 }}
                               value={discountType}
                               onChange={(v) => { setDiscountType(v); if (!v) setDiscountValue(0); }}
                               options={[
-                                { label: '不设置', value: '' },
-                                { label: '打折(%)', value: 'percent' },
-                                { label: '价格优惠', value: 'amount' },
+                                { label: t('pages.opportunities.quot.discount.none'), value: '' },
+                                { label: t('pages.opportunities.quot.discount.percent'), value: 'percent' },
+                                { label: t('pages.opportunities.quot.discount.amount'), value: 'amount' },
                               ]}
                             />
                             {discountType && (
@@ -1038,22 +1028,22 @@ const Opportunities: React.FC = () => {
                                 value={discountValue}
                                 onChange={(v) => setDiscountValue(Number(v || 0))}
                                 addonAfter={discountType === 'percent' ? '%' : cs}
-                                placeholder={discountType === 'percent' ? '折扣百分比' : '优惠金额'}
+                                placeholder={discountType === 'percent' ? t('pages.opportunities.quot.discount.percentPlaceholder') : t('pages.opportunities.quot.discount.amountPlaceholder')}
                               />
                             )}
                           </div>
                           <div>
-                            <Text style={{ fontSize: 14 }}>小计: </Text>
+                            <Text style={{ fontSize: 14 }}>{t('pages.opportunities.quot.subtotal')} </Text>
                             <Text style={{ fontSize: 14 }}>{cs} {subtotalAmount.toLocaleString()}</Text>
                           </div>
                           {discountAmount > 0 && (
                             <div>
-                              <Text type="danger" style={{ fontSize: 14 }}>优惠: </Text>
+                              <Text type="danger" style={{ fontSize: 14 }}>{t('pages.opportunities.quot.discountLabel')} </Text>
                               <Text type="danger" style={{ fontSize: 14 }}>-{cs} {discountAmount.toLocaleString()}</Text>
                             </div>
                           )}
                           <div style={{ marginTop: 4 }}>
-                            <Text style={{ fontSize: 16 }}>{discountAmount > 0 ? '优惠价' : '合计'}: </Text>
+                            <Text style={{ fontSize: 16 }}>{discountAmount > 0 ? t('pages.opportunities.quot.discountPriceLabel') : t('pages.opportunities.quot.totalLabel')}: </Text>
                             <Text strong style={{ fontSize: 18, color: '#1677ff' }}>
                               {cs} {totalAmount.toLocaleString()}
                             </Text>
@@ -1067,24 +1057,24 @@ const Opportunities: React.FC = () => {
           )}
           {activeTab === 'contract' && (
                 <div>
-                  <Card title="合同文件" style={{ marginBottom: 16 }}>
+                  <Card title={t('pages.opportunities.contract.cardTitle')} style={{ marginBottom: 16 }}>
                     <Upload {...getUploadProps('contract')}>
-                      <Button icon={<UploadOutlined />}>上传合同文件</Button>
+                      <Button icon={<UploadOutlined />}>{t('pages.opportunities.contract.upload')}</Button>
                     </Upload>
                     <Divider />
                     <List
                       dataSource={contractFiles}
-                      locale={{ emptyText: '暂无合同文件' }}
+                      locale={{ emptyText: t('pages.opportunities.contract.empty') }}
                       renderItem={(file) => (
                         <List.Item
                           actions={[
-                            <a key="preview" onClick={() => handlePreviewFile(file)}><EyeOutlined /> 查看</a>,
-                            <Popconfirm key="del" title="确认删除?" onConfirm={async () => {
+                            <a key="preview" onClick={() => handlePreviewFile(file)}><EyeOutlined /> {t('pages.opportunities.contract.preview')}</a>,
+                            <Popconfirm key="del" title={t('pages.opportunities.quot.confirmDelete')} onConfirm={async () => {
                               await deleteOpportunityFile(file.id);
-                              message.success('已删除');
+                              message.success(t('pages.opportunities.msg.deleteSuccess'));
                               loadTabData('contract');
                             }}>
-                              <a style={{ color: 'red' }}>删除</a>
+                              <a style={{ color: 'red' }}>{t('pages.opportunities.contract.delete')}</a>
                             </Popconfirm>,
                           ]}
                         >
@@ -1095,7 +1085,7 @@ const Opportunities: React.FC = () => {
                                 : <FileTextOutlined style={{ fontSize: 24 }} />
                             }
                             title={<a onClick={() => handlePreviewFile(file)} style={{ cursor: 'pointer' }}>{file.file_name}</a>}
-                            description={`上传时间: ${file.created_at}`}
+                            description={t('pages.opportunities.contract.uploadTime', { time: file.created_at })}
                           />
                         </List.Item>
                       )}
@@ -1106,23 +1096,23 @@ const Opportunities: React.FC = () => {
           {activeTab === 'invoice' && (
                 <div>
                   {quotationItems.length > 0 && (
-                    <Card title="服务内容" style={{ marginBottom: 16 }}>
+                    <Card title={t('pages.opportunities.invoice.serviceCard')} style={{ marginBottom: 16 }}>
                       <Table
                         dataSource={quotationItems}
                         rowKey={(_, i) => `svc-${i}`}
                         pagination={false}
                         size="small"
                         columns={[
-                          { title: '服务名称', dataIndex: 'service_name', ellipsis: true },
-                          { title: '数量', dataIndex: 'quantity', width: 80 },
-                          { title: `单价(${quotationCurrency})`, dataIndex: 'unit_price', width: 120,
+                          { title: t('pages.opportunities.invoice.col.serviceName'), dataIndex: 'service_name', ellipsis: true },
+                          { title: t('pages.opportunities.invoice.col.qty'), dataIndex: 'quantity', width: 80 },
+                          { title: t('pages.opportunities.invoice.col.unitPrice', { ccy: quotationCurrency }), dataIndex: 'unit_price', width: 120,
                             render: (v: number) => v?.toLocaleString() },
-                          { title: `小计(${quotationCurrency})`, dataIndex: 'amount', width: 120,
+                          { title: t('pages.opportunities.invoice.col.subtotal', { ccy: quotationCurrency }), dataIndex: 'amount', width: 120,
                             render: (v: number) => v?.toLocaleString() },
                         ]}
                         summary={() => (
                           <Table.Summary.Row>
-                            <Table.Summary.Cell index={0} colSpan={3} align="right"><strong>合计</strong></Table.Summary.Cell>
+                            <Table.Summary.Cell index={0} colSpan={3} align="right"><strong>{t('pages.opportunities.invoice.totalLabel')}</strong></Table.Summary.Cell>
                             <Table.Summary.Cell index={1}>
                               <strong>{quotationCurrency === 'CNY' ? '¥' : 'Rp'} {totalAmount.toLocaleString()}</strong>
                             </Table.Summary.Cell>
@@ -1143,31 +1133,31 @@ const Opportunities: React.FC = () => {
                     } catch {}
                     const invStatus = (p as any).invoice_status;
                     return (
-                    <Card title="收据信息" style={{ marginBottom: 16 }}>
+                    <Card title={t('pages.opportunities.invoice.receiptCard')} style={{ marginBottom: 16 }}>
                       <div>
                         <div style={{ marginBottom: 8, display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
-                          <a onClick={() => { setReceiptPreviewData(p); setReceiptPreviewOpen(true); }}>预览</a>
+                          <a onClick={() => { setReceiptPreviewData(p); setReceiptPreviewOpen(true); }}>{t('pages.opportunities.invoice.previewBtn')}</a>
                           {p.billing_company && (
                             <a onClick={() => {
                               Modal.info({
-                                title: '开票信息',
+                                title: t('pages.opportunities.invoice.billingInfo'),
                                 width: 500,
                                 content: (
                                   <Descriptions column={1} size="small" style={{ marginTop: 16 }}>
-                                    <Descriptions.Item label="公司抬头">{p.billing_company || '-'}</Descriptions.Item>
-                                    <Descriptions.Item label="税号">{p.billing_tax_number || '-'}</Descriptions.Item>
-                                    <Descriptions.Item label="公司地址">{p.billing_address || '-'}</Descriptions.Item>
-                                    <Descriptions.Item label="公司电话">{p.billing_phone || '-'}</Descriptions.Item>
-                                    <Descriptions.Item label="开户行及账号">{p.billing_bank_info || '-'}</Descriptions.Item>
+                                    <Descriptions.Item label={t('pages.opportunities.invoice.billing.company')}>{p.billing_company || '-'}</Descriptions.Item>
+                                    <Descriptions.Item label={t('pages.opportunities.invoice.billing.taxNumber')}>{p.billing_tax_number || '-'}</Descriptions.Item>
+                                    <Descriptions.Item label={t('pages.opportunities.invoice.billing.address')}>{p.billing_address || '-'}</Descriptions.Item>
+                                    <Descriptions.Item label={t('pages.opportunities.invoice.billing.phone')}>{p.billing_phone || '-'}</Descriptions.Item>
+                                    <Descriptions.Item label={t('pages.opportunities.invoice.billing.bankInfo')}>{p.billing_bank_info || '-'}</Descriptions.Item>
                                   </Descriptions>
                                 ),
                               });
-                            }}>开票信息</a>
+                            }}>{t('pages.opportunities.invoice.billingInfo')}</a>
                           )}
                           {invStatus === 'issued' && invFiles.length > 0 && (
                             <a onClick={() => {
                               Modal.info({
-                                title: '发票凭证',
+                                title: t('pages.opportunities.invoice.invoiceProof'),
                                 width: 720,
                                 icon: null,
                                 content: (
@@ -1188,14 +1178,14 @@ const Opportunities: React.FC = () => {
                                             {isImg ? (
                                               <img src={url} alt={f.file_name} style={{ maxHeight: 180, maxWidth: '100%', objectFit: 'contain' }} />
                                             ) : (
-                                              <Text type="secondary" style={{ padding: 8, textAlign: 'center' }}>非图片文件</Text>
+                                              <Text type="secondary" style={{ padding: 8, textAlign: 'center' }}>{t('pages.opportunities.invoice.notImage')}</Text>
                                             )}
                                           </div>
                                           <div style={{ fontSize: 12 }}>
                                             <div style={{ fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={f.file_name}>
                                               {f.file_name}
                                             </div>
-                                            <a href={url} target="_blank" rel="noreferrer">下载</a>
+                                            <a href={url} target="_blank" rel="noreferrer">{t('pages.opportunities.invoice.download')}</a>
                                           </div>
                                         </div>
                                       );
@@ -1204,125 +1194,126 @@ const Opportunities: React.FC = () => {
                                 ),
                               });
                             }}>
-                              <Tag color="green" style={{ cursor: 'pointer' }}>发票已开（{invFiles.length}）</Tag>
+                              <Tag color="green" style={{ cursor: 'pointer' }}>{t('pages.opportunities.invoice.invoiceIssued', { n: invFiles.length })}</Tag>
                             </a>
                           )}
                           {invStatus === 'pending' && (
-                            <Tag color="orange">发票申请中</Tag>
+                            <Tag color="orange">{t('pages.opportunities.invoice.invoicePending')}</Tag>
                           )}
                         </div>
                         <Descriptions column={3} size="small" style={{ width: '100%' }}>
-                          <Descriptions.Item label="付款比例">
+                          <Descriptions.Item label={t('pages.opportunities.invoice.paymentRatio')}>
                             <Tag color={p.payment_ratio === '100%' ? 'green' : 'blue'}>{p.payment_ratio || '100%'}</Tag>
                           </Descriptions.Item>
-                          <Descriptions.Item label="金额">{pCs} {p.amount?.toLocaleString()}</Descriptions.Item>
-                          <Descriptions.Item label="付款方式">{paymentMethodLabels[p.payment_method]}</Descriptions.Item>
-                          <Descriptions.Item label="税率">
+                          <Descriptions.Item label={t('pages.opportunities.invoice.amount')}>{pCs} {p.amount?.toLocaleString()}</Descriptions.Item>
+                          <Descriptions.Item label={t('pages.opportunities.invoice.paymentMethod')}>{paymentMethodLabels[p.payment_method]}</Descriptions.Item>
+                          <Descriptions.Item label={t('pages.opportunities.invoice.taxRate')}>
                             {(() => {
                               const taxTypeLabels: Record<string, string> = {
-                                none: '0%', rmb_1pct: '增值税1% (客户承担)',
-                                idr_customer_tax: '客户承担税费',
-                                idr_company_tax: '斑兔承担 2%',
+                                none: t('pages.opportunities.invoice.taxLabel.none'),
+                                rmb_1pct: t('pages.opportunities.invoice.taxLabel.rmb1pct'),
+                                idr_customer_tax: t('pages.opportunities.invoice.taxLabel.idrCustomer'),
+                                idr_company_tax: t('pages.opportunities.invoice.taxLabel.idrCompany'),
                               };
-                              return <span>{taxTypeLabels[p.tax_type] || '0%'}{p.tax_amount ? ` (税额: ${pCs}${p.tax_amount.toLocaleString()})` : ''}</span>;
+                              return <span>{taxTypeLabels[p.tax_type] || t('pages.opportunities.invoice.taxLabel.none')}{p.tax_amount ? ` (${t('pages.opportunities.invoice.taxAmount')}: ${pCs}${p.tax_amount.toLocaleString()})` : ''}</span>;
                             })()}
                           </Descriptions.Item>
-                          <Descriptions.Item label="收款账户">
+                          <Descriptions.Item label={t('pages.opportunities.invoice.account')}>
                             {p.payment_method?.includes('_qr')
-                              ? `${p.account_company || '-'} - ${p.account_name || '二维码'}`
+                              ? `${p.account_company || '-'} - ${p.account_name || t('pages.opportunities.invoice.qrPlaceholder')}`
                               : <>
                                   {p.account_company ? `${p.account_company} - ${p.account_bank || ''}` : '-'}
                                   {p.account_number ? ` (${p.account_number})` : ''}
                                 </>
                             }
                           </Descriptions.Item>
-                          <Descriptions.Item label="状态">
+                          <Descriptions.Item label={t('pages.opportunities.invoice.status')}>
                             <Tag color={p.status === 'confirmed' ? 'green' : 'orange'}>
-                              {p.status === 'confirmed' ? '已确认到账' : '待财务确认'}
+                              {p.status === 'confirmed' ? t('pages.opportunities.invoice.status.confirmed') : t('pages.opportunities.invoice.status.pending')}
                             </Tag>
                           </Descriptions.Item>
                           {p.billing_company && (
-                            <Descriptions.Item label="开票抬头">{p.billing_company}</Descriptions.Item>
+                            <Descriptions.Item label={t('pages.opportunities.invoice.billingCompany')}>{p.billing_company}</Descriptions.Item>
                           )}
-                          <Descriptions.Item label="时间">{p.created_at}</Descriptions.Item>
+                          <Descriptions.Item label={t('pages.opportunities.invoice.time')}>{p.created_at}</Descriptions.Item>
                           {(p as any).exchange_rate > 0 && (
-                            <Descriptions.Item label="汇率">1 {(p as any).quotation_currency} = {(p as any).exchange_rate} {p.payment_method?.startsWith('idr') ? 'IDR' : 'CNY'}</Descriptions.Item>
+                            <Descriptions.Item label={t('pages.opportunities.invoice.exchangeRate')}>1 {(p as any).quotation_currency} = {(p as any).exchange_rate} {p.payment_method?.startsWith('idr') ? 'IDR' : 'CNY'}</Descriptions.Item>
                           )}
                           {p.status === 'confirmed' && (p as any).actual_amount > 0 && (
-                            <Descriptions.Item label="实际到账">
+                            <Descriptions.Item label={t('pages.opportunities.invoice.actualReceived')}>
                               {(() => {
                                 const diff = Math.abs(Number((p as any).actual_amount || 0) - Number(p.amount || 0)) > 0.001;
                                 return (
                                   <span style={{ color: diff ? '#fa8c16' : undefined, fontWeight: 600 }}>
                                     {pCs} {Number((p as any).actual_amount).toLocaleString()}
-                                    {diff ? ' ⚠ 与录入不一致' : ''}
+                                    {diff ? ` ${t('pages.opportunities.invoice.mismatch')}` : ''}
                                   </span>
                                 );
                               })()}
                             </Descriptions.Item>
                           )}
                           {p.status === 'confirmed' && (p as any).confirmed_by_name && (
-                            <Descriptions.Item label="确认人">{(p as any).confirmed_by_name}</Descriptions.Item>
+                            <Descriptions.Item label={t('pages.opportunities.invoice.confirmedBy')}>{(p as any).confirmed_by_name}</Descriptions.Item>
                           )}
                           {p.status === 'confirmed' && (p as any).confirmed_at && (
-                            <Descriptions.Item label="确认时间">{(p as any).confirmed_at}</Descriptions.Item>
+                            <Descriptions.Item label={t('pages.opportunities.invoice.confirmedAt')}>{(p as any).confirmed_at}</Descriptions.Item>
                           )}
                         </Descriptions>
                         {(p as any).confirmation_notes && (
                           <div style={{ marginTop: 8 }}>
-                            <Text type="secondary">确认备注: </Text>
+                            <Text type="secondary">{t('pages.opportunities.invoice.confirmNotes')} </Text>
                             <Text style={{ whiteSpace: 'pre-wrap' }}>{(p as any).confirmation_notes}</Text>
                           </div>
                         )}
                         {quotationItems.length > 0 && (
                           <div style={{ marginTop: 8 }}>
-                            <Text type="secondary">服务内容: </Text>
-                            <Text>{quotationItems.map((item) => item.service_name).join('、')}</Text>
+                            <Text type="secondary">{t('pages.opportunities.invoice.serviceList')} </Text>
+                            <Text>{quotationItems.map((item) => item.service_name).join(', ')}</Text>
                           </div>
                         )}
                       </div>
                     </Card>
                     );
                   })()}
-                  <Card title="新建收据" style={{ marginBottom: 16 }}>
+                  <Card title={t('pages.opportunities.invoice.newReceiptCard')} style={{ marginBottom: 16 }}>
                     <Form form={paymentForm} layout="vertical"
                       initialValues={{ receipt_customer_name: (detailOpp as any)?.customer_full_name || detailOpp?.customer_name || '' }}
                     >
-                      <Form.Item name="receipt_customer_name" label="客户公司名称">
-                        <Input placeholder="默认取客户资料中的公司名称，可修改为其他主体" />
+                      <Form.Item name="receipt_customer_name" label={t('pages.opportunities.invoice.customerName')}>
+                        <Input placeholder={t('pages.opportunities.invoice.customerNamePlaceholder')} />
                       </Form.Item>
-                      <Form.Item name="payment_method" label="付款方式" rules={[{ required: true }]}>
+                      <Form.Item name="payment_method" label={t('pages.opportunities.invoice.method.required')} rules={[{ required: true }]}>
                         <Radio.Group onChange={(e) => {
                           const m = e.target.value;
                           setSelectedMethod(m);
                           const cfgs = taxConfigs[m] || [];
                           paymentForm.setFieldValue('tax_type', cfgs.length === 1 ? cfgs[0].type : undefined);
                         }}>
-                          <Radio.Button value="rmb_public">人民币对公</Radio.Button>
-                          <Radio.Button value="rmb_private">人民币对私</Radio.Button>
-                          <Radio.Button value="rmb_public_qr">人民币对公二维码</Radio.Button>
-                          <Radio.Button value="rmb_private_qr">人民币对私二维码</Radio.Button>
-                          <Radio.Button value="idr_public">印尼盾对公</Radio.Button>
-                          <Radio.Button value="idr_private">印尼盾对私</Radio.Button>
-                          <Radio.Button value="idr_qr">印尼盾二维码</Radio.Button>
+                          <Radio.Button value="rmb_public">{t('pages.opportunities.invoice.method.rmbPublic')}</Radio.Button>
+                          <Radio.Button value="rmb_private">{t('pages.opportunities.invoice.method.rmbPrivate')}</Radio.Button>
+                          <Radio.Button value="rmb_public_qr">{t('pages.opportunities.invoice.method.rmbPublicQr')}</Radio.Button>
+                          <Radio.Button value="rmb_private_qr">{t('pages.opportunities.invoice.method.rmbPrivateQr')}</Radio.Button>
+                          <Radio.Button value="idr_public">{t('pages.opportunities.invoice.method.idrPublic')}</Radio.Button>
+                          <Radio.Button value="idr_private">{t('pages.opportunities.invoice.method.idrPrivate')}</Radio.Button>
+                          <Radio.Button value="idr_qr">{t('pages.opportunities.invoice.method.idrQr')}</Radio.Button>
                         </Radio.Group>
                       </Form.Item>
                       {/* Tax type selector */}
                       {selectedMethod && taxConfigs[selectedMethod] && (
-                        <Form.Item name="tax_type" label="税率" rules={[{ required: true, message: '请选择税率' }]}
+                        <Form.Item name="tax_type" label={t('pages.opportunities.invoice.tax.label')} rules={[{ required: true, message: t('pages.opportunities.invoice.tax.required') }]}
                           initialValue={taxConfigs[selectedMethod]?.length === 1 ? taxConfigs[selectedMethod][0].type : undefined}
                         >
                           <Radio.Group>
                             {taxConfigs[selectedMethod].map((tc) => (
-                              <Radio key={tc.type} value={tc.type}>{tc.label}</Radio>
+                              <Radio key={tc.type} value={tc.type}>{t(tc.labelKey)}</Radio>
                             ))}
                           </Radio.Group>
                         </Form.Item>
                       )}
-                      <Form.Item name="payment_ratio" label="付款比例" rules={[{ required: true }]}>
+                      <Form.Item name="payment_ratio" label={t('pages.opportunities.invoice.ratio.label')} rules={[{ required: true }]}>
                         <Radio.Group onChange={() => paymentForm.setFieldsValue({})}>
-                          <Radio value="100%">全款 100%</Radio>
-                          <Radio value="70%">70%</Radio>
+                          <Radio value="100%">{t('pages.opportunities.invoice.ratio.full')}</Radio>
+                          <Radio value="70%">{t('pages.opportunities.invoice.ratio.70')}</Radio>
                         </Radio.Group>
                       </Form.Item>
                       <Form.Item name="amount" hidden><Input /></Form.Item>
@@ -1332,13 +1323,13 @@ const Opportunities: React.FC = () => {
                         const paymentCcy = selectedMethod?.startsWith('idr') ? 'IDR' : selectedMethod?.startsWith('rmb') ? 'CNY' : '';
                         const isCross = paymentCcy && paymentCcy !== quotationCurrency;
                         if (!isCross) return null;
-                        const fromLabel = quotationCurrency === 'CNY' ? '人民币' : '印尼盾';
-                        const toLabel = paymentCcy === 'IDR' ? '印尼盾' : '人民币';
+                        const fromLabel = quotationCurrency === 'CNY' ? t('pages.opportunities.invoice.ccy.cny') : t('pages.opportunities.invoice.ccy.idr');
+                        const toLabel = paymentCcy === 'IDR' ? t('pages.opportunities.invoice.ccy.idr') : t('pages.opportunities.invoice.ccy.cny');
                         return (
-                          <Form.Item label={`汇率 (1 ${fromLabel} = ? ${toLabel})`} required>
+                          <Form.Item label={t('pages.opportunities.invoice.fxLabel', { from: fromLabel, to: toLabel })} required>
                             <InputNumber
                               style={{ width: '100%' }}
-                              placeholder={`请输入 1 ${fromLabel} 兑换多少 ${toLabel}`}
+                              placeholder={t('pages.opportunities.invoice.fxPlaceholder', { from: fromLabel, to: toLabel })}
                               min={0}
                               value={exchangeRate || undefined}
                               onChange={(v) => {
@@ -1397,35 +1388,35 @@ const Opportunities: React.FC = () => {
                           }
                           const showAmount = isCross && !exchangeRate ? false : !!ratio;
                           return (
-                            <Form.Item label="收款金额">
+                            <Form.Item label={t('pages.opportunities.invoice.payAmount')}>
                               <Text strong style={{ fontSize: 16 }}>
                                 {payCs} {showAmount ? totalWithTax.toLocaleString() : '-'}
                               </Text>
                               {ratio === '70%' && (
                                 <Text type="secondary" style={{ marginLeft: 8 }}>
-                                  (报价总额 {quotCs}{totalAmount.toLocaleString()} × 70%{isCross && exchangeRate > 0 ? ` × ${exchangeRate}` : ''})
+                                  {t('pages.opportunities.invoice.amountHint.70', { sym: quotCs, base: totalAmount.toLocaleString(), cross: isCross && exchangeRate > 0 ? ` × ${exchangeRate}` : '' })}
                                 </Text>
                               )}
                               {isCross && ratio && ratio !== '70%' && exchangeRate > 0 && (
                                 <Text type="secondary" style={{ marginLeft: 8 }}>
-                                  (报价 {quotCs}{quotBase.toLocaleString()} × 汇率 {exchangeRate})
+                                  {t('pages.opportunities.invoice.amountHint.fx', { sym: quotCs, base: quotBase.toLocaleString(), rate: exchangeRate })}
                                 </Text>
                               )}
                               {showAmount && taxAmt > 0 && (
                                 <div style={{ marginTop: 8, fontSize: 13, color: '#666' }}>
                                   {taxCfg?.formula === 'customer' ? (
                                     <>
-                                      <div>DPP (原价/0.98): {payCs} {untaxedAmt.toLocaleString()}</div>
-                                      <div>PPh23 (DPP×2%): -{payCs} {taxAmt.toLocaleString()}</div>
-                                      <div style={{ fontWeight: 'bold' }}>客户付款 (DPP-PPh23): {payCs} {totalWithTax.toLocaleString()}</div>
+                                      <div>{t('pages.opportunities.invoice.dpp', { sym: payCs, amt: untaxedAmt.toLocaleString() })}</div>
+                                      <div>{t('pages.opportunities.invoice.pph23', { sym: payCs, amt: taxAmt.toLocaleString() })}</div>
+                                      <div style={{ fontWeight: 'bold' }}>{t('pages.opportunities.invoice.customerPay.dpp', { sym: payCs, amt: totalWithTax.toLocaleString() })}</div>
                                     </>
                                   ) : (
                                     <>
-                                      <div>报价金额: {payCs} {untaxedAmt.toLocaleString()}</div>
-                                      <div>税金: {payCs} {taxAmt.toLocaleString()}
-                                        {taxCfg?.type === 'idr_company_tax' ? ' (斑兔承担)' : taxCfg?.formula === 'customer_rmb' ? ' (客户承担)' : ''}
+                                      <div>{t('pages.opportunities.invoice.quotAmount', { sym: payCs, amt: untaxedAmt.toLocaleString() })}</div>
+                                      <div>{t('pages.opportunities.invoice.tax.amount', { sym: payCs, amt: taxAmt.toLocaleString() })}
+                                        {taxCfg?.type === 'idr_company_tax' ? t('pages.opportunities.invoice.tax.companyBear') : taxCfg?.formula === 'customer_rmb' ? t('pages.opportunities.invoice.tax.customerBear') : ''}
                                       </div>
-                                      <div style={{ fontWeight: 'bold' }}>客户付款: {payCs} {totalWithTax.toLocaleString()}</div>
+                                      <div style={{ fontWeight: 'bold' }}>{t('pages.opportunities.invoice.customerPay', { sym: payCs, amt: totalWithTax.toLocaleString() })}</div>
                                     </>
                                   )}
                                 </div>
@@ -1437,12 +1428,12 @@ const Opportunities: React.FC = () => {
                       {selectedMethod && (
                         <Form.Item
                           name="account_id"
-                          label="收款账户"
-                          rules={[{ required: true, message: '请选择收款账户' }]}
+                          label={t('pages.opportunities.invoice.account')}
+                          rules={[{ required: true, message: t('pages.opportunities.invoice.account.required') }]}
                           extra={
                             filteredAccounts.length === 0 ? (
                               <span style={{ color: '#ff4d4f' }}>
-                                暂未配置该付款方式的收款账户，请前往「系统设置 - 收款账户」添加
+                                {t('pages.opportunities.invoice.account.empty')}
                               </span>
                             ) : null
                           }
@@ -1450,16 +1441,16 @@ const Opportunities: React.FC = () => {
                           <Select
                             placeholder={
                               filteredAccounts.length === 0
-                                ? '暂无可选账户，请到系统设置添加'
-                                : '选择收款账户'
+                                ? t('pages.opportunities.invoice.account.emptyPlaceholder')
+                                : t('pages.opportunities.invoice.account.placeholder')
                             }
-                            notFoundContent="暂无账户"
+                            notFoundContent={t('pages.opportunities.invoice.account.notFound')}
                             disabled={filteredAccounts.length === 0}
                           >
                             {filteredAccounts.map((a) => (
                               <Select.Option key={a.id} value={a.id}>
                                 {selectedMethod?.includes('_qr')
-                                  ? `${a.company_name} - ${a.account_name || '二维码'}`
+                                  ? `${a.company_name} - ${a.account_name || t('pages.opportunities.invoice.qrPlaceholder')}`
                                   : `${a.company_name} - ${a.bank_name} (${a.account_number})`}
                               </Select.Option>
                             ))}
@@ -1472,38 +1463,38 @@ const Opportunities: React.FC = () => {
                           const acc = paymentAccounts.find((a) => a.id === accId);
                           if (!acc?.qr_code_url) return null;
                           return (
-                            <Form.Item label="收款二维码">
-                              <img src={acc.qr_code_url} alt="收款二维码" style={{ maxWidth: 200, border: '1px solid #eee', borderRadius: 8, padding: 4 }} />
+                            <Form.Item label={t('pages.opportunities.invoice.qrCode')}>
+                              <img src={acc.qr_code_url} alt={t('pages.opportunities.invoice.qrCode')} style={{ maxWidth: 200, border: '1px solid #eee', borderRadius: 8, padding: 4 }} />
                             </Form.Item>
                           );
                         }}
                       </Form.Item>
                       {(selectedMethod === 'rmb_public' || selectedMethod === 'rmb_public_qr') && (
                         <>
-                          <Divider>客户开票信息</Divider>
+                          <Divider>{t('pages.opportunities.invoice.billing.divider')}</Divider>
                           <Row gutter={24}>
                             <Col span={12}>
-                              <Form.Item name="billing_company" label="公司抬头">
+                              <Form.Item name="billing_company" label={t('pages.opportunities.invoice.billing.company')}>
                                 <Input />
                               </Form.Item>
                             </Col>
                             <Col span={12}>
-                              <Form.Item name="billing_tax_number" label="税号">
+                              <Form.Item name="billing_tax_number" label={t('pages.opportunities.invoice.billing.taxNumber')}>
                                 <Input />
                               </Form.Item>
                             </Col>
                             <Col span={12}>
-                              <Form.Item name="billing_address" label="公司地址">
+                              <Form.Item name="billing_address" label={t('pages.opportunities.invoice.billing.address')}>
                                 <Input />
                               </Form.Item>
                             </Col>
                             <Col span={12}>
-                              <Form.Item name="billing_phone" label="公司电话">
+                              <Form.Item name="billing_phone" label={t('pages.opportunities.invoice.billing.phone')}>
                                 <Input />
                               </Form.Item>
                             </Col>
                             <Col span={24}>
-                              <Form.Item name="billing_bank_info" label="开户行及账号">
+                              <Form.Item name="billing_bank_info" label={t('pages.opportunities.invoice.billing.bankInfo')}>
                                 <Input />
                               </Form.Item>
                             </Col>
@@ -1511,7 +1502,7 @@ const Opportunities: React.FC = () => {
                         </>
                       )}
                       <Form.Item>
-                        <Button type="primary" onClick={handleCreatePayment}>创建收据</Button>
+                        <Button type="primary" onClick={handleCreatePayment}>{t('pages.opportunities.invoice.createReceipt')}</Button>
                       </Form.Item>
                     </Form>
                   </Card>
@@ -1519,26 +1510,26 @@ const Opportunities: React.FC = () => {
           )}
           {activeTab === 'payment' && (
                 <div>
-                  <Card title="上传付款凭证">
+                  <Card title={t('pages.opportunities.payment.uploadCard')}>
                     <Dragger {...getUploadProps('payment_proof')}>
                       <p className="ant-upload-drag-icon"><InboxOutlined /></p>
-                      <p className="ant-upload-text">点击或拖拽上传付款凭证</p>
-                      <p className="ant-upload-hint">支持图片、PDF等格式</p>
+                      <p className="ant-upload-text">{t('pages.opportunities.payment.uploadText')}</p>
+                      <p className="ant-upload-hint">{t('pages.opportunities.payment.uploadHint')}</p>
                     </Dragger>
                     <Divider />
                     <List
                       dataSource={proofFiles}
-                      locale={{ emptyText: '暂无付款凭证' }}
+                      locale={{ emptyText: t('pages.opportunities.payment.empty') }}
                       renderItem={(file) => (
                         <List.Item
                           actions={[
-                            <a key="preview" onClick={() => handlePreviewFile(file)}><EyeOutlined /> 查看</a>,
-                            <Popconfirm key="del" title="确认删除?" onConfirm={async () => {
+                            <a key="preview" onClick={() => handlePreviewFile(file)}><EyeOutlined /> {t('pages.opportunities.contract.preview')}</a>,
+                            <Popconfirm key="del" title={t('pages.opportunities.quot.confirmDelete')} onConfirm={async () => {
                               await deleteOpportunityFile(file.id);
-                              message.success('已删除');
+                              message.success(t('pages.opportunities.msg.deleteSuccess'));
                               loadTabData('payment');
                             }}>
-                              <a style={{ color: 'red' }}>删除</a>
+                              <a style={{ color: 'red' }}>{t('pages.opportunities.contract.delete')}</a>
                             </Popconfirm>,
                           ]}
                         >
@@ -1549,7 +1540,7 @@ const Opportunities: React.FC = () => {
                                 : <FileTextOutlined style={{ fontSize: 24 }} />
                             }
                             title={<a onClick={() => handlePreviewFile(file)} style={{ cursor: 'pointer' }}>{file.file_name}</a>}
-                            description={`上传时间: ${file.created_at}${file.amount ? ` | 金额: ${file.amount.toLocaleString()}` : ''}`}
+                            description={`${t('pages.opportunities.payment.uploadTime', { time: file.created_at })}${file.amount ? t('pages.opportunities.payment.amountSuffix', { amt: file.amount.toLocaleString() }) : ''}`}
                           />
                         </List.Item>
                       )}
@@ -1567,10 +1558,10 @@ const Opportunities: React.FC = () => {
                       <div>
                         <div style={{ fontWeight: 600, marginBottom: 4 }}>
                           <GlobalOutlined style={{ marginRight: 6, color: '#0052D9' }} />
-                          客户专属链接（资料提交 / 交付成果下载）
+                          {t('pages.opportunities.docs.portalTitle')}
                         </div>
                         <div style={{ color: '#666', fontSize: 12 }}>
-                          生成专属链接发送给客户，客户凭密码即可在线上传所需资料；任务完成后也可通过同一链接下载交付成果
+                          {t('pages.opportunities.docs.portalDesc')}
                         </div>
                       </div>
                       <Button
@@ -1594,17 +1585,17 @@ const Opportunities: React.FC = () => {
                                 setPortalInfoState({ token: gen.token, password: gen.password, enabled: 1 });
                                 setPortalModalOpen(true);
                               } else {
-                                message.error(gen.errorMessage || '生成失败');
+                                message.error(gen.errorMessage || t('pages.opportunities.msg.generateFail'));
                               }
                             }
                           } catch (e: any) {
-                            message.error(e?.response?.data?.errorMessage || e?.message || '生成失败');
+                            message.error(e?.response?.data?.errorMessage || e?.message || t('pages.opportunities.msg.generateFail'));
                           } finally {
                             setPortalLoading(false);
                           }
                         }}
                       >
-                        获取/生成客户链接
+                        {t('pages.opportunities.docs.portalBtn')}
                       </Button>
                     </div>
                   </Card>
@@ -1619,7 +1610,7 @@ const Opportunities: React.FC = () => {
                       .filter(Boolean) as { item: API.QuotationItem; product: API.Product }[];
 
                     if (serviceProducts.length === 0) {
-                      return <Card><Text type="secondary">请先在报价表中选择服务项目</Text></Card>;
+                      return <Card><Text type="secondary">{t('pages.opportunities.docs.selectServiceFirst')}</Text></Card>;
                     }
 
                     return serviceProducts.map(({ item, product }) => {
@@ -1664,12 +1655,12 @@ const Opportunities: React.FC = () => {
                                 docs: requiredDocs.map((d) => `${d.name}|${d.type}`).join('\n') || '',
                               })}
                             >
-                              配置所需资料
+                              {t('pages.opportunities.docs.configureBtn')}
                             </Button>
                           }
                         >
                           {requiredDocs.length === 0 ? (
-                            <Text type="secondary">暂未配置所需办理资料，请点击右上角「配置所需资料」添加</Text>
+                            <Text type="secondary">{t('pages.opportunities.docs.notConfigured')}</Text>
                           ) : (
                             <List
                               grid={{ gutter: 16, column: 2, xs: 1, sm: 1, md: 2 }}
@@ -1696,15 +1687,15 @@ const Opportunities: React.FC = () => {
                                                   window.open(url, '_blank', 'noopener,noreferrer');
                                                 }}
                                               >
-                                                预览
+                                                {t('pages.opportunities.docs.preview')}
                                               </a>
                                             ) : null,
-                                            <Popconfirm key="del" title="确认删除?" onConfirm={async () => {
+                                            <Popconfirm key="del" title={t('pages.opportunities.quot.confirmDelete')} onConfirm={async () => {
                                               await deleteOpportunityDocument(existing.id);
-                                              message.success('已删除');
+                                              message.success(t('pages.opportunities.msg.deleteSuccess'));
                                               loadTabData('documents');
                                             }}>
-                                              <a style={{ color: 'red' }}>删除</a>
+                                              <a style={{ color: 'red' }}>{t('pages.opportunities.contract.delete')}</a>
                                             </Popconfirm>,
                                           ].filter(Boolean)
                                         : []
@@ -1719,9 +1710,9 @@ const Opportunities: React.FC = () => {
                                         )}
                                         <Text strong>{doc.name}</Text>
                                         <Tag style={{ marginLeft: 8 }} color={doc.type === 'file' ? 'blue' : 'green'}>
-                                          {doc.type === 'file' ? '上传文件' : '填写文本'}
+                                          {doc.type === 'file' ? t('pages.opportunities.docs.uploadFile') : t('pages.opportunities.docs.fillText')}
                                         </Tag>
-                                        {isSubmitted && <Tag color="success">已提交</Tag>}
+                                        {isSubmitted && <Tag color="success">{t('pages.opportunities.docs.submitted')}</Tag>}
                                         {doc.type === 'file' && isPassportDoc(doc.name) && (
                                           <span style={{ marginLeft: 'auto' }}>
                                             <PassportExampleButton size="small" />
@@ -1749,7 +1740,7 @@ const Opportunities: React.FC = () => {
                                                 body: fd,
                                               });
                                               const json = await res.json();
-                                              if (!json.success) throw new Error(json.errorMessage || '上传失败');
+                                              if (!json.success) throw new Error(json.errorMessage || t('pages.opportunities.msg.uploadFail'));
                                               await saveOpportunityDocument({
                                                 id: existing?.id,
                                                 opportunity_id: detailOpp?.id,
@@ -1760,11 +1751,11 @@ const Opportunities: React.FC = () => {
                                                 file_name: f.name,
                                                 status: 'submitted',
                                               });
-                                              message.success('上传成功');
+                                              message.success(t('pages.opportunities.msg.uploadSuccess'));
                                               loadTabData('documents');
                                             }}
                                           >
-                                            上传护照
+                                            {t('pages.opportunities.docs.uploadPassport')}
                                           </PassportUploadButton>
                                         ) : (
                                           <Upload
@@ -1785,12 +1776,12 @@ const Opportunities: React.FC = () => {
                                                   file_name: info.file.name,
                                                   status: 'submitted',
                                                 });
-                                                message.success('上传成功');
+                                                message.success(t('pages.opportunities.msg.uploadSuccess'));
                                                 loadTabData('documents');
                                               }
                                             }}
                                           >
-                                            <Button icon={<UploadOutlined />} size="small">上传文件</Button>
+                                            <Button icon={<UploadOutlined />} size="small">{t('pages.opportunities.docs.uploadFile')}</Button>
                                           </Upload>
                                         )
                                       ) : (
@@ -1799,7 +1790,7 @@ const Opportunities: React.FC = () => {
                                             <Input
                                               value={docEditText}
                                               onChange={(e) => setDocEditText(e.target.value)}
-                                              placeholder="请输入内容"
+                                              placeholder={t('pages.opportunities.docs.inputPlaceholder')}
                                             />
                                             <Button type="primary" onClick={async () => {
                                               await saveOpportunityDocument({
@@ -1811,12 +1802,12 @@ const Opportunities: React.FC = () => {
                                                 text_value: docEditText,
                                                 status: 'submitted',
                                               });
-                                              message.success('保存成功');
+                                              message.success(t('pages.opportunities.msg.saveSuccess'));
                                               setDocEditingId(null);
                                               setDocEditText('');
                                               loadTabData('documents');
-                                            }}>保存</Button>
-                                            <Button onClick={() => { setDocEditingId(null); setDocEditText(''); }}>取消</Button>
+                                            }}>{t('pages.opportunities.notes.save')}</Button>
+                                            <Button onClick={() => { setDocEditingId(null); setDocEditText(''); }}>{t('pages.opportunities.notes.cancel')}</Button>
                                           </Space.Compact>
                                         ) : (
                                           <div>
@@ -1831,7 +1822,7 @@ const Opportunities: React.FC = () => {
                                                 setDocEditText(existing?.text_value || '');
                                               }}
                                             >
-                                              {existing?.text_value ? '修改' : '填写'}
+                                              {existing?.text_value ? t('pages.opportunities.docs.modify') : t('pages.opportunities.docs.fill')}
                                             </Button>
                                           </div>
                                         )
@@ -1845,7 +1836,7 @@ const Opportunities: React.FC = () => {
                           {requiredDocs.length > 0 && (
                             <div style={{ marginTop: 12, textAlign: 'right' }}>
                               <Text type="secondary">
-                                已完成: {productDocs.filter((d) => d.status === 'submitted').length} / {requiredDocs.length}
+                                {t('pages.opportunities.docs.completed', { done: productDocs.filter((d) => d.status === 'submitted').length, total: requiredDocs.length })}
                               </Text>
                             </div>
                           )}
@@ -1901,25 +1892,25 @@ const Opportunities: React.FC = () => {
                       <div style={{ marginTop: 24, textAlign: 'center' }}>
                         {!started && !allDone && missing.length > 0 ? (
                           <div style={{ marginBottom: 12, color: '#ff4d4f', fontSize: 13 }}>
-                            尚有 <strong>{missing.length}</strong> 项客户资料未提交，无法开始交付
+                            {t('pages.opportunities.docs.missingHint', { n: missing.length })}
                           </div>
                         ) : null}
                         {!started && totalReq === 0 ? (
                           <div style={{ marginBottom: 12, color: '#faad14', fontSize: 13 }}>
-                            请先为服务项目配置所需资料
+                            {t('pages.opportunities.docs.configureHint')}
                           </div>
                         ) : null}
                         {isDelivering ? (
                           <Button type="primary" size="large" disabled>
-                            交付中
+                            {t('pages.opportunities.docs.btn.delivering')}
                           </Button>
                         ) : isPendingFinal ? (
                           <Button size="large" style={{ background: '#fa8c16', color: '#fff', borderColor: '#fa8c16' }} disabled>
-                            待收尾款
+                            {t('pages.opportunities.docs.btn.pendingFinal')}
                           </Button>
                         ) : isCompleted ? (
                           <Button size="large" disabled>
-                            已完成
+                            {t('pages.opportunities.docs.btn.completed')}
                           </Button>
                         ) : (
                           <Button
@@ -1930,14 +1921,14 @@ const Opportunities: React.FC = () => {
                               try {
                                 const res: any = await confirmStartDelivery(detailOpp?.id as number);
                                 if (res.success) {
-                                  message.success(`已推送 ${res.created} 个交付任务到中控管理`);
+                                  message.success(t('pages.opportunities.msg.deliveryPushed', { n: res.created }));
                                   setDetailOpp({ ...(detailOpp as any), status: 'delivering' });
                                   loadTabData('documents');
                                   actionRef.current?.reload();
                                 } else {
                                   if (res.missing && res.missing.length) {
                                     Modal.error({
-                                      title: '客户资料尚未全部提交',
+                                      title: t('pages.opportunities.docs.modal.missingTitle'),
                                       content: (
                                         <List
                                           size="small"
@@ -1947,16 +1938,16 @@ const Opportunities: React.FC = () => {
                                       ),
                                     });
                                   } else {
-                                    message.error(res.errorMessage || '开始交付失败');
+                                    message.error(res.errorMessage || t('pages.opportunities.docs.startFail'));
                                   }
                                 }
                               } catch (e: any) {
                                 const body = e?.response?.data;
-                                message.error(body?.errorMessage || e?.message || '开始交付失败');
+                                message.error(body?.errorMessage || e?.message || t('pages.opportunities.docs.startFail'));
                               }
                             }}
                           >
-                            确认开始交付执行（{totalDone}/{totalReq}）
+                            {t('pages.opportunities.docs.btn.startDelivery', { done: totalDone, total: totalReq })}
                           </Button>
                         )}
                       </div>
@@ -1982,7 +1973,7 @@ const Opportunities: React.FC = () => {
 
       {/* Edit Product Required Documents Modal */}
       <Modal
-        title="配置所需办理资料"
+        title={t('pages.opportunities.docs.editModal.title')}
         open={!!editingProductDocs}
         onCancel={() => setEditingProductDocs(null)}
         onOk={async () => {
@@ -1999,16 +1990,16 @@ const Opportunities: React.FC = () => {
           // refresh products
           const res = await getProducts({ pageSize: 999, status: 'active' });
           setProducts(res.data || []);
-          message.success('已保存');
+          message.success(t('pages.opportunities.docs.editModal.saved'));
           setEditingProductDocs(null);
           if (detailOpp) loadTabData('documents');
         }}
-        okText="保存"
+        okText={t('pages.opportunities.notes.save')}
       >
         <div style={{ marginBottom: 12 }}>
-          <Text type="secondary">每行一个资料项，格式: 资料名称|类型(file 或 text)</Text>
+          <Text type="secondary">{t('pages.opportunities.docs.editModal.hint')}</Text>
           <br />
-          <Text type="secondary">示例:</Text>
+          <Text type="secondary">{t('pages.opportunities.docs.editModal.example')}</Text>
           <pre style={{ background: '#f5f5f5', padding: 8, borderRadius: 4, fontSize: 12 }}>
 {`护照扫描件|file
 公司营业执照|file
@@ -2020,13 +2011,13 @@ const Opportunities: React.FC = () => {
           rows={10}
           value={editingProductDocs?.docs || ''}
           onChange={(e) => setEditingProductDocs((prev) => prev ? { ...prev, docs: e.target.value } : null)}
-          placeholder="每行一个: 资料名称|file 或 资料名称|text"
+          placeholder={t('pages.opportunities.docs.editModal.placeholder')}
         />
       </Modal>
 
       {/* Customer Portal Link Modal */}
       <Modal
-        title="客户资料提交链接"
+        title={t('pages.opportunities.portal.title')}
         open={portalModalOpen}
         onCancel={() => setPortalModalOpen(false)}
         width={560}
@@ -2034,7 +2025,7 @@ const Opportunities: React.FC = () => {
         footer={[
           <Popconfirm
             key="regen"
-            title="重新生成后旧链接与密码立即失效，确认重新生成?"
+            title={t('pages.opportunities.portal.confirmRegen')}
             onConfirm={async () => {
               if (!detailOpp?.id) return;
               setPortalLoading(true);
@@ -2042,18 +2033,18 @@ const Opportunities: React.FC = () => {
                 const res: any = await generateCustomerPortal(detailOpp.id, true);
                 if (res.success) {
                   setPortalInfoState({ token: res.token, password: res.password, enabled: 1 });
-                  message.success('已重新生成');
+                  message.success(t('pages.opportunities.msg.regenerated'));
                 } else {
-                  message.error(res.errorMessage || '重新生成失败');
+                  message.error(res.errorMessage || t('pages.opportunities.msg.regenerateFail'));
                 }
               } finally {
                 setPortalLoading(false);
               }
             }}
           >
-            <Button danger loading={portalLoading}>重新生成</Button>
+            <Button danger loading={portalLoading}>{t('pages.opportunities.portal.regenBtn')}</Button>
           </Popconfirm>,
-          <Button key="close" type="primary" onClick={() => setPortalModalOpen(false)}>关闭</Button>,
+          <Button key="close" type="primary" onClick={() => setPortalModalOpen(false)}>{t('pages.opportunities.portal.closeBtn')}</Button>,
         ]}
       >
         {portalInfo && (() => {
@@ -2061,35 +2052,35 @@ const Opportunities: React.FC = () => {
           const urlWithPwd = `${url}&p=${portalInfo.password}`;
           const copy = (text: string, label: string) => {
             navigator.clipboard?.writeText(text).then(
-              () => message.success(`${label} 已复制`),
-              () => message.error('复制失败，请手动选择复制'),
+              () => message.success(t('pages.opportunities.msg.copied', { label })),
+              () => message.error(t('pages.opportunities.msg.copyFail')),
             );
           };
           return (
             <div>
               <div style={{ marginBottom: 16 }}>
-                <div style={{ color: '#666', fontSize: 12, marginBottom: 6 }}>访问链接（不含密码，建议分开发送更安全）</div>
+                <div style={{ color: '#666', fontSize: 12, marginBottom: 6 }}>{t('pages.opportunities.portal.urlLabel')}</div>
                 <Input.Group compact>
                   <Input value={url} readOnly style={{ width: 'calc(100% - 80px)' }} />
-                  <Button type="primary" onClick={() => copy(url, '链接')} style={{ width: 80 }}>复制</Button>
+                  <Button type="primary" onClick={() => copy(url, t('pages.opportunities.portal.urlCopy'))} style={{ width: 80 }}>{t('pages.opportunities.portal.copy')}</Button>
                 </Input.Group>
               </div>
               <div style={{ marginBottom: 16 }}>
-                <div style={{ color: '#666', fontSize: 12, marginBottom: 6 }}>访问密码</div>
+                <div style={{ color: '#666', fontSize: 12, marginBottom: 6 }}>{t('pages.opportunities.portal.passwordLabel')}</div>
                 <Input.Group compact>
                   <Input value={portalInfo.password} readOnly style={{ width: 'calc(100% - 80px)', fontFamily: 'monospace', fontSize: 16, fontWeight: 600, letterSpacing: 2 }} />
-                  <Button type="primary" onClick={() => copy(portalInfo.password, '密码')} style={{ width: 80 }}>复制</Button>
+                  <Button type="primary" onClick={() => copy(portalInfo.password, t('pages.opportunities.portal.passwordCopy'))} style={{ width: 80 }}>{t('pages.opportunities.portal.copy')}</Button>
                 </Input.Group>
               </div>
               <div style={{ marginBottom: 8 }}>
-                <div style={{ color: '#666', fontSize: 12, marginBottom: 6 }}>一键免密链接（链接与密码合一，便捷但较不安全）</div>
+                <div style={{ color: '#666', fontSize: 12, marginBottom: 6 }}>{t('pages.opportunities.portal.combinedLabel')}</div>
                 <Input.Group compact>
                   <Input value={urlWithPwd} readOnly style={{ width: 'calc(100% - 80px)' }} />
-                  <Button onClick={() => copy(urlWithPwd, '免密链接')} style={{ width: 80 }}>复制</Button>
+                  <Button onClick={() => copy(urlWithPwd, t('pages.opportunities.portal.combinedCopy'))} style={{ width: 80 }}>{t('pages.opportunities.portal.copy')}</Button>
                 </Input.Group>
               </div>
               <div style={{ marginTop: 12, padding: 8, background: '#fffbe6', border: '1px solid #ffe58f', borderRadius: 4, fontSize: 12, color: '#876800' }}>
-                建议：链接 + 密码 分两条消息发送给客户，任意一方泄露都无法单独访问。
+                {t('pages.opportunities.portal.tip')}
               </div>
             </div>
           );
@@ -2098,7 +2089,7 @@ const Opportunities: React.FC = () => {
 
       {/* Notes Edit Modal */}
       <Modal
-        title="编辑备注"
+        title={t('pages.opportunities.notes.title')}
         open={notesEditIndex !== null}
         onCancel={() => setNotesEditIndex(null)}
         onOk={() => {
@@ -2108,8 +2099,8 @@ const Opportunities: React.FC = () => {
           }
           setNotesEditIndex(null);
         }}
-        okText="保存"
-        cancelText="取消"
+        okText={t('pages.opportunities.notes.save')}
+        cancelText={t('pages.opportunities.notes.cancel')}
         width={480}
         destroyOnClose
       >
@@ -2118,22 +2109,22 @@ const Opportunities: React.FC = () => {
           rows={5}
           value={notesEditText}
           onChange={(e) => setNotesEditText(e.target.value)}
-          placeholder="请输入备注内容。选中要标红的文字后点击下方按钮。"
+          placeholder={t('pages.opportunities.notes.placeholder')}
         />
         <div style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'center' }}>
           <Button size="small" danger onClick={wrapSelectionRed}>
-            标红选中文字
+            {t('pages.opportunities.notes.markRed')}
           </Button>
           <Button size="small" onClick={clearAllRed} disabled={!hasRedMarkers(notesEditText)}>
-            清除全部红色
+            {t('pages.opportunities.notes.clearRed')}
           </Button>
           <span style={{ color: '#999', fontSize: 12 }}>
-            标记语法：[R]红色文字[/R]
+            {t('pages.opportunities.notes.syntax')}
           </span>
         </div>
         {hasRedMarkers(notesEditText) && (
           <div style={{ marginTop: 12, padding: 8, background: '#fafafa', borderRadius: 4, fontSize: 13 }}>
-            <div style={{ color: '#999', marginBottom: 4 }}>预览效果：</div>
+            <div style={{ color: '#999', marginBottom: 4 }}>{t('pages.opportunities.notes.previewLabel')}</div>
             <div>
               {renderNotesSegments(notesEditText).map((seg, i) => (
                 <span key={i} style={{ color: seg.red ? '#d4380d' : undefined }}>{seg.text}</span>
@@ -2147,7 +2138,7 @@ const Opportunities: React.FC = () => {
       <Modal
         title={
           <div style={{ textAlign: 'center', padding: '4px 0' }}>
-            <Button size="small" onClick={() => setPreviewOpen(false)}>关闭 / Close</Button>
+            <Button size="small" onClick={() => setPreviewOpen(false)}>{t('pages.opportunities.quotPreview.closeAlt')}</Button>
           </div>
         }
         closable={false}
@@ -2341,7 +2332,7 @@ const Opportunities: React.FC = () => {
       <Modal
         title={
           <div style={{ textAlign: 'center', padding: '4px 0' }}>
-            <Button size="small" onClick={() => setReceiptPreviewOpen(false)}>关闭 / Close</Button>
+            <Button size="small" onClick={() => setReceiptPreviewOpen(false)}>{t('pages.opportunities.quotPreview.closeAlt')}</Button>
           </div>
         }
         closable={false}
@@ -2372,8 +2363,8 @@ const Opportunities: React.FC = () => {
             </style></head><body>${html}</body></html>`);
             win.document.close();
             win.print();
-          }}>打印 / 导出PDF</Button>,
-          <Button key="close" onClick={() => setReceiptPreviewOpen(false)}>关闭</Button>,
+          }}>{t('pages.opportunities.receiptPreview.print')}</Button>,
+          <Button key="close" onClick={() => setReceiptPreviewOpen(false)}>{t('pages.opportunities.receiptPreview.close')}</Button>,
         ]}
       >
         {receiptPreviewData && (() => {
