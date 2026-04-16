@@ -620,13 +620,34 @@ const Opportunities: React.FC = () => {
 
   // ==================== Columns ====================
   const columns: ProColumns<API.Opportunity>[] = [
-    { title: '商机编号', dataIndex: 'id', width: 80, search: false },
-    { title: '商机名称', dataIndex: 'name', ellipsis: true },
-    { title: '客户', dataIndex: 'customer_name', ellipsis: true },
+    { title: '商机编号', dataIndex: 'id', width: 80, search: false, fixed: 'left' },
+    {
+      title: '商机名称',
+      dataIndex: 'name',
+      width: 220,
+      ellipsis: { showTitle: true },
+      fixed: 'left',
+      render: (_, r: any) => (
+        <Tooltip title={r.name} placement="topLeft">
+          <span>{r.name}</span>
+        </Tooltip>
+      ),
+    },
+    {
+      title: '客户',
+      dataIndex: 'customer_name',
+      width: 150,
+      ellipsis: { showTitle: true },
+      render: (_, r: any) => (
+        <Tooltip title={r.customer_name} placement="topLeft">
+          <span>{r.customer_name}</span>
+        </Tooltip>
+      ),
+    },
     {
       title: '客户群',
       dataIndex: 'customer_group_name',
-      width: 280,
+      width: 220,
       ellipsis: { showTitle: true },
       search: false,
       render: (_, r: any) =>
@@ -684,6 +705,7 @@ const Opportunities: React.FC = () => {
       title: '操作',
       valueType: 'option',
       width: 220,
+      fixed: 'right',
       render: (_, record) => {
         const isDeveloping = record.status === 'developing';
         return (
@@ -754,6 +776,7 @@ const Opportunities: React.FC = () => {
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
+        scroll={{ x: 1400 }}
         params={{ pool: poolTab }}
         request={async (params) => {
           const res = await getOpportunities(params);
