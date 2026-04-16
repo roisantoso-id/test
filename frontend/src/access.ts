@@ -20,5 +20,14 @@ export default function access(initialState: { currentUser?: API.CurrentUser } |
     canAccessFinance: isAdmin || modules.includes('finance') || currentUser?.role === 'finance_team',
     // 供应商管理（独立模块）
     canAccessVendors: isAdmin || modules.includes('vendors') || currentUser?.role === 'finance_team',
+    // 执行绩效管理：admin + finance 全视角；交付执行类角色看自己
+    canAccessExecutorCommission:
+      isAdmin ||
+      modules.includes('finance') ||
+      currentUser?.role === 'finance_team' ||
+      currentUser?.role === 'visa_team' ||
+      currentUser?.role === 'legal_team' ||
+      currentUser?.role === 'tax_team' ||
+      currentUser?.role === 'dispatcher',
   };
 }

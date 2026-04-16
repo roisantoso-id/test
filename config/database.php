@@ -538,6 +538,27 @@ class Database {
             released_notes TEXT DEFAULT ''
         )");
 
+        // 执行人员提成（商机结清时按任务数均分到各执行人）
+        $pdo->exec("CREATE TABLE IF NOT EXISTS executor_commissions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            opportunity_id INTEGER NOT NULL,
+            task_id INTEGER NOT NULL,
+            executor_id INTEGER NOT NULL,
+            executor_name TEXT DEFAULT '',
+            currency TEXT DEFAULT 'IDR',
+            gross_profit_share REAL DEFAULT 0,
+            commission_rate REAL DEFAULT 0,
+            commission REAL DEFAULT 0,
+            notes TEXT DEFAULT '',
+            locked_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            released_at DATETIME,
+            released_by INTEGER DEFAULT 0,
+            released_by_name TEXT DEFAULT '',
+            released_notes TEXT DEFAULT '',
+            UNIQUE(task_id)
+        )");
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_exec_comm_executor ON executor_commissions(executor_id, released_at)"); } catch (PDOException $e) {}
+
         // 供应商结算批次
         $pdo->exec("CREATE TABLE IF NOT EXISTS vendor_settlements (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

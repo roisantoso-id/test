@@ -286,6 +286,17 @@ export async function adjustCommission(data: {
   return request('', { method: 'POST', params: { action: 'adjustCommission' }, data });
 }
 
+// 内部财务：执行人员绩效提成
+export async function getExecutorCommissions(params?: {
+  status?: 'pending_release' | 'released' | 'all';
+  executor_id?: number;
+}) {
+  return request('', { params: { action: 'getExecutorCommissions', ...(params || {}) } });
+}
+export async function releaseExecutorCommission(data: { id: number; notes?: string }) {
+  return request('', { method: 'POST', params: { action: 'releaseExecutorCommission' }, data });
+}
+
 // 商机跟进记录
 export async function getOpportunityFollowups(opportunity_id: number) {
   return request('', { params: { action: 'getOpportunityFollowups', opportunity_id } });

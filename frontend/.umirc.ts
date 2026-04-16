@@ -102,6 +102,7 @@ export default defineConfig({
         { name: 'tailPayment', path: '/finance/tail-payment', component: './Finance/TailPayment' },
         { name: 'settlements', path: '/finance/settlements', component: './Finance/Settlements' },
         { name: 'commission', path: '/finance/commission', component: './Finance/Commission' },
+        { name: 'executorCommission', path: '/finance/executor-commission', component: './Finance/ExecutorCommission', access: 'canAccessExecutorCommission' },
       ],
     },
     {

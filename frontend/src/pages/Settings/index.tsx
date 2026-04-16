@@ -780,6 +780,7 @@ const SalesConfigTab: React.FC = () => {
   const [recycleEnabled, setRecycleEnabled] = useState(true);
   const [recycleDays, setRecycleDays] = useState('7');
   const [commissionRate, setCommissionRate] = useState('20');
+  const [executorCommissionRate, setExecutorCommissionRate] = useState('5');
 
   const loadSettings = async () => {
     setLoading(true);
@@ -792,6 +793,7 @@ const SalesConfigTab: React.FC = () => {
         setRecycleEnabled(map['opp_auto_recycle_enabled'] !== '0');
         setRecycleDays(map['opp_auto_recycle_days'] || '7');
         setCommissionRate(map['commission_rate_percent'] || '20');
+        setExecutorCommissionRate(map['executor_commission_rate_percent'] || '5');
       }
     } catch (e: any) {
       message.error('加载配置失败: ' + (e?.message || '请确认服务器已更新'));
@@ -808,6 +810,7 @@ const SalesConfigTab: React.FC = () => {
         { setting_key: 'opp_auto_recycle_enabled', setting_value: recycleEnabled ? '1' : '0' },
         { setting_key: 'opp_auto_recycle_days', setting_value: recycleDays },
         { setting_key: 'commission_rate_percent', setting_value: String(commissionRate) },
+        { setting_key: 'executor_commission_rate_percent', setting_value: String(executorCommissionRate) },
       ]);
       if (res.success) {
         message.success('保存成功');
@@ -883,8 +886,8 @@ const SalesConfigTab: React.FC = () => {
             系统会自动按 <Text strong>毛利 × 系数</Text> 锁定该商机的提成。毛利 = 实际收款 - 供应商成本 - 渠道分成。
           </Text>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Text strong>提成系数：</Text>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+          <Text strong style={{ width: 130, display: 'inline-block' }}>销售提成系数：</Text>
           <InputNumber
             min={0}
             max={100}
@@ -895,8 +898,26 @@ const SalesConfigTab: React.FC = () => {
             style={{ width: 160 }}
           />
           <Text type="secondary" style={{ fontSize: 12 }}>
-            （变更仅影响新锁定的商机，已锁定快照不受影响）
+            商机毛利 × 该系数 = 销售本人提成
           </Text>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <Text strong style={{ width: 130, display: 'inline-block' }}>执行提成系数：</Text>
+          <InputNumber
+            min={0}
+            max={100}
+            step={0.5}
+            value={Number(executorCommissionRate)}
+            onChange={(v) => setExecutorCommissionRate(String(v ?? 0))}
+            addonAfter="%"
+            style={{ width: 160 }}
+          />
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            商机毛利 × 该系数 → 均分给商机内所有任务的执行人
+          </Text>
+        </div>
+        <div style={{ marginTop: 8, color: '#888', fontSize: 12 }}>
+          变更仅影响新锁定的商机，已锁定快照不受影响。
         </div>
         <Divider style={{ margin: '16px 0' }} />
         <Button type="primary" onClick={handleSave} loading={saving}>

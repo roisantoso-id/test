@@ -148,8 +148,9 @@ function getActionLogMap() {
         'createVendorSettlement' => ['供应商结算', 'vendor_settlement'],
         'addOpportunityFollowup' => ['新增商机跟进', 'opportunity'],
         'deleteOpportunityFollowup' => ['删除商机跟进', 'opportunity'],
-        'releaseCommission' => ['发放提成', 'commission'],
+        'releaseCommission' => ['发放销售提成', 'commission'],
         'adjustCommission' => ['调整提成快照', 'commission'],
+        'releaseExecutorCommission' => ['发放执行提成', 'commission'],
     ];
 }
 
@@ -178,7 +179,7 @@ function getOperationLogSkipActions() {
         'getVendors', 'getVendor', 'getVendorProducts', 'getProductVendors',
         'getTaskCosts', 'getVendorSettlementSummary', 'getVendorPendingCosts',
         'getVendorSettlements', 'getSettlementDetails',
-        'getCommissions', 'getOpportunityProfit',
+        'getCommissions', 'getOpportunityProfit', 'getExecutorCommissions',
         'getWecomUsers',
     ];
 }
@@ -869,6 +870,12 @@ try {
             break;
         case 'adjustCommission':
             handleAdjustCommission($pdo, $input);
+            break;
+        case 'getExecutorCommissions':
+            handleGetExecutorCommissions($pdo);
+            break;
+        case 'releaseExecutorCommission':
+            handleReleaseExecutorCommission($pdo, $input);
             break;
         case 'linkProductVendor':
             handleLinkProductVendor($pdo, $input);
@@ -4227,7 +4234,82 @@ function maybeLockOpportunityProfit($pdo, $oppId) {
             $p['revenue'], $p['vendor_cost'], $p['channel_cost'],
             $p['gross_profit'], $p['commission_rate'], $p['commission'],
         ]);
+
+        // 同步锁定执行人员提成：按商机毛利 × 系数，均分到每个 completed 任务的 assigned_to
+        try {
+            $execRate = (float)getSystemSetting($pdo, 'executor_commission_rate_percent', '5');
+            if ($execRate > 0 && $p['gross_profit'] > 0) {
+                $ts = $pdo->prepare("SELECT id, assigned_to, assigned_to_name FROM delivery_tasks
+                                     WHERE opportunity_id=? AND status='completed' AND assigned_to > 0");
+                $ts->execute([$oppId]);
+                $tasks = $ts->fetchAll();
+                $cnt = count($tasks);
+                if ($cnt > 0) {
+                    $pool = $p['gross_profit'] * $execRate / 100.0;
+                    $perTask = $pool / $cnt;
+                    $shareGross = $p['gross_profit'] / $cnt;
+                    $ins = $pdo->prepare("INSERT OR IGNORE INTO executor_commissions
+                        (opportunity_id, task_id, executor_id, executor_name, currency, gross_profit_share, commission_rate, commission)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                    foreach ($tasks as $t) {
+                        $ins->execute([
+                            $oppId, (int)$t['id'], (int)$t['assigned_to'],
+                            (string)($t['assigned_to_name'] ?? ''),
+                            $p['currency'],
+                            round($shareGross, 2),
+                            round($execRate, 4),
+                            round($perTask, 2),
+                        ]);
+                    }
+                }
+            }
+        } catch (Exception $e) { error_log('lock executor commissions failed: ' . $e->getMessage()); }
     } catch (Exception $e) { error_log('maybeLockOpportunityProfit failed: ' . $e->getMessage()); }
+}
+
+// 执行人员提成列表：admin/finance 看全部；其他用户只看自己
+function handleGetExecutorCommissions($pdo) {
+    $userId = verifyToken();
+    $role = getUserRole($pdo, $userId);
+    $status = $_GET['status'] ?? 'pending_release';
+    $where = "1=1"; $args = [];
+    if ($status === 'pending_release') { $where .= " AND ec.released_at IS NULL"; }
+    elseif ($status === 'released') { $where .= " AND ec.released_at IS NOT NULL"; }
+    // 非 admin/finance 限定只看自己
+    if ($role !== 'admin' && $role !== 'finance_team') {
+        $where .= " AND ec.executor_id=?";
+        $args[] = $userId;
+    } else if (!empty($_GET['executor_id'])) {
+        $where .= " AND ec.executor_id=?";
+        $args[] = (int)$_GET['executor_id'];
+    }
+    $stmt = $pdo->prepare("SELECT ec.*, dt.service_name, dt.opportunity_name,
+                                  o.name as opp_name, o.customer_name, o.owner as opp_owner
+                           FROM executor_commissions ec
+                           LEFT JOIN delivery_tasks dt ON ec.task_id=dt.id
+                           LEFT JOIN opportunities o ON ec.opportunity_id=o.id
+                           WHERE $where
+                           ORDER BY ec.locked_at DESC LIMIT 500");
+    $stmt->execute($args);
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+}
+
+// 发放执行提成
+function handleReleaseExecutorCommission($pdo, $input) {
+    ensureFinanceRole($pdo);
+    $id = (int)($input['id'] ?? 0);
+    $notes = (string)($input['notes'] ?? '');
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $userId = verifyToken();
+    $uname = getCurrentUserName($pdo);
+    $s = $pdo->prepare("SELECT released_at FROM executor_commissions WHERE id=?");
+    $s->execute([$id]);
+    $row = $s->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => '记录不存在'], 404);
+    if (!empty($row['released_at'])) jsonResponse(['success' => false, 'errorMessage' => '已发放，不能重复'], 400);
+    $pdo->prepare("UPDATE executor_commissions SET released_at=CURRENT_TIMESTAMP, released_by=?, released_by_name=?, released_notes=? WHERE id=?")
+        ->execute([$userId, $uname, $notes, $id]);
+    jsonResponse(['success' => true]);
 }
 
 // 列表：按状态（pending_release/released/all）

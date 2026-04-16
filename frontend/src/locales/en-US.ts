@@ -13,7 +13,8 @@ export default {
   'menu.finance.paymentConfirm': 'Payment Confirmation',
   'menu.finance.tailPayment': 'Tail Payment',
   'menu.finance.settlements': 'Vendor Settlements',
-  'menu.finance.commission': 'Commissions',
+  'menu.finance.commission': 'Sales Commissions',
+  'menu.finance.executorCommission': 'Executor Performance',
   'menu.vendors': 'Vendors',
   'menu.settings': 'Settings',
 
