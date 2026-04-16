@@ -138,6 +138,11 @@ function getActionLogMap() {
         'confirmOpportunityPayment' => ['确认收款到账', 'payment'],
         'revokeOpportunityPayment' => ['撤销收款确认', 'payment'],
         'remindTailPayment' => ['手动提醒尾款', 'opportunity'],
+        'createVendor' => ['新建供应商', 'vendor'],
+        'updateVendor' => ['更新供应商', 'vendor'],
+        'deleteVendor' => ['删除供应商', 'vendor'],
+        'linkProductVendor' => ['关联服务与供应商', 'vendor'],
+        'unlinkProductVendor' => ['解除服务供应商关联', 'vendor'],
     ];
 }
 
@@ -734,6 +739,33 @@ try {
             break;
         case 'remindTailPayment':
             handleRemindTailPayment($pdo, $input);
+            break;
+
+        // --- 供应商管理 ---
+        case 'getVendors':
+            handleGetVendors($pdo);
+            break;
+        case 'getVendor':
+            handleGetVendor($pdo);
+            break;
+        case 'createVendor':
+        case 'updateVendor':
+            handleSaveVendor($pdo, $input);
+            break;
+        case 'deleteVendor':
+            handleDeleteVendor($pdo, $input);
+            break;
+        case 'getProductVendors':
+            handleGetProductVendors($pdo);
+            break;
+        case 'getVendorProducts':
+            handleGetVendorProducts($pdo);
+            break;
+        case 'linkProductVendor':
+            handleLinkProductVendor($pdo, $input);
+            break;
+        case 'unlinkProductVendor':
+            handleUnlinkProductVendor($pdo, $input);
             break;
 
         default:
@@ -3436,6 +3468,146 @@ function autoScanTailPaymentReminders($pdo) {
     } catch (Exception $e) {
         error_log('autoScanTailPaymentReminders failed: ' . $e->getMessage());
     }
+}
+
+// ==================== 供应商管理 ====================
+
+function handleGetVendors($pdo) {
+    $where = "1=1";
+    $args = [];
+    if (!empty($_GET['status'])) { $where .= " AND status=?"; $args[] = $_GET['status']; }
+    if (!empty($_GET['currency'])) { $where .= " AND currency=?"; $args[] = $_GET['currency']; }
+    if (!empty($_GET['keyword'])) {
+        $where .= " AND (name LIKE ? OR code LIKE ? OR contact_person LIKE ? OR phone LIKE ?)";
+        $kw = '%' . $_GET['keyword'] . '%';
+        $args[] = $kw; $args[] = $kw; $args[] = $kw; $args[] = $kw;
+    }
+    $stmt = $pdo->prepare("SELECT v.*,
+                                  (SELECT COUNT(*) FROM product_vendors pv WHERE pv.vendor_id=v.id) as product_count
+                           FROM vendors v WHERE $where ORDER BY v.created_at DESC LIMIT 500");
+    $stmt->execute($args);
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+}
+
+function handleGetVendor($pdo) {
+    $id = (int)($_GET['id'] ?? 0);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $stmt = $pdo->prepare("SELECT * FROM vendors WHERE id=?");
+    $stmt->execute([$id]);
+    $v = $stmt->fetch();
+    if (!$v) jsonResponse(['success' => false, 'errorMessage' => '供应商不存在'], 404);
+    jsonResponse(['success' => true, 'data' => $v]);
+}
+
+function handleSaveVendor($pdo, $input) {
+    ensureFinanceRole($pdo);
+    $id = (int)($input['id'] ?? 0);
+    $name = trim((string)($input['name'] ?? ''));
+    if ($name === '') jsonResponse(['success' => false, 'errorMessage' => '名称必填'], 400);
+    $fields = [
+        'name' => $name,
+        'code' => (string)($input['code'] ?? ''),
+        'contact_person' => (string)($input['contact_person'] ?? ''),
+        'phone' => (string)($input['phone'] ?? ''),
+        'email' => (string)($input['email'] ?? ''),
+        'address' => (string)($input['address'] ?? ''),
+        'currency' => (string)($input['currency'] ?? 'IDR'),
+        'settlement_bank_name' => (string)($input['settlement_bank_name'] ?? ''),
+        'settlement_account_name' => (string)($input['settlement_account_name'] ?? ''),
+        'settlement_account_number' => (string)($input['settlement_account_number'] ?? ''),
+        'settlement_bank_branch' => (string)($input['settlement_bank_branch'] ?? ''),
+        'notes' => (string)($input['notes'] ?? ''),
+        'status' => (string)($input['status'] ?? 'active'),
+    ];
+    if ($id > 0) {
+        $sets = [];
+        $vals = [];
+        foreach ($fields as $k => $v) { $sets[] = "$k=?"; $vals[] = $v; }
+        $vals[] = $id;
+        $sql = "UPDATE vendors SET " . implode(',', $sets) . ", updated_at=CURRENT_TIMESTAMP WHERE id=?";
+        $pdo->prepare($sql)->execute($vals);
+        jsonResponse(['success' => true, 'id' => $id]);
+    } else {
+        $cols = array_keys($fields);
+        $place = implode(',', array_fill(0, count($cols), '?'));
+        $sql = "INSERT INTO vendors (" . implode(',', $cols) . ") VALUES ($place)";
+        $pdo->prepare($sql)->execute(array_values($fields));
+        jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
+    }
+}
+
+function handleDeleteVendor($pdo, $input) {
+    ensureFinanceRole($pdo);
+    $id = (int)($input['id'] ?? 0);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    // 如有关联的服务或结算记录，不允许硬删
+    $linked = (int)$pdo->prepare("SELECT COUNT(*) FROM product_vendors WHERE vendor_id=?")->execute([$id]);
+    $cnt = $pdo->prepare("SELECT COUNT(*) FROM product_vendors WHERE vendor_id=?");
+    $cnt->execute([$id]);
+    if ((int)$cnt->fetchColumn() > 0) {
+        // 软删除：置为 inactive
+        $pdo->prepare("UPDATE vendors SET status='inactive', updated_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$id]);
+        jsonResponse(['success' => true, 'message' => '已停用（存在关联服务，不能硬删除）']);
+    } else {
+        $pdo->prepare("DELETE FROM vendors WHERE id=?")->execute([$id]);
+        jsonResponse(['success' => true]);
+    }
+}
+
+// 某服务关联的所有供应商
+function handleGetProductVendors($pdo) {
+    $pid = (int)($_GET['product_id'] ?? 0);
+    if (!$pid) jsonResponse(['success' => false, 'errorMessage' => 'product_id required'], 400);
+    $stmt = $pdo->prepare("SELECT pv.*, v.name as vendor_name, v.currency as vendor_currency, v.status as vendor_status
+                           FROM product_vendors pv
+                           JOIN vendors v ON pv.vendor_id=v.id
+                           WHERE pv.product_id=?
+                           ORDER BY pv.created_at DESC");
+    $stmt->execute([$pid]);
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+}
+
+// 某供应商覆盖的所有服务
+function handleGetVendorProducts($pdo) {
+    $vid = (int)($_GET['vendor_id'] ?? 0);
+    if (!$vid) jsonResponse(['success' => false, 'errorMessage' => 'vendor_id required'], 400);
+    $stmt = $pdo->prepare("SELECT pv.*, p.name_zh as product_name, p.code as product_code, p.category, p.subcategory
+                           FROM product_vendors pv
+                           JOIN products p ON pv.product_id=p.id
+                           WHERE pv.vendor_id=?
+                           ORDER BY p.category, p.name_zh");
+    $stmt->execute([$vid]);
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+}
+
+function handleLinkProductVendor($pdo, $input) {
+    ensureFinanceRole($pdo);
+    $pid = (int)($input['product_id'] ?? 0);
+    $vid = (int)($input['vendor_id'] ?? 0);
+    if (!$pid || !$vid) jsonResponse(['success' => false, 'errorMessage' => 'product_id 和 vendor_id 必填'], 400);
+    $cost = (float)($input['default_cost'] ?? 0);
+    $notes = (string)($input['notes'] ?? '');
+    // upsert
+    $existing = $pdo->prepare("SELECT id FROM product_vendors WHERE product_id=? AND vendor_id=?");
+    $existing->execute([$pid, $vid]);
+    $eid = (int)$existing->fetchColumn();
+    if ($eid > 0) {
+        $pdo->prepare("UPDATE product_vendors SET default_cost=?, notes=? WHERE id=?")
+            ->execute([$cost, $notes, $eid]);
+        jsonResponse(['success' => true, 'id' => $eid, 'updated' => true]);
+    } else {
+        $pdo->prepare("INSERT INTO product_vendors (product_id, vendor_id, default_cost, notes) VALUES (?, ?, ?, ?)")
+            ->execute([$pid, $vid, $cost, $notes]);
+        jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
+    }
+}
+
+function handleUnlinkProductVendor($pdo, $input) {
+    ensureFinanceRole($pdo);
+    $id = (int)($input['id'] ?? 0);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $pdo->prepare("DELETE FROM product_vendors WHERE id=?")->execute([$id]);
+    jsonResponse(['success' => true]);
 }
 
 // ==================== PAYMENT ACCOUNTS ====================

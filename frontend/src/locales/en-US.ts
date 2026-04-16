@@ -12,6 +12,7 @@ export default {
   'menu.finance': 'Finance',
   'menu.finance.paymentConfirm': 'Payment Confirmation',
   'menu.finance.tailPayment': 'Tail Payment',
+  'menu.finance.vendors': 'Vendors',
   'menu.settings': 'Settings',
 
   // Login

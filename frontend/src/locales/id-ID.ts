@@ -12,6 +12,7 @@ export default {
   'menu.finance': 'Keuangan',
   'menu.finance.paymentConfirm': 'Konfirmasi Pembayaran',
   'menu.finance.tailPayment': 'Pelacakan Sisa Pembayaran',
+  'menu.finance.vendors': 'Pemasok',
   'menu.settings': 'Pengaturan',
 
   // Login

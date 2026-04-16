@@ -450,6 +450,35 @@ class Database {
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN delivery_completed_at DATETIME DEFAULT NULL"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN tail_payment_last_notified_at DATETIME DEFAULT NULL"); } catch (PDOException $e) {}
 
+        // 内部财务：供应商 + 服务↔供应商 N:N
+        $pdo->exec("CREATE TABLE IF NOT EXISTS vendors (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            code TEXT DEFAULT '',
+            contact_person TEXT DEFAULT '',
+            phone TEXT DEFAULT '',
+            email TEXT DEFAULT '',
+            address TEXT DEFAULT '',
+            currency TEXT DEFAULT 'IDR',
+            settlement_bank_name TEXT DEFAULT '',
+            settlement_account_name TEXT DEFAULT '',
+            settlement_account_number TEXT DEFAULT '',
+            settlement_bank_branch TEXT DEFAULT '',
+            notes TEXT DEFAULT '',
+            status TEXT DEFAULT 'active',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+        $pdo->exec("CREATE TABLE IF NOT EXISTS product_vendors (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            product_id INTEGER NOT NULL,
+            vendor_id INTEGER NOT NULL,
+            default_cost REAL DEFAULT 0,
+            notes TEXT DEFAULT '',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(product_id, vendor_id)
+        )");
+
         // Opportunity transfer logs (商机流转记录)
         $pdo->exec("CREATE TABLE IF NOT EXISTS opportunity_transfers (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

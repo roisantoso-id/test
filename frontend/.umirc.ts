@@ -100,6 +100,7 @@ export default defineConfig({
         { path: '/finance', redirect: '/finance/payment-confirm' },
         { name: 'paymentConfirm', path: '/finance/payment-confirm', component: './Finance/PaymentConfirm' },
         { name: 'tailPayment', path: '/finance/tail-payment', component: './Finance/TailPayment' },
+        { name: 'vendors', path: '/finance/vendors', component: './Finance/Vendors' },
       ],
     },
     {

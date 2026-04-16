@@ -1,9 +1,9 @@
-import { getProducts, saveProduct, importProducts, deleteProduct, updateProductDeliverySteps, getCategoryCollectionModes, saveCategoryCollectionModes } from '@/services/api';
+import { getProducts, saveProduct, importProducts, deleteProduct, updateProductDeliverySteps, getCategoryCollectionModes, saveCategoryCollectionModes, getProductVendors, getVendors, linkProductVendor, unlinkProductVendor } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormDigit, ProFormTextArea } from '@ant-design/pro-components';
-import { useIntl } from '@umijs/max';
-import { Button, message, Tag, Popconfirm, Upload, Space, Modal, Input, Divider, Select } from 'antd';
-import { PlusOutlined, DownloadOutlined, UploadOutlined, OrderedListOutlined, DeleteOutlined, ArrowUpOutlined, ArrowDownOutlined, SettingOutlined } from '@ant-design/icons';
+import { useIntl, useModel } from '@umijs/max';
+import { Button, message, Tag, Popconfirm, Upload, Space, Modal, Input, Divider, Select, InputNumber, Empty } from 'antd';
+import { PlusOutlined, DownloadOutlined, UploadOutlined, OrderedListOutlined, DeleteOutlined, ArrowUpOutlined, ArrowDownOutlined, SettingOutlined, ShopOutlined } from '@ant-design/icons';
 import React, { useRef, useState } from 'react';
 
 const fmtPrice = (v: number) => v ? `Rp ${v.toLocaleString()}` : '-';
@@ -57,6 +57,10 @@ const mapCategory = (cat: string) => {
 const Pricing: React.FC = () => {
   const intl = useIntl();
   const actionRef = useRef<ActionType>();
+  const { initialState } = useModel('@@initialState');
+  const currentUser = (initialState as any)?.currentUser;
+  const canManageVendors =
+    currentUser?.role === 'admin' || currentUser?.role === 'finance_team';
   const [modalOpen, setModalOpen] = useState(false);
   const [currentRow, setCurrentRow] = useState<API.Product | undefined>();
   const [importing, setImporting] = useState(false);
@@ -66,6 +70,81 @@ const Pricing: React.FC = () => {
   const [modeOpen, setModeOpen] = useState(false);
   const [modeMap, setModeMap] = useState<Record<string, string>>({});
   const [modeLoading, setModeLoading] = useState(false);
+
+  // 供应商关联
+  const [vendorOpen, setVendorOpen] = useState(false);
+  const [vendorRow, setVendorRow] = useState<any>(null);
+  const [vendorLoading, setVendorLoading] = useState(false);
+  const [linkedVendors, setLinkedVendors] = useState<any[]>([]);
+  const [vendorOptions, setVendorOptions] = useState<any[]>([]);
+  const [addVendorId, setAddVendorId] = useState<number | undefined>();
+  const [addDefaultCost, setAddDefaultCost] = useState<number | undefined>();
+  const [addNotes, setAddNotes] = useState<string>('');
+
+  const openVendorPanel = async (row: any) => {
+    setVendorRow(row);
+    setVendorOpen(true);
+    setVendorLoading(true);
+    setAddVendorId(undefined);
+    setAddDefaultCost(row.cost_price || undefined);
+    setAddNotes('');
+    try {
+      const [linkedRes, allRes]: any = await Promise.all([
+        getProductVendors(row.id),
+        getVendors({ status: 'active' }),
+      ]);
+      setLinkedVendors(linkedRes.data || []);
+      setVendorOptions(allRes.data || []);
+    } catch {
+      setLinkedVendors([]);
+      setVendorOptions([]);
+    } finally {
+      setVendorLoading(false);
+    }
+  };
+
+  const reloadLinkedVendors = async () => {
+    if (!vendorRow) return;
+    const res: any = await getProductVendors(vendorRow.id);
+    setLinkedVendors(res.data || []);
+  };
+
+  const handleAddVendor = async () => {
+    if (!addVendorId) {
+      message.warning('请选择供应商');
+      return;
+    }
+    const res: any = await linkProductVendor({
+      product_id: vendorRow.id,
+      vendor_id: addVendorId,
+      default_cost: Number(addDefaultCost) || 0,
+      notes: addNotes,
+    });
+    if (res.success) {
+      message.success(res.updated ? '已更新' : '已添加');
+      setAddVendorId(undefined);
+      setAddDefaultCost(vendorRow.cost_price || undefined);
+      setAddNotes('');
+      reloadLinkedVendors();
+    } else {
+      message.error(res.errorMessage || '操作失败');
+    }
+  };
+
+  const handleUnlinkVendor = (pvId: number) => {
+    Modal.confirm({
+      title: '解除该供应商与服务的关联？',
+      onOk: async () => {
+        const res: any = await unlinkProductVendor(pvId);
+        if (res.success) {
+          message.success('已解除');
+          reloadLinkedVendors();
+        } else {
+          message.error(res.errorMessage || '解除失败');
+        }
+      },
+    });
+  };
 
   const openModeConfig = async () => {
     setModeOpen(true);
@@ -181,10 +260,15 @@ const Pricing: React.FC = () => {
       valueEnum: { active: { text: '在线', status: 'Success' }, inactive: { text: '停用', status: 'Error' } },
     },
     {
-      title: '操作', valueType: 'option', width: 180, fixed: 'right',
+      title: '操作', valueType: 'option', width: 240, fixed: 'right',
       render: (_, record) => [
         <a key="edit" onClick={() => { setCurrentRow(record); setModalOpen(true); }}>编辑</a>,
         <a key="steps" onClick={() => openStepsEditor(record)}>交付步骤</a>,
+        canManageVendors ? (
+          <a key="vendors" onClick={() => openVendorPanel(record)}>
+            <ShopOutlined /> 供应商
+          </a>
+        ) : null,
         <Popconfirm key="del" title="确认删除？" onConfirm={async () => {
           await deleteProduct(record.id);
           message.success('已删除');
@@ -192,7 +276,7 @@ const Pricing: React.FC = () => {
         }}>
           <a style={{ color: '#ff4d4f' }}>删除</a>
         </Popconfirm>,
-      ],
+      ].filter(Boolean) as React.ReactNode[],
     },
   ];
 
@@ -423,6 +507,106 @@ const Pricing: React.FC = () => {
           onClick={() => setStepsDraft([...stepsDraft, { title: '', description: '' }])}
         >
           添加步骤
+        </Button>
+      </Modal>
+
+      <Modal
+        title={vendorRow ? `关联供应商 - ${vendorRow.name_zh}` : '关联供应商'}
+        open={vendorOpen}
+        onCancel={() => setVendorOpen(false)}
+        footer={null}
+        width={720}
+        destroyOnClose
+      >
+        <div style={{ color: '#666', marginBottom: 12, fontSize: 13 }}>
+          <ShopOutlined /> 为该服务关联可选的供应商，并维护默认成本。任务完成时将以此作为成本记账的候选列表。
+        </div>
+        <Divider style={{ margin: '8px 0' }} />
+        <div style={{ fontWeight: 500, marginBottom: 8 }}>已关联供应商</div>
+        {vendorLoading ? (
+          <div style={{ color: '#999' }}>加载中…</div>
+        ) : linkedVendors.length === 0 ? (
+          <Empty description="暂未关联任何供应商" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+        ) : (
+          <div style={{ marginBottom: 12 }}>
+            {linkedVendors.map((pv: any) => (
+              <div
+                key={pv.id}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: 10,
+                  background: '#fafafa',
+                  border: '1px solid #f0f0f0',
+                  borderRadius: 6,
+                  marginBottom: 8,
+                }}
+              >
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontWeight: 500 }}>
+                    {pv.vendor_name}{' '}
+                    <Tag color="blue">{pv.vendor_currency}</Tag>
+                    {pv.vendor_status === 'inactive' ? <Tag>已停用</Tag> : null}
+                  </div>
+                  {pv.notes ? (
+                    <div style={{ fontSize: 12, color: '#888' }}>{pv.notes}</div>
+                  ) : null}
+                </div>
+                <div style={{ color: '#fa8c16', fontWeight: 500, minWidth: 120, textAlign: 'right' }}>
+                  默认成本：{Number(pv.default_cost || 0).toLocaleString()}
+                </div>
+                <Button
+                  type="text"
+                  danger
+                  size="small"
+                  icon={<DeleteOutlined />}
+                  onClick={() => handleUnlinkVendor(pv.id)}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+
+        <Divider style={{ margin: '12px 0' }} />
+        <div style={{ fontWeight: 500, marginBottom: 8 }}>添加 / 更新</div>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 160px',
+            gap: 8,
+            marginBottom: 8,
+          }}
+        >
+          <Select
+            showSearch
+            placeholder="选择供应商"
+            value={addVendorId}
+            onChange={(v) => setAddVendorId(v)}
+            filterOption={(input, option) =>
+              (option?.label as string).toLowerCase().includes(input.toLowerCase())
+            }
+            options={vendorOptions.map((v: any) => ({
+              value: v.id,
+              label: `${v.name} (${v.currency})`,
+            }))}
+          />
+          <InputNumber
+            value={addDefaultCost as number | undefined}
+            onChange={(v) => setAddDefaultCost(v as number)}
+            placeholder="默认成本"
+            style={{ width: '100%' }}
+            min={0}
+          />
+        </div>
+        <Input
+          placeholder="备注（选填）"
+          value={addNotes}
+          onChange={(e) => setAddNotes(e.target.value)}
+          style={{ marginBottom: 8 }}
+        />
+        <Button type="primary" onClick={handleAddVendor} icon={<PlusOutlined />}>
+          保存关联
         </Button>
       </Modal>
 

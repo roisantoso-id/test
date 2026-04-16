@@ -194,6 +194,36 @@ export async function remindTailPayment(id: number) {
   return request('', { method: 'POST', params: { action: 'remindTailPayment' }, data: { id } });
 }
 
+// 内部财务：供应商管理
+export async function getVendors(params?: any) {
+  return request('', { params: { action: 'getVendors', ...(params || {}) } });
+}
+export async function getVendor(id: number) {
+  return request('', { params: { action: 'getVendor', id } });
+}
+export async function saveVendor(data: any) {
+  return request('', {
+    method: 'POST',
+    params: { action: data.id ? 'updateVendor' : 'createVendor' },
+    data,
+  });
+}
+export async function deleteVendor(id: number) {
+  return request('', { method: 'POST', params: { action: 'deleteVendor' }, data: { id } });
+}
+export async function getProductVendors(product_id: number) {
+  return request('', { params: { action: 'getProductVendors', product_id } });
+}
+export async function getVendorProducts(vendor_id: number) {
+  return request('', { params: { action: 'getVendorProducts', vendor_id } });
+}
+export async function linkProductVendor(data: { product_id: number; vendor_id: number; default_cost?: number; notes?: string }) {
+  return request('', { method: 'POST', params: { action: 'linkProductVendor' }, data });
+}
+export async function unlinkProductVendor(id: number) {
+  return request('', { method: 'POST', params: { action: 'unlinkProductVendor' }, data: { id } });
+}
+
 // Opportunity Documents
 export async function getOpportunityDocuments(opportunity_id: number) {
   return request('', { params: { action: 'getOpportunityDocuments', opportunity_id } });
