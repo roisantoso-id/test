@@ -1,7 +1,7 @@
 import { getExecutorCommissions, releaseExecutorCommission } from '@/services/api';
 import type { ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
-import { useModel } from '@umijs/max';
+import { useIntl, useModel } from '@umijs/max';
 import {
   Button,
   Input,
@@ -43,6 +43,9 @@ const fmt = (c: string, v: number) =>
   `${c || ''} ${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 
 const ExecutorCommission: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
+
   const { initialState } = useModel('@@initialState');
   const currentUser = (initialState as any)?.currentUser;
   const role = currentUser?.role;
@@ -81,11 +84,11 @@ const ExecutorCommission: React.FC = () => {
       notes: releaseNotes,
     });
     if (res.success) {
-      message.success('已标记发放');
+      message.success(t('pages.executorCommission.msg.released'));
       setReleaseOpen(false);
       load();
     } else {
-      message.error(res.errorMessage || '发放失败');
+      message.error(res.errorMessage || t('pages.executorCommission.msg.releaseFailed'));
     }
   };
 
@@ -98,18 +101,22 @@ const ExecutorCommission: React.FC = () => {
 
   const columns: ProColumns<Row>[] = [
     {
-      title: '状态',
+      title: t('pages.executorCommission.col.status'),
       dataIndex: 'released_at',
       width: 90,
       render: (_, r) =>
-        r.released_at ? <Tag color="green">已发放</Tag> : <Tag color="orange">待发放</Tag>,
+        r.released_at ? (
+          <Tag color="green">{t('pages.executorCommission.status.released')}</Tag>
+        ) : (
+          <Tag color="orange">{t('pages.executorCommission.status.pending')}</Tag>
+        ),
     },
-    { title: '执行人', dataIndex: 'executor_name', width: 110 },
-    { title: '商机', dataIndex: 'opp_name', ellipsis: true, width: 220 },
-    { title: '服务', dataIndex: 'service_name', ellipsis: true, width: 200 },
-    { title: '销售', dataIndex: 'opp_owner', width: 100 },
+    { title: t('pages.executorCommission.col.executor'), dataIndex: 'executor_name', width: 110 },
+    { title: t('pages.executorCommission.col.opportunity'), dataIndex: 'opp_name', ellipsis: true, width: 220 },
+    { title: t('pages.executorCommission.col.service'), dataIndex: 'service_name', ellipsis: true, width: 200 },
+    { title: t('pages.executorCommission.col.sales'), dataIndex: 'opp_owner', width: 100 },
     {
-      title: '毛利份额',
+      title: t('pages.executorCommission.col.grossShare'),
       dataIndex: 'gross_profit_share',
       width: 150,
       align: 'right',
@@ -118,14 +125,14 @@ const ExecutorCommission: React.FC = () => {
       ),
     },
     {
-      title: '系数',
+      title: t('pages.executorCommission.col.rate'),
       dataIndex: 'commission_rate',
       width: 70,
       align: 'right',
       render: (_, r) => `${r.commission_rate}%`,
     },
     {
-      title: '提成',
+      title: t('pages.executorCommission.col.commission'),
       dataIndex: 'commission',
       width: 150,
       align: 'right',
@@ -135,23 +142,25 @@ const ExecutorCommission: React.FC = () => {
         </Text>
       ),
     },
-    { title: '锁定时间', dataIndex: 'locked_at', width: 140 },
+    { title: t('pages.executorCommission.col.lockedAt'), dataIndex: 'locked_at', width: 140 },
     {
-      title: '发放',
+      title: t('pages.executorCommission.col.releasedAt'),
       dataIndex: 'released_at',
       width: 140,
       render: (_, r) =>
         r.released_at ? (
           <div style={{ fontSize: 12 }}>
             <div>{r.released_at}</div>
-            <div style={{ color: '#888' }}>by {r.released_by_name || '-'}</div>
+            <div style={{ color: '#888' }}>
+              {t('pages.executorCommission.col.releasedBy', { name: r.released_by_name || '-' })}
+            </div>
           </div>
         ) : (
           <Text type="secondary">-</Text>
         ),
     },
     {
-      title: '操作',
+      title: t('common.actions'),
       valueType: 'option',
       width: 140,
       fixed: 'right',
@@ -163,13 +172,13 @@ const ExecutorCommission: React.FC = () => {
             target="_blank"
             rel="noreferrer"
           >
-            查看商机
+            {t('pages.executorCommission.action.viewOpportunity')}
           </a>,
         ];
         if (!r.released_at && canRelease) {
           actions.unshift(
             <a key="release" onClick={() => openRelease(r)}>
-              发放
+              {t('pages.executorCommission.action.release')}
             </a>,
           );
         }
@@ -184,7 +193,7 @@ const ExecutorCommission: React.FC = () => {
         {Object.entries(totals).map(([ccy, v]) => (
           <Statistic
             key={ccy}
-            title={`本列表合计（${ccy}）`}
+            title={t('pages.executorCommission.totalTitle', { currency: ccy })}
             value={v}
             precision={2}
             valueStyle={{ color: '#52c41a' }}
@@ -192,7 +201,7 @@ const ExecutorCommission: React.FC = () => {
         ))}
         {!canRelease && (
           <Text type="secondary" style={{ alignSelf: 'center' }}>
-            当前仅显示你本人作为执行人的提成记录
+            {t('pages.executorCommission.personalHint')}
           </Text>
         )}
       </div>
@@ -200,13 +209,13 @@ const ExecutorCommission: React.FC = () => {
         activeKey={tab}
         onChange={(k) => setTab(k as any)}
         items={[
-          { key: 'pending_release', label: '待发放' },
-          { key: 'released', label: '已发放' },
-          { key: 'all', label: '全部' },
+          { key: 'pending_release', label: t('pages.executorCommission.tab.pendingRelease') },
+          { key: 'released', label: t('pages.executorCommission.tab.released') },
+          { key: 'all', label: t('pages.executorCommission.tab.all') },
         ]}
       />
       <ProTable<Row>
-        headerTitle="执行绩效提成"
+        headerTitle={t('pages.executorCommission.headerTitle')}
         search={false}
         columns={columns}
         dataSource={rows}
@@ -216,13 +225,17 @@ const ExecutorCommission: React.FC = () => {
         scroll={{ x: 1500 }}
         toolBarRender={() => [
           <Button key="refresh" onClick={load}>
-            刷新
+            {t('pages.executorCommission.action.refresh')}
           </Button>,
         ]}
       />
 
       <Modal
-        title={releaseRow ? `发放执行提成 - ${releaseRow.service_name}` : '发放'}
+        title={
+          releaseRow
+            ? t('pages.executorCommission.release.title', { service: releaseRow.service_name })
+            : t('pages.executorCommission.release.defaultTitle')
+        }
         open={releaseOpen}
         onCancel={() => setReleaseOpen(false)}
         onOk={handleRelease}
@@ -231,19 +244,22 @@ const ExecutorCommission: React.FC = () => {
         {releaseRow && (
           <Space direction="vertical" size={12} style={{ width: '100%' }}>
             <div>
-              执行人：<strong>{releaseRow.executor_name}</strong>
+              {t('pages.executorCommission.release.executorLabel')}
+              <strong>{releaseRow.executor_name}</strong>
             </div>
             <div>
-              提成金额：
+              {t('pages.executorCommission.release.amountLabel')}
               <strong style={{ color: '#52c41a' }}>
                 {fmt(releaseRow.currency, releaseRow.commission)}
               </strong>
-              （毛利份额 {fmt(releaseRow.currency, releaseRow.gross_profit_share)} ×{' '}
-              {releaseRow.commission_rate}%）
+              {t('pages.executorCommission.release.formula', {
+                share: fmt(releaseRow.currency, releaseRow.gross_profit_share),
+                rate: releaseRow.commission_rate,
+              })}
             </div>
             <Input.TextArea
               rows={3}
-              placeholder="备注（选填，如：已随 X 月工资发放 / 转账流水号等）"
+              placeholder={t('pages.executorCommission.release.notesPlaceholder')}
               value={releaseNotes}
               onChange={(e) => setReleaseNotes(e.target.value)}
             />
