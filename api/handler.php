@@ -153,6 +153,7 @@ function getActionLogMap() {
         'releaseExecutorCommission' => ['发放执行提成', 'commission'],
         'issueInvoice' => ['开具发票', 'opportunity_payment'],
         'uploadInvoiceFile' => ['上传发票凭证', 'opportunity_payment'],
+        'bulkImportWecomUsers' => ['从企微批量导入账户', 'user'],
     ];
 }
 
@@ -786,6 +787,9 @@ try {
             break;
         case 'getWecomUsers':
             handleGetWecomUsers($pdo);
+            break;
+        case 'bulkImportWecomUsers':
+            handleBulkImportWecomUsers($pdo, $input);
             break;
 
         // --- 内部财务：客户收款确认 ---
@@ -5707,6 +5711,117 @@ function handleGetWecomUsers($pdo) {
     setSystemSetting($pdo, 'wecom_users_cache_time', (string)$now);
 
     jsonResponse(['success' => true, 'data' => $list, 'cached_at' => $now, 'from_cache' => false]);
+}
+
+// 从企微用户缓存批量导入 CRM 账户
+// 规则：
+//   - 已有账户（按 wecom_userid 或 name 匹配）跳过创建，但如果缺 wecom_userid 会自动补上
+//   - 特殊映射：「雷云响」对应已有的 Leion，不新建；自动补 wecom_userid
+//   - 新账户默认密码 bantu2023, role=staff, username=wecom_userid
+function handleBulkImportWecomUsers($pdo, $input) {
+    $adminId = verifyToken();
+    if (!isUserAdmin($pdo, $adminId)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员可操作'], 403);
+    }
+
+    $cachedJson = getSystemSetting($pdo, 'wecom_users_cache', '');
+    $list = [];
+    if ($cachedJson) {
+        $decoded = json_decode($cachedJson, true);
+        if (is_array($decoded)) $list = $decoded;
+    }
+    if (empty($list)) {
+        jsonResponse(['success' => false, 'errorMessage' => '企微用户缓存为空，请先到「账户管理 → 企微用户」刷新一次'], 400);
+    }
+
+    // 别名映射：WeCom 里的中文名 → CRM 已有账户的 username
+    $aliasMap = [
+        '雷云响' => 'Leion',
+    ];
+
+    $created = [];
+    $linked = [];   // 已有账户自动补 wecom_userid
+    $skipped = [];  // 已完整（name + wecom_userid 都在）的账户
+
+    $defaultHash = password_hash('bantu2023', PASSWORD_DEFAULT);
+
+    foreach ($list as $m) {
+        $wxUserId = trim((string)($m['userid'] ?? ''));
+        $wxName = trim((string)($m['name'] ?? ''));
+        if ($wxUserId === '') continue;
+
+        // 1) 先按 wecom_userid 查已有账户
+        $hit = $pdo->prepare("SELECT id, username, name, wecom_userid FROM users WHERE wecom_userid=? LIMIT 1");
+        $hit->execute([$wxUserId]);
+        $u = $hit->fetch();
+        if ($u) {
+            $skipped[] = ['wecom_userid' => $wxUserId, 'name' => $wxName, 'system_user' => $u['username'], 'reason' => 'already_linked'];
+            continue;
+        }
+
+        // 2) 映射的别名（如 雷云响 → Leion）
+        $targetUsername = $aliasMap[$wxName] ?? null;
+        if ($targetUsername) {
+            $hit = $pdo->prepare("SELECT id, username, wecom_userid FROM users WHERE username=? LIMIT 1");
+            $hit->execute([$targetUsername]);
+            $u = $hit->fetch();
+            if ($u) {
+                if (empty($u['wecom_userid'])) {
+                    $pdo->prepare("UPDATE users SET wecom_userid=? WHERE id=?")->execute([$wxUserId, (int)$u['id']]);
+                    $linked[] = ['wecom_userid' => $wxUserId, 'name' => $wxName, 'system_user' => $u['username']];
+                } else {
+                    $skipped[] = ['wecom_userid' => $wxUserId, 'name' => $wxName, 'system_user' => $u['username'], 'reason' => 'alias_already_linked'];
+                }
+                continue;
+            }
+        }
+
+        // 3) 按 name 精确匹配已有账户
+        $hit = $pdo->prepare("SELECT id, username, wecom_userid FROM users WHERE name=? LIMIT 1");
+        $hit->execute([$wxName]);
+        $u = $hit->fetch();
+        if ($u) {
+            if (empty($u['wecom_userid'])) {
+                $pdo->prepare("UPDATE users SET wecom_userid=? WHERE id=?")->execute([$wxUserId, (int)$u['id']]);
+                $linked[] = ['wecom_userid' => $wxUserId, 'name' => $wxName, 'system_user' => $u['username']];
+            } else {
+                $skipped[] = ['wecom_userid' => $wxUserId, 'name' => $wxName, 'system_user' => $u['username'], 'reason' => 'name_match_already_linked'];
+            }
+            continue;
+        }
+
+        // 4) username 冲突检查 — 用 wecom_userid 作为 username
+        $desiredUsername = $wxUserId;
+        $hit = $pdo->prepare("SELECT id FROM users WHERE username=? LIMIT 1");
+        $hit->execute([$desiredUsername]);
+        if ($hit->fetch()) {
+            $skipped[] = ['wecom_userid' => $wxUserId, 'name' => $wxName, 'system_user' => $desiredUsername, 'reason' => 'username_collision'];
+            continue;
+        }
+
+        // 5) 真的要新建了
+        try {
+            $ins = $pdo->prepare("INSERT INTO users (username, password, name, role, wecom_userid) VALUES (?, ?, ?, 'staff', ?)");
+            $ins->execute([$desiredUsername, $defaultHash, $wxName ?: $wxUserId, $wxUserId]);
+            $newId = (int)$pdo->lastInsertId();
+            $created[] = ['id' => $newId, 'username' => $desiredUsername, 'name' => $wxName, 'wecom_userid' => $wxUserId];
+        } catch (PDOException $e) {
+            $skipped[] = ['wecom_userid' => $wxUserId, 'name' => $wxName, 'reason' => 'db_error: ' . $e->getMessage()];
+        }
+    }
+
+    jsonResponse([
+        'success' => true,
+        'created' => $created,
+        'linked' => $linked,
+        'skipped' => $skipped,
+        'summary' => [
+            'total_in_cache' => count($list),
+            'created' => count($created),
+            'linked' => count($linked),
+            'skipped' => count($skipped),
+        ],
+    ]);
 }
 
 // 根据 opportunities.owner (姓名字符串) 查找对应的 user_id

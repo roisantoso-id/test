@@ -8,10 +8,11 @@ import {
   getLoginLogs, getOperationLogs,
   testWecomSend,
   getWecomUsers,
+  bulkImportWecomUsers,
 } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDigit, ProFormDependency } from '@ant-design/pro-components';
-import { Button, message, Popconfirm, Tag, Card, Tabs, Upload, Space, Tooltip, Checkbox, Table as AntTable, Spin, Form, Select, Switch, Descriptions, Divider, Typography, Input, InputNumber } from 'antd';
+import { Button, message, Modal, Popconfirm, Tag, Card, Tabs, Upload, Space, Tooltip, Checkbox, Table as AntTable, Spin, Form, Select, Switch, Descriptions, Divider, Typography, Input, InputNumber } from 'antd';
 import {
   PlusOutlined, UploadOutlined, TeamOutlined, UserOutlined, CrownOutlined,
   SafetyOutlined, DashboardOutlined, FundOutlined, SendOutlined, DeploymentUnitOutlined,
@@ -416,6 +417,79 @@ const UserManagementTab: React.FC = () => {
           return { data: res.data || [], total: (res.data || []).length, success: true };
         }}
         toolBarRender={() => [
+          <Button
+            key="import"
+            icon={<WechatOutlined style={{ color: '#07c160' }} />}
+            onClick={() => {
+              Modal.confirm({
+                title: t('pages.settings.users.importConfirm.title'),
+                content: t('pages.settings.users.importConfirm.body'),
+                okText: t('pages.settings.users.importConfirm.ok'),
+                width: 560,
+                onOk: async () => {
+                  const res: any = await bulkImportWecomUsers();
+                  if (!res.success) {
+                    message.error(res.errorMessage || t('pages.settings.users.importFail'));
+                    return;
+                  }
+                  const s = res.summary || {};
+                  Modal.success({
+                    title: t('pages.settings.users.importDone.title'),
+                    width: 640,
+                    content: (
+                      <div style={{ lineHeight: 1.8 }}>
+                        <div style={{ marginBottom: 8 }}>
+                          {t('pages.settings.users.importDone.summary', {
+                            total: s.total_in_cache, created: s.created,
+                            linked: s.linked, skipped: s.skipped,
+                          })}
+                        </div>
+                        {res.created.length > 0 && (
+                          <div>
+                            <div style={{ fontWeight: 500 }}>
+                              {t('pages.settings.users.importDone.section.created')} ({res.created.length})
+                            </div>
+                            {res.created.map((u: any) => (
+                              <div key={u.id} style={{ fontSize: 12, color: '#595959' }}>
+                                · {u.name} ({u.username})
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        {res.linked.length > 0 && (
+                          <div style={{ marginTop: 8 }}>
+                            <div style={{ fontWeight: 500 }}>
+                              {t('pages.settings.users.importDone.section.linked')} ({res.linked.length})
+                            </div>
+                            {res.linked.map((u: any, i: number) => (
+                              <div key={i} style={{ fontSize: 12, color: '#595959' }}>
+                                · {u.name} → {u.system_user}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        {res.skipped.length > 0 && (
+                          <div style={{ marginTop: 8 }}>
+                            <div style={{ fontWeight: 500 }}>
+                              {t('pages.settings.users.importDone.section.skipped')} ({res.skipped.length})
+                            </div>
+                            {res.skipped.map((u: any, i: number) => (
+                              <div key={i} style={{ fontSize: 12, color: '#999' }}>
+                                · {u.name || u.wecom_userid} - {u.reason}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ),
+                  });
+                  actionRef.current?.reload();
+                },
+              });
+            }}
+          >
+            {t('pages.settings.users.importFromWecom')}
+          </Button>,
           <Button key="add" type="primary" icon={<PlusOutlined />}
             onClick={() => { setCurrentRow(undefined); setModalOpen(true); }}>
             {t('pages.settings.users.addUser')}

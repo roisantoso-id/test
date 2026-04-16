@@ -119,14 +119,15 @@ const Customers: React.FC = () => {
     {
       title: t('pages.customers.col.level'),
       dataIndex: 'level',
-      width: 90,
+      width: 260,
+      ellipsis: { showTitle: true },
       onCell: nowrapCell,
       valueEnum: Object.fromEntries(levelOptions.map((o) => [o.value, { text: o.label }])),
     },
     {
       title: t('pages.customers.col.source'),
       dataIndex: 'source',
-      width: 160,
+      width: 220,
       ellipsis: { showTitle: true },
       search: false,
       onCell: nowrapCell,
@@ -210,7 +211,7 @@ const Customers: React.FC = () => {
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
-        scroll={{ x: 1620 }}
+        scroll={{ x: 1850 }}
         request={async (params) => {
           const res = await getCustomers(params);
           return { data: res.data, total: res.total, success: res.success };
