@@ -234,7 +234,7 @@ const Commission: React.FC = () => {
         ]}
       />
       <ProTable<CommissionRow>
-        headerTitle="商机毛利 & 销售提成"
+        headerTitle="提成管理"
         search={false}
         columns={columns}
         dataSource={rows}
