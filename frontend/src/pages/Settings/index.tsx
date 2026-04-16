@@ -11,7 +11,7 @@ import {
 } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDigit, ProFormDependency } from '@ant-design/pro-components';
-import { Button, message, Popconfirm, Tag, Card, Tabs, Upload, Space, Tooltip, Checkbox, Table as AntTable, Spin, Form, Select, Switch, Descriptions, Divider, Typography, Input } from 'antd';
+import { Button, message, Popconfirm, Tag, Card, Tabs, Upload, Space, Tooltip, Checkbox, Table as AntTable, Spin, Form, Select, Switch, Descriptions, Divider, Typography, Input, InputNumber } from 'antd';
 import {
   PlusOutlined, UploadOutlined, TeamOutlined, UserOutlined, CrownOutlined,
   SafetyOutlined, DashboardOutlined, FundOutlined, SendOutlined, DeploymentUnitOutlined,
@@ -779,6 +779,7 @@ const SalesConfigTab: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [recycleEnabled, setRecycleEnabled] = useState(true);
   const [recycleDays, setRecycleDays] = useState('7');
+  const [commissionRate, setCommissionRate] = useState('20');
 
   const loadSettings = async () => {
     setLoading(true);
@@ -790,6 +791,7 @@ const SalesConfigTab: React.FC = () => {
         settings.forEach((s: any) => { map[s.setting_key] = s.setting_value; });
         setRecycleEnabled(map['opp_auto_recycle_enabled'] !== '0');
         setRecycleDays(map['opp_auto_recycle_days'] || '7');
+        setCommissionRate(map['commission_rate_percent'] || '20');
       }
     } catch (e: any) {
       message.error('加载配置失败: ' + (e?.message || '请确认服务器已更新'));
@@ -805,6 +807,7 @@ const SalesConfigTab: React.FC = () => {
       const res = await saveSystemSettings([
         { setting_key: 'opp_auto_recycle_enabled', setting_value: recycleEnabled ? '1' : '0' },
         { setting_key: 'opp_auto_recycle_days', setting_value: recycleDays },
+        { setting_key: 'commission_rate_percent', setting_value: String(commissionRate) },
       ]);
       if (res.success) {
         message.success('保存成功');
@@ -864,6 +867,38 @@ const SalesConfigTab: React.FC = () => {
 
         <Divider style={{ margin: '16px 0' }} />
 
+        <Button type="primary" onClick={handleSave} loading={saving}>
+          保存配置
+        </Button>
+      </Card>
+
+      <Card
+        title={<><DollarOutlined style={{ marginRight: 8 }} />销售提成系数</>}
+        size="small"
+        style={{ marginBottom: 16 }}
+      >
+        <div style={{ padding: '8px 0', marginBottom: 16, color: '#666', fontSize: 13, lineHeight: 1.8 }}>
+          <Text type="secondary">
+            商机结清（所有收款已确认 + 所有交付任务完成 + 所有供应商成本已结算）时，
+            系统会自动按 <Text strong>毛利 × 系数</Text> 锁定该商机的提成。毛利 = 实际收款 - 供应商成本 - 渠道分成。
+          </Text>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <Text strong>提成系数：</Text>
+          <InputNumber
+            min={0}
+            max={100}
+            step={0.5}
+            value={Number(commissionRate)}
+            onChange={(v) => setCommissionRate(String(v ?? 0))}
+            addonAfter="%"
+            style={{ width: 160 }}
+          />
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            （变更仅影响新锁定的商机，已锁定快照不受影响）
+          </Text>
+        </div>
+        <Divider style={{ margin: '16px 0' }} />
         <Button type="primary" onClick={handleSave} loading={saving}>
           保存配置
         </Button>

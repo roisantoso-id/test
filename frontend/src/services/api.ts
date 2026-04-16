@@ -267,6 +267,25 @@ export async function getSettlementDetails(batch_id: number) {
   return request('', { params: { action: 'getSettlementDetails', batch_id } });
 }
 
+// 内部财务：提成发放
+export async function getCommissions(params?: { status?: 'pending_release' | 'released' | 'all' }) {
+  return request('', { params: { action: 'getCommissions', ...(params || {}) } });
+}
+export async function getOpportunityProfit(opportunity_id: number) {
+  return request('', { params: { action: 'getOpportunityProfit', opportunity_id } });
+}
+export async function releaseCommission(data: { id: number; notes?: string }) {
+  return request('', { method: 'POST', params: { action: 'releaseCommission' }, data });
+}
+export async function adjustCommission(data: {
+  id: number;
+  channel_cost?: number;
+  commission_rate?: number;
+  notes?: string;
+}) {
+  return request('', { method: 'POST', params: { action: 'adjustCommission' }, data });
+}
+
 // 商机跟进记录
 export async function getOpportunityFollowups(opportunity_id: number) {
   return request('', { params: { action: 'getOpportunityFollowups', opportunity_id } });

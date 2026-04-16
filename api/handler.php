@@ -148,6 +148,8 @@ function getActionLogMap() {
         'createVendorSettlement' => ['供应商结算', 'vendor_settlement'],
         'addOpportunityFollowup' => ['新增商机跟进', 'opportunity'],
         'deleteOpportunityFollowup' => ['删除商机跟进', 'opportunity'],
+        'releaseCommission' => ['发放提成', 'commission'],
+        'adjustCommission' => ['调整提成快照', 'commission'],
     ];
 }
 
@@ -807,6 +809,19 @@ try {
             break;
         case 'deleteOpportunityFollowup':
             handleDeleteOpportunityFollowup($pdo, $input);
+            break;
+
+        case 'getCommissions':
+            handleGetCommissions($pdo);
+            break;
+        case 'getOpportunityProfit':
+            handleGetOpportunityProfit($pdo);
+            break;
+        case 'releaseCommission':
+            handleReleaseCommission($pdo, $input);
+            break;
+        case 'adjustCommission':
+            handleAdjustCommission($pdo, $input);
             break;
         case 'linkProductVendor':
             handleLinkProductVendor($pdo, $input);
@@ -3341,6 +3356,9 @@ function handleConfirmOpportunityPayment($pdo, $input) {
             'opportunity', (int)$p['opportunity_id']);
     }
 
+    // 尝试锁定商机毛利快照（若所有条件已就绪）
+    maybeLockOpportunityProfit($pdo, (int)$p['opportunity_id']);
+
     jsonResponse(['success' => true]);
 }
 
@@ -4026,6 +4044,17 @@ function handleCreateVendorSettlement($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => '结算失败：' . $e->getMessage()], 500);
     }
 
+    // 该结算批次涉及的所有商机都尝试锁定毛利快照
+    try {
+        $oppStmt = $pdo->prepare("SELECT DISTINCT opportunity_id FROM task_costs WHERE settlement_batch_id=?");
+        $oppStmt->execute([$batchId]);
+        while ($op = $oppStmt->fetch()) {
+            if (!empty($op['opportunity_id'])) {
+                maybeLockOpportunityProfit($pdo, (int)$op['opportunity_id']);
+            }
+        }
+    } catch (Exception $e) {}
+
     jsonResponse(['success' => true, 'batch_id' => $batchId, 'total' => $total, 'count' => count($valid)]);
 }
 
@@ -4057,6 +4086,177 @@ function handleGetSettlementDetails($pdo) {
                            ORDER BY tc.submitted_at ASC");
     $stmt->execute([$bid]);
     jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+}
+
+// ==================== 毛利 & 提成 ====================
+
+// 实时计算某商机的毛利（未锁定时）
+function computeOpportunityProfit($pdo, $oppId) {
+    $opp = null;
+    try {
+        $s = $pdo->prepare("SELECT id, owner, currency FROM opportunities WHERE id=?");
+        $s->execute([$oppId]);
+        $opp = $s->fetch();
+    } catch (PDOException $e) {}
+    if (!$opp) return null;
+
+    $revenue = 0.0;
+    try {
+        $r = $pdo->prepare("SELECT COALESCE(SUM(COALESCE(actual_amount, amount)), 0) FROM opportunity_payments WHERE opportunity_id=? AND status='confirmed'");
+        $r->execute([$oppId]);
+        $revenue = (float)$r->fetchColumn();
+    } catch (PDOException $e) {}
+
+    $vendorCost = 0.0;
+    try {
+        $vc = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM task_costs WHERE opportunity_id=? AND status='settled'");
+        $vc->execute([$oppId]);
+        $vendorCost = (float)$vc->fetchColumn();
+    } catch (PDOException $e) {}
+
+    // 渠道成本：当前未在 opportunities 建立 channel 关联，预留字段，默认 0（财务可在快照中手工调整）
+    $channelCost = 0.0;
+
+    $gross = $revenue - $vendorCost - $channelCost;
+    $rateStr = getSystemSetting($pdo, 'commission_rate_percent', '20');
+    $rate = (float)$rateStr; // 百分比，如 20 表示 20%
+    $commission = $gross * $rate / 100.0;
+
+    return [
+        'opportunity_id' => (int)$oppId,
+        'owner' => $opp['owner'] ?? '',
+        'currency' => $opp['currency'] ?? 'IDR',
+        'revenue' => round($revenue, 2),
+        'vendor_cost' => round($vendorCost, 2),
+        'channel_cost' => round($channelCost, 2),
+        'gross_profit' => round($gross, 2),
+        'commission_rate' => round($rate, 4),
+        'commission' => round($commission, 2),
+    ];
+}
+
+// 判断商机是否可结清（所有收款 confirmed + 任务完成 + 所有 task_costs 已结算/取消）
+function isOpportunityFullyClosed($pdo, $oppId) {
+    try {
+        // 至少有一条确认收款（避免 0 元商机误判）
+        $pc = $pdo->prepare("SELECT COUNT(*) FROM opportunity_payments WHERE opportunity_id=?");
+        $pc->execute([$oppId]);
+        if ((int)$pc->fetchColumn() === 0) return false;
+
+        $pp = $pdo->prepare("SELECT COUNT(*) FROM opportunity_payments WHERE opportunity_id=? AND status != 'confirmed'");
+        $pp->execute([$oppId]);
+        if ((int)$pp->fetchColumn() > 0) return false;
+
+        // 至少有一条任务
+        $tc = $pdo->prepare("SELECT COUNT(*) FROM delivery_tasks WHERE opportunity_id=?");
+        $tc->execute([$oppId]);
+        if ((int)$tc->fetchColumn() === 0) return false;
+
+        $tp = $pdo->prepare("SELECT COUNT(*) FROM delivery_tasks WHERE opportunity_id=? AND status != 'completed'");
+        $tp->execute([$oppId]);
+        if ((int)$tp->fetchColumn() > 0) return false;
+
+        // task_costs 中不能有 pending
+        $cp = $pdo->prepare("SELECT COUNT(*) FROM task_costs WHERE opportunity_id=? AND status='pending'");
+        $cp->execute([$oppId]);
+        if ((int)$cp->fetchColumn() > 0) return false;
+    } catch (PDOException $e) { return false; }
+    return true;
+}
+
+// 结清时快照到 opportunity_profits（幂等：已锁定则忽略）
+function maybeLockOpportunityProfit($pdo, $oppId) {
+    try {
+        $chk = $pdo->prepare("SELECT id FROM opportunity_profits WHERE opportunity_id=?");
+        $chk->execute([$oppId]);
+        if ($chk->fetch()) return; // 已锁定
+        if (!isOpportunityFullyClosed($pdo, $oppId)) return;
+        $p = computeOpportunityProfit($pdo, $oppId);
+        if (!$p) return;
+        $pdo->prepare("INSERT INTO opportunity_profits
+            (opportunity_id, owner, currency, revenue, vendor_cost, channel_cost, gross_profit, commission_rate, commission)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")->execute([
+            $p['opportunity_id'], $p['owner'], $p['currency'],
+            $p['revenue'], $p['vendor_cost'], $p['channel_cost'],
+            $p['gross_profit'], $p['commission_rate'], $p['commission'],
+        ]);
+    } catch (Exception $e) { error_log('maybeLockOpportunityProfit failed: ' . $e->getMessage()); }
+}
+
+// 列表：按状态（pending_release/released/all）
+function handleGetCommissions($pdo) {
+    ensureFinanceRole($pdo);
+    $status = $_GET['status'] ?? 'pending_release';
+    $where = "1=1"; $args = [];
+    if ($status === 'pending_release') { $where .= " AND op.released_at IS NULL"; }
+    elseif ($status === 'released') { $where .= " AND op.released_at IS NOT NULL"; }
+    $stmt = $pdo->prepare("SELECT op.*, o.name as opp_name, o.customer_name
+                           FROM opportunity_profits op
+                           LEFT JOIN opportunities o ON op.opportunity_id=o.id
+                           WHERE $where
+                           ORDER BY op.locked_at DESC LIMIT 500");
+    $stmt->execute($args);
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+}
+
+// 实时查看某商机的毛利（未结清时展示）
+function handleGetOpportunityProfit($pdo) {
+    $oppId = (int)($_GET['opportunity_id'] ?? 0);
+    if (!$oppId) jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id required'], 400);
+    $locked = null;
+    try {
+        $s = $pdo->prepare("SELECT * FROM opportunity_profits WHERE opportunity_id=?");
+        $s->execute([$oppId]);
+        $locked = $s->fetch();
+    } catch (PDOException $e) {}
+    $live = computeOpportunityProfit($pdo, $oppId);
+    $closed = isOpportunityFullyClosed($pdo, $oppId);
+    jsonResponse([
+        'success' => true,
+        'locked' => $locked ?: null,
+        'live' => $live,
+        'closed' => $closed,
+    ]);
+}
+
+// 发放提成（标记 released_at + by）
+function handleReleaseCommission($pdo, $input) {
+    ensureFinanceRole($pdo);
+    $id = (int)($input['id'] ?? 0);
+    $notes = (string)($input['notes'] ?? '');
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $userId = verifyToken();
+    $uname = getCurrentUserName($pdo);
+    // 校验未发放
+    $s = $pdo->prepare("SELECT released_at FROM opportunity_profits WHERE id=?");
+    $s->execute([$id]);
+    $row = $s->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => '记录不存在'], 404);
+    if (!empty($row['released_at'])) jsonResponse(['success' => false, 'errorMessage' => '已发放，不能重复'], 400);
+    $pdo->prepare("UPDATE opportunity_profits SET released_at=CURRENT_TIMESTAMP, released_by=?, released_by_name=?, released_notes=? WHERE id=?")
+        ->execute([$userId, $uname, $notes, $id]);
+    jsonResponse(['success' => true]);
+}
+
+// 财务调整锁定快照里的字段（如渠道成本、提成系数），未发放前可改
+function handleAdjustCommission($pdo, $input) {
+    ensureFinanceRole($pdo);
+    $id = (int)($input['id'] ?? 0);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $s = $pdo->prepare("SELECT * FROM opportunity_profits WHERE id=?");
+    $s->execute([$id]);
+    $row = $s->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => '记录不存在'], 404);
+    if (!empty($row['released_at'])) jsonResponse(['success' => false, 'errorMessage' => '已发放，不能调整'], 400);
+
+    $channelCost = isset($input['channel_cost']) ? (float)$input['channel_cost'] : (float)$row['channel_cost'];
+    $rate = isset($input['commission_rate']) ? (float)$input['commission_rate'] : (float)$row['commission_rate'];
+    $notes = isset($input['notes']) ? (string)$input['notes'] : (string)$row['notes'];
+    $gross = (float)$row['revenue'] - (float)$row['vendor_cost'] - $channelCost;
+    $commission = $gross * $rate / 100.0;
+    $pdo->prepare("UPDATE opportunity_profits SET channel_cost=?, commission_rate=?, gross_profit=?, commission=?, notes=? WHERE id=?")
+        ->execute([round($channelCost, 2), round($rate, 4), round($gross, 2), round($commission, 2), $notes, $id]);
+    jsonResponse(['success' => true]);
 }
 
 // ==================== PAYMENT ACCOUNTS ====================
@@ -5391,6 +5591,8 @@ function handleCompleteDeliveryTask($pdo, $input) {
                 ->execute([$newStatus, $oppId]);
         } catch (PDOException $e) {}
     }
+    // 尝试锁定商机毛利快照
+    maybeLockOpportunityProfit($pdo, (int)$row['opportunity_id']);
     jsonResponse(['success' => true]);
 }
 

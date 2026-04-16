@@ -101,6 +101,7 @@ export default defineConfig({
         { name: 'paymentConfirm', path: '/finance/payment-confirm', component: './Finance/PaymentConfirm' },
         { name: 'tailPayment', path: '/finance/tail-payment', component: './Finance/TailPayment' },
         { name: 'settlements', path: '/finance/settlements', component: './Finance/Settlements' },
+        { name: 'commission', path: '/finance/commission', component: './Finance/Commission' },
       ],
     },
     {

@@ -14,6 +14,7 @@ export default {
   'menu.finance.paymentConfirm': '客户收款确认',
   'menu.finance.tailPayment': '尾款追踪',
   'menu.finance.settlements': '供应商结算',
+  'menu.finance.commission': '毛利 & 提成',
   'menu.vendors': '供应商管理',
 
   // Login

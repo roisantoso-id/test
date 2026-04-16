@@ -518,6 +518,26 @@ class Database {
         // 商机办理资料每日提醒节流
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN docs_reminder_last_at DATETIME"); } catch (PDOException $e) {}
 
+        // 商机毛利快照 + 提成发放记录
+        $pdo->exec("CREATE TABLE IF NOT EXISTS opportunity_profits (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            opportunity_id INTEGER NOT NULL UNIQUE,
+            owner TEXT DEFAULT '',
+            currency TEXT DEFAULT 'IDR',
+            revenue REAL DEFAULT 0,
+            vendor_cost REAL DEFAULT 0,
+            channel_cost REAL DEFAULT 0,
+            gross_profit REAL DEFAULT 0,
+            commission_rate REAL DEFAULT 0,
+            commission REAL DEFAULT 0,
+            notes TEXT DEFAULT '',
+            locked_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            released_at DATETIME,
+            released_by INTEGER DEFAULT 0,
+            released_by_name TEXT DEFAULT '',
+            released_notes TEXT DEFAULT ''
+        )");
+
         // 供应商结算批次
         $pdo->exec("CREATE TABLE IF NOT EXISTS vendor_settlements (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
