@@ -143,6 +143,9 @@ function getActionLogMap() {
         'deleteVendor' => ['删除供应商', 'vendor'],
         'linkProductVendor' => ['关联服务与供应商', 'vendor'],
         'unlinkProductVendor' => ['解除服务供应商关联', 'vendor'],
+        'submitTaskCosts' => ['登记任务成本', 'delivery_task'],
+        'cancelTaskCost' => ['撤回任务成本', 'task_cost'],
+        'createVendorSettlement' => ['供应商结算', 'vendor_settlement'],
     ];
 }
 
@@ -760,6 +763,30 @@ try {
             break;
         case 'getVendorProducts':
             handleGetVendorProducts($pdo);
+            break;
+        case 'getTaskCosts':
+            handleGetTaskCosts($pdo);
+            break;
+        case 'submitTaskCosts':
+            handleSubmitTaskCosts($pdo, $input);
+            break;
+        case 'cancelTaskCost':
+            handleCancelTaskCost($pdo, $input);
+            break;
+        case 'getVendorSettlementSummary':
+            handleGetVendorSettlementSummary($pdo);
+            break;
+        case 'getVendorPendingCosts':
+            handleGetVendorPendingCosts($pdo);
+            break;
+        case 'createVendorSettlement':
+            handleCreateVendorSettlement($pdo, $input);
+            break;
+        case 'getVendorSettlements':
+            handleGetVendorSettlements($pdo);
+            break;
+        case 'getSettlementDetails':
+            handleGetSettlementDetails($pdo);
             break;
         case 'linkProductVendor':
             handleLinkProductVendor($pdo, $input);
@@ -3610,6 +3637,243 @@ function handleUnlinkProductVendor($pdo, $input) {
     jsonResponse(['success' => true]);
 }
 
+// ==================== TASK COSTS (交付任务成本) ====================
+
+// 查询某任务已登记的成本明细
+function handleGetTaskCosts($pdo) {
+    $taskId = (int)($_GET['task_id'] ?? 0);
+    if (!$taskId) jsonResponse(['success' => false, 'errorMessage' => 'task_id required'], 400);
+    $stmt = $pdo->prepare("SELECT tc.*, v.name as vendor_name, v.currency as vendor_currency
+                           FROM task_costs tc
+                           LEFT JOIN vendors v ON tc.vendor_id=v.id
+                           WHERE tc.task_id=?
+                           ORDER BY tc.status='pending' DESC, tc.created_at DESC");
+    $stmt->execute([$taskId]);
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+}
+
+// 执行人提交该任务的成本明细（可多条；支持替换已有 pending 记录）
+function handleSubmitTaskCosts($pdo, $input) {
+    $userId = verifyToken();
+    $taskId = (int)($input['task_id'] ?? 0);
+    $items = $input['items'] ?? [];
+    if (!$taskId) jsonResponse(['success' => false, 'errorMessage' => 'task_id required'], 400);
+    if (!is_array($items)) $items = [];
+
+    $t = $pdo->prepare("SELECT * FROM delivery_tasks WHERE id=?");
+    $t->execute([$taskId]);
+    $task = $t->fetch();
+    if (!$task) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
+    if ((int)$task['assigned_to'] !== $userId && !isUserAdmin($pdo, $userId)) {
+        jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    }
+
+    $uname = getCurrentUserName($pdo);
+    // 删除此任务下尚未结算的记录（允许重新提交）；已加入结算批次的保留
+    $pdo->prepare("DELETE FROM task_costs WHERE task_id=? AND status='pending' AND (settlement_batch_id=0 OR settlement_batch_id IS NULL)")
+        ->execute([$taskId]);
+
+    $ins = $pdo->prepare("INSERT INTO task_costs
+        (task_id, opportunity_id, product_id, vendor_id, amount, currency, status, proof_files, notes, submitted_by, submitted_by_name)
+        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)");
+
+    $count = 0;
+    foreach ($items as $it) {
+        $amount = (float)($it['amount'] ?? 0);
+        $vendorId = (int)($it['vendor_id'] ?? 0);
+        $productId = (int)($it['product_id'] ?? ($task['product_id'] ?? 0));
+        $currency = (string)($it['currency'] ?? 'IDR');
+        // 金额为 0 时允许不选供应商（自营/无外部成本）
+        if ($amount > 0 && !$vendorId) continue;
+        $proof = is_array($it['proof_files'] ?? null) ? json_encode($it['proof_files']) : '[]';
+        $notes = (string)($it['notes'] ?? '');
+        $ins->execute([
+            $taskId, (int)$task['opportunity_id'], $productId, $vendorId,
+            $amount, $currency, $proof, $notes, $userId, $uname,
+        ]);
+        $count++;
+    }
+
+    jsonResponse(['success' => true, 'saved' => $count]);
+}
+
+// 财务撤回某条成本（仅 pending 且未加入结算批次）
+function handleCancelTaskCost($pdo, $input) {
+    ensureFinanceRole($pdo);
+    $id = (int)($input['id'] ?? 0);
+    $reason = trim((string)($input['reason'] ?? ''));
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    if ($reason === '') jsonResponse(['success' => false, 'errorMessage' => '请填写撤回原因'], 400);
+
+    $row = $pdo->prepare("SELECT tc.*, dt.service_name, dt.opportunity_name, dt.assigned_to, dt.assigned_to_name,
+                                 o.owner as opp_owner
+                          FROM task_costs tc
+                          JOIN delivery_tasks dt ON tc.task_id=dt.id
+                          LEFT JOIN opportunities o ON tc.opportunity_id=o.id
+                          WHERE tc.id=?");
+    $row->execute([$id]);
+    $cost = $row->fetch();
+    if (!$cost) jsonResponse(['success' => false, 'errorMessage' => '成本记录不存在'], 404);
+    if ($cost['status'] !== 'pending' || (int)$cost['settlement_batch_id'] > 0) {
+        jsonResponse(['success' => false, 'errorMessage' => '该记录已结算，不能撤回'], 400);
+    }
+
+    $userId = verifyToken();
+    $pdo->prepare("UPDATE task_costs SET status='cancelled', cancelled_reason=?, cancelled_by=?, cancelled_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+        ->execute([$reason, $userId, $id]);
+
+    // 通知原执行人 + 该商机销售 + 财务组
+    try {
+        $svc = $cost['service_name'] ?: '交付任务';
+        $opn = $cost['opportunity_name'] ?: '';
+        $amt = number_format((float)$cost['amount']);
+        $cur = $cost['currency'] ?: 'IDR';
+        $link = '/delivery-exec';
+        if ((int)$cost['assigned_to'] > 0) {
+            createNotification($pdo, (int)$cost['assigned_to'], 'task_cost_cancelled',
+                "成本被撤回：{$svc}",
+                "商机「{$opn}」的「{$svc}」成本登记（{$cur} {$amt}）被财务撤回。原因：{$reason}。请重新提交。",
+                $link, 'delivery_task', (int)$cost['task_id']);
+        }
+        $ownerUserId = findUserIdByName($pdo, $cost['opp_owner'] ?? '');
+        if ($ownerUserId) {
+            createNotification($pdo, $ownerUserId, 'task_cost_cancelled',
+                "成本被撤回：{$svc}",
+                "商机「{$opn}」的「{$svc}」成本登记被财务撤回（原因：{$reason}），执行人将重新提交。",
+                '/opportunities?oppId=' . (int)$cost['opportunity_id'] . '&tab=delivery',
+                'opportunity', (int)$cost['opportunity_id']);
+        }
+        notifyByRoles($pdo, ['finance_team'], 'task_cost_cancelled',
+            "成本被撤回：{$svc}",
+            "商机「{$opn}」的「{$svc}」成本记录已撤回，原因：{$reason}。",
+            '/finance/settlements', 'delivery_task', (int)$cost['task_id'], $userId);
+    } catch (Exception $e) { error_log('notify task_cost_cancelled failed: ' . $e->getMessage()); }
+
+    jsonResponse(['success' => true]);
+}
+
+// ==================== VENDOR SETTLEMENTS (供应商结算) ====================
+
+// 按供应商汇总待结算金额
+function handleGetVendorSettlementSummary($pdo) {
+    ensureFinanceRole($pdo);
+    $stmt = $pdo->query("SELECT tc.vendor_id, v.name as vendor_name, tc.currency,
+                                COUNT(*) as cost_count,
+                                SUM(tc.amount) as total_amount
+                         FROM task_costs tc
+                         JOIN vendors v ON tc.vendor_id=v.id
+                         WHERE tc.status='pending' AND (tc.settlement_batch_id=0 OR tc.settlement_batch_id IS NULL)
+                           AND tc.vendor_id>0 AND tc.amount>0
+                         GROUP BY tc.vendor_id, v.name, tc.currency
+                         ORDER BY total_amount DESC");
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+}
+
+// 某供应商的待结算明细
+function handleGetVendorPendingCosts($pdo) {
+    ensureFinanceRole($pdo);
+    $vid = (int)($_GET['vendor_id'] ?? 0);
+    $currency = (string)($_GET['currency'] ?? '');
+    if (!$vid) jsonResponse(['success' => false, 'errorMessage' => 'vendor_id required'], 400);
+    $where = "tc.vendor_id=? AND tc.status='pending' AND (tc.settlement_batch_id=0 OR tc.settlement_batch_id IS NULL) AND tc.amount>0";
+    $args = [$vid];
+    if ($currency !== '') { $where .= " AND tc.currency=?"; $args[] = $currency; }
+    $stmt = $pdo->prepare("SELECT tc.*, dt.service_name, dt.opportunity_name, dt.assigned_to_name,
+                                  o.name as opp_name, o.customer_name,
+                                  p.name_zh as product_name
+                           FROM task_costs tc
+                           JOIN delivery_tasks dt ON tc.task_id=dt.id
+                           LEFT JOIN opportunities o ON tc.opportunity_id=o.id
+                           LEFT JOIN products p ON tc.product_id=p.id
+                           WHERE $where
+                           ORDER BY tc.submitted_at ASC");
+    $stmt->execute($args);
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+}
+
+// 创建结算批次：将选中的成本明细标记为已结算
+function handleCreateVendorSettlement($pdo, $input) {
+    ensureFinanceRole($pdo);
+    $vendorId = (int)($input['vendor_id'] ?? 0);
+    $costIds = $input['cost_ids'] ?? [];
+    $notes = (string)($input['notes'] ?? '');
+    $proofFiles = is_array($input['proof_files'] ?? null) ? $input['proof_files'] : [];
+    if (!$vendorId) jsonResponse(['success' => false, 'errorMessage' => 'vendor_id required'], 400);
+    if (!is_array($costIds) || empty($costIds)) jsonResponse(['success' => false, 'errorMessage' => '请选择至少一条成本明细'], 400);
+
+    // 校验并汇总
+    $placeholders = implode(',', array_fill(0, count($costIds), '?'));
+    $args = array_merge([$vendorId], array_map('intval', $costIds));
+    $rows = $pdo->prepare("SELECT id, amount, currency FROM task_costs
+                           WHERE vendor_id=? AND id IN ($placeholders)
+                             AND status='pending' AND (settlement_batch_id=0 OR settlement_batch_id IS NULL)");
+    $rows->execute($args);
+    $valid = $rows->fetchAll();
+    if (empty($valid)) jsonResponse(['success' => false, 'errorMessage' => '所选记录无效或已结算'], 400);
+
+    // 校验币种一致
+    $currencies = array_unique(array_map(fn($r) => $r['currency'], $valid));
+    if (count($currencies) > 1) jsonResponse(['success' => false, 'errorMessage' => '所选记录币种不一致，请分批结算'], 400);
+
+    $total = array_sum(array_map(fn($r) => (float)$r['amount'], $valid));
+    $currency = $currencies[0];
+
+    $userId = verifyToken();
+    $uname = getCurrentUserName($pdo);
+
+    $pdo->beginTransaction();
+    try {
+        $ins = $pdo->prepare("INSERT INTO vendor_settlements
+            (vendor_id, currency, total_amount, cost_count, proof_files, notes, settled_by, settled_by_name)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+        $ins->execute([$vendorId, $currency, $total, count($valid), json_encode($proofFiles), $notes, $userId, $uname]);
+        $batchId = (int)$pdo->lastInsertId();
+
+        $validIds = array_map(fn($r) => (int)$r['id'], $valid);
+        $upPH = implode(',', array_fill(0, count($validIds), '?'));
+        $upArgs = array_merge([$batchId], $validIds);
+        $pdo->prepare("UPDATE task_costs SET status='settled', settlement_batch_id=?, updated_at=CURRENT_TIMESTAMP WHERE id IN ($upPH)")
+            ->execute($upArgs);
+
+        $pdo->commit();
+    } catch (Exception $e) {
+        $pdo->rollBack();
+        jsonResponse(['success' => false, 'errorMessage' => '结算失败：' . $e->getMessage()], 500);
+    }
+
+    jsonResponse(['success' => true, 'batch_id' => $batchId, 'total' => $total, 'count' => count($valid)]);
+}
+
+// 结算历史
+function handleGetVendorSettlements($pdo) {
+    ensureFinanceRole($pdo);
+    $where = "1=1"; $args = [];
+    if (!empty($_GET['vendor_id'])) { $where .= " AND vs.vendor_id=?"; $args[] = (int)$_GET['vendor_id']; }
+    $stmt = $pdo->prepare("SELECT vs.*, v.name as vendor_name
+                           FROM vendor_settlements vs
+                           JOIN vendors v ON vs.vendor_id=v.id
+                           WHERE $where
+                           ORDER BY vs.created_at DESC LIMIT 500");
+    $stmt->execute($args);
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+}
+
+// 结算批次包含的成本明细
+function handleGetSettlementDetails($pdo) {
+    ensureFinanceRole($pdo);
+    $bid = (int)($_GET['batch_id'] ?? 0);
+    if (!$bid) jsonResponse(['success' => false, 'errorMessage' => 'batch_id required'], 400);
+    $stmt = $pdo->prepare("SELECT tc.*, dt.service_name, dt.opportunity_name, dt.assigned_to_name,
+                                  o.name as opp_name, o.customer_name
+                           FROM task_costs tc
+                           JOIN delivery_tasks dt ON tc.task_id=dt.id
+                           LEFT JOIN opportunities o ON tc.opportunity_id=o.id
+                           WHERE tc.settlement_batch_id=?
+                           ORDER BY tc.submitted_at ASC");
+    $stmt->execute([$bid]);
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+}
+
 // ==================== PAYMENT ACCOUNTS ====================
 
 function handleGetPaymentAccounts($pdo) {
@@ -4888,6 +5152,14 @@ function handleCompleteDeliveryTask($pdo, $input) {
             jsonResponse(['success' => false, 'errorMessage' => '还有步骤未标记完成'], 400);
         }
     }
+
+    // 必须先登记成本（至少一条未撤销的 task_costs 记录，金额可为 0 表示自营无成本）
+    $costCnt = $pdo->prepare("SELECT COUNT(*) FROM task_costs WHERE task_id=? AND status != 'cancelled'");
+    $costCnt->execute([$id]);
+    if ((int)$costCnt->fetchColumn() === 0) {
+        jsonResponse(['success' => false, 'errorMessage' => '请先登记交付成本再完成任务', 'error_code' => 'costs_required'], 400);
+    }
+
     $upd = $pdo->prepare("UPDATE delivery_tasks SET status='completed', completed_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=?");
     $upd->execute([$id]);
 

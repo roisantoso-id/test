@@ -9,10 +9,11 @@ export default {
   'menu.channels': 'Saluran',
   'menu.dispatch': 'Pusat Kontrol',
   'menu.deliveryExec': 'Tugas Saya',
-  'menu.finance': 'Keuangan',
+  'menu.finance': 'Manajemen Keuangan',
   'menu.finance.paymentConfirm': 'Konfirmasi Pembayaran',
   'menu.finance.tailPayment': 'Pelacakan Sisa Pembayaran',
-  'menu.finance.vendors': 'Pemasok',
+  'menu.finance.settlements': 'Pelunasan Pemasok',
+  'menu.vendors': 'Manajemen Pemasok',
   'menu.settings': 'Pengaturan',
 
   // Login

@@ -479,6 +479,44 @@ class Database {
             UNIQUE(product_id, vendor_id)
         )");
 
+        // 任务成本登记（执行人在完成任务时提交；一个任务可多条）
+        $pdo->exec("CREATE TABLE IF NOT EXISTS task_costs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            task_id INTEGER NOT NULL,
+            opportunity_id INTEGER NOT NULL,
+            product_id INTEGER DEFAULT 0,
+            vendor_id INTEGER DEFAULT 0,
+            amount REAL NOT NULL DEFAULT 0,
+            currency TEXT DEFAULT 'IDR',
+            status TEXT DEFAULT 'pending',
+            settlement_batch_id INTEGER DEFAULT 0,
+            proof_files TEXT DEFAULT '[]',
+            notes TEXT DEFAULT '',
+            submitted_by INTEGER DEFAULT 0,
+            submitted_by_name TEXT DEFAULT '',
+            submitted_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            cancelled_reason TEXT DEFAULT '',
+            cancelled_by INTEGER DEFAULT 0,
+            cancelled_at DATETIME,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+
+        // 供应商结算批次
+        $pdo->exec("CREATE TABLE IF NOT EXISTS vendor_settlements (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            vendor_id INTEGER NOT NULL,
+            currency TEXT DEFAULT 'IDR',
+            total_amount REAL NOT NULL DEFAULT 0,
+            cost_count INTEGER DEFAULT 0,
+            proof_files TEXT DEFAULT '[]',
+            notes TEXT DEFAULT '',
+            settled_by INTEGER DEFAULT 0,
+            settled_by_name TEXT DEFAULT '',
+            settled_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+
         // Opportunity transfer logs (商机流转记录)
         $pdo->exec("CREATE TABLE IF NOT EXISTS opportunity_transfers (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

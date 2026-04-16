@@ -224,6 +224,49 @@ export async function unlinkProductVendor(id: number) {
   return request('', { method: 'POST', params: { action: 'unlinkProductVendor' }, data: { id } });
 }
 
+// 内部财务：任务成本登记
+export async function getTaskCosts(task_id: number) {
+  return request('', { params: { action: 'getTaskCosts', task_id } });
+}
+export async function submitTaskCosts(data: {
+  task_id: number;
+  items: Array<{
+    vendor_id?: number;
+    product_id?: number;
+    amount: number;
+    currency?: string;
+    proof_files?: any[];
+    notes?: string;
+  }>;
+}) {
+  return request('', { method: 'POST', params: { action: 'submitTaskCosts' }, data });
+}
+export async function cancelTaskCost(data: { id: number; reason: string }) {
+  return request('', { method: 'POST', params: { action: 'cancelTaskCost' }, data });
+}
+
+// 内部财务：供应商结算
+export async function getVendorSettlementSummary() {
+  return request('', { params: { action: 'getVendorSettlementSummary' } });
+}
+export async function getVendorPendingCosts(params: { vendor_id: number; currency?: string }) {
+  return request('', { params: { action: 'getVendorPendingCosts', ...params } });
+}
+export async function createVendorSettlement(data: {
+  vendor_id: number;
+  cost_ids: number[];
+  notes?: string;
+  proof_files?: any[];
+}) {
+  return request('', { method: 'POST', params: { action: 'createVendorSettlement' }, data });
+}
+export async function getVendorSettlements(params?: { vendor_id?: number }) {
+  return request('', { params: { action: 'getVendorSettlements', ...(params || {}) } });
+}
+export async function getSettlementDetails(batch_id: number) {
+  return request('', { params: { action: 'getSettlementDetails', batch_id } });
+}
+
 // Opportunity Documents
 export async function getOpportunityDocuments(opportunity_id: number) {
   return request('', { params: { action: 'getOpportunityDocuments', opportunity_id } });

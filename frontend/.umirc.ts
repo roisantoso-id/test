@@ -100,8 +100,15 @@ export default defineConfig({
         { path: '/finance', redirect: '/finance/payment-confirm' },
         { name: 'paymentConfirm', path: '/finance/payment-confirm', component: './Finance/PaymentConfirm' },
         { name: 'tailPayment', path: '/finance/tail-payment', component: './Finance/TailPayment' },
-        { name: 'vendors', path: '/finance/vendors', component: './Finance/Vendors' },
+        { name: 'settlements', path: '/finance/settlements', component: './Finance/Settlements' },
       ],
+    },
+    {
+      name: 'vendors',
+      icon: 'ShopOutlined',
+      path: '/vendors',
+      component: './Finance/Vendors',
+      access: 'canAccessVendors',
     },
     {
       name: 'settings',

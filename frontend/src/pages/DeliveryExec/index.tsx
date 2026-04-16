@@ -8,6 +8,9 @@ import {
   deleteDeliveryFile,
   submitDailyReport,
   deleteDailyReport,
+  getProductVendors,
+  getTaskCosts,
+  submitTaskCosts,
 } from '@/services/api';
 import { useModel, useIntl } from '@umijs/max';
 import { API_BASE_URL } from '@/services/config';
@@ -44,7 +47,10 @@ import {
   RollbackOutlined,
   FileOutlined,
   DeleteOutlined,
+  PlusOutlined,
+  DollarOutlined,
 } from '@ant-design/icons';
+import { InputNumber, Select, Checkbox } from 'antd';
 import React, { useEffect, useState } from 'react';
 
 const STATUS: Record<string, { labelKey: string; badge: any; color: string }> = {
@@ -156,11 +162,120 @@ const DeliveryExec: React.FC = () => {
     const res: any = await completeDeliveryTask(id);
     if (res.success) {
       message.success(intl.formatMessage({ id: 'deliveryExec.taskCompleted' }));
+      setCostModalOpen(false);
       setDrawerOpen(false);
       reloadDetail();
     } else {
-      message.error(res.errorMessage || intl.formatMessage({ id: 'deliveryExec.completeFailed' }));
+      if (res.error_code === 'costs_required') {
+        message.warning('请先登记交付成本');
+        openCostModal();
+      } else {
+        message.error(res.errorMessage || intl.formatMessage({ id: 'deliveryExec.completeFailed' }));
+      }
     }
+  };
+
+  // --- 成本登记 ---
+  const [costModalOpen, setCostModalOpen] = useState(false);
+  const [costLoading, setCostLoading] = useState(false);
+  const [costVendors, setCostVendors] = useState<any[]>([]);
+  const [existingCosts, setExistingCosts] = useState<any[]>([]);
+  const [noExternalCost, setNoExternalCost] = useState(false);
+  const [costRows, setCostRows] = useState<
+    { vendor_id?: number; amount?: number; currency: string; notes: string }[]
+  >([]);
+
+  const openCostModal = async () => {
+    if (!detail?.data) return;
+    setCostModalOpen(true);
+    setCostLoading(true);
+    setNoExternalCost(false);
+    try {
+      const pid = Number(detail.data.product_id) || 0;
+      const tid = Number(detail.data.id);
+      const [vRes, cRes]: any[] = await Promise.all([
+        pid ? getProductVendors(pid) : Promise.resolve({ data: [] }),
+        getTaskCosts(tid),
+      ]);
+      const vendors = vRes.data || [];
+      const existing = cRes.data || [];
+      setCostVendors(vendors);
+      setExistingCosts(existing);
+
+      // 预填：优先已有 pending 记录；否则按 product_vendors 生成候选行（每个供应商一行，默认金额=default_cost）
+      const pending = existing.filter((c: any) => c.status === 'pending');
+      if (pending.length > 0) {
+        setCostRows(
+          pending.map((c: any) => ({
+            vendor_id: c.vendor_id,
+            amount: Number(c.amount) || 0,
+            currency: c.currency || 'IDR',
+            notes: c.notes || '',
+          })),
+        );
+      } else if (vendors.length > 0) {
+        setCostRows(
+          vendors.map((v: any) => ({
+            vendor_id: v.vendor_id,
+            amount: Number(v.default_cost) || 0,
+            currency: v.vendor_currency || 'IDR',
+            notes: '',
+          })),
+        );
+      } else {
+        setCostRows([{ amount: 0, currency: 'IDR', notes: '' }]);
+      }
+    } catch (e: any) {
+      message.error('加载失败：' + (e?.message || e));
+    } finally {
+      setCostLoading(false);
+    }
+  };
+
+  const addCostRow = () => {
+    setCostRows([...costRows, { amount: 0, currency: 'IDR', notes: '' }]);
+  };
+  const updateCostRow = (idx: number, patch: any) => {
+    const n = [...costRows];
+    n[idx] = { ...n[idx], ...patch };
+    setCostRows(n);
+  };
+  const removeCostRow = (idx: number) => {
+    setCostRows(costRows.filter((_, i) => i !== idx));
+  };
+
+  const submitCostsAndComplete = async () => {
+    if (!detail?.data) return;
+    const tid = Number(detail.data.id);
+    let items: any[] = [];
+    if (noExternalCost) {
+      items = [{ amount: 0, currency: 'IDR', notes: '自营/无外部成本' }];
+    } else {
+      for (const r of costRows) {
+        const amt = Number(r.amount) || 0;
+        if (amt > 0 && !r.vendor_id) {
+          message.warning('金额大于 0 时必须选择供应商');
+          return;
+        }
+        items.push({
+          vendor_id: r.vendor_id || 0,
+          amount: amt,
+          currency: r.currency || 'IDR',
+          notes: r.notes || '',
+        });
+      }
+      if (items.length === 0) {
+        message.warning('请至少登记一条成本记录');
+        return;
+      }
+    }
+    const res: any = await submitTaskCosts({ task_id: tid, items });
+    if (!res.success) {
+      message.error(res.errorMessage || '成本登记失败');
+      return;
+    }
+    // 接着完成任务
+    await handleComplete(tid);
   };
 
   const updateStep = async (index: number, status: string, notes: string) => {
@@ -415,15 +530,9 @@ const DeliveryExec: React.FC = () => {
                   <Button icon={<RollbackOutlined />} danger onClick={() => handleReject(detail.data.id)}>
                     {intl.formatMessage({ id: 'deliveryExec.reject' })}
                   </Button>
-                  <Popconfirm
-                    title={intl.formatMessage({ id: 'deliveryExec.confirmComplete' })}
-                    description={intl.formatMessage({ id: 'deliveryExec.confirmCompleteDesc' })}
-                    onConfirm={() => handleComplete(detail.data.id)}
-                  >
-                    <Button type="primary" icon={<CheckCircleOutlined />}>
-                      {intl.formatMessage({ id: 'deliveryExec.complete' })}
-                    </Button>
-                  </Popconfirm>
+                  <Button type="primary" icon={<CheckCircleOutlined />} onClick={openCostModal}>
+                    {intl.formatMessage({ id: 'deliveryExec.complete' })}
+                  </Button>
                 </>
               ) : null}
             </Space>
@@ -758,6 +867,155 @@ const DeliveryExec: React.FC = () => {
           </>
         )}
       </Drawer>
+
+      <Modal
+        title={
+          <span>
+            <DollarOutlined /> 登记交付成本{detail?.data ? ` - ${detail.data.service_name}` : ''}
+          </span>
+        }
+        open={costModalOpen}
+        onCancel={() => setCostModalOpen(false)}
+        onOk={submitCostsAndComplete}
+        okText="提交成本并完成任务"
+        width={780}
+        destroyOnClose
+      >
+        <div style={{ color: '#666', marginBottom: 12, fontSize: 13 }}>
+          完成交付前需登记本次交付的外部成本（支付给供应商的金额）。登记后财务将按供应商汇总并统一结算。
+        </div>
+        {costLoading ? (
+          <div style={{ color: '#999' }}>加载中…</div>
+        ) : (
+          <>
+            <Checkbox
+              checked={noExternalCost}
+              onChange={(e) => setNoExternalCost(e.target.checked)}
+              style={{ marginBottom: 12 }}
+            >
+              本任务无外部成本（自营 / 全内部人力）
+            </Checkbox>
+            {!noExternalCost && (
+              <>
+                {costVendors.length === 0 ? (
+                  <div
+                    style={{
+                      background: '#fffbe6',
+                      border: '1px solid #ffe58f',
+                      borderRadius: 4,
+                      padding: 10,
+                      marginBottom: 12,
+                      fontSize: 13,
+                      color: '#876800',
+                    }}
+                  >
+                    该服务未预设供应商，请手动选择或联系财务先在"服务管理 → 供应商"里维护。
+                  </div>
+                ) : null}
+
+                <div style={{ fontWeight: 500, marginBottom: 8 }}>
+                  成本明细（可多条）
+                </div>
+                {costRows.map((r, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 140px 90px 30px',
+                      gap: 8,
+                      alignItems: 'flex-start',
+                      padding: 10,
+                      background: '#fafafa',
+                      border: '1px solid #f0f0f0',
+                      borderRadius: 6,
+                      marginBottom: 8,
+                    }}
+                  >
+                    <div>
+                      <Select
+                        placeholder="选择供应商"
+                        value={r.vendor_id}
+                        style={{ width: '100%' }}
+                        onChange={(v) => {
+                          const picked = costVendors.find((x) => x.vendor_id === v);
+                          updateCostRow(idx, {
+                            vendor_id: v,
+                            currency: picked?.vendor_currency || r.currency,
+                            amount:
+                              r.amount && r.amount > 0
+                                ? r.amount
+                                : Number(picked?.default_cost) || 0,
+                          });
+                        }}
+                        options={costVendors.map((v: any) => ({
+                          value: v.vendor_id,
+                          label: `${v.vendor_name} (${v.vendor_currency})`,
+                        }))}
+                        allowClear
+                        showSearch
+                        optionFilterProp="label"
+                      />
+                      <Input
+                        placeholder="备注（选填）"
+                        value={r.notes}
+                        onChange={(e) => updateCostRow(idx, { notes: e.target.value })}
+                        style={{ marginTop: 6 }}
+                      />
+                    </div>
+                    <InputNumber
+                      value={r.amount}
+                      min={0}
+                      onChange={(v) => updateCostRow(idx, { amount: Number(v) || 0 })}
+                      style={{ width: '100%' }}
+                      placeholder="金额"
+                    />
+                    <Select
+                      value={r.currency}
+                      onChange={(v) => updateCostRow(idx, { currency: v })}
+                      options={[
+                        { value: 'IDR', label: 'IDR' },
+                        { value: 'CNY', label: 'CNY' },
+                        { value: 'USD', label: 'USD' },
+                      ]}
+                    />
+                    <Button
+                      type="text"
+                      danger
+                      size="small"
+                      icon={<DeleteOutlined />}
+                      onClick={() => removeCostRow(idx)}
+                    />
+                  </div>
+                ))}
+                <Button
+                  type="dashed"
+                  block
+                  icon={<PlusOutlined />}
+                  onClick={addCostRow}
+                  style={{ marginTop: 4 }}
+                >
+                  添加成本记录
+                </Button>
+              </>
+            )}
+
+            {existingCosts.filter((c: any) => c.status === 'settled').length > 0 && (
+              <div style={{ marginTop: 16, fontSize: 12, color: '#888' }}>
+                <Typography.Text type="secondary">
+                  已结算成本（不可修改）：
+                </Typography.Text>
+                {existingCosts
+                  .filter((c: any) => c.status === 'settled')
+                  .map((c: any) => (
+                    <div key={c.id} style={{ marginTop: 4 }}>
+                      · {c.vendor_name || '-'} {c.currency} {Number(c.amount).toLocaleString()}
+                    </div>
+                  ))}
+              </div>
+            )}
+          </>
+        )}
+      </Modal>
     </div>
   );
 };
