@@ -1,40 +1,52 @@
 import { getCustomers, saveCustomer, deleteCustomer, saveOpportunity, getCustomerSources, getChannels, backfillGroupIds } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
-import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDigit, ProFormDependency } from '@ant-design/pro-components';
+import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDependency } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
 import { Button, message, Modal, Popconfirm, Space, Tooltip } from 'antd';
 import { PlusOutlined, ToolOutlined } from '@ant-design/icons';
 import React, { useRef, useState, useEffect } from 'react';
 
-const industryOptions = [
-  { label: '跨境电商', value: '跨境电商' },
-  { label: '国内电商', value: '国内电商' },
-  { label: '物流/货代', value: '物流/货代' },
-  { label: '外贸/进出口', value: '外贸/进出口' },
-  { label: '生产制造', value: '生产制造' },
-  { label: '零售批发', value: '零售批发' },
-  { label: 'IT/科技', value: 'IT/科技' },
-  { label: '金融投资', value: '金融投资' },
-  { label: '房地产', value: '房地产' },
-  { label: '咨询服务', value: '咨询服务' },
-  { label: '教育培训', value: '教育培训' },
-  { label: '医疗健康', value: '医疗健康' },
-  { label: '餐饮食品', value: '餐饮食品' },
-  { label: '旅游酒店', value: '旅游酒店' },
-  { label: '媒体/广告', value: '媒体/广告' },
-  { label: '其他', value: '其他' },
+// 工业/等级等 value 在 DB 中保留原始中文，UI label 通过 intl 翻译
+const INDUSTRY_VALUES = [
+  '跨境电商', '国内电商', '物流/货代', '外贸/进出口', '生产制造', '零售批发',
+  'IT/科技', '金融投资', '房地产', '咨询服务', '教育培训', '医疗健康',
+  '餐饮食品', '旅游酒店', '媒体/广告', '其他',
 ];
 
-const levelOptions = [
-  { label: 'L2 - 央企总部和龙头企业', value: 'L2' },
-  { label: 'L3 - 国有企业和上市公司', value: 'L3' },
-  { label: 'L4 - 非上市品牌公司', value: 'L4' },
-  { label: 'L5 - 中小型企业', value: 'L5' },
-  { label: 'L6 - 个人创业小公司', value: 'L6' },
-];
+const INDUSTRY_I18N_KEY: Record<string, string> = {
+  '跨境电商': 'pages.customers.industry.crossBorder',
+  '国内电商': 'pages.customers.industry.domesticEcommerce',
+  '物流/货代': 'pages.customers.industry.logistics',
+  '外贸/进出口': 'pages.customers.industry.trade',
+  '生产制造': 'pages.customers.industry.manufacturing',
+  '零售批发': 'pages.customers.industry.retail',
+  'IT/科技': 'pages.customers.industry.tech',
+  '金融投资': 'pages.customers.industry.finance',
+  '房地产': 'pages.customers.industry.realEstate',
+  '咨询服务': 'pages.customers.industry.consulting',
+  '教育培训': 'pages.customers.industry.education',
+  '医疗健康': 'pages.customers.industry.healthcare',
+  '餐饮食品': 'pages.customers.industry.foodBeverage',
+  '旅游酒店': 'pages.customers.industry.tourism',
+  '媒体/广告': 'pages.customers.industry.media',
+  '其他': 'pages.customers.industry.other',
+};
+
+const LEVEL_VALUES = ['L2', 'L3', 'L4', 'L5', 'L6'];
 
 const Customers: React.FC = () => {
   const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
+
+  const industryOptions = INDUSTRY_VALUES.map((v) => ({
+    value: v,
+    label: INDUSTRY_I18N_KEY[v] ? t(INDUSTRY_I18N_KEY[v]) : v,
+  }));
+  const levelOptions = LEVEL_VALUES.map((v) => ({
+    value: v,
+    label: t(`pages.customers.level.${v}`),
+  }));
+
   const actionRef = useRef<ActionType>();
   const [modalOpen, setModalOpen] = useState(false);
   const [currentRow, setCurrentRow] = useState<API.Customer | undefined>();
@@ -48,23 +60,9 @@ const Customers: React.FC = () => {
     getChannels({ pageSize: 999, status: 'active' }).then((res) => setChannels(res.data || []));
   }, []);
 
-  const statusOptions = [
-    { label: '报价中', value: 'quoting' },
-    { label: '已报价', value: 'quoted' },
-    { label: '谈判中', value: 'negotiating' },
-    { label: '已成交', value: 'won' },
-    { label: '已失败', value: 'lost' },
-  ];
-
-  const currencyOptions = [
-    { label: 'IDR', value: 'IDR' },
-    { label: 'USD', value: 'USD' },
-    { label: 'CNY', value: 'CNY' },
-  ];
-
   const columns: ProColumns<API.Customer>[] = [
     {
-      title: intl.formatMessage({ id: 'customers.groupName' }),
+      title: t('pages.customers.col.groupName'),
       dataIndex: 'group_name',
       width: 220,
       fixed: 'left',
@@ -76,7 +74,7 @@ const Customers: React.FC = () => {
             style={{ color: '#1677ff', fontWeight: 'bold', cursor: 'pointer' }}
             onClick={() => {
               navigator.clipboard.writeText(record.group_name || '');
-              message.success('已复制');
+              message.success(t('pages.customers.msg.copied'));
             }}
           >
             {record.group_name}
@@ -85,14 +83,14 @@ const Customers: React.FC = () => {
       ),
     },
     {
-      title: intl.formatMessage({ id: 'customers.shortName' }),
+      title: t('pages.customers.col.shortName'),
       dataIndex: 'short_name',
       width: 120,
       ellipsis: true,
       search: false,
     },
     {
-      title: intl.formatMessage({ id: 'customers.companyName' }),
+      title: t('pages.customers.col.companyName'),
       dataIndex: 'name',
       width: 200,
       ellipsis: { showTitle: true },
@@ -102,23 +100,23 @@ const Customers: React.FC = () => {
         </Tooltip>
       ),
     },
-    { title: intl.formatMessage({ id: 'customers.wechat' }), dataIndex: 'wechat', search: false, hideInTable: true },
+    { title: t('customers.wechat'), dataIndex: 'wechat', search: false, hideInTable: true },
     { title: 'Email', dataIndex: 'email', search: false, hideInTable: true },
     {
-      title: intl.formatMessage({ id: 'customers.industry' }),
+      title: t('pages.customers.col.industry'),
       dataIndex: 'industry',
-      width: 110,
+      width: 130,
       ellipsis: true,
       valueEnum: Object.fromEntries(industryOptions.map((o) => [o.value, { text: o.label }])),
     },
     {
-      title: intl.formatMessage({ id: 'customers.level' }),
+      title: t('pages.customers.col.level'),
       dataIndex: 'level',
       width: 80,
       valueEnum: Object.fromEntries(levelOptions.map((o) => [o.value, { text: o.label }])),
     },
     {
-      title: '客户来源',
+      title: t('pages.customers.col.source'),
       dataIndex: 'source',
       width: 150,
       ellipsis: { showTitle: true },
@@ -142,14 +140,14 @@ const Customers: React.FC = () => {
       },
     },
     {
-      title: intl.formatMessage({ id: 'leads.contact' }),
+      title: t('pages.customers.col.contactPerson'),
       dataIndex: 'contact_person',
       width: 100,
       search: false,
     },
-    { title: intl.formatMessage({ id: 'leads.phone' }), dataIndex: 'phone', search: false, hideInTable: true },
+    { title: t('pages.customers.col.phone'), dataIndex: 'phone', search: false, hideInTable: true },
     {
-      title: '创建人',
+      title: t('pages.customers.col.createdBy'),
       dataIndex: 'created_by_name',
       width: 90,
       search: false,
@@ -157,34 +155,34 @@ const Customers: React.FC = () => {
         r.created_by_name ? <span>{r.created_by_name}</span> : <span style={{ color: '#ccc' }}>-</span>,
     },
     {
-      title: intl.formatMessage({ id: 'common.time' }),
+      title: t('pages.customers.col.createdAt'),
       dataIndex: 'created_at',
       width: 160,
       valueType: 'dateTime',
       search: false,
     },
     {
-      title: intl.formatMessage({ id: 'common.actions' }),
+      title: t('common.actions'),
       valueType: 'option',
       width: 190,
       fixed: 'right',
       render: (_, record) => (
         <Space>
           <a onClick={() => { setOppCustomer(record); setOppModalOpen(true); }}>
-            新增商机
+            {t('pages.customers.action.newOpportunity')}
           </a>
           <a onClick={() => { setCurrentRow(record); setModalOpen(true); }}>
-            {intl.formatMessage({ id: 'common.edit' })}
+            {t('common.edit')}
           </a>
           <Popconfirm
-            title={intl.formatMessage({ id: 'common.confirmDelete' })}
+            title={t('common.confirmDelete')}
             onConfirm={async () => {
               await deleteCustomer(record.id);
-              message.success(intl.formatMessage({ id: 'common.deleteSuccess' }));
+              message.success(t('common.deleteSuccess'));
               actionRef.current?.reload();
             }}
           >
-            <a style={{ color: '#ff4d4f' }}>{intl.formatMessage({ id: 'common.delete' })}</a>
+            <a style={{ color: '#ff4d4f' }}>{t('common.delete')}</a>
           </Popconfirm>
         </Space>
       ),
@@ -194,7 +192,7 @@ const Customers: React.FC = () => {
   return (
     <>
       <ProTable<API.Customer>
-        headerTitle={intl.formatMessage({ id: 'menu.customers' })}
+        headerTitle={t('menu.customers')}
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
@@ -204,24 +202,24 @@ const Customers: React.FC = () => {
           return { data: res.data, total: res.total, success: res.success };
         }}
         toolBarRender={() => [
-          <Tooltip key="backfill" title="为所有空群编号的客户自动补齐编号">
+          <Tooltip key="backfill" title={t('pages.customers.action.backfillTip')}>
             <Button
               icon={<ToolOutlined />}
               onClick={async () => {
                 const res = await backfillGroupIds();
                 if (res.success) {
                   if (res.updated > 0) {
-                    message.success(`已为 ${res.updated} 个客户补齐群编号`);
+                    message.success(t('pages.customers.msg.backfillDone', { count: res.updated }));
                     actionRef.current?.reload();
                   } else {
-                    message.info('所有客户都已有群编号，无需补齐');
+                    message.info(t('pages.customers.msg.backfillAllHaveIds'));
                   }
                 } else {
-                  message.error(res.errorMessage || '操作失败');
+                  message.error(res.errorMessage || t('pages.customers.msg.operationFailed'));
                 }
               }}
             >
-              补齐群编号
+              {t('pages.customers.action.backfillGroupIds')}
             </Button>
           </Tooltip>,
           <Button
@@ -230,12 +228,12 @@ const Customers: React.FC = () => {
             icon={<PlusOutlined />}
             onClick={() => { setCurrentRow(undefined); setModalOpen(true); }}
           >
-            {intl.formatMessage({ id: 'common.add' })}
+            {t('common.add')}
           </Button>,
         ]}
       />
       <ModalForm
-        title={currentRow ? intl.formatMessage({ id: 'common.edit' }) : intl.formatMessage({ id: 'common.add' })}
+        title={currentRow ? t('common.edit') : t('common.add')}
         open={modalOpen}
         onOpenChange={setModalOpen}
         initialValues={currentRow}
@@ -251,53 +249,55 @@ const Customers: React.FC = () => {
             if (body.errorCode === 'duplicate_customer') {
               const ex = body.existing || {};
               Modal.error({
-                title: '该公司已存在，无法重复添加',
+                title: t('pages.customers.dup.title'),
                 content: (
                   <div style={{ lineHeight: 1.8 }}>
                     <div>
-                      <strong>公司名称：</strong>
+                      <strong>{t('pages.customers.dup.companyLabel')}</strong>
                       {ex.name || values.name}
                     </div>
                     {ex.group_name ? (
                       <div>
-                        <strong>客户群：</strong>
+                        <strong>{t('pages.customers.dup.groupLabel')}</strong>
                         {ex.group_name}
                       </div>
                     ) : null}
                     {ex.contact_person ? (
                       <div>
-                        <strong>联系人：</strong>
+                        <strong>{t('pages.customers.dup.contactLabel')}</strong>
                         {ex.contact_person}
                         {ex.phone ? ` / ${ex.phone}` : ''}
                       </div>
                     ) : null}
                     <div style={{ color: '#888', fontSize: 12, marginTop: 8 }}>
-                      请在客户列表中搜索后直接使用已有记录。
+                      {t('pages.customers.dup.hint')}
                     </div>
                   </div>
                 ),
-                okText: '知道了',
+                okText: t('pages.customers.dup.ok'),
               });
               return false;
             }
-            message.error(body.errorMessage || e?.message || '保存失败');
+            message.error(body.errorMessage || e?.message || t('pages.customers.dup.saveFailed'));
             return false;
           }
-          message.success(intl.formatMessage({ id: 'common.saveSuccess' }));
+          message.success(t('common.saveSuccess'));
           setModalOpen(false);
           actionRef.current?.reload();
           return true;
         }}
       >
-        <ProFormText name="short_name" label={intl.formatMessage({ id: 'customers.shortName' })} rules={[{ required: true }]} />
-        <ProFormText name="name" label={intl.formatMessage({ id: 'customers.companyName' })} rules={[{ required: true }]} />
-        <ProFormText name="contact_person" label={intl.formatMessage({ id: 'leads.contact' })} />
-        <ProFormText name="phone" label={intl.formatMessage({ id: 'leads.phone' })} />
-        <ProFormText name="wechat" label={intl.formatMessage({ id: 'customers.wechat' })} />
-        <ProFormText name="email" label="Email" />
-        <ProFormSelect name="industry" label={intl.formatMessage({ id: 'customers.industry' })} options={industryOptions} />
-        <ProFormSelect name="level" label={intl.formatMessage({ id: 'customers.level' })} options={levelOptions} />
-        <ProFormSelect name="source" label="客户来源"
+        <ProFormText name="short_name" label={t('customers.shortName')} rules={[{ required: true }]} />
+        <ProFormText name="name" label={t('customers.companyName')} rules={[{ required: true }]} />
+        <ProFormText name="contact_person" label={t('leads.contact')} />
+        <ProFormText name="phone" label={t('leads.phone')} />
+        <ProFormText name="wechat" label={t('pages.customers.form.wechat')} />
+        <ProFormText name="email" label={t('pages.customers.form.email')} />
+        <ProFormSelect name="industry" label={t('customers.industry')} options={industryOptions} />
+        <ProFormSelect name="level" label={t('customers.level')} options={levelOptions} />
+        <ProFormSelect
+          name="source"
+          label={t('pages.customers.form.sourceLabel')}
           options={customerSources.map((s) => ({ label: s.name, value: s.code }))}
         />
         <ProFormDependency name={['source']}>
@@ -306,24 +306,30 @@ const Customers: React.FC = () => {
             if (!src) return null;
             if (src.input_type === 'channel') {
               return (
-                <ProFormSelect name="source_detail" label="推荐渠道"
+                <ProFormSelect
+                  name="source_detail"
+                  label={t('pages.customers.form.channelLabel')}
                   options={channels.map((c) => ({ label: c.name, value: String(c.id) }))}
-                  rules={[{ required: true, message: '请选择推荐渠道' }]}
+                  rules={[{ required: true, message: t('pages.customers.form.channelRequired') }]}
                 />
               );
             }
             if (src.input_type === 'text') {
               return (
-                <ProFormText name="source_detail" label="来源说明" placeholder="请填写具体来源" />
+                <ProFormText
+                  name="source_detail"
+                  label={t('pages.customers.form.sourceDetailLabel')}
+                  placeholder={t('pages.customers.form.sourceDetailPlaceholder')}
+                />
               );
             }
             return null;
           }}
         </ProFormDependency>
-        <ProFormTextArea colProps={{ span: 24 }} name="notes" label={intl.formatMessage({ id: 'common.notes' })} />
+        <ProFormTextArea colProps={{ span: 24 }} name="notes" label={t('common.notes')} />
       </ModalForm>
       <ModalForm
-        title="新增商机"
+        title={t('pages.customers.modal.newOpportunityTitle')}
         open={oppModalOpen}
         onOpenChange={setOppModalOpen}
         initialValues={oppCustomer ? {
@@ -338,18 +344,15 @@ const Customers: React.FC = () => {
         colProps={{ span: 12 }}
         onFinish={async (values) => {
           await saveOpportunity({ ...values, customer_id: oppCustomer?.id });
-          message.success(intl.formatMessage({ id: 'common.saveSuccess' }));
+          message.success(t('common.saveSuccess'));
           setOppModalOpen(false);
           return true;
         }}
       >
-        <ProFormText name="name" label="商机名称" rules={[{ required: true }]} />
-        <ProFormText name="customer_name" label={intl.formatMessage({ id: 'contracts.customer' })} disabled />
-        <ProFormText name="contact_person" label="联系人" />
-        <ProFormTextArea colProps={{ span: 24 }} name="requirement" label="需求描述" />
-        {/* 状态 / 负责人 不在表单中手动编辑：
-            - 状态由「确认开始交付执行」按钮等业务动作驱动
-            - 负责人由 认领 / 转移 / 创建时自动取当前用户 管理 */}
+        <ProFormText name="name" label={t('pages.customers.form.oppName')} rules={[{ required: true }]} />
+        <ProFormText name="customer_name" label={t('contracts.customer')} disabled />
+        <ProFormText name="contact_person" label={t('pages.customers.form.contactPerson')} />
+        <ProFormTextArea colProps={{ span: 24 }} name="requirement" label={t('pages.customers.form.requirement')} />
       </ModalForm>
     </>
   );
