@@ -525,6 +525,13 @@ class Database {
 
         // 付款凭证提醒节流
         try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN last_proof_reminder_at DATETIME"); } catch (PDOException $e) {}
+        // 发票申请（对公人民币且 billing_company 非空时自动置为 pending）
+        try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN invoice_status TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN invoice_files TEXT DEFAULT '[]'"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN invoice_issued_at DATETIME"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN invoice_issued_by INTEGER DEFAULT 0"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN invoice_issued_by_name TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN invoice_notes TEXT DEFAULT ''"); } catch (PDOException $e) {}
         // 商机办理资料每日提醒节流
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN docs_reminder_last_at DATETIME"); } catch (PDOException $e) {}
 

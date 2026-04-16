@@ -297,6 +297,14 @@ export async function releaseExecutorCommission(data: { id: number; notes?: stri
   return request('', { method: 'POST', params: { action: 'releaseExecutorCommission' }, data });
 }
 
+// 内部财务：发票申请
+export async function getInvoiceRequests(params?: { status?: 'pending' | 'issued' | 'all' }) {
+  return request('', { params: { action: 'getInvoiceRequests', ...(params || {}) } });
+}
+export async function issueInvoice(data: { id: number; files: any[]; notes?: string }) {
+  return request('', { method: 'POST', params: { action: 'issueInvoice' }, data });
+}
+
 // 商机跟进记录
 export async function getOpportunityFollowups(opportunity_id: number) {
   return request('', { params: { action: 'getOpportunityFollowups', opportunity_id } });

@@ -13,6 +13,7 @@ export default {
   'menu.finance': '财务管理',
   'menu.finance.paymentConfirm': '客户收款确认',
   'menu.finance.tailPayment': '尾款追踪',
+  'menu.finance.invoices': '发票申请',
   'menu.finance.settlements': '供应商结算',
   'menu.finance.commission': '销售提成管理',
   'menu.finance.executorCommission': '执行绩效管理',

@@ -1135,6 +1135,13 @@ const Opportunities: React.FC = () => {
                     const latestPayment = payments[0];
                     const p = latestPayment;
                     const pCs = p.payment_method?.startsWith('idr') ? 'Rp' : '¥';
+                    const invFilesRaw: any = (p as any).invoice_files;
+                    let invFiles: any[] = [];
+                    try {
+                      if (typeof invFilesRaw === 'string') invFiles = JSON.parse(invFilesRaw || '[]') || [];
+                      else if (Array.isArray(invFilesRaw)) invFiles = invFilesRaw;
+                    } catch {}
+                    const invStatus = (p as any).invoice_status;
                     return (
                     <Card title="收据信息" style={{ marginBottom: 16 }}>
                       <div>
@@ -1156,6 +1163,52 @@ const Opportunities: React.FC = () => {
                                 ),
                               });
                             }}>开票信息</a>
+                          )}
+                          {invStatus === 'issued' && invFiles.length > 0 && (
+                            <a onClick={() => {
+                              Modal.info({
+                                title: '发票凭证',
+                                width: 720,
+                                icon: null,
+                                content: (
+                                  <div
+                                    style={{
+                                      display: 'grid',
+                                      gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
+                                      gap: 12,
+                                      marginTop: 12,
+                                    }}
+                                  >
+                                    {invFiles.map((f: any, idx: number) => {
+                                      const url = `${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(f.file_path)}`;
+                                      const isImg = /\.(jpe?g|png|gif|webp|bmp)$/i.test(f.file_name || f.file_path);
+                                      return (
+                                        <div key={idx} style={{ border: '1px solid #f0f0f0', borderRadius: 6, padding: 8, background: '#fafafa' }}>
+                                          <div style={{ height: 180, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', marginBottom: 6 }}>
+                                            {isImg ? (
+                                              <img src={url} alt={f.file_name} style={{ maxHeight: 180, maxWidth: '100%', objectFit: 'contain' }} />
+                                            ) : (
+                                              <Text type="secondary" style={{ padding: 8, textAlign: 'center' }}>非图片文件</Text>
+                                            )}
+                                          </div>
+                                          <div style={{ fontSize: 12 }}>
+                                            <div style={{ fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={f.file_name}>
+                                              {f.file_name}
+                                            </div>
+                                            <a href={url} target="_blank" rel="noreferrer">下载</a>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                ),
+                              });
+                            }}>
+                              <Tag color="green" style={{ cursor: 'pointer' }}>发票已开（{invFiles.length}）</Tag>
+                            </a>
+                          )}
+                          {invStatus === 'pending' && (
+                            <Tag color="orange">发票申请中</Tag>
                           )}
                         </div>
                         <Descriptions column={3} size="small" style={{ width: '100%' }}>

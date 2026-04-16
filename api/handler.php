@@ -151,6 +151,8 @@ function getActionLogMap() {
         'releaseCommission' => ['发放销售提成', 'commission'],
         'adjustCommission' => ['调整提成快照', 'commission'],
         'releaseExecutorCommission' => ['发放执行提成', 'commission'],
+        'issueInvoice' => ['开具发票', 'opportunity_payment'],
+        'uploadInvoiceFile' => ['上传发票凭证', 'opportunity_payment'],
     ];
 }
 
@@ -180,6 +182,7 @@ function getOperationLogSkipActions() {
         'getTaskCosts', 'getVendorSettlementSummary', 'getVendorPendingCosts',
         'getVendorSettlements', 'getSettlementDetails',
         'getCommissions', 'getOpportunityProfit', 'getExecutorCommissions',
+        'getInvoiceRequests',
         'getWecomUsers',
     ];
 }
@@ -877,6 +880,15 @@ try {
         case 'releaseExecutorCommission':
             handleReleaseExecutorCommission($pdo, $input);
             break;
+        case 'getInvoiceRequests':
+            handleGetInvoiceRequests($pdo);
+            break;
+        case 'issueInvoice':
+            handleIssueInvoice($pdo, $input);
+            break;
+        case 'uploadInvoiceFile':
+            handleUploadInvoiceFile($pdo, $input);
+            break;
         case 'linkProductVendor':
             handleLinkProductVendor($pdo, $input);
             break;
@@ -930,6 +942,15 @@ function handleLogin($pdo, $input) {
 
         $token = generateToken($user['id']);
         logLoginAttempt($pdo, (int)$user['id'], $username, 'success', '登录成功');
+
+        // 登录成功 → 仅企微提醒（不发站内信），提示"你的账户在 X 时间 X IP 登录"
+        try {
+            $loginTime = date('Y-m-d H:i:s');
+            $title = '登录提醒';
+            $content = "你的账户于 {$loginTime} 登录（IP {$ip}）。若非本人操作，请立即修改密码。";
+            sendWecomMessage($pdo, (int)$user['id'], $title, $content, '');
+        } catch (Exception $e) { error_log('wecom login notify failed: ' . $e->getMessage()); }
+
         jsonResponse([
             'success' => true,
             'token' => $token,
@@ -3310,10 +3331,15 @@ function handleCreateOpportunityPayment($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id is required'], 400);
     }
 
-    $stmt = $pdo->prepare("INSERT INTO opportunity_payments (opportunity_id, payment_method, payment_ratio, account_id, amount, tax_type, tax_rate, tax_amount, untaxed_amount, exchange_rate, quotation_currency, receipt_customer_name, billing_company, billing_tax_number, billing_address, billing_phone, billing_bank_info, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $paymentMethod = (string)($input['payment_method'] ?? '');
+    $billingCompany = trim((string)($input['billing_company'] ?? ''));
+    // 对公人民币 + 填了发票抬头 → 自动置为发票申请 pending
+    $invoiceStatus = ($paymentMethod === 'rmb_public' && $billingCompany !== '') ? 'pending' : '';
+
+    $stmt = $pdo->prepare("INSERT INTO opportunity_payments (opportunity_id, payment_method, payment_ratio, account_id, amount, tax_type, tax_rate, tax_amount, untaxed_amount, exchange_rate, quotation_currency, receipt_customer_name, billing_company, billing_tax_number, billing_address, billing_phone, billing_bank_info, status, notes, invoice_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     $stmt->execute([
         $opportunityId,
-        $input['payment_method'] ?? '',
+        $paymentMethod,
         $input['payment_ratio'] ?? '100%',
         $input['account_id'] ?? null,
         $input['amount'] ?? 0,
@@ -3324,16 +3350,32 @@ function handleCreateOpportunityPayment($pdo, $input) {
         $input['exchange_rate'] ?? 0,
         $input['quotation_currency'] ?? '',
         $input['receipt_customer_name'] ?? '',
-        $input['billing_company'] ?? '',
+        $billingCompany,
         $input['billing_tax_number'] ?? '',
         $input['billing_address'] ?? '',
         $input['billing_phone'] ?? '',
         $input['billing_bank_info'] ?? '',
         $input['status'] ?? 'pending',
         $input['notes'] ?? '',
+        $invoiceStatus,
     ]);
 
     $newPaymentId = (int)$pdo->lastInsertId();
+
+    // 如果产生了发票申请，通知财务组
+    if ($invoiceStatus === 'pending') {
+        try {
+            $oppNameStmt = $pdo->prepare("SELECT name FROM opportunities WHERE id=?");
+            $oppNameStmt->execute([$opportunityId]);
+            $oppNameForInv = (string)($oppNameStmt->fetchColumn() ?: '');
+            $ccyInv = $input['quotation_currency'] ?? 'CNY';
+            $amtInv = $input['amount'] ?? 0;
+            notifyByRoles($pdo, ['finance_team'], 'invoice_request_created',
+                "新发票申请：{$oppNameForInv}",
+                "对公人民币收据已生成发票申请（{$ccyInv} " . number_format((float)$amtInv) . "），抬头：{$billingCompany}。请在「财务管理 → 发票申请」处理。",
+                '/finance/invoices', 'opportunity_payment', $newPaymentId);
+        } catch (Exception $e) { error_log('notify invoice_request_created failed: ' . $e->getMessage()); }
+    }
 
     // 通知商机负责人（中控不需要）
     $oppRow = $pdo->prepare("SELECT name, owner, currency FROM opportunities WHERE id=?");
@@ -3532,6 +3574,125 @@ function handleGetPendingPaymentsForFinance($pdo) {
     }
 
     jsonResponse(['success' => true, 'data' => $rows]);
+}
+
+// ==================== 内部财务：发票申请 ====================
+
+// 列表：待开 / 已开 / 全部
+function handleGetInvoiceRequests($pdo) {
+    ensureFinanceRole($pdo);
+    $status = $_GET['status'] ?? 'pending'; // pending | issued | all
+    $where = "op.invoice_status != ''";
+    $args = [];
+    if ($status === 'pending') { $where .= " AND op.invoice_status='pending'"; }
+    elseif ($status === 'issued') { $where .= " AND op.invoice_status='issued'"; }
+
+    $sql = "SELECT op.id, op.opportunity_id, op.amount, op.tax_amount, op.untaxed_amount,
+                   op.quotation_currency, op.payment_method, op.receipt_customer_name,
+                   op.billing_company, op.billing_tax_number, op.billing_address,
+                   op.billing_phone, op.billing_bank_info, op.created_at,
+                   op.invoice_status, op.invoice_files, op.invoice_issued_at,
+                   op.invoice_issued_by_name, op.invoice_notes,
+                   o.name as opportunity_name, o.owner as opportunity_owner,
+                   c.name as customer_name
+            FROM opportunity_payments op
+            JOIN opportunities o ON op.opportunity_id=o.id
+            LEFT JOIN customers c ON o.customer_id=c.id
+            WHERE $where
+            ORDER BY op.created_at DESC LIMIT 500";
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($args);
+    $rows = $stmt->fetchAll();
+    foreach ($rows as &$r) {
+        $files = [];
+        try { $files = json_decode((string)($r['invoice_files'] ?? '[]'), true) ?: []; } catch (Exception $e) {}
+        foreach ($files as &$f) {
+            if (!empty($f['file_path']) && empty($f['url'])) {
+                $f['url'] = '/api/handler.php?action=serveFile&path=' . urlencode((string)$f['file_path']);
+            }
+        }
+        $r['invoice_files'] = $files;
+    }
+    jsonResponse(['success' => true, 'data' => $rows]);
+}
+
+// 开票完成：上传凭证 + 标记 issued + 通知销售
+function handleIssueInvoice($pdo, $input) {
+    ensureFinanceRole($pdo);
+    $id = (int)($input['id'] ?? 0);
+    $notes = (string)($input['notes'] ?? '');
+    $files = is_array($input['files'] ?? null) ? $input['files'] : [];
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    if (empty($files)) jsonResponse(['success' => false, 'errorMessage' => '请先上传发票凭证'], 400);
+
+    $rowStmt = $pdo->prepare("SELECT op.*, o.name as opportunity_name, o.owner as opportunity_owner, o.id as opp_id
+                              FROM opportunity_payments op
+                              JOIN opportunities o ON op.opportunity_id=o.id
+                              WHERE op.id=?");
+    $rowStmt->execute([$id]);
+    $row = $rowStmt->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => '记录不存在'], 404);
+    if ($row['invoice_status'] === 'issued') jsonResponse(['success' => false, 'errorMessage' => '已开票，不可重复提交'], 400);
+    if ($row['invoice_status'] === '') jsonResponse(['success' => false, 'errorMessage' => '该收据无发票申请'], 400);
+
+    $userId = verifyToken();
+    $uname = getCurrentUserName($pdo);
+
+    $pdo->prepare("UPDATE opportunity_payments
+                   SET invoice_status='issued', invoice_files=?, invoice_notes=?,
+                       invoice_issued_at=CURRENT_TIMESTAMP, invoice_issued_by=?, invoice_issued_by_name=?
+                   WHERE id=?")
+        ->execute([json_encode($files), $notes, $userId, $uname, $id]);
+
+    // 通知商机销售
+    try {
+        $ownerId = findUserIdByName($pdo, $row['opportunity_owner'] ?? '');
+        if ($ownerId) {
+            $amt = number_format((float)$row['amount']);
+            $ccy = $row['quotation_currency'] ?: '';
+            createNotification($pdo, $ownerId, 'invoice_issued',
+                "发票已开：{$row['opportunity_name']}",
+                "财务已开具发票（{$ccy} {$amt}，抬头：{$row['billing_company']}）。可在商机「收款」展页中下载。",
+                '/opportunities?oppId=' . (int)$row['opp_id'] . '&tab=invoice',
+                'opportunity', (int)$row['opp_id']);
+        }
+    } catch (Exception $e) { error_log('notify invoice_issued failed: ' . $e->getMessage()); }
+
+    jsonResponse(['success' => true]);
+}
+
+// 上传发票文件（普通 uploadFile 复用 opportunity_files 存，不在 invoice_files 里；本函数专为发票场景）
+function handleUploadInvoiceFile($pdo, $input) {
+    ensureFinanceRole($pdo);
+    if (empty($_FILES['file'])) jsonResponse(['success' => false, 'errorMessage' => 'No file uploaded'], 400);
+    $paymentId = (int)($_POST['payment_id'] ?? $input['payment_id'] ?? 0);
+    if (!$paymentId) jsonResponse(['success' => false, 'errorMessage' => 'payment_id required'], 400);
+
+    $row = $pdo->prepare("SELECT opportunity_id FROM opportunity_payments WHERE id=?");
+    $row->execute([$paymentId]);
+    $oppId = (int)($row->fetchColumn() ?: 0);
+    if (!$oppId) jsonResponse(['success' => false, 'errorMessage' => '付款记录不存在'], 404);
+
+    $file = $_FILES['file'];
+    if ($file['error'] !== UPLOAD_ERR_OK) jsonResponse(['success' => false, 'errorMessage' => 'File upload error: ' . $file['error']], 400);
+
+    $uploadDir = __DIR__ . '/../data/uploads/' . $oppId . '/invoices';
+    if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
+    $originalName = basename($file['name']);
+    $uniqueName = time() . '_' . mt_rand(1000, 9999) . '_' . $originalName;
+    $filePath = $uploadDir . '/' . $uniqueName;
+    if (!move_uploaded_file($file['tmp_name'], $filePath)) jsonResponse(['success' => false, 'errorMessage' => 'Failed to save file'], 500);
+
+    $relativePath = 'data/uploads/' . $oppId . '/invoices/' . $uniqueName;
+    jsonResponse([
+        'success' => true,
+        'data' => [
+            'file_name' => $originalName,
+            'file_path' => $relativePath,
+            'url' => '/api/handler.php?action=serveFile&path=' . urlencode($relativePath),
+            'uploaded_at' => date('Y-m-d H:i:s'),
+        ],
+    ]);
 }
 
 // ==================== 内部财务：尾款追踪 ====================

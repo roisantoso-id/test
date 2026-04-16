@@ -100,6 +100,7 @@ export default defineConfig({
         { path: '/finance', redirect: '/finance/payment-confirm' },
         { name: 'paymentConfirm', path: '/finance/payment-confirm', component: './Finance/PaymentConfirm' },
         { name: 'tailPayment', path: '/finance/tail-payment', component: './Finance/TailPayment' },
+        { name: 'invoices', path: '/finance/invoices', component: './Finance/Invoices' },
         { name: 'settlements', path: '/finance/settlements', component: './Finance/Settlements' },
         { name: 'commission', path: '/finance/commission', component: './Finance/Commission' },
         { name: 'executorCommission', path: '/finance/executor-commission', component: './Finance/ExecutorCommission', access: 'canAccessExecutorCommission' },

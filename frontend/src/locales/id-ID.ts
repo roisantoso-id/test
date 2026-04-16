@@ -12,6 +12,7 @@ export default {
   'menu.finance': 'Manajemen Keuangan',
   'menu.finance.paymentConfirm': 'Konfirmasi Pembayaran',
   'menu.finance.tailPayment': 'Pelacakan Sisa Pembayaran',
+  'menu.finance.invoices': 'Faktur',
   'menu.finance.settlements': 'Pelunasan Pemasok',
   'menu.finance.commission': 'Komisi Sales',
   'menu.finance.executorCommission': 'Kinerja Eksekutor',
