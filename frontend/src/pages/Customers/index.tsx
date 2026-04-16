@@ -60,6 +60,9 @@ const Customers: React.FC = () => {
     getChannels({ pageSize: 999, status: 'active' }).then((res) => setChannels(res.data || []));
   }, []);
 
+  // 所有非固定操作列统一单行展示（不折行），溢出由 ellipsis 截断
+  const nowrapCell = () => ({ style: { whiteSpace: 'nowrap' as const } });
+
   const columns: ProColumns<API.Customer>[] = [
     {
       title: t('pages.customers.col.groupName'),
@@ -68,10 +71,11 @@ const Customers: React.FC = () => {
       fixed: 'left',
       ellipsis: { showTitle: true },
       search: false,
+      onCell: nowrapCell,
       render: (_, record) => (
         <Tooltip title={record.group_name} placement="topLeft">
           <span
-            style={{ color: '#1677ff', fontWeight: 'bold', cursor: 'pointer' }}
+            style={{ color: '#1677ff', fontWeight: 'bold', cursor: 'pointer', whiteSpace: 'nowrap' }}
             onClick={() => {
               navigator.clipboard.writeText(record.group_name || '');
               message.success(t('pages.customers.msg.copied'));
@@ -88,15 +92,17 @@ const Customers: React.FC = () => {
       width: 120,
       ellipsis: true,
       search: false,
+      onCell: nowrapCell,
     },
     {
       title: t('pages.customers.col.companyName'),
       dataIndex: 'name',
-      width: 200,
+      width: 220,
       ellipsis: { showTitle: true },
+      onCell: nowrapCell,
       render: (_, r: any) => (
         <Tooltip title={r.name} placement="topLeft">
-          <span>{r.name}</span>
+          <span style={{ whiteSpace: 'nowrap' }}>{r.name}</span>
         </Tooltip>
       ),
     },
@@ -105,22 +111,25 @@ const Customers: React.FC = () => {
     {
       title: t('pages.customers.col.industry'),
       dataIndex: 'industry',
-      width: 130,
+      width: 140,
       ellipsis: true,
+      onCell: nowrapCell,
       valueEnum: Object.fromEntries(industryOptions.map((o) => [o.value, { text: o.label }])),
     },
     {
       title: t('pages.customers.col.level'),
       dataIndex: 'level',
-      width: 80,
+      width: 90,
+      onCell: nowrapCell,
       valueEnum: Object.fromEntries(levelOptions.map((o) => [o.value, { text: o.label }])),
     },
     {
       title: t('pages.customers.col.source'),
       dataIndex: 'source',
-      width: 150,
+      width: 160,
       ellipsis: { showTitle: true },
       search: false,
+      onCell: nowrapCell,
       render: (_, record) => {
         const src = customerSources.find((s) => s.code === record.source);
         if (!src) return record.source || '-';
@@ -134,7 +143,7 @@ const Customers: React.FC = () => {
         const text = `${src.name}${detail}`;
         return (
           <Tooltip title={text} placement="topLeft">
-            <span>{text}</span>
+            <span style={{ whiteSpace: 'nowrap' }}>{text}</span>
           </Tooltip>
         );
       },
@@ -142,32 +151,37 @@ const Customers: React.FC = () => {
     {
       title: t('pages.customers.col.contactPerson'),
       dataIndex: 'contact_person',
-      width: 100,
+      width: 110,
+      ellipsis: true,
       search: false,
+      onCell: nowrapCell,
     },
     { title: t('pages.customers.col.phone'), dataIndex: 'phone', search: false, hideInTable: true },
     {
       title: t('pages.customers.col.createdBy'),
       dataIndex: 'created_by_name',
-      width: 90,
+      width: 100,
       search: false,
+      onCell: nowrapCell,
       render: (_, r: any) =>
         r.created_by_name ? <span>{r.created_by_name}</span> : <span style={{ color: '#ccc' }}>-</span>,
     },
     {
       title: t('pages.customers.col.createdAt'),
       dataIndex: 'created_at',
-      width: 160,
+      width: 170,
       valueType: 'dateTime',
       search: false,
+      onCell: nowrapCell,
     },
     {
       title: t('common.actions'),
       valueType: 'option',
-      width: 190,
+      width: 220,
       fixed: 'right',
+      onCell: nowrapCell,
       render: (_, record) => (
-        <Space>
+        <Space size={10} style={{ whiteSpace: 'nowrap', flexWrap: 'nowrap' }}>
           <a onClick={() => { setOppCustomer(record); setOppModalOpen(true); }}>
             {t('pages.customers.action.newOpportunity')}
           </a>
@@ -196,7 +210,7 @@ const Customers: React.FC = () => {
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
-        scroll={{ x: 1500 }}
+        scroll={{ x: 1620 }}
         request={async (params) => {
           const res = await getCustomers(params);
           return { data: res.data, total: res.total, success: res.success };
