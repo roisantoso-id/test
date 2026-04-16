@@ -5,9 +5,9 @@ import {
 } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
+import { useIntl } from '@umijs/max';
 import {
   Tag,
-  Button,
   Modal,
   Form,
   InputNumber,
@@ -21,17 +21,25 @@ import React, { useRef, useState } from 'react';
 
 const { Text } = Typography;
 
-const paymentMethodLabels: Record<string, string> = {
-  rmb_public: '人民币对公',
-  rmb_private: '人民币对私',
-  rmb_public_qr: '人民币对公二维码',
-  rmb_private_qr: '人民币对私二维码',
-  idr_public: '印尼盾对公',
-  idr_private: '印尼盾对私',
-  idr_qr: '印尼盾二维码',
+const PAYMENT_METHOD_KEYS: Record<string, string> = {
+  rmb_public: 'payment.rmb_public',
+  rmb_private: 'payment.rmb_private',
+  rmb_public_qr: 'payment.rmb_public_qr',
+  rmb_private_qr: 'payment.rmb_private_qr',
+  idr_public: 'payment.idr_public',
+  idr_private: 'payment.idr_private',
+  idr_qr: 'payment.idr_qr',
 };
 
 const PaymentConfirm: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
+  const paymentMethodLabel = (method?: string) => {
+    if (!method) return '-';
+    const key = PAYMENT_METHOD_KEYS[method];
+    return key ? t(key) : method;
+  };
+
   const actionRef = useRef<ActionType>();
   const [status, setStatus] = useState<'pending' | 'confirmed' | 'all'>('pending');
 
@@ -63,11 +71,11 @@ const PaymentConfirm: React.FC = () => {
         confirmation_notes: v.confirmation_notes || '',
       });
       if (res.success) {
-        message.success('已确认到账');
+        message.success(t('pages.paymentConfirm.msg.confirmSuccess'));
         setConfirmOpen(false);
         actionRef.current?.reload();
       } else {
-        message.error(res.errorMessage || '确认失败');
+        message.error(res.errorMessage || t('pages.paymentConfirm.msg.confirmFailed'));
       }
     } catch {}
   };
@@ -80,33 +88,33 @@ const PaymentConfirm: React.FC = () => {
         reason: v.reason,
       });
       if (res.success) {
-        message.success('已撤销确认');
+        message.success(t('pages.paymentConfirm.msg.revokeSuccess'));
         setRevokeOpen(false);
         actionRef.current?.reload();
       } else {
-        message.error(res.errorMessage || '撤销失败');
+        message.error(res.errorMessage || t('pages.paymentConfirm.msg.revokeFailed'));
       }
     } catch {}
   };
 
   const columns: ProColumns[] = [
     {
-      title: '状态',
+      title: t('common.status'),
       dataIndex: 'status',
       width: 90,
       search: false,
       render: (_, r) =>
         r.status === 'confirmed' ? (
-          <Tag color="green">已确认</Tag>
+          <Tag color="green">{t('pages.paymentConfirm.status.confirmed')}</Tag>
         ) : (
-          <Tag color="orange">待确认</Tag>
+          <Tag color="orange">{t('pages.paymentConfirm.status.pending')}</Tag>
         ),
     },
-    { title: '商机', dataIndex: 'opportunity_name', ellipsis: true, width: 200 },
-    { title: '客户', dataIndex: 'customer_name', width: 160, ellipsis: true },
-    { title: '销售', dataIndex: 'opportunity_owner', width: 100, search: false },
+    { title: t('pages.paymentConfirm.col.opportunity'), dataIndex: 'opportunity_name', ellipsis: true, width: 200 },
+    { title: t('pages.paymentConfirm.col.customer'), dataIndex: 'customer_name', width: 160, ellipsis: true },
+    { title: t('pages.paymentConfirm.col.sales'), dataIndex: 'opportunity_owner', width: 100, search: false },
     {
-      title: '付款比例',
+      title: t('pages.paymentConfirm.col.paymentRatio'),
       dataIndex: 'payment_ratio',
       width: 90,
       search: false,
@@ -117,7 +125,7 @@ const PaymentConfirm: React.FC = () => {
       ),
     },
     {
-      title: '应收金额',
+      title: t('pages.paymentConfirm.col.amount'),
       dataIndex: 'amount',
       width: 130,
       search: false,
@@ -132,7 +140,7 @@ const PaymentConfirm: React.FC = () => {
       },
     },
     {
-      title: '实际到账',
+      title: t('pages.paymentConfirm.col.actualAmount'),
       dataIndex: 'actual_amount',
       width: 130,
       search: false,
@@ -145,7 +153,7 @@ const PaymentConfirm: React.FC = () => {
           <Text strong style={{ color: diff ? '#fa8c16' : undefined }}>
             {cs} {Number(r.actual_amount || 0).toLocaleString()}
             {diff ? (
-              <Tooltip title="实际到账与录入金额不一致">
+              <Tooltip title={t('pages.paymentConfirm.tip.amountMismatch')}>
                 <span style={{ marginLeft: 4 }}>⚠</span>
               </Tooltip>
             ) : null}
@@ -154,14 +162,14 @@ const PaymentConfirm: React.FC = () => {
       },
     },
     {
-      title: '付款方式',
+      title: t('pages.paymentConfirm.col.paymentMethod'),
       dataIndex: 'payment_method',
       width: 130,
       search: false,
-      render: (_, r) => paymentMethodLabels[r.payment_method] || r.payment_method || '-',
+      render: (_, r) => paymentMethodLabel(r.payment_method),
     },
     {
-      title: '收款账户',
+      title: t('pages.paymentConfirm.col.paymentAccount'),
       dataIndex: 'account_company',
       width: 220,
       search: false,
@@ -177,23 +185,23 @@ const PaymentConfirm: React.FC = () => {
         );
       },
     },
-    { title: '提交时间', dataIndex: 'created_at', width: 160, search: false },
+    { title: t('pages.paymentConfirm.col.submittedAt'), dataIndex: 'created_at', width: 160, search: false },
     {
-      title: '确认人',
+      title: t('pages.paymentConfirm.col.confirmedBy'),
       dataIndex: 'confirmed_by_name',
       width: 110,
       search: false,
       render: (_, r) => r.confirmed_by_name || <span style={{ color: '#ccc' }}>-</span>,
     },
     {
-      title: '确认时间',
+      title: t('pages.paymentConfirm.col.confirmedAt'),
       dataIndex: 'confirmed_at',
       width: 160,
       search: false,
       render: (_, r) => r.confirmed_at || <span style={{ color: '#ccc' }}>-</span>,
     },
     {
-      title: '确认备注',
+      title: t('pages.paymentConfirm.col.confirmationNotes'),
       dataIndex: 'confirmation_notes',
       ellipsis: true,
       search: false,
@@ -207,7 +215,7 @@ const PaymentConfirm: React.FC = () => {
         ),
     },
     {
-      title: '操作',
+      title: t('common.actions'),
       valueType: 'option',
       width: 140,
       fixed: 'right',
@@ -215,13 +223,13 @@ const PaymentConfirm: React.FC = () => {
         if (r.status === 'pending') {
           return [
             <a key="confirm" onClick={() => openConfirm(r)}>
-              确认到账
+              {t('pages.paymentConfirm.action.confirm')}
             </a>,
           ];
         }
         return [
           <a key="revoke" onClick={() => openRevoke(r)} style={{ color: '#ff4d4f' }}>
-            撤销确认
+            {t('pages.paymentConfirm.action.revoke')}
           </a>,
         ];
       },
@@ -237,13 +245,13 @@ const PaymentConfirm: React.FC = () => {
           setTimeout(() => actionRef.current?.reload(), 0);
         }}
         items={[
-          { key: 'pending', label: '待确认' },
-          { key: 'confirmed', label: '已确认' },
-          { key: 'all', label: '全部' },
+          { key: 'pending', label: t('pages.paymentConfirm.tab.pending') },
+          { key: 'confirmed', label: t('pages.paymentConfirm.tab.confirmed') },
+          { key: 'all', label: t('pages.paymentConfirm.tab.all') },
         ]}
       />
       <ProTable
-        headerTitle="客户收款确认"
+        headerTitle={t('pages.paymentConfirm.headerTitle')}
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
@@ -271,11 +279,15 @@ const PaymentConfirm: React.FC = () => {
       />
 
       <Modal
-        title={current ? `确认到账 - ${current.opportunity_name}` : '确认到账'}
+        title={
+          current
+            ? t('pages.paymentConfirm.confirmModal.title', { name: current.opportunity_name })
+            : t('pages.paymentConfirm.action.confirm')
+        }
         open={confirmOpen}
         onCancel={() => setConfirmOpen(false)}
         onOk={handleConfirm}
-        okText="确认到账"
+        okText={t('pages.paymentConfirm.action.confirm')}
         destroyOnClose
       >
         {current && (
@@ -293,21 +305,26 @@ const PaymentConfirm: React.FC = () => {
               <span style={{ marginLeft: 12, color: '#666' }}>{current.customer_name}</span>
             </div>
             <div style={{ marginTop: 4, color: '#666' }}>
-              <span>销售：{current.opportunity_owner || '-'}</span>
+              <span>
+                {t('pages.paymentConfirm.label.sales')}
+                {current.opportunity_owner || '-'}
+              </span>
               <span style={{ marginLeft: 16 }}>
-                应收：
+                {t('pages.paymentConfirm.label.receivable')}
                 <strong>
                   {current.payment_method?.startsWith('idr') ? 'Rp' : '¥'}{' '}
                   {Number(current.amount || 0).toLocaleString()}
                 </strong>
               </span>
               <span style={{ marginLeft: 16 }}>
-                付款方式：{paymentMethodLabels[current.payment_method] || '-'}
+                {t('pages.paymentConfirm.label.paymentMethod')}
+                {paymentMethodLabel(current.payment_method)}
               </span>
             </div>
             {current.account_company && (
               <div style={{ marginTop: 4, color: '#666' }}>
-                收款账户：{current.account_company}
+                {t('pages.paymentConfirm.label.paymentAccount')}
+                {current.account_company}
                 {current.account_bank ? ` - ${current.account_bank}` : ''}
                 {current.account_number ? ` (${current.account_number})` : ''}
               </div>
@@ -316,42 +333,54 @@ const PaymentConfirm: React.FC = () => {
         )}
         <Form form={confirmForm} layout="vertical">
           <Form.Item
-            label="实际到账金额"
+            label={t('pages.paymentConfirm.form.actualAmount')}
             name="actual_amount"
-            extra="如与应收金额一致可直接确认；不一致请填入实际到账金额，系统会通知对应销售。"
+            extra={t('pages.paymentConfirm.form.actualAmountHint')}
           >
             <InputNumber
               style={{ width: '100%' }}
               min={0}
               precision={2}
-              placeholder="默认等于应收金额"
+              placeholder={t('pages.paymentConfirm.form.actualAmountPlaceholder')}
             />
           </Form.Item>
-          <Form.Item label="备注" name="confirmation_notes">
-            <Input.TextArea rows={3} placeholder="可留空。差额原因/凭证编号等" />
+          <Form.Item label={t('pages.paymentConfirm.form.notes')} name="confirmation_notes">
+            <Input.TextArea
+              rows={3}
+              placeholder={t('pages.paymentConfirm.form.notesPlaceholder')}
+            />
           </Form.Item>
         </Form>
       </Modal>
 
       <Modal
-        title={current ? `撤销确认 - ${current.opportunity_name}` : '撤销确认'}
+        title={
+          current
+            ? t('pages.paymentConfirm.revokeModal.title', { name: current.opportunity_name })
+            : t('pages.paymentConfirm.action.revoke')
+        }
         open={revokeOpen}
         onCancel={() => setRevokeOpen(false)}
         onOk={handleRevoke}
-        okText="撤销确认"
+        okText={t('pages.paymentConfirm.action.revoke')}
         okButtonProps={{ danger: true }}
         destroyOnClose
       >
         <div style={{ marginBottom: 12, color: '#faad14' }}>
-          撤销后该笔收款会回到「待确认」，并通知商机销售。
+          {t('pages.paymentConfirm.revokeModal.hint')}
         </div>
         <Form form={revokeForm} layout="vertical">
           <Form.Item
-            label="撤销原因"
+            label={t('pages.paymentConfirm.form.reason')}
             name="reason"
-            rules={[{ required: true, message: '请填写撤销原因' }]}
+            rules={[
+              { required: true, message: t('pages.paymentConfirm.form.reasonRequired') },
+            ]}
           >
-            <Input.TextArea rows={3} placeholder="例如：凭证核对有误 / 实际未到账 等" />
+            <Input.TextArea
+              rows={3}
+              placeholder={t('pages.paymentConfirm.form.reasonPlaceholder')}
+            />
           </Form.Item>
         </Form>
       </Modal>
