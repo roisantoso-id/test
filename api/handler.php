@@ -1378,6 +1378,26 @@ function handleGetCustomers($pdo) {
 }
 
 function handleCreateCustomer($pdo, $input) {
+    $name = trim((string)($input['name'] ?? ''));
+    if ($name === '') jsonResponse(['success' => false, 'errorMessage' => '公司名称必填'], 400);
+
+    // 重名查重：忽略大小写 + 首尾空格；命中即阻断并返回已有客户信息
+    try {
+        $dup = $pdo->prepare("SELECT id, name, short_name, group_id, group_name, contact_person, phone
+                              FROM customers
+                              WHERE LOWER(TRIM(name)) = LOWER(?) LIMIT 1");
+        $dup->execute([$name]);
+        $existing = $dup->fetch();
+        if ($existing) {
+            jsonResponse([
+                'success' => false,
+                'errorCode' => 'duplicate_customer',
+                'errorMessage' => "客户「{$existing['name']}」已存在（{$existing['group_name']}），请直接在客户列表里查找或继续使用该记录。",
+                'existing' => $existing,
+            ], 409);
+        }
+    } catch (PDOException $e) {}
+
     // Determine group_id prefix based on current user's team
     $userId = verifyToken();
     $teamPrefix = '';
@@ -1395,7 +1415,7 @@ function handleCreateCustomer($pdo, $input) {
 
     $stmt = $pdo->prepare("INSERT INTO customers (name, short_name, contact_person, email, phone, wechat, type, industry, country, address, level, group_id, group_name, source, source_detail, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     $stmt->execute([
-        $input['name'] ?? '',
+        $name,
         $shortName,
         $input['contact_person'] ?? '',
         $input['email'] ?? '',

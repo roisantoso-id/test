@@ -2,7 +2,7 @@ import { getCustomers, saveCustomer, deleteCustomer, saveOpportunity, getCustome
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDigit, ProFormDependency } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
-import { Button, message, Popconfirm, Space, Tooltip } from 'antd';
+import { Button, message, Modal, Popconfirm, Space, Tooltip } from 'antd';
 import { PlusOutlined, ToolOutlined } from '@ant-design/icons';
 import React, { useRef, useState, useEffect } from 'react';
 
@@ -197,7 +197,45 @@ const Customers: React.FC = () => {
         rowProps={{ gutter: [24, 16] }}
         colProps={{ span: 12 }}
         onFinish={async (values) => {
-          await saveCustomer({ ...values, id: currentRow?.id });
+          try {
+            await saveCustomer({ ...values, id: currentRow?.id });
+          } catch (e: any) {
+            const body = e?.response?.data || e?.data || {};
+            if (body.errorCode === 'duplicate_customer') {
+              const ex = body.existing || {};
+              Modal.error({
+                title: '该公司已存在，无法重复添加',
+                content: (
+                  <div style={{ lineHeight: 1.8 }}>
+                    <div>
+                      <strong>公司名称：</strong>
+                      {ex.name || values.name}
+                    </div>
+                    {ex.group_name ? (
+                      <div>
+                        <strong>客户群：</strong>
+                        {ex.group_name}
+                      </div>
+                    ) : null}
+                    {ex.contact_person ? (
+                      <div>
+                        <strong>联系人：</strong>
+                        {ex.contact_person}
+                        {ex.phone ? ` / ${ex.phone}` : ''}
+                      </div>
+                    ) : null}
+                    <div style={{ color: '#888', fontSize: 12, marginTop: 8 }}>
+                      请在客户列表中搜索后直接使用已有记录。
+                    </div>
+                  </div>
+                ),
+                okText: '知道了',
+              });
+              return false;
+            }
+            message.error(body.errorMessage || e?.message || '保存失败');
+            return false;
+          }
           message.success(intl.formatMessage({ id: 'common.saveSuccess' }));
           setModalOpen(false);
           actionRef.current?.reload();
