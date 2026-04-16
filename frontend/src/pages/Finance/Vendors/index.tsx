@@ -6,6 +6,7 @@ import {
 } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
+import { useIntl } from '@umijs/max';
 import {
   Button,
   Drawer,
@@ -42,22 +43,34 @@ interface VendorRow {
   created_at: string;
 }
 
-const currencyLabel = (c?: string) => {
-  if (!c) return '-';
-  if (c === 'CNY' || c === 'RMB') return '人民币 (CNY)';
-  if (c === 'IDR') return '印尼盾 (IDR)';
-  if (c === 'USD') return '美元 (USD)';
-  return c;
+// 分类值与 DB 中一致（固定中文），以下仅做展示翻译映射
+const CATEGORY_VALUES = ['签证', '企业服务', '财税服务', '资质办理'];
+const CATEGORY_I18N_KEY: Record<string, string> = {
+  签证: 'common.category.visa',
+  企业服务: 'common.category.enterprise',
+  财税服务: 'common.category.tax',
+  资质办理: 'common.category.qualification',
 };
 
-const CATEGORY_OPTIONS = [
-  { label: '签证', value: '签证' },
-  { label: '企业服务', value: '企业服务' },
-  { label: '财税服务', value: '财税服务' },
-  { label: '资质办理', value: '资质办理' },
-];
-
 const Vendors: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
+
+  const currencyLabel = (c?: string) => {
+    if (!c) return '-';
+    if (c === 'CNY' || c === 'RMB') return t('common.currency.CNY');
+    if (c === 'IDR') return t('common.currency.IDR');
+    if (c === 'USD') return t('common.currency.USD');
+    return c;
+  };
+
+  const categoryLabel = (v: string) => {
+    const key = CATEGORY_I18N_KEY[v];
+    return key ? t(key) : v;
+  };
+
+  const CATEGORY_OPTIONS = CATEGORY_VALUES.map((v) => ({ label: categoryLabel(v), value: v }));
+
   const actionRef = useRef<ActionType>();
   const [editOpen, setEditOpen] = useState(false);
   const [editing, setEditing] = useState<Partial<VendorRow> | null>(null);
@@ -88,31 +101,31 @@ const Vendors: React.FC = () => {
       const payload = { ...(editing?.id ? { id: editing.id } : {}), ...v };
       const res: any = await saveVendor(payload);
       if (res.success) {
-        message.success('已保存');
+        message.success(t('pages.vendors.msg.saved'));
         setEditOpen(false);
         actionRef.current?.reload();
       } else {
-        message.error(res.errorMessage || '保存失败');
+        message.error(res.errorMessage || t('pages.vendors.msg.saveFailed'));
       }
     } catch {}
   };
 
   const handleDelete = (row: VendorRow) => {
     Modal.confirm({
-      title: `删除供应商 ${row.name}？`,
+      title: t('pages.vendors.delete.title', { name: row.name }),
       content:
         (row.category_count || 0) > 0
-          ? `该供应商覆盖了 ${row.category_count} 个服务分类，若已有历史成本/结算记录将自动停用。`
-          : '删除后不可恢复。',
-      okText: '确认',
+          ? t('pages.vendors.delete.contentWithCategories', { count: row.category_count })
+          : t('pages.vendors.delete.contentDefault'),
+      okText: t('pages.vendors.delete.ok'),
       okType: 'danger',
       onOk: async () => {
         const res: any = await deleteVendor(row.id);
         if (res.success) {
-          message.success(res.message || '已删除');
+          message.success(res.message || t('pages.vendors.msg.deleted'));
           actionRef.current?.reload();
         } else {
-          message.error(res.errorMessage || '删除失败');
+          message.error(res.errorMessage || t('pages.vendors.msg.deleteFailed'));
         }
       },
     });
@@ -134,41 +147,41 @@ const Vendors: React.FC = () => {
 
   const columns: ProColumns<VendorRow>[] = [
     {
-      title: '状态',
+      title: t('pages.vendors.col.status'),
       dataIndex: 'status',
       width: 80,
       valueType: 'select',
       valueEnum: {
-        active: { text: '启用', status: 'Success' },
-        inactive: { text: '停用', status: 'Default' },
+        active: { text: t('pages.vendors.status.active'), status: 'Success' },
+        inactive: { text: t('pages.vendors.status.inactive'), status: 'Default' },
       },
       render: (_, r) =>
         r.status === 'active' ? (
-          <Tag color="green">启用</Tag>
+          <Tag color="green">{t('pages.vendors.status.active')}</Tag>
         ) : (
-          <Tag>停用</Tag>
+          <Tag>{t('pages.vendors.status.inactive')}</Tag>
         ),
     },
     {
-      title: '名称',
+      title: t('pages.vendors.col.name'),
       dataIndex: 'name',
       width: 180,
       render: (_, r) => (
         <a onClick={() => openDetail(r)}>{r.name}</a>
       ),
     },
-    { title: '编码', dataIndex: 'code', width: 120, search: false },
-    { title: '联系人', dataIndex: 'contact_person', width: 100, search: false },
-    { title: '电话', dataIndex: 'phone', width: 130, search: false },
+    { title: t('pages.vendors.col.code'), dataIndex: 'code', width: 120, search: false },
+    { title: t('pages.vendors.col.contactPerson'), dataIndex: 'contact_person', width: 100, search: false },
+    { title: t('pages.vendors.col.phone'), dataIndex: 'phone', width: 130, search: false },
     {
-      title: '币种',
+      title: t('pages.vendors.col.currency'),
       dataIndex: 'currency',
       width: 110,
       search: false,
       render: (_, r) => currencyLabel(r.currency),
     },
     {
-      title: '覆盖分类',
+      title: t('pages.vendors.col.categories'),
       dataIndex: 'categories',
       width: 240,
       search: false,
@@ -177,16 +190,16 @@ const Vendors: React.FC = () => {
           <Space size={4} wrap>
             {r.categories.map((c) => (
               <Tag key={c} color="blue">
-                {c}
+                {categoryLabel(c)}
               </Tag>
             ))}
           </Space>
         ) : (
-          <Text type="secondary">未设置</Text>
+          <Text type="secondary">{t('pages.vendors.cell.unset')}</Text>
         ),
     },
     {
-      title: '结算账户',
+      title: t('pages.vendors.col.settlementAccount'),
       dataIndex: 'settlement_account_number',
       width: 200,
       search: false,
@@ -197,27 +210,27 @@ const Vendors: React.FC = () => {
             {r.settlement_bank_name} / {r.settlement_account_number}
           </Text>
         ) : (
-          <Text type="secondary">未配置</Text>
+          <Text type="secondary">{t('pages.vendors.cell.unconfigured')}</Text>
         ),
     },
     {
-      title: '关键词',
+      title: t('pages.vendors.col.keyword'),
       dataIndex: 'keyword',
       hideInTable: true,
     },
     {
-      title: '操作',
+      title: t('common.actions'),
       valueType: 'option',
       width: 160,
       render: (_, r) => [
         <a key="detail" onClick={() => openDetail(r)}>
-          详情
+          {t('pages.vendors.action.detail')}
         </a>,
         <a key="edit" onClick={() => openEdit(r)}>
-          编辑
+          {t('pages.vendors.action.edit')}
         </a>,
         <a key="del" style={{ color: '#ff4d4f' }} onClick={() => handleDelete(r)}>
-          删除
+          {t('pages.vendors.action.delete')}
         </a>,
       ],
     },
@@ -226,7 +239,7 @@ const Vendors: React.FC = () => {
   return (
     <>
       <ProTable<VendorRow>
-        headerTitle="供应商"
+        headerTitle={t('pages.vendors.headerTitle')}
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
@@ -246,13 +259,13 @@ const Vendors: React.FC = () => {
         pagination={{ pageSize: 20 }}
         toolBarRender={() => [
           <Button key="new" type="primary" onClick={openCreate}>
-            新增供应商
+            {t('pages.vendors.action.new')}
           </Button>,
         ]}
       />
 
       <Modal
-        title={editing?.id ? '编辑供应商' : '新增供应商'}
+        title={editing?.id ? t('pages.vendors.modal.editTitle') : t('pages.vendors.modal.createTitle')}
         open={editOpen}
         onCancel={() => setEditOpen(false)}
         onOk={handleSave}
@@ -261,83 +274,83 @@ const Vendors: React.FC = () => {
       >
         <Form form={form} layout="vertical">
           <Typography.Title level={5} style={{ marginTop: 0 }}>
-            基础信息
+            {t('pages.vendors.section.basicInfo')}
           </Typography.Title>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item
               name="name"
-              label="名称"
-              rules={[{ required: true, message: '请输入名称' }]}
+              label={t('pages.vendors.field.name')}
+              rules={[{ required: true, message: t('pages.vendors.field.nameRequired') }]}
             >
-              <Input placeholder="供应商名称" />
+              <Input placeholder={t('pages.vendors.field.namePlaceholder')} />
             </Form.Item>
-            <Form.Item name="code" label="编码">
-              <Input placeholder="可选" />
+            <Form.Item name="code" label={t('pages.vendors.field.code')}>
+              <Input placeholder={t('pages.vendors.field.codePlaceholder')} />
             </Form.Item>
-            <Form.Item name="contact_person" label="联系人">
+            <Form.Item name="contact_person" label={t('pages.vendors.field.contactPerson')}>
               <Input />
             </Form.Item>
-            <Form.Item name="phone" label="电话">
+            <Form.Item name="phone" label={t('pages.vendors.field.phone')}>
               <Input />
             </Form.Item>
-            <Form.Item name="email" label="邮箱">
+            <Form.Item name="email" label={t('pages.vendors.field.email')}>
               <Input />
             </Form.Item>
             <Form.Item
               name="currency"
-              label="结算币种"
-              rules={[{ required: true, message: '请选择币种' }]}
-              tooltip="一个供应商只使用一种币种结算"
+              label={t('pages.vendors.field.currency')}
+              rules={[{ required: true, message: t('pages.vendors.field.currencyRequired') }]}
+              tooltip={t('pages.vendors.field.currencyTip')}
             >
               <Select
                 options={[
-                  { value: 'IDR', label: '印尼盾 (IDR)' },
-                  { value: 'CNY', label: '人民币 (CNY)' },
-                  { value: 'USD', label: '美元 (USD)' },
+                  { value: 'IDR', label: t('common.currency.IDR') },
+                  { value: 'CNY', label: t('common.currency.CNY') },
+                  { value: 'USD', label: t('common.currency.USD') },
                 ]}
               />
             </Form.Item>
           </div>
-          <Form.Item name="address" label="地址">
+          <Form.Item name="address" label={t('pages.vendors.field.address')}>
             <Input.TextArea rows={2} />
           </Form.Item>
 
           <Form.Item
             name="categories"
-            label="覆盖服务分类"
-            tooltip="该供应商能承接哪些类别的服务（多选）。交付执行登记成本时，会按任务对应服务的分类筛选出候选供应商。"
+            label={t('pages.vendors.field.categories')}
+            tooltip={t('pages.vendors.field.categoriesTip')}
           >
             <Select
               mode="multiple"
-              placeholder="选择一个或多个服务分类"
+              placeholder={t('pages.vendors.field.categoriesPlaceholder')}
               options={CATEGORY_OPTIONS}
             />
           </Form.Item>
 
-          <Typography.Title level={5}>结算账户</Typography.Title>
+          <Typography.Title level={5}>{t('pages.vendors.section.settlement')}</Typography.Title>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Form.Item name="settlement_bank_name" label="开户行">
+            <Form.Item name="settlement_bank_name" label={t('pages.vendors.field.bankName')}>
               <Input />
             </Form.Item>
-            <Form.Item name="settlement_bank_branch" label="支行">
+            <Form.Item name="settlement_bank_branch" label={t('pages.vendors.field.bankBranch')}>
               <Input />
             </Form.Item>
-            <Form.Item name="settlement_account_name" label="账户名称">
+            <Form.Item name="settlement_account_name" label={t('pages.vendors.field.accountName')}>
               <Input />
             </Form.Item>
-            <Form.Item name="settlement_account_number" label="账号">
+            <Form.Item name="settlement_account_number" label={t('pages.vendors.field.accountNumber')}>
               <Input />
             </Form.Item>
           </div>
 
-          <Form.Item name="notes" label="备注">
+          <Form.Item name="notes" label={t('pages.vendors.field.notes')}>
             <Input.TextArea rows={2} />
           </Form.Item>
-          <Form.Item name="status" label="状态" initialValue="active">
+          <Form.Item name="status" label={t('pages.vendors.col.status')} initialValue="active">
             <Select
               options={[
-                { value: 'active', label: '启用' },
-                { value: 'inactive', label: '停用' },
+                { value: 'active', label: t('pages.vendors.status.active') },
+                { value: 'inactive', label: t('pages.vendors.status.inactive') },
               ]}
             />
           </Form.Item>
@@ -345,7 +358,11 @@ const Vendors: React.FC = () => {
       </Modal>
 
       <Drawer
-        title={detailVendor ? `供应商 - ${detailVendor.name}` : '供应商详情'}
+        title={
+          detailVendor
+            ? t('pages.vendors.drawer.title', { name: detailVendor.name })
+            : t('pages.vendors.drawer.defaultTitle')
+        }
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
         width={560}
@@ -353,33 +370,33 @@ const Vendors: React.FC = () => {
         {detailVendor && (
           <div style={{ marginBottom: 16 }}>
             <p>
-              <strong>编码：</strong>
+              <strong>{t('pages.vendors.drawer.code')}</strong>
               {detailVendor.code || '-'}
             </p>
             <p>
-              <strong>联系人：</strong>
+              <strong>{t('pages.vendors.drawer.contactPerson')}</strong>
               {detailVendor.contact_person || '-'} / {detailVendor.phone || '-'}
             </p>
             <p>
-              <strong>币种：</strong>
+              <strong>{t('pages.vendors.drawer.currency')}</strong>
               {currencyLabel(detailVendor.currency)}
             </p>
             <p>
-              <strong>覆盖分类：</strong>
+              <strong>{t('pages.vendors.drawer.categories')}</strong>
               {detailVendor.categories && detailVendor.categories.length > 0 ? (
                 <Space size={4} wrap>
                   {detailVendor.categories.map((c) => (
                     <Tag key={c} color="blue">
-                      {c}
+                      {categoryLabel(c)}
                     </Tag>
                   ))}
                 </Space>
               ) : (
-                <Text type="secondary">未设置</Text>
+                <Text type="secondary">{t('pages.vendors.cell.unset')}</Text>
               )}
             </p>
             <p>
-              <strong>结算账户：</strong>
+              <strong>{t('pages.vendors.drawer.settlementAccount')}</strong>
               {detailVendor.settlement_account_number ? (
                 <span>
                   {detailVendor.settlement_bank_name}
@@ -390,36 +407,38 @@ const Vendors: React.FC = () => {
                   {detailVendor.settlement_account_number}
                 </span>
               ) : (
-                <Text type="secondary">未配置</Text>
+                <Text type="secondary">{t('pages.vendors.cell.unconfigured')}</Text>
               )}
             </p>
             {detailVendor.notes ? (
               <p>
-                <strong>备注：</strong>
+                <strong>{t('pages.vendors.drawer.notes')}</strong>
                 {detailVendor.notes}
               </p>
             ) : null}
           </div>
         )}
-        <Typography.Title level={5}>可承接的服务（共 {detailProducts.length}）</Typography.Title>
+        <Typography.Title level={5}>
+          {t('pages.vendors.drawer.productsTitle', { count: detailProducts.length })}
+        </Typography.Title>
         {detailLoading ? (
-          <Text type="secondary">加载中…</Text>
+          <Text type="secondary">{t('pages.vendors.drawer.loading')}</Text>
         ) : detailProducts.length === 0 ? (
-          <Text type="secondary">所选分类下暂无在线服务</Text>
+          <Text type="secondary">{t('pages.vendors.drawer.emptyProducts')}</Text>
         ) : (
           <div>
             {Object.entries(
               detailProducts.reduce((acc: Record<string, any[]>, p: any) => {
-                const key = p.category || '未分类';
+                const key = p.category || t('common.category.uncategorized');
                 (acc[key] = acc[key] || []).push(p);
                 return acc;
               }, {}),
             ).map(([cat, list]) => (
               <div key={cat} style={{ marginBottom: 12 }}>
                 <div style={{ fontWeight: 500, marginBottom: 6 }}>
-                  <Tag color="blue">{cat}</Tag>
+                  <Tag color="blue">{categoryLabel(cat)}</Tag>
                   <Text type="secondary" style={{ fontSize: 12 }}>
-                    （{(list as any[]).length} 项）
+                    {t('pages.vendors.drawer.categoryCount', { count: (list as any[]).length })}
                   </Text>
                 </div>
                 {(list as any[]).map((p: any) => (
@@ -440,7 +459,8 @@ const Vendors: React.FC = () => {
                       </div>
                     </div>
                     <div style={{ color: '#fa8c16', fontWeight: 500, fontSize: 12 }}>
-                      参考成本：{Number(p.default_cost || 0).toLocaleString()}
+                      {t('pages.vendors.drawer.referenceCost')}
+                      {Number(p.default_cost || 0).toLocaleString()}
                     </div>
                   </div>
                 ))}
@@ -456,7 +476,7 @@ const Vendors: React.FC = () => {
                 if (detailVendor) openEdit(detailVendor);
               }}
             >
-              编辑信息
+              {t('pages.vendors.action.editInfo')}
             </Button>
           </Space>
         </div>
