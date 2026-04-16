@@ -1415,7 +1415,9 @@ function handleCreateCustomer($pdo, $input) {
     $shortName = $input['short_name'] ?? '';
     $groupName = '[斑兔企服' . $groupId . '] ' . $shortName;
 
-    $stmt = $pdo->prepare("INSERT INTO customers (name, short_name, contact_person, email, phone, wechat, type, industry, country, address, level, group_id, group_name, source, source_detail, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $creatorName = getCurrentUserName($pdo);
+
+    $stmt = $pdo->prepare("INSERT INTO customers (name, short_name, contact_person, email, phone, wechat, type, industry, country, address, level, group_id, group_name, source, source_detail, notes, created_by, created_by_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     $stmt->execute([
         $name,
         $shortName,
@@ -1433,6 +1435,8 @@ function handleCreateCustomer($pdo, $input) {
         $input['source'] ?? '',
         $input['source_detail'] ?? '',
         $input['notes'] ?? '',
+        (int)($userId ?: 0),
+        $creatorName ?: '',
     ]);
 
     $id = (int)$pdo->lastInsertId();

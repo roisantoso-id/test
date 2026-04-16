@@ -66,37 +66,63 @@ const Customers: React.FC = () => {
     {
       title: intl.formatMessage({ id: 'customers.groupName' }),
       dataIndex: 'group_name',
-      width: 240,
+      width: 220,
+      fixed: 'left',
+      ellipsis: { showTitle: true },
       search: false,
       render: (_, record) => (
-        <span
-          style={{ color: '#1677ff', fontWeight: 'bold', cursor: 'pointer' }}
-          onClick={() => {
-            navigator.clipboard.writeText(record.group_name || '');
-            message.success('已复制');
-          }}
-          title="点击复制"
-        >
-          {record.group_name}
-        </span>
+        <Tooltip title={record.group_name} placement="topLeft">
+          <span
+            style={{ color: '#1677ff', fontWeight: 'bold', cursor: 'pointer' }}
+            onClick={() => {
+              navigator.clipboard.writeText(record.group_name || '');
+              message.success('已复制');
+            }}
+          >
+            {record.group_name}
+          </span>
+        </Tooltip>
       ),
     },
-    { title: intl.formatMessage({ id: 'customers.shortName' }), dataIndex: 'short_name', ellipsis: true, search: false },
-    { title: intl.formatMessage({ id: 'customers.companyName' }), dataIndex: 'name', ellipsis: true },
+    {
+      title: intl.formatMessage({ id: 'customers.shortName' }),
+      dataIndex: 'short_name',
+      width: 120,
+      ellipsis: true,
+      search: false,
+    },
+    {
+      title: intl.formatMessage({ id: 'customers.companyName' }),
+      dataIndex: 'name',
+      width: 200,
+      ellipsis: { showTitle: true },
+      render: (_, r: any) => (
+        <Tooltip title={r.name} placement="topLeft">
+          <span>{r.name}</span>
+        </Tooltip>
+      ),
+    },
     { title: intl.formatMessage({ id: 'customers.wechat' }), dataIndex: 'wechat', search: false, hideInTable: true },
     { title: 'Email', dataIndex: 'email', search: false, hideInTable: true },
     {
       title: intl.formatMessage({ id: 'customers.industry' }),
       dataIndex: 'industry',
+      width: 110,
+      ellipsis: true,
       valueEnum: Object.fromEntries(industryOptions.map((o) => [o.value, { text: o.label }])),
     },
     {
       title: intl.formatMessage({ id: 'customers.level' }),
       dataIndex: 'level',
+      width: 80,
       valueEnum: Object.fromEntries(levelOptions.map((o) => [o.value, { text: o.label }])),
     },
     {
-      title: '客户来源', dataIndex: 'source', width: 140, search: false,
+      title: '客户来源',
+      dataIndex: 'source',
+      width: 150,
+      ellipsis: { showTitle: true },
+      search: false,
       render: (_, record) => {
         const src = customerSources.find((s) => s.code === record.source);
         if (!src) return record.source || '-';
@@ -107,20 +133,41 @@ const Customers: React.FC = () => {
         } else if (src.input_type === 'text' && record.source_detail) {
           detail = ` (${record.source_detail})`;
         }
-        return `${src.name}${detail}`;
+        const text = `${src.name}${detail}`;
+        return (
+          <Tooltip title={text} placement="topLeft">
+            <span>{text}</span>
+          </Tooltip>
+        );
       },
     },
-    { title: intl.formatMessage({ id: 'leads.contact' }), dataIndex: 'contact_person', search: false },
+    {
+      title: intl.formatMessage({ id: 'leads.contact' }),
+      dataIndex: 'contact_person',
+      width: 100,
+      search: false,
+    },
     { title: intl.formatMessage({ id: 'leads.phone' }), dataIndex: 'phone', search: false, hideInTable: true },
+    {
+      title: '创建人',
+      dataIndex: 'created_by_name',
+      width: 90,
+      search: false,
+      render: (_, r: any) =>
+        r.created_by_name ? <span>{r.created_by_name}</span> : <span style={{ color: '#ccc' }}>-</span>,
+    },
     {
       title: intl.formatMessage({ id: 'common.time' }),
       dataIndex: 'created_at',
+      width: 160,
       valueType: 'dateTime',
       search: false,
     },
     {
       title: intl.formatMessage({ id: 'common.actions' }),
       valueType: 'option',
+      width: 190,
+      fixed: 'right',
       render: (_, record) => (
         <Space>
           <a onClick={() => { setOppCustomer(record); setOppModalOpen(true); }}>
@@ -151,7 +198,7 @@ const Customers: React.FC = () => {
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
-        scroll={{ x: 900 }}
+        scroll={{ x: 1500 }}
         request={async (params) => {
           const res = await getCustomers(params);
           return { data: res.data, total: res.total, success: res.success };

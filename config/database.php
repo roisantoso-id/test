@@ -611,6 +611,18 @@ class Database {
         try { $pdo->exec("ALTER TABLE customers ADD COLUMN source TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE customers ADD COLUMN source_detail TEXT DEFAULT ''"); } catch (PDOException $e) {}
 
+        // Migration: customers 创建人（谁创建了该客户）
+        try { $pdo->exec("ALTER TABLE customers ADD COLUMN created_by INTEGER DEFAULT 0"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE customers ADD COLUMN created_by_name TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        // 一次性回填：所有未登记创建人的老数据都归 Leion
+        try {
+            $leionId = (int)$pdo->query("SELECT id FROM users WHERE username='Leion' OR name='Leion' LIMIT 1")->fetchColumn();
+            if ($leionId > 0) {
+                $pdo->prepare("UPDATE customers SET created_by=?, created_by_name='Leion' WHERE (created_by IS NULL OR created_by=0) AND (created_by_name IS NULL OR created_by_name='')")
+                    ->execute([$leionId]);
+            }
+        } catch (PDOException $e) {}
+
         // Channels (渠道管理)
         $pdo->exec("CREATE TABLE IF NOT EXISTS channels (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
