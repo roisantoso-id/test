@@ -6,6 +6,7 @@ import {
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
+import { API_BASE_URL } from '@/services/config';
 import {
   Tag,
   Modal,
@@ -16,6 +17,9 @@ import {
   message,
   Tooltip,
   Typography,
+  Image,
+  Empty,
+  Space,
 } from 'antd';
 import React, { useRef, useState } from 'react';
 
@@ -48,6 +52,16 @@ const PaymentConfirm: React.FC = () => {
   const [current, setCurrent] = useState<any>(null);
   const [confirmForm] = Form.useForm();
   const [revokeForm] = Form.useForm();
+
+  const [proofOpen, setProofOpen] = useState(false);
+  const [proofRow, setProofRow] = useState<any>(null);
+  const openProof = (row: any) => {
+    setProofRow(row);
+    setProofOpen(true);
+  };
+  const isImagePath = (p: string) => /\.(jpe?g|png|gif|webp|bmp|svg)$/i.test(p || '');
+  const fileUrl = (relPath: string) =>
+    `${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(relPath)}`;
 
   const openConfirm = (row: any) => {
     setCurrent(row);
@@ -217,21 +231,28 @@ const PaymentConfirm: React.FC = () => {
     {
       title: t('common.actions'),
       valueType: 'option',
-      width: 140,
+      width: 180,
       fixed: 'right',
       render: (_, r) => {
+        const actions: React.ReactNode[] = [
+          <a key="proof" onClick={() => openProof(r)}>
+            {t('pages.paymentConfirm.action.viewProof')}
+          </a>,
+        ];
         if (r.status === 'pending') {
-          return [
+          actions.push(
             <a key="confirm" onClick={() => openConfirm(r)}>
               {t('pages.paymentConfirm.action.confirm')}
             </a>,
-          ];
+          );
+        } else {
+          actions.push(
+            <a key="revoke" onClick={() => openRevoke(r)} style={{ color: '#ff4d4f' }}>
+              {t('pages.paymentConfirm.action.revoke')}
+            </a>,
+          );
         }
-        return [
-          <a key="revoke" onClick={() => openRevoke(r)} style={{ color: '#ff4d4f' }}>
-            {t('pages.paymentConfirm.action.revoke')}
-          </a>,
-        ];
+        return actions;
       },
     },
   ];
@@ -351,6 +372,105 @@ const PaymentConfirm: React.FC = () => {
             />
           </Form.Item>
         </Form>
+      </Modal>
+
+      <Modal
+        title={
+          proofRow
+            ? t('pages.paymentConfirm.proofModal.title', { name: proofRow.opportunity_name })
+            : t('pages.paymentConfirm.proofModal.defaultTitle')
+        }
+        open={proofOpen}
+        onCancel={() => setProofOpen(false)}
+        footer={null}
+        width={820}
+        destroyOnClose
+      >
+        {(() => {
+          const proofs: any[] = proofRow?.proofs || [];
+          if (proofs.length === 0) {
+            return <Empty description={t('pages.paymentConfirm.proofModal.empty')} />;
+          }
+          const symbol = proofRow?.payment_method?.startsWith('idr') ? 'Rp' : '¥';
+          return (
+            <Image.PreviewGroup>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
+                  gap: 12,
+                }}
+              >
+                {proofs.map((p) => {
+                  const url = fileUrl(p.file_path);
+                  const isImg = isImagePath(p.file_path || p.file_name);
+                  return (
+                    <div
+                      key={p.id}
+                      style={{
+                        border: '1px solid #f0f0f0',
+                        borderRadius: 6,
+                        padding: 8,
+                        background: '#fafafa',
+                      }}
+                    >
+                      <div
+                        style={{
+                          height: 180,
+                          background: '#fff',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          overflow: 'hidden',
+                          marginBottom: 6,
+                        }}
+                      >
+                        {isImg ? (
+                          <Image
+                            src={url}
+                            style={{ maxHeight: 180, maxWidth: '100%', objectFit: 'contain' }}
+                          />
+                        ) : (
+                          <Text type="secondary" style={{ padding: 8, textAlign: 'center' }}>
+                            {t('pages.paymentConfirm.proofModal.nonImageHint')}
+                          </Text>
+                        )}
+                      </div>
+                      <div style={{ fontSize: 12 }}>
+                        <div
+                          style={{
+                            fontWeight: 500,
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                          title={p.file_name}
+                        >
+                          {p.file_name}
+                        </div>
+                        {p.amount > 0 ? (
+                          <div style={{ color: '#666' }}>
+                            {t('pages.paymentConfirm.proofModal.amount', {
+                              amount: `${symbol} ${Number(p.amount).toLocaleString()}`,
+                            })}
+                          </div>
+                        ) : null}
+                        <div style={{ color: '#888' }}>
+                          {t('pages.paymentConfirm.proofModal.uploadedAt', { at: p.created_at })}
+                        </div>
+                        <Space size={4} style={{ marginTop: 4 }}>
+                          <a href={url} target="_blank" rel="noreferrer">
+                            {t('pages.paymentConfirm.proofModal.download')}
+                          </a>
+                        </Space>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </Image.PreviewGroup>
+          );
+        })()}
       </Modal>
 
       <Modal

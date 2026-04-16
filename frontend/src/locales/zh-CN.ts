@@ -440,6 +440,14 @@ export default {
   'pages.paymentConfirm.msg.confirmFailed': '确认失败',
   'pages.paymentConfirm.msg.revokeSuccess': '已撤销确认',
   'pages.paymentConfirm.msg.revokeFailed': '撤销失败',
+  'pages.paymentConfirm.action.viewProof': '查看凭证',
+  'pages.paymentConfirm.proofModal.title': '付款凭证 - {name}',
+  'pages.paymentConfirm.proofModal.defaultTitle': '付款凭证',
+  'pages.paymentConfirm.proofModal.empty': '该商机暂无凭证文件',
+  'pages.paymentConfirm.proofModal.amount': '金额：{amount}',
+  'pages.paymentConfirm.proofModal.uploadedAt': '上传时间：{at}',
+  'pages.paymentConfirm.proofModal.download': '下载',
+  'pages.paymentConfirm.proofModal.nonImageHint': '非图片文件，请点"下载"查看',
 
   // Pages: Finance - Tail Payment
   'pages.tailPayment.headerTitle': '尾款追踪',

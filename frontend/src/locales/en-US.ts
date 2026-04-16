@@ -440,6 +440,14 @@ export default {
   'pages.paymentConfirm.msg.confirmFailed': 'Confirmation failed',
   'pages.paymentConfirm.msg.revokeSuccess': 'Revoked',
   'pages.paymentConfirm.msg.revokeFailed': 'Revocation failed',
+  'pages.paymentConfirm.action.viewProof': 'View Proof',
+  'pages.paymentConfirm.proofModal.title': 'Payment Proof - {name}',
+  'pages.paymentConfirm.proofModal.defaultTitle': 'Payment Proof',
+  'pages.paymentConfirm.proofModal.empty': 'No proof files for this opportunity',
+  'pages.paymentConfirm.proofModal.amount': 'Amount: {amount}',
+  'pages.paymentConfirm.proofModal.uploadedAt': 'Uploaded: {at}',
+  'pages.paymentConfirm.proofModal.download': 'Download',
+  'pages.paymentConfirm.proofModal.nonImageHint': 'Non-image file — click Download to view',
 
   // Pages: Finance - Tail Payment
   'pages.tailPayment.headerTitle': 'Tail Payment Tracking',

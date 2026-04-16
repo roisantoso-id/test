@@ -3477,6 +3477,11 @@ function handleGetPendingPaymentsForFinance($pdo) {
     if ($status === 'pending') { $where .= " AND op.status='pending'"; }
     elseif ($status === 'confirmed') { $where .= " AND op.status='confirmed'"; }
 
+    // 仅返回「商机已上传付款凭证」的记录（凭证存于 opportunity_files, file_type='payment_proof'）
+    $where .= " AND EXISTS (SELECT 1 FROM opportunity_files f
+                            WHERE f.opportunity_id=op.opportunity_id
+                              AND f.file_type='payment_proof')";
+
     $sql = "SELECT op.*,
                    o.name as opportunity_name, o.owner as opportunity_owner,
                    c.name as customer_name,
@@ -3492,7 +3497,37 @@ function handleGetPendingPaymentsForFinance($pdo) {
             LIMIT 500";
     $stmt = $pdo->prepare($sql);
     $stmt->execute($args);
-    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+    $rows = $stmt->fetchAll();
+
+    // 按 opportunity_id 批量载入凭证，附加到每行上
+    if (!empty($rows)) {
+        $oppIds = array_unique(array_map(fn($r) => (int)$r['opportunity_id'], $rows));
+        if (!empty($oppIds)) {
+            $ph = implode(',', array_fill(0, count($oppIds), '?'));
+            $pStmt = $pdo->prepare("SELECT id, opportunity_id, file_name, file_path, amount, notes, created_at
+                                    FROM opportunity_files
+                                    WHERE file_type='payment_proof' AND opportunity_id IN ($ph)
+                                    ORDER BY created_at DESC");
+            $pStmt->execute($oppIds);
+            $byOpp = [];
+            while ($f = $pStmt->fetch()) {
+                $byOpp[(int)$f['opportunity_id']][] = [
+                    'id' => (int)$f['id'],
+                    'file_name' => $f['file_name'],
+                    'file_path' => $f['file_path'],
+                    'amount' => (float)$f['amount'],
+                    'notes' => $f['notes'],
+                    'created_at' => $f['created_at'],
+                    'url' => '/api/handler.php?action=serveFile&path=' . urlencode((string)$f['file_path']),
+                ];
+            }
+            foreach ($rows as &$r) {
+                $r['proofs'] = $byOpp[(int)$r['opportunity_id']] ?? [];
+            }
+        }
+    }
+
+    jsonResponse(['success' => true, 'data' => $rows]);
 }
 
 // ==================== 内部财务：尾款追踪 ====================
