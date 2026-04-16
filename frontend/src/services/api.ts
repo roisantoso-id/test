@@ -186,6 +186,14 @@ export async function getPendingPaymentsForFinance(params?: { status?: 'pending'
   return request('', { params: { action: 'getPendingPaymentsForFinance', ...(params || {}) } });
 }
 
+// 内部财务：尾款追踪
+export async function getTailPayments(params?: { status?: 'pending' | 'overdue' | 'settled' | 'all' }) {
+  return request('', { params: { action: 'getTailPayments', ...(params || {}) } });
+}
+export async function remindTailPayment(id: number) {
+  return request('', { method: 'POST', params: { action: 'remindTailPayment' }, data: { id } });
+}
+
 // Opportunity Documents
 export async function getOpportunityDocuments(opportunity_id: number) {
   return request('', { params: { action: 'getOpportunityDocuments', opportunity_id } });

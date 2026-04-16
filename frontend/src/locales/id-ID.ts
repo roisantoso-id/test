@@ -11,6 +11,7 @@ export default {
   'menu.deliveryExec': 'Tugas Saya',
   'menu.finance': 'Keuangan',
   'menu.finance.paymentConfirm': 'Konfirmasi Pembayaran',
+  'menu.finance.tailPayment': 'Pelacakan Sisa Pembayaran',
   'menu.settings': 'Pengaturan',
 
   // Login

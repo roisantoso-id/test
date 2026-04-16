@@ -11,6 +11,7 @@ export default {
   'menu.deliveryExec': 'My Delivery',
   'menu.finance': 'Finance',
   'menu.finance.paymentConfirm': 'Payment Confirmation',
+  'menu.finance.tailPayment': 'Tail Payment',
   'menu.settings': 'Settings',
 
   // Login

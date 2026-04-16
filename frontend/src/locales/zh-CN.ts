@@ -12,6 +12,7 @@ export default {
   'menu.settings': '系统设置',
   'menu.finance': '财务',
   'menu.finance.paymentConfirm': '客户收款确认',
+  'menu.finance.tailPayment': '尾款追踪',
 
   // Login
   'pages.login.title': '斑兔企服',

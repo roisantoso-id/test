@@ -446,6 +446,10 @@ class Database {
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN customer_portal_password TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN customer_portal_enabled INTEGER DEFAULT 0"); } catch (PDOException $e) {}
 
+        // Migration: tail payment tracking (交付完成时间 + 上次提醒时间)
+        try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN delivery_completed_at DATETIME DEFAULT NULL"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN tail_payment_last_notified_at DATETIME DEFAULT NULL"); } catch (PDOException $e) {}
+
         // Opportunity transfer logs (商机流转记录)
         $pdo->exec("CREATE TABLE IF NOT EXISTS opportunity_transfers (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

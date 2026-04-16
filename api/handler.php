@@ -137,6 +137,7 @@ function getActionLogMap() {
         // 内部财务
         'confirmOpportunityPayment' => ['确认收款到账', 'payment'],
         'revokeOpportunityPayment' => ['撤销收款确认', 'payment'],
+        'remindTailPayment' => ['手动提醒尾款', 'opportunity'],
     ];
 }
 
@@ -193,7 +194,7 @@ function finalizeOperationLog($response) {
         $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
         $stmt = $db->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
         $stmt->execute([$ctx['user_id'], $ctx['username'], $ctx['action'], $ctx['target_type'], $ctx['target_id'], $ctx['detail'], $ip]);
-        // 保留 30 天：每天最多清理一次，避免每次写入都扫全表
+        // 保留 30 天：每天最多清理一次，避免每次写入都扫全表；同时顺带扫一次尾款逾期
         try {
             $lastPrune = (int)($db->query("SELECT setting_value FROM system_settings WHERE setting_key='operation_logs_last_prune'")->fetchColumn() ?: 0);
             if (time() - $lastPrune > 86400) {
@@ -201,6 +202,10 @@ function finalizeOperationLog($response) {
                 $db->exec("DELETE FROM login_logs WHERE created_at < datetime('now', '-30 days')");
                 $up = $db->prepare("INSERT INTO system_settings (setting_key, setting_value, updated_at) VALUES ('operation_logs_last_prune', ?, CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value, updated_at=CURRENT_TIMESTAMP");
                 $up->execute([(string)time()]);
+                // 尾款逾期自动提醒（每日一次）
+                if (function_exists('autoScanTailPaymentReminders')) {
+                    autoScanTailPaymentReminders($db);
+                }
             }
         } catch (Exception $e) { /* 忽略清理失败 */ }
     } catch (Exception $e) {
@@ -721,6 +726,14 @@ try {
             break;
         case 'getPendingPaymentsForFinance':
             handleGetPendingPaymentsForFinance($pdo);
+            break;
+
+        // --- 内部财务：尾款追踪 ---
+        case 'getTailPayments':
+            handleGetTailPayments($pdo);
+            break;
+        case 'remindTailPayment':
+            handleRemindTailPayment($pdo, $input);
             break;
 
         default:
@@ -3298,6 +3311,133 @@ function handleGetPendingPaymentsForFinance($pdo) {
     jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
 }
 
+// ==================== 内部财务：尾款追踪 ====================
+
+// 聚合某商机的 应收 / 已确认到账 / 尾款
+function computeTailPaymentRow(array $o) {
+    $total = (float)($o['total_amount'] ?? 0);
+    $paid = (float)($o['paid_confirmed'] ?? 0);
+    $remaining = max(0.0, $total - $paid);
+    $daysSinceDelivery = null;
+    if (!empty($o['delivery_completed_at'])) {
+        $ts = strtotime($o['delivery_completed_at']);
+        if ($ts) $daysSinceDelivery = (int)floor((time() - $ts) / 86400);
+    }
+    return [
+        'total_amount' => $total,
+        'paid_confirmed' => $paid,
+        'remaining' => $remaining,
+        'days_since_delivery' => $daysSinceDelivery,
+        'is_overdue' => ($remaining > 0.001 && $daysSinceDelivery !== null && $daysSinceDelivery >= 30),
+        'is_settled' => ($total > 0 && $remaining < 0.001),
+    ];
+}
+
+// 列表：已交付完成的商机，展示应收/已收/尾款
+function handleGetTailPayments($pdo) {
+    ensureFinanceRole($pdo);
+    $status = $_GET['status'] ?? 'pending'; // pending | overdue | settled | all
+
+    $sql = "SELECT o.id, o.name, o.owner, o.currency, o.total_amount,
+                   o.delivery_completed_at, o.tail_payment_last_notified_at,
+                   c.name as customer_name,
+                   COALESCE((SELECT SUM(actual_amount) FROM opportunity_payments
+                             WHERE opportunity_id=o.id AND status='confirmed'), 0) as paid_confirmed
+            FROM opportunities o
+            LEFT JOIN customers c ON o.customer_id = c.id
+            WHERE o.delivery_completed_at IS NOT NULL
+            ORDER BY o.delivery_completed_at DESC
+            LIMIT 1000";
+    $rows = $pdo->query($sql)->fetchAll();
+
+    $out = [];
+    foreach ($rows as $r) {
+        $agg = computeTailPaymentRow($r);
+        $row = array_merge($r, $agg);
+        if ($status === 'pending' && ($row['is_settled'] || $row['remaining'] < 0.001)) continue;
+        if ($status === 'overdue' && !$row['is_overdue']) continue;
+        if ($status === 'settled' && !$row['is_settled']) continue;
+        $out[] = $row;
+    }
+    jsonResponse(['success' => true, 'data' => $out]);
+}
+
+// 手动触发对某商机的尾款提醒（财务点「提醒」按钮）
+function handleRemindTailPayment($pdo, $input) {
+    $userId = ensureFinanceRole($pdo);
+    $oppId = (int)($input['id'] ?? 0);
+    if (!$oppId) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $row = $pdo->prepare("SELECT o.*, c.name as customer_name,
+                                 COALESCE((SELECT SUM(actual_amount) FROM opportunity_payments WHERE opportunity_id=o.id AND status='confirmed'), 0) as paid_confirmed
+                          FROM opportunities o LEFT JOIN customers c ON o.customer_id=c.id WHERE o.id=?");
+    $row->execute([$oppId]);
+    $o = $row->fetch();
+    if (!$o) jsonResponse(['success' => false, 'errorMessage' => '商机不存在'], 404);
+    if (empty($o['delivery_completed_at'])) jsonResponse(['success' => false, 'errorMessage' => '该商机尚未交付完成'], 400);
+    $agg = computeTailPaymentRow($o);
+    if ($agg['remaining'] < 0.001) jsonResponse(['success' => false, 'errorMessage' => '该商机已结清'], 400);
+
+    sendTailPaymentReminder($pdo, $o, $agg, false);
+    jsonResponse(['success' => true]);
+}
+
+// 真正发送提醒：通知商机销售 + 销售经理 + 财务，并记录上次提醒时间
+function sendTailPaymentReminder($pdo, array $o, array $agg, $isAuto) {
+    $oppId = (int)$o['id'];
+    $ccy = $o['currency'] ?: '';
+    $remaining = $agg['remaining'];
+    $days = $agg['days_since_delivery'];
+    $prefix = $isAuto ? '[自动提醒]' : '[手动提醒]';
+    $title = "{$prefix} 尾款待收：{$o['name']}";
+    $content = sprintf(
+        "客户「%s」的商机「%s」已交付完成 %s 天，当前尾款 %s %s 未收齐（应收 %s，已收 %s）。请及时跟进。",
+        $o['customer_name'] ?? '-',
+        $o['name'],
+        $days === null ? '?' : (string)$days,
+        number_format($remaining, 2),
+        $ccy,
+        number_format((float)$o['total_amount'], 2),
+        number_format((float)$o['paid_confirmed'], 2)
+    );
+    $link = '/opportunities?oppId=' . $oppId . '&tab=invoice';
+
+    // 商机销售
+    $ownerUserId = findUserIdByName($pdo, $o['owner'] ?? '');
+    if ($ownerUserId) {
+        createNotification($pdo, $ownerUserId, 'tail_payment_overdue', $title, $content, $link, 'opportunity', $oppId);
+    }
+    // 销售经理 + 财务（排除刚刚已通知的销售本人）
+    notifyByRoles($pdo, ['sales_manager', 'finance_team'], 'tail_payment_overdue', $title, $content, $link, 'opportunity', $oppId, $ownerUserId ?: 0);
+
+    try {
+        $pdo->prepare("UPDATE opportunities SET tail_payment_last_notified_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$oppId]);
+    } catch (PDOException $e) {}
+}
+
+// 每日 lazy 扫描：交付完成 ≥ 30 天 且 未结清 且 距上次提醒 ≥ 7 天 → 自动提醒
+// 在 finalizeOperationLog 的 prune 同一个节流窗口里顺带调一次，避免再单开 cron
+function autoScanTailPaymentReminders($pdo) {
+    try {
+        $sql = "SELECT o.*, c.name as customer_name,
+                       COALESCE((SELECT SUM(actual_amount) FROM opportunity_payments WHERE opportunity_id=o.id AND status='confirmed'), 0) as paid_confirmed
+                FROM opportunities o
+                LEFT JOIN customers c ON o.customer_id = c.id
+                WHERE o.delivery_completed_at IS NOT NULL
+                  AND o.delivery_completed_at <= datetime('now', '-30 days')
+                  AND (o.tail_payment_last_notified_at IS NULL
+                       OR o.tail_payment_last_notified_at <= datetime('now', '-7 days'))
+                LIMIT 100";
+        $rows = $pdo->query($sql)->fetchAll();
+        foreach ($rows as $o) {
+            $agg = computeTailPaymentRow($o);
+            if ($agg['remaining'] < 0.001) continue; // 已结清
+            sendTailPaymentReminder($pdo, $o, $agg, true);
+        }
+    } catch (Exception $e) {
+        error_log('autoScanTailPaymentReminders failed: ' . $e->getMessage());
+    }
+}
+
 // ==================== PAYMENT ACCOUNTS ====================
 
 function handleGetPaymentAccounts($pdo) {
@@ -4616,7 +4756,11 @@ function handleCompleteDeliveryTask($pdo, $input) {
         $total = (float)$totStmt->fetchColumn();
         // If fully paid → completed, else awaiting final payment (待收尾款)
         $newStatus = ($total > 0 && $paid >= $total) ? 'completed' : 'pending_payment';
-        try { $pdo->prepare("UPDATE opportunities SET status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$newStatus, $oppId]); } catch (PDOException $e) {}
+        // 记录交付完成时间（只在首次全部完成时写入，避免任务反复完成覆盖掉）
+        try {
+            $pdo->prepare("UPDATE opportunities SET status=?, delivery_completed_at=COALESCE(delivery_completed_at, CURRENT_TIMESTAMP), updated_at=CURRENT_TIMESTAMP WHERE id=?")
+                ->execute([$newStatus, $oppId]);
+        } catch (PDOException $e) {}
     }
     jsonResponse(['success' => true]);
 }
