@@ -695,13 +695,20 @@ const DeliveryExec: React.FC = () => {
                             <Typography.Text style={{ fontSize: 12, color: '#666' }}>
                               本步骤交付资料 ({stepFiles.length})
                             </Typography.Text>
-                            <Upload
+                            <Upload.Dragger
                               name="file"
                               action={`${API_BASE_URL}?action=uploadDeliveryFile`}
                               headers={{ Authorization: `Bearer ${token}` }}
                               data={{ id: detail.data.id, tag: `step_${idx}` }}
                               showUploadList={false}
                               disabled={readOnly}
+                              multiple
+                              style={{
+                                padding: '4px 14px',
+                                background: '#ffffff',
+                                border: '1px dashed #b0c6ff',
+                                borderRadius: 4,
+                              }}
                               onChange={(info) => {
                                 if (info.file.status === 'done') {
                                   const res: any = info.file.response;
@@ -716,10 +723,10 @@ const DeliveryExec: React.FC = () => {
                                 }
                               }}
                             >
-                              <Button size="small" icon={<UploadOutlined />} disabled={readOnly}>
-                                上传资料
-                              </Button>
-                            </Upload>
+                              <Typography.Text style={{ fontSize: 12, color: '#1677ff' }}>
+                                <UploadOutlined /> 点击选择 / 拖拽文件到此上传
+                              </Typography.Text>
+                            </Upload.Dragger>
                           </div>
                           {stepFiles.length > 0 ? (
                             <List

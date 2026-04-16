@@ -267,6 +267,17 @@ export async function getSettlementDetails(batch_id: number) {
   return request('', { params: { action: 'getSettlementDetails', batch_id } });
 }
 
+// 商机跟进记录
+export async function getOpportunityFollowups(opportunity_id: number) {
+  return request('', { params: { action: 'getOpportunityFollowups', opportunity_id } });
+}
+export async function addOpportunityFollowup(data: { opportunity_id: number; content: string }) {
+  return request('', { method: 'POST', params: { action: 'addOpportunityFollowup' }, data });
+}
+export async function deleteOpportunityFollowup(id: number) {
+  return request('', { method: 'POST', params: { action: 'deleteOpportunityFollowup' }, data: { id } });
+}
+
 // Opportunity Documents
 export async function getOpportunityDocuments(opportunity_id: number) {
   return request('', { params: { action: 'getOpportunityDocuments', opportunity_id } });

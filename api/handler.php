@@ -146,6 +146,8 @@ function getActionLogMap() {
         'submitTaskCosts' => ['登记任务成本', 'delivery_task'],
         'cancelTaskCost' => ['撤回任务成本', 'task_cost'],
         'createVendorSettlement' => ['供应商结算', 'vendor_settlement'],
+        'addOpportunityFollowup' => ['新增商机跟进', 'opportunity'],
+        'deleteOpportunityFollowup' => ['删除商机跟进', 'opportunity'],
     ];
 }
 
@@ -213,6 +215,14 @@ function finalizeOperationLog($response) {
                 // 尾款逾期自动提醒（每日一次）
                 if (function_exists('autoScanTailPaymentReminders')) {
                     autoScanTailPaymentReminders($db);
+                }
+                // 付款凭证未上传（收据生成 2+ 天）
+                if (function_exists('autoScanPaymentProofReminders')) {
+                    autoScanPaymentProofReminders($db);
+                }
+                // 办理资料未齐（付款凭证已传 & 未进入交付）
+                if (function_exists('autoScanDocsReminders')) {
+                    autoScanDocsReminders($db);
                 }
             }
         } catch (Exception $e) { /* 忽略清理失败 */ }
@@ -787,6 +797,16 @@ try {
             break;
         case 'getSettlementDetails':
             handleGetSettlementDetails($pdo);
+            break;
+
+        case 'getOpportunityFollowups':
+            handleGetOpportunityFollowups($pdo);
+            break;
+        case 'addOpportunityFollowup':
+            handleAddOpportunityFollowup($pdo, $input);
+            break;
+        case 'deleteOpportunityFollowup':
+            handleDeleteOpportunityFollowup($pdo, $input);
             break;
         case 'linkProductVendor':
             handleLinkProductVendor($pdo, $input);
@@ -1712,23 +1732,34 @@ function autoRecycleOpportunities($pdo) {
         $days = intval(getSystemSetting($pdo, 'opp_auto_recycle_days', '7'));
         if ($days <= 0) $days = 7;
 
-        // 自动流转回公海规则:
+        // 自动流转回公海规则：
         // 1. 仅限私海中 status='developing' 的商机（一旦变为其他状态就不再自动流转）
-        // 2. status_changed_at 超过配置天数没变化
+        // 2. 「无跟进记录 N 天」：MAX(opportunity_followups.created_at) 早于 N 天；
+        //    若从未有跟进记录，则退化为按 status_changed_at 判断
         // 3. 流转后记录日志
-        $stmt = $pdo->prepare("SELECT id, name, owner, pool, status, status_changed_at FROM opportunities WHERE pool='private' AND status='developing' AND status_changed_at <= datetime('now', '-' || ? || ' days')");
-        $stmt->execute([$days]);
+        $sql = "SELECT o.id, o.name, o.owner, o.pool, o.status,
+                       COALESCE((SELECT MAX(created_at) FROM opportunity_followups WHERE opportunity_id=o.id), o.status_changed_at) AS last_activity
+                FROM opportunities o
+                WHERE o.pool='private' AND o.status='developing'";
+        $rows = $pdo->query($sql)->fetchAll();
         $recycled = [];
-        while ($opp = $stmt->fetch()) {
+        foreach ($rows as $opp) {
+            $la = $opp['last_activity'];
+            if (!$la) continue;
+            // 比较：last_activity 距今 ≥ $days 天才触发
+            $chk = $pdo->prepare("SELECT CASE WHEN datetime(?) <= datetime('now', '-' || ? || ' days') THEN 1 ELSE 0 END");
+            $chk->execute([$la, $days]);
+            if ((int)$chk->fetchColumn() !== 1) continue;
+
             $upd = $pdo->prepare("UPDATE opportunities SET pool='public', owner='', updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
             $upd->execute([$opp['id']]);
             logTransfer($pdo, $opp['id'], 'auto_recycle', $opp['owner'], '', 'private', 'public', 'system',
-                "开发中超过{$days}天未变更状态，系统自动流转回公海");
+                "{$days} 天无跟进记录，系统自动流转回公海");
             $actStmt = $pdo->prepare("INSERT INTO activities (content_zh, content_en, content_id, created_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)");
             $actStmt->execute([
-                "商机【{$opp['name']}】开发中超过{$days}天未变更状态，已自动流转回公海（原负责人: {$opp['owner']}）",
-                "Opportunity [{$opp['name']}] auto-recycled to public pool after {$days} days in developing status (previous owner: {$opp['owner']})",
-                "Peluang [{$opp['name']}] otomatis dikembalikan ke kolam publik setelah {$days} hari dalam status pengembangan (pemilik sebelumnya: {$opp['owner']})"
+                "商机【{$opp['name']}】超过 {$days} 天无跟进记录，已自动流转回公海（原负责人: {$opp['owner']}）",
+                "Opportunity [{$opp['name']}] auto-recycled to public pool after {$days} days without follow-up (previous owner: {$opp['owner']})",
+                "Peluang [{$opp['name']}] otomatis dikembalikan ke kolam publik setelah {$days} hari tanpa tindak lanjut (pemilik sebelumnya: {$opp['owner']})"
             ]);
             $recycled[] = ['id' => $opp['id'], 'name' => $opp['name'], 'previous_owner' => $opp['owner'], 'days' => $days];
             // 通知原负责人
@@ -1736,7 +1767,7 @@ function autoRecycleOpportunities($pdo) {
             if ($prevOwnerId) {
                 createNotification($pdo, $prevOwnerId, 'opportunity_auto_recycled',
                     "商机已自动流转回公海：{$opp['name']}",
-                    "开发中超过 {$days} 天未变更状态，系统已自动流转回公海。",
+                    "超过 {$days} 天无跟进记录，系统已自动流转回公海。",
                     '/opportunities?pool=public&oppId=' . (int)$opp['id'],
                     'opportunity', (int)$opp['id']);
             }
@@ -3471,6 +3502,160 @@ function sendTailPaymentReminder($pdo, array $o, array $agg, $isAuto) {
     try {
         $pdo->prepare("UPDATE opportunities SET tail_payment_last_notified_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$oppId]);
     } catch (PDOException $e) {}
+}
+
+// 某商机是否已上传任一付款凭证
+function opportunityHasPaymentProof($pdo, $oppId) {
+    try {
+        $stmt = $pdo->prepare("SELECT proof_files FROM opportunity_payments WHERE opportunity_id=?");
+        $stmt->execute([$oppId]);
+        while ($row = $stmt->fetch()) {
+            $p = $row['proof_files'] ?? '';
+            if ($p === '' || $p === '[]' || $p === null) continue;
+            $arr = json_decode($p, true);
+            if (is_array($arr) && count($arr) > 0) return true;
+        }
+        return false;
+    } catch (PDOException $e) { return false; }
+}
+
+// 计算某商机办理资料「需提交/已提交」数
+function computeOpportunityDocsStatus($pdo, $oppId) {
+    $required = 0;
+    $submitted = 0;
+    try {
+        $qs = $pdo->prepare("SELECT p.required_documents, qi.quantity FROM quotation_items qi LEFT JOIN products p ON qi.product_id=p.id WHERE qi.opportunity_id=?");
+        $qs->execute([$oppId]);
+        while ($r = $qs->fetch()) {
+            $req = trim((string)($r['required_documents'] ?? ''));
+            if ($req === '') continue;
+            $parts = preg_split('/[;；\r\n]+/', $req);
+            $parts = array_filter(array_map('trim', $parts));
+            $required += count($parts);
+        }
+        $sc = $pdo->prepare("SELECT COUNT(*) FROM opportunity_documents WHERE opportunity_id=? AND status='submitted'");
+        $sc->execute([$oppId]);
+        $submitted = (int)$sc->fetchColumn();
+    } catch (PDOException $e) {}
+    return ['required' => $required, 'submitted' => $submitted];
+}
+
+// 每日 lazy 扫描：收据生成 ≥ 2 天 且 未上传付款凭证 且 距上次提醒 ≥ 1 天
+function autoScanPaymentProofReminders($pdo) {
+    try {
+        // 扫描尚无凭证的付款记录 (create ≥ 2 days, last reminder null OR ≥ 1 天前)
+        $sql = "SELECT op.id, op.opportunity_id, op.amount, op.currency, op.created_at,
+                       o.name as opp_name, o.owner as opp_owner
+                FROM opportunity_payments op
+                JOIN opportunities o ON op.opportunity_id=o.id
+                WHERE (op.proof_files IS NULL OR op.proof_files='' OR op.proof_files='[]')
+                  AND op.created_at <= datetime('now', '-2 days')
+                  AND (op.last_proof_reminder_at IS NULL OR op.last_proof_reminder_at <= datetime('now', '-1 day'))
+                LIMIT 200";
+        $rows = $pdo->query($sql)->fetchAll();
+        foreach ($rows as $r) {
+            $ownerId = findUserIdByName($pdo, $r['opp_owner'] ?? '');
+            $amt = number_format((float)$r['amount']);
+            $cur = $r['currency'] ?: 'IDR';
+            $title = "请上传付款凭证：{$r['opp_name']}";
+            $content = "收据已生成超过 2 天（{$cur} {$amt}），请上传付款凭证；上传后财务才能进入下一步流程。";
+            $link = '/opportunities?oppId=' . (int)$r['opportunity_id'] . '&tab=payment';
+            if ($ownerId) {
+                createNotification($pdo, $ownerId, 'payment_proof_pending', $title, $content, $link, 'opportunity', (int)$r['opportunity_id']);
+                // 找销售经理
+                try {
+                    $mgr = $pdo->prepare("SELECT u.id FROM users u JOIN sales_teams st ON st.manager_id=u.id WHERE st.id IN (SELECT team_id FROM users WHERE id=?)");
+                    $mgr->execute([$ownerId]);
+                    $mid = (int)($mgr->fetchColumn() ?: 0);
+                    if ($mid && $mid !== $ownerId) {
+                        createNotification($pdo, $mid, 'payment_proof_pending', $title, $content, $link, 'opportunity', (int)$r['opportunity_id']);
+                    }
+                } catch (PDOException $e) {}
+            }
+            // createNotification 已内置企微推送（双通道）
+            try {
+                $pdo->prepare("UPDATE opportunity_payments SET last_proof_reminder_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$r['id']]);
+            } catch (PDOException $e) {}
+        }
+    } catch (Exception $e) {
+        error_log('autoScanPaymentProofReminders failed: ' . $e->getMessage());
+    }
+}
+
+// 每日 lazy 扫描：付款凭证已上传 & 办理资料未齐 & 尚未开始交付 → 每天提醒销售（仅站内信）
+function autoScanDocsReminders($pdo) {
+    try {
+        $sql = "SELECT o.id, o.name, o.owner
+                FROM opportunities o
+                WHERE o.status NOT IN ('delivering', 'pending_payment', 'completed', 'lost', 'cancelled')
+                  AND (o.docs_reminder_last_at IS NULL OR o.docs_reminder_last_at <= datetime('now', '-1 day'))
+                LIMIT 200";
+        $rows = $pdo->query($sql)->fetchAll();
+        foreach ($rows as $o) {
+            if (!opportunityHasPaymentProof($pdo, (int)$o['id'])) continue;
+            $ds = computeOpportunityDocsStatus($pdo, (int)$o['id']);
+            if ($ds['required'] === 0) continue; // 未配置要求，跳过
+            if ($ds['submitted'] >= $ds['required']) continue;
+            $ownerId = findUserIdByName($pdo, $o['owner'] ?? '');
+            if (!$ownerId) continue;
+            $remain = $ds['required'] - $ds['submitted'];
+            // 仅站内信（不推送企微），避免每日打扰
+            try {
+                $ins = $pdo->prepare("INSERT INTO notifications (user_id, type, title, content, link_url, ref_type, ref_id) VALUES (?, ?, ?, ?, ?, ?, ?)");
+                $ins->execute([
+                    (int)$ownerId,
+                    'docs_pending',
+                    "办理资料未齐：{$o['name']}",
+                    "尚有 {$remain} 项客户资料未提交，付款已完成，请尽快推进客户补齐资料以进入交付。",
+                    '/opportunities?oppId=' . (int)$o['id'] . '&tab=documents',
+                    'opportunity',
+                    (int)$o['id'],
+                ]);
+            } catch (PDOException $e) {}
+            try {
+                $pdo->prepare("UPDATE opportunities SET docs_reminder_last_at=CURRENT_TIMESTAMP WHERE id=?")->execute([(int)$o['id']]);
+            } catch (PDOException $e) {}
+        }
+    } catch (Exception $e) {
+        error_log('autoScanDocsReminders failed: ' . $e->getMessage());
+    }
+}
+
+// ==================== OPPORTUNITY FOLLOWUPS ====================
+
+function handleGetOpportunityFollowups($pdo) {
+    $oppId = (int)($_GET['opportunity_id'] ?? 0);
+    if (!$oppId) jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id required'], 400);
+    $stmt = $pdo->prepare("SELECT * FROM opportunity_followups WHERE opportunity_id=? ORDER BY created_at DESC LIMIT 500");
+    $stmt->execute([$oppId]);
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+}
+
+function handleAddOpportunityFollowup($pdo, $input) {
+    $userId = verifyToken();
+    $oppId = (int)($input['opportunity_id'] ?? 0);
+    $content = trim((string)($input['content'] ?? ''));
+    if (!$oppId) jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id required'], 400);
+    if ($content === '') jsonResponse(['success' => false, 'errorMessage' => '跟进内容不能为空'], 400);
+    $uname = getCurrentUserName($pdo);
+    $pdo->prepare("INSERT INTO opportunity_followups (opportunity_id, content, author_id, author_name) VALUES (?, ?, ?, ?)")
+        ->execute([$oppId, $content, $userId, $uname]);
+    jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
+}
+
+function handleDeleteOpportunityFollowup($pdo, $input) {
+    $userId = verifyToken();
+    $id = (int)($input['id'] ?? 0);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    // 仅作者或管理员可删
+    $owner = $pdo->prepare("SELECT author_id FROM opportunity_followups WHERE id=?");
+    $owner->execute([$id]);
+    $authorId = (int)$owner->fetchColumn();
+    if (!isUserAdmin($pdo, $userId) && $authorId !== $userId) {
+        jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    }
+    $pdo->prepare("DELETE FROM opportunity_followups WHERE id=?")->execute([$id]);
+    jsonResponse(['success' => true]);
 }
 
 // 每日 lazy 扫描：交付完成 ≥ 30 天 且 未结清 且 距上次提醒 ≥ 7 天 → 自动提醒

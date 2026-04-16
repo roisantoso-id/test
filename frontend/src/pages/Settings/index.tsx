@@ -828,8 +828,9 @@ const SalesConfigTab: React.FC = () => {
       >
         <div style={{ padding: '8px 0', marginBottom: 16, color: '#666', fontSize: 13, lineHeight: 1.8 }}>
           <Text type="secondary">
-            当销售认领或创建商机后，如果在设定时间内状态一直保持"开发中"没有变化，系统会自动将该商机退回公海。
+            当销售认领或创建商机后，如果在设定时间内没有新增跟进记录，系统会自动将该商机退回公海。
             一旦商机状态变更为"交付中"、"待收尾款"或"已完结"，则不再触发自动流转。
+            若商机从未登记过跟进记录，则按状态变更时间（status_changed_at）作为起算点。
           </Text>
         </div>
 
@@ -856,7 +857,7 @@ const SalesConfigTab: React.FC = () => {
               options={recycleDaysOptions}
             />
             <Text type="secondary" style={{ fontSize: 12 }}>
-              （商机在"开发中"状态持续超过此时间后自动退回公海）
+              （商机超过此时间未新增跟进记录则自动退回公海）
             </Text>
           </div>
         )}

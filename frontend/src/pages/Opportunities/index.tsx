@@ -7,6 +7,7 @@ import {
   updateProductDocuments, createDeliveryTasks, confirmStartDelivery,
   claimOpportunity, transferOpportunity, getSalesUsers, getTransferLogs,
   generateCustomerPortal, getCustomerPortal,
+  getOpportunityFollowups, addOpportunityFollowup, deleteOpportunityFollowup,
 } from '@/services/api';
 import { API_BASE_URL } from '@/services/config';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
@@ -82,6 +83,41 @@ const Opportunities: React.FC = () => {
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailOpp, setDetailOpp] = useState<API.Opportunity | undefined>();
   const [activeTab, setActiveTab] = useState('quotation');
+
+  // Followups state
+  const [followups, setFollowups] = useState<any[]>([]);
+  const [followupInput, setFollowupInput] = useState('');
+  const [followupsExpanded, setFollowupsExpanded] = useState(false);
+  const loadFollowups = async (oppId: number) => {
+    try {
+      const res: any = await getOpportunityFollowups(oppId);
+      setFollowups(res.data || []);
+    } catch {
+      setFollowups([]);
+    }
+  };
+  const handleAddFollowup = async () => {
+    if (!detailOpp || !followupInput.trim()) return;
+    const res: any = await addOpportunityFollowup({
+      opportunity_id: detailOpp.id,
+      content: followupInput.trim(),
+    });
+    if (res.success) {
+      setFollowupInput('');
+      message.success('已添加跟进');
+      loadFollowups(detailOpp.id);
+    } else {
+      message.error(res.errorMessage || '添加失败');
+    }
+  };
+  const handleDeleteFollowup = async (id: number) => {
+    const res: any = await deleteOpportunityFollowup(id);
+    if (res.success) {
+      if (detailOpp) loadFollowups(detailOpp.id);
+    } else {
+      message.error(res.errorMessage || '删除失败');
+    }
+  };
 
   // Quotation state
   const [quotationItems, setQuotationItems] = useState<API.QuotationItem[]>([]);
@@ -229,6 +265,10 @@ const Opportunities: React.FC = () => {
     setDetailOpp(record);
     setActiveTab('quotation');
     setDetailOpen(true);
+    setFollowups([]);
+    setFollowupInput('');
+    setFollowupsExpanded(false);
+    loadFollowups(record.id);
     // Set default receipt customer name
     paymentForm.setFieldValue('receipt_customer_name', (record as any).customer_full_name || record.customer_name || '');
     // Load quotation items
@@ -818,6 +858,87 @@ const Opportunities: React.FC = () => {
       >
         {detailOpp && (
           <>
+          <Card
+            size="small"
+            style={{ marginBottom: 16 }}
+            title={
+              <span>
+                <EditOutlined style={{ marginRight: 6 }} />
+                跟进记录 <Text type="secondary" style={{ fontSize: 12 }}>（{followups.length}）</Text>
+              </span>
+            }
+            extra={
+              followups.length > 3 ? (
+                <a onClick={() => setFollowupsExpanded((s) => !s)}>
+                  {followupsExpanded ? '收起' : `查看全部 (${followups.length})`}
+                </a>
+              ) : null
+            }
+          >
+            <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+              <Input.TextArea
+                rows={2}
+                value={followupInput}
+                placeholder="记录一次沟通 / 电话 / 会议 / 微信沟通..."
+                onChange={(e) => setFollowupInput(e.target.value)}
+              />
+              <Button
+                type="primary"
+                onClick={handleAddFollowup}
+                disabled={!followupInput.trim()}
+              >
+                添加
+              </Button>
+            </div>
+            {followups.length === 0 ? (
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                暂无跟进记录。提示：超过
+                <Text strong>
+                  {' '}
+                  N 天无跟进
+                </Text>{' '}
+                的私海商机将被系统自动退回公海。
+              </Text>
+            ) : (
+              <div>
+                {(followupsExpanded ? followups : followups.slice(0, 3)).map((f: any) => (
+                  <div
+                    key={f.id}
+                    style={{
+                      padding: 8,
+                      background: '#fafafa',
+                      border: '1px solid #f0f0f0',
+                      borderRadius: 4,
+                      marginBottom: 6,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        fontSize: 12,
+                        color: '#888',
+                        marginBottom: 4,
+                      }}
+                    >
+                      <span>
+                        {f.author_name || '-'} · {f.created_at}
+                      </span>
+                      <Popconfirm
+                        title="删除该跟进记录？"
+                        onConfirm={() => handleDeleteFollowup(f.id)}
+                      >
+                        <a style={{ color: '#ff4d4f', fontSize: 12 }}>
+                          <DeleteOutlined />
+                        </a>
+                      </Popconfirm>
+                    </div>
+                    <div style={{ whiteSpace: 'pre-wrap', fontSize: 13 }}>{f.content}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
           <Steps
             current={['quotation', 'contract', 'invoice', 'payment', 'documents'].indexOf(activeTab)}
             onChange={(idx) => {

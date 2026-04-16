@@ -502,6 +502,22 @@ class Database {
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )");
 
+        // 商机跟进记录
+        $pdo->exec("CREATE TABLE IF NOT EXISTS opportunity_followups (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            opportunity_id INTEGER NOT NULL,
+            content TEXT NOT NULL,
+            author_id INTEGER DEFAULT 0,
+            author_name TEXT DEFAULT '',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_opp_followups_opp ON opportunity_followups(opportunity_id, created_at)"); } catch (PDOException $e) {}
+
+        // 付款凭证提醒节流
+        try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN last_proof_reminder_at DATETIME"); } catch (PDOException $e) {}
+        // 商机办理资料每日提醒节流
+        try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN docs_reminder_last_at DATETIME"); } catch (PDOException $e) {}
+
         // 供应商结算批次
         $pdo->exec("CREATE TABLE IF NOT EXISTS vendor_settlements (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
