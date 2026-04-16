@@ -1121,9 +1121,11 @@ function handleGetOperationLogs($pdo) {
         $where .= " AND username LIKE ?";
         $params[] = '%' . $_GET['username'] . '%';
     }
-    if (!empty($_GET['action'])) {
+    // 注意：URL 的 action 参数是路由名（'getOperationLogs'），这里用 action_like 避免撞名
+    $actionFilter = $_GET['action_like'] ?? $_GET['action_filter'] ?? '';
+    if ($actionFilter !== '') {
         $where .= " AND action LIKE ?";
-        $params[] = '%' . $_GET['action'] . '%';
+        $params[] = '%' . $actionFilter . '%';
     }
     if (!empty($_GET['target_type'])) {
         $where .= " AND target_type = ?";

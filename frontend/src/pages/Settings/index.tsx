@@ -1029,6 +1029,8 @@ const OperationLogsSubTab: React.FC = () => {
     { title: '操作人', dataIndex: 'username', width: 100 },
     {
       title: '操作', dataIndex: 'action', width: 120,
+      // 注意：URL 里已有 action=getOperationLogs，搜索字段改 key 避免撞名
+      search: { transform: (value: any) => ({ action_like: value }) },
       render: (_, record: any) => {
         const info = actionLabelMap[record.action];
         if (info) return <Tag color={info.color}>{info.label}</Tag>;
