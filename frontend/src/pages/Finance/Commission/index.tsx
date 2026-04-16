@@ -5,6 +5,7 @@ import {
 } from '@/services/api';
 import type { ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
+import { useIntl } from '@umijs/max';
 import {
   Button,
   Input,
@@ -44,6 +45,9 @@ const fmt = (c: string, v: number) =>
   `${c || ''} ${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 
 const Commission: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
+
   const [tab, setTab] = useState<'pending_release' | 'released' | 'all'>('pending_release');
   const [rows, setRows] = useState<CommissionRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -80,11 +84,11 @@ const Commission: React.FC = () => {
     if (!releaseRow) return;
     const res: any = await releaseCommission({ id: releaseRow.id, notes: releaseNotes });
     if (res.success) {
-      message.success('已标记发放');
+      message.success(t('pages.commission.msg.released'));
       setReleaseOpen(false);
       load();
     } else {
-      message.error(res.errorMessage || '发放失败');
+      message.error(res.errorMessage || t('pages.commission.msg.releaseFailed'));
     }
   };
 
@@ -104,34 +108,38 @@ const Commission: React.FC = () => {
       notes: adjNotes,
     });
     if (res.success) {
-      message.success('已调整');
+      message.success(t('pages.commission.msg.adjusted'));
       setAdjustOpen(false);
       load();
     } else {
-      message.error(res.errorMessage || '调整失败');
+      message.error(res.errorMessage || t('pages.commission.msg.adjustFailed'));
     }
   };
 
   const columns: ProColumns<CommissionRow>[] = [
     {
-      title: '状态',
+      title: t('pages.commission.col.status'),
       dataIndex: 'released_at',
       width: 90,
       render: (_, r) =>
-        r.released_at ? <Tag color="green">已发放</Tag> : <Tag color="orange">待发放</Tag>,
+        r.released_at ? (
+          <Tag color="green">{t('pages.commission.status.released')}</Tag>
+        ) : (
+          <Tag color="orange">{t('pages.commission.status.pending')}</Tag>
+        ),
     },
-    { title: '商机', dataIndex: 'opp_name', ellipsis: true, width: 220 },
-    { title: '客户', dataIndex: 'customer_name', ellipsis: true, width: 140 },
-    { title: '销售', dataIndex: 'owner', width: 100 },
+    { title: t('pages.commission.col.opportunity'), dataIndex: 'opp_name', ellipsis: true, width: 220 },
+    { title: t('pages.commission.col.customer'), dataIndex: 'customer_name', ellipsis: true, width: 140 },
+    { title: t('pages.commission.col.sales'), dataIndex: 'owner', width: 100 },
     {
-      title: '实际收款',
+      title: t('pages.commission.col.revenue'),
       dataIndex: 'revenue',
       width: 140,
       align: 'right',
       render: (_, r) => fmt(r.currency, r.revenue),
     },
     {
-      title: '供应商成本',
+      title: t('pages.commission.col.vendorCost'),
       dataIndex: 'vendor_cost',
       width: 140,
       align: 'right',
@@ -140,7 +148,7 @@ const Commission: React.FC = () => {
       ),
     },
     {
-      title: '渠道分成',
+      title: t('pages.commission.col.channelCost'),
       dataIndex: 'channel_cost',
       width: 120,
       align: 'right',
@@ -149,7 +157,7 @@ const Commission: React.FC = () => {
       ),
     },
     {
-      title: '毛利',
+      title: t('pages.commission.col.grossProfit'),
       dataIndex: 'gross_profit',
       width: 150,
       align: 'right',
@@ -160,14 +168,14 @@ const Commission: React.FC = () => {
       ),
     },
     {
-      title: '系数',
+      title: t('pages.commission.col.rate'),
       dataIndex: 'commission_rate',
       width: 70,
       align: 'right',
       render: (_, r) => `${r.commission_rate}%`,
     },
     {
-      title: '提成',
+      title: t('pages.commission.col.commission'),
       dataIndex: 'commission',
       width: 150,
       align: 'right',
@@ -177,23 +185,25 @@ const Commission: React.FC = () => {
         </Text>
       ),
     },
-    { title: '锁定时间', dataIndex: 'locked_at', width: 140 },
+    { title: t('pages.commission.col.lockedAt'), dataIndex: 'locked_at', width: 140 },
     {
-      title: '发放',
+      title: t('pages.commission.col.releasedAt'),
       dataIndex: 'released_at',
       width: 140,
       render: (_, r) =>
         r.released_at ? (
           <div style={{ fontSize: 12 }}>
             <div>{r.released_at}</div>
-            <div style={{ color: '#888' }}>by {r.released_by_name || '-'}</div>
+            <div style={{ color: '#888' }}>
+              {t('pages.commission.col.releasedBy', { name: r.released_by_name || '-' })}
+            </div>
           </div>
         ) : (
           <Text type="secondary">-</Text>
         ),
     },
     {
-      title: '操作',
+      title: t('common.actions'),
       valueType: 'option',
       width: 140,
       fixed: 'right',
@@ -206,16 +216,16 @@ const Commission: React.FC = () => {
               target="_blank"
               rel="noreferrer"
             >
-              查看商机
+              {t('pages.commission.action.viewOpportunity')}
             </a>,
           ];
         }
         return [
           <a key="release" onClick={() => openRelease(r)}>
-            发放
+            {t('pages.commission.action.release')}
           </a>,
           <a key="adjust" onClick={() => openAdjust(r)}>
-            调整
+            {t('pages.commission.action.adjust')}
           </a>,
         ];
       },
@@ -228,13 +238,13 @@ const Commission: React.FC = () => {
         activeKey={tab}
         onChange={(k) => setTab(k as any)}
         items={[
-          { key: 'pending_release', label: '待发放' },
-          { key: 'released', label: '已发放' },
-          { key: 'all', label: '全部' },
+          { key: 'pending_release', label: t('pages.commission.tab.pendingRelease') },
+          { key: 'released', label: t('pages.commission.tab.released') },
+          { key: 'all', label: t('pages.commission.tab.all') },
         ]}
       />
       <ProTable<CommissionRow>
-        headerTitle="销售提成管理"
+        headerTitle={t('pages.commission.headerTitle')}
         search={false}
         columns={columns}
         dataSource={rows}
@@ -244,13 +254,17 @@ const Commission: React.FC = () => {
         scroll={{ x: 1700 }}
         toolBarRender={() => [
           <Button key="refresh" onClick={load}>
-            刷新
+            {t('pages.commission.action.refresh')}
           </Button>,
         ]}
       />
 
       <Modal
-        title={releaseRow ? `发放提成 - ${releaseRow.opp_name}` : '发放提成'}
+        title={
+          releaseRow
+            ? t('pages.commission.release.title', { name: releaseRow.opp_name })
+            : t('pages.commission.release.defaultTitle')
+        }
         open={releaseOpen}
         onCancel={() => setReleaseOpen(false)}
         onOk={handleRelease}
@@ -259,18 +273,22 @@ const Commission: React.FC = () => {
         {releaseRow && (
           <div>
             <p>
-              销售：<strong>{releaseRow.owner}</strong>
+              {t('pages.commission.release.salesLabel')}
+              <strong>{releaseRow.owner}</strong>
             </p>
             <p>
-              提成金额：
+              {t('pages.commission.release.amountLabel')}
               <strong style={{ color: '#52c41a' }}>
                 {fmt(releaseRow.currency, releaseRow.commission)}
               </strong>
-              （毛利 {fmt(releaseRow.currency, releaseRow.gross_profit)} × {releaseRow.commission_rate}%）
+              {t('pages.commission.release.formula', {
+                gross: fmt(releaseRow.currency, releaseRow.gross_profit),
+                rate: releaseRow.commission_rate,
+              })}
             </p>
             <Input.TextArea
               rows={3}
-              placeholder="备注（选填，如：已通过 XX 日的工资条发放、转账流水号等）"
+              placeholder={t('pages.commission.release.notesPlaceholder')}
               value={releaseNotes}
               onChange={(e) => setReleaseNotes(e.target.value)}
             />
@@ -279,7 +297,11 @@ const Commission: React.FC = () => {
       </Modal>
 
       <Modal
-        title={adjustRow ? `调整快照 - ${adjustRow.opp_name}` : '调整'}
+        title={
+          adjustRow
+            ? t('pages.commission.adjust.title', { name: adjustRow.opp_name })
+            : t('pages.commission.adjust.defaultTitle')
+        }
         open={adjustOpen}
         onCancel={() => setAdjustOpen(false)}
         onOk={handleAdjust}
@@ -289,11 +311,13 @@ const Commission: React.FC = () => {
         {adjustRow && (
           <Space direction="vertical" size={12} style={{ width: '100%' }}>
             <div style={{ color: '#888', fontSize: 12 }}>
-              收款 {fmt(adjustRow.currency, adjustRow.revenue)} / 供应商成本{' '}
-              {fmt(adjustRow.currency, adjustRow.vendor_cost)}（不可修改）
+              {t('pages.commission.adjust.summary', {
+                revenue: fmt(adjustRow.currency, adjustRow.revenue),
+                cost: fmt(adjustRow.currency, adjustRow.vendor_cost),
+              })}
             </div>
             <div>
-              <div style={{ marginBottom: 4 }}>渠道分成金额</div>
+              <div style={{ marginBottom: 4 }}>{t('pages.commission.adjust.channelCost')}</div>
               <InputNumber
                 style={{ width: '100%' }}
                 min={0}
@@ -303,7 +327,7 @@ const Commission: React.FC = () => {
               />
             </div>
             <div>
-              <div style={{ marginBottom: 4 }}>提成系数 (%)</div>
+              <div style={{ marginBottom: 4 }}>{t('pages.commission.adjust.rate')}</div>
               <InputNumber
                 style={{ width: '100%' }}
                 min={0}
@@ -315,7 +339,7 @@ const Commission: React.FC = () => {
             </div>
             <Input.TextArea
               rows={2}
-              placeholder="备注（选填）"
+              placeholder={t('pages.commission.adjust.notesPlaceholder')}
               value={adjNotes}
               onChange={(e) => setAdjNotes(e.target.value)}
             />
