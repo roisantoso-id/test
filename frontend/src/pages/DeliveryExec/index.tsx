@@ -251,6 +251,10 @@ const DeliveryExec: React.FC = () => {
     if (noExternalCost) {
       items = [{ amount: 0, currency: 'IDR', notes: '自营/无外部成本' }];
     } else {
+      if (costVendors.length === 0) {
+        message.warning('该服务未预设供应商，请联系管理员维护后再完成任务，或勾选"本任务无外部成本"');
+        return;
+      }
       for (const r of costRows) {
         const amt = Number(r.amount) || 0;
         if (amt > 0 && !r.vendor_id) {
@@ -902,24 +906,32 @@ const DeliveryExec: React.FC = () => {
             >
               本任务无外部成本（自营 / 全内部人力）
             </Checkbox>
-            {!noExternalCost && (
+            {!noExternalCost && costVendors.length === 0 ? (
+              <div
+                style={{
+                  background: '#fff2f0',
+                  border: '1px solid #ffccc7',
+                  borderRadius: 4,
+                  padding: 12,
+                  marginBottom: 12,
+                  fontSize: 13,
+                  color: '#a8071a',
+                  lineHeight: 1.7,
+                }}
+              >
+                <div style={{ fontWeight: 600, marginBottom: 4 }}>
+                  ⚠️ 无法登记成本 — 该服务未预设任何供应商
+                </div>
+                <div>
+                  请 <strong>联系管理员 / 财务</strong> 先在「服务管理 → 供应商」里为该服务挂上供应商，然后回来继续。
+                </div>
+                <div style={{ marginTop: 6, color: '#595959' }}>
+                  如本任务确实无外部成本（内部自营 / 全员工人力），请在上方勾选「本任务无外部成本」后提交。
+                </div>
+              </div>
+            ) : null}
+            {!noExternalCost && costVendors.length > 0 && (
               <>
-                {costVendors.length === 0 ? (
-                  <div
-                    style={{
-                      background: '#fffbe6',
-                      border: '1px solid #ffe58f',
-                      borderRadius: 4,
-                      padding: 10,
-                      marginBottom: 12,
-                      fontSize: 13,
-                      color: '#876800',
-                    }}
-                  >
-                    该服务未预设供应商，请手动选择或联系财务先在"服务管理 → 供应商"里维护。
-                  </div>
-                ) : null}
-
                 <div style={{ fontWeight: 500, marginBottom: 8 }}>
                   成本明细（可多条）
                 </div>
