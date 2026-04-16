@@ -8,6 +8,7 @@ import {
 } from '@/services/api';
 import type { ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
+import { useIntl } from '@umijs/max';
 import {
   Button,
   Drawer,
@@ -61,6 +62,9 @@ interface SettlementRow {
 }
 
 const Settlements: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
+
   const [tab, setTab] = useState<'pending' | 'history'>('pending');
 
   // pending state
@@ -130,33 +134,35 @@ const Settlements: React.FC = () => {
   const handleCancelCost = (cost: PendingCostRow) => {
     let reason = '';
     Modal.confirm({
-      title: `撤回成本 - ${cost.service_name}`,
+      title: t('pages.settlements.cancel.title', { service: cost.service_name }),
       content: (
         <div>
           <p>
-            撤回后将通知执行人（{cost.submitted_by_name || cost.assigned_to_name || '-'}）重新登记成本。
+            {t('pages.settlements.cancel.body', {
+              executor: cost.submitted_by_name || cost.assigned_to_name || '-',
+            })}
           </p>
           <Input.TextArea
-            placeholder="撤回原因（必填）"
+            placeholder={t('pages.settlements.cancel.reasonPlaceholder')}
             onChange={(e) => (reason = e.target.value)}
             rows={3}
           />
         </div>
       ),
-      okText: '确认撤回',
+      okText: t('pages.settlements.cancel.ok'),
       okType: 'danger',
       onOk: async () => {
         if (!reason.trim()) {
-          message.warning('请填写撤回原因');
+          message.warning(t('pages.settlements.msg.reasonRequired'));
           return Promise.reject();
         }
         const res: any = await cancelTaskCost({ id: cost.id, reason: reason.trim() });
         if (res.success) {
-          message.success('已撤回，已通知执行人');
+          message.success(t('pages.settlements.msg.cancelSuccess'));
           if (detailVendor) await loadPending(detailVendor);
           await loadSummary();
         } else {
-          message.error(res.errorMessage || '撤回失败');
+          message.error(res.errorMessage || t('pages.settlements.msg.cancelFailed'));
         }
       },
     });
@@ -164,7 +170,7 @@ const Settlements: React.FC = () => {
 
   const openSettle = () => {
     if (selectedKeys.length === 0) {
-      message.warning('请勾选至少一条成本明细');
+      message.warning(t('pages.settlements.msg.selectAtLeastOne'));
       return;
     }
     setSettleNotes('');
@@ -180,13 +186,17 @@ const Settlements: React.FC = () => {
     });
     if (res.success) {
       message.success(
-        `已结算：${detailVendor.currency} ${Number(res.total || 0).toLocaleString()}（共 ${res.count} 条）`,
+        t('pages.settlements.msg.settleSuccess', {
+          currency: detailVendor.currency,
+          amount: Number(res.total || 0).toLocaleString(),
+          count: res.count,
+        }),
       );
       setSettleOpen(false);
       setDetailDrawerOpen(false);
       await loadSummary();
     } else {
-      message.error(res.errorMessage || '结算失败');
+      message.error(res.errorMessage || t('pages.settlements.msg.settleFailed'));
     }
   };
 
@@ -202,15 +212,15 @@ const Settlements: React.FC = () => {
   };
 
   const summaryColumns: ProColumns<SummaryRow>[] = [
-    { title: '供应商', dataIndex: 'vendor_name', width: 200 },
+    { title: t('pages.settlements.col.vendor'), dataIndex: 'vendor_name', width: 200 },
     {
-      title: '币种',
+      title: t('pages.settlements.col.currency'),
       dataIndex: 'currency',
       width: 80,
       render: (_, r) => <Tag color="blue">{r.currency}</Tag>,
     },
     {
-      title: '待结算金额',
+      title: t('pages.settlements.col.pendingAmount'),
       dataIndex: 'total_amount',
       width: 180,
       align: 'right',
@@ -221,30 +231,30 @@ const Settlements: React.FC = () => {
       ),
     },
     {
-      title: '明细数',
+      title: t('pages.settlements.col.costCount'),
       dataIndex: 'cost_count',
       width: 90,
       align: 'right',
       render: (_, r) => <Tag>{r.cost_count}</Tag>,
     },
     {
-      title: '操作',
+      title: t('common.actions'),
       valueType: 'option',
       width: 120,
       render: (_, r) => [
         <a key="detail" onClick={() => openDetailDrawer(r)}>
-          查看 / 结算
+          {t('pages.settlements.action.viewSettle')}
         </a>,
       ],
     },
   ];
 
   const pendingColumns: ProColumns<PendingCostRow>[] = [
-    { title: '商机', dataIndex: 'opp_name', ellipsis: true, width: 220 },
-    { title: '服务', dataIndex: 'service_name', ellipsis: true, width: 200 },
-    { title: '客户', dataIndex: 'customer_name', ellipsis: true, width: 140 },
+    { title: t('pages.settlements.col.opportunity'), dataIndex: 'opp_name', ellipsis: true, width: 220 },
+    { title: t('pages.settlements.col.service'), dataIndex: 'service_name', ellipsis: true, width: 200 },
+    { title: t('pages.settlements.col.customer'), dataIndex: 'customer_name', ellipsis: true, width: 140 },
     {
-      title: '金额',
+      title: t('pages.settlements.col.amount'),
       dataIndex: 'amount',
       width: 130,
       align: 'right',
@@ -254,38 +264,38 @@ const Settlements: React.FC = () => {
         </Text>
       ),
     },
-    { title: '执行人', dataIndex: 'submitted_by_name', width: 100 },
-    { title: '登记时间', dataIndex: 'submitted_at', width: 140 },
+    { title: t('pages.settlements.col.executor'), dataIndex: 'submitted_by_name', width: 100 },
+    { title: t('pages.settlements.col.submittedAt'), dataIndex: 'submitted_at', width: 140 },
     {
-      title: '备注',
+      title: t('pages.settlements.col.notes'),
       dataIndex: 'notes',
       ellipsis: true,
       width: 180,
       render: (_, r) => r.notes || <Text type="secondary">-</Text>,
     },
     {
-      title: '操作',
+      title: t('common.actions'),
       valueType: 'option',
       width: 80,
       render: (_, r) => [
         <a key="cancel" style={{ color: '#ff4d4f' }} onClick={() => handleCancelCost(r)}>
-          撤回
+          {t('pages.settlements.action.cancel')}
         </a>,
       ],
     },
   ];
 
   const historyColumns: ProColumns<SettlementRow>[] = [
-    { title: '结算时间', dataIndex: 'settled_at', width: 140 },
-    { title: '供应商', dataIndex: 'vendor_name', width: 180 },
+    { title: t('pages.settlements.col.settledAt'), dataIndex: 'settled_at', width: 140 },
+    { title: t('pages.settlements.col.vendor'), dataIndex: 'vendor_name', width: 180 },
     {
-      title: '币种',
+      title: t('pages.settlements.col.currency'),
       dataIndex: 'currency',
       width: 80,
       render: (_, r) => <Tag color="blue">{r.currency}</Tag>,
     },
     {
-      title: '金额',
+      title: t('pages.settlements.col.amount'),
       dataIndex: 'total_amount',
       width: 160,
       align: 'right',
@@ -296,15 +306,15 @@ const Settlements: React.FC = () => {
       ),
     },
     {
-      title: '明细数',
+      title: t('pages.settlements.col.costCount'),
       dataIndex: 'cost_count',
       width: 80,
       align: 'right',
       render: (_, r) => <Tag>{r.cost_count}</Tag>,
     },
-    { title: '操作人', dataIndex: 'settled_by_name', width: 100 },
+    { title: t('pages.settlements.col.operator'), dataIndex: 'settled_by_name', width: 100 },
     {
-      title: '备注',
+      title: t('pages.settlements.col.notes'),
       dataIndex: 'notes',
       ellipsis: true,
       width: 200,
@@ -316,7 +326,7 @@ const Settlements: React.FC = () => {
       width: 80,
       render: (_, r) => [
         <a key="detail" onClick={() => openHistoryDetail(r)}>
-          明细
+          {t('pages.settlements.action.detail')}
         </a>,
       ],
     },
@@ -332,14 +342,14 @@ const Settlements: React.FC = () => {
         activeKey={tab}
         onChange={(k) => setTab(k as any)}
         items={[
-          { key: 'pending', label: '待结算' },
-          { key: 'history', label: '结算历史' },
+          { key: 'pending', label: t('pages.settlements.tab.pending') },
+          { key: 'history', label: t('pages.settlements.tab.history') },
         ]}
       />
 
       {tab === 'pending' ? (
         <ProTable<SummaryRow>
-          headerTitle="按供应商汇总待结算"
+          headerTitle={t('pages.settlements.summary.headerTitle')}
           search={false}
           columns={summaryColumns}
           dataSource={summary}
@@ -348,13 +358,13 @@ const Settlements: React.FC = () => {
           pagination={false}
           toolBarRender={() => [
             <Button key="refresh" onClick={loadSummary}>
-              刷新
+              {t('pages.settlements.action.refresh')}
             </Button>,
           ]}
         />
       ) : (
         <ProTable<SettlementRow>
-          headerTitle="结算历史"
+          headerTitle={t('pages.settlements.history.headerTitle')}
           search={false}
           columns={historyColumns}
           dataSource={history}
@@ -363,14 +373,18 @@ const Settlements: React.FC = () => {
           pagination={{ pageSize: 20 }}
           toolBarRender={() => [
             <Button key="refresh" onClick={loadHistory}>
-              刷新
+              {t('pages.settlements.action.refresh')}
             </Button>,
           ]}
         />
       )}
 
       <Drawer
-        title={detailVendor ? `待结算明细 - ${detailVendor.vendor_name}` : '待结算明细'}
+        title={
+          detailVendor
+            ? t('pages.settlements.drawer.pendingTitle', { vendor: detailVendor.vendor_name })
+            : t('pages.settlements.drawer.pendingDefaultTitle')
+        }
         open={detailDrawerOpen}
         onClose={() => setDetailDrawerOpen(false)}
         width={1000}
@@ -378,11 +392,14 @@ const Settlements: React.FC = () => {
           detailVendor ? (
             <Space>
               <Text type="secondary">
-                已选 {selectedKeys.length} 条，合计 {detailVendor.currency}{' '}
-                {totalSelected.toLocaleString()}
+                {t('pages.settlements.drawer.selectedSummary', {
+                  count: selectedKeys.length,
+                  currency: detailVendor.currency,
+                  amount: totalSelected.toLocaleString(),
+                })}
               </Text>
               <Button type="primary" onClick={openSettle} disabled={selectedKeys.length === 0}>
-                标记为已结算
+                {t('pages.settlements.action.markSettled')}
               </Button>
             </Space>
           ) : null
@@ -403,28 +420,29 @@ const Settlements: React.FC = () => {
       </Drawer>
 
       <Modal
-        title="确认结算"
+        title={t('pages.settlements.settle.title')}
         open={settleOpen}
         onCancel={() => setSettleOpen(false)}
         onOk={handleConfirmSettle}
-        okText="确认已结算"
+        okText={t('pages.settlements.settle.okText')}
         destroyOnClose
       >
         {detailVendor && (
           <div>
             <p>
-              供应商：<strong>{detailVendor.vendor_name}</strong>
+              {t('pages.settlements.settle.vendorLabel')}
+              <strong>{detailVendor.vendor_name}</strong>
             </p>
             <p>
-              金额：
+              {t('pages.settlements.settle.amountLabel')}
               <strong style={{ color: '#fa541c' }}>
                 {detailVendor.currency} {totalSelected.toLocaleString()}
               </strong>
-              （{selectedKeys.length} 条明细）
+              {t('pages.settlements.settle.itemsCount', { count: selectedKeys.length })}
             </p>
             <Input.TextArea
               rows={3}
-              placeholder="备注（选填，如：已通过 XX 银行转账、对方发票号等）"
+              placeholder={t('pages.settlements.settle.notesPlaceholder')}
               value={settleNotes}
               onChange={(e) => setSettleNotes(e.target.value)}
             />
@@ -433,7 +451,11 @@ const Settlements: React.FC = () => {
       </Modal>
 
       <Drawer
-        title={historyDetail ? `结算明细 - ${historyDetail.vendor_name}` : '结算明细'}
+        title={
+          historyDetail
+            ? t('pages.settlements.drawer.historyTitle', { vendor: historyDetail.vendor_name })
+            : t('pages.settlements.drawer.historyDefaultTitle')
+        }
         open={historyDetailOpen}
         onClose={() => setHistoryDetailOpen(false)}
         width={900}
@@ -441,32 +463,38 @@ const Settlements: React.FC = () => {
         {historyDetail && (
           <div style={{ marginBottom: 12 }}>
             <p>
-              结算时间：<strong>{historyDetail.settled_at}</strong>
+              {t('pages.settlements.drawer.settledAt')}
+              <strong>{historyDetail.settled_at}</strong>
             </p>
             <p>
-              金额：
+              {t('pages.settlements.drawer.amountLabel')}
               <strong style={{ color: '#52c41a' }}>
                 {historyDetail.currency} {Number(historyDetail.total_amount || 0).toLocaleString()}
               </strong>
-              （{historyDetail.cost_count} 条）
+              {t('pages.settlements.drawer.itemsCount', { count: historyDetail.cost_count })}
             </p>
-            {historyDetail.notes ? <p>备注：{historyDetail.notes}</p> : null}
+            {historyDetail.notes ? (
+              <p>
+                {t('pages.settlements.drawer.notesLabel')}
+                {historyDetail.notes}
+              </p>
+            ) : null}
           </div>
         )}
         <Table
           rowKey="id"
           columns={[
-            { title: '商机', dataIndex: 'opp_name', ellipsis: true, width: 220 },
-            { title: '服务', dataIndex: 'service_name', ellipsis: true, width: 200 },
-            { title: '客户', dataIndex: 'customer_name', ellipsis: true, width: 160 },
+            { title: t('pages.settlements.col.opportunity'), dataIndex: 'opp_name', ellipsis: true, width: 220 },
+            { title: t('pages.settlements.col.service'), dataIndex: 'service_name', ellipsis: true, width: 200 },
+            { title: t('pages.settlements.col.customer'), dataIndex: 'customer_name', ellipsis: true, width: 160 },
             {
-              title: '金额',
+              title: t('pages.settlements.col.amount'),
               dataIndex: 'amount',
               align: 'right',
               width: 140,
               render: (v: any, r: any) => `${r.currency} ${Number(v || 0).toLocaleString()}`,
             },
-            { title: '执行人', dataIndex: 'assigned_to_name', width: 100 },
+            { title: t('pages.settlements.col.executor'), dataIndex: 'assigned_to_name', width: 100 },
           ]}
           dataSource={historyDetailItems}
           pagination={false}
