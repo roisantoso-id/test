@@ -1,6 +1,7 @@
 import { getTailPayments, remindTailPayment } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
+import { useIntl } from '@umijs/max';
 import { Tag, Tabs, Tooltip, Typography, Modal, message, Progress } from 'antd';
 import React, { useRef, useState } from 'react';
 
@@ -30,38 +31,44 @@ const currencySymbol = (c?: string) => {
 };
 
 const TailPayment: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
   const actionRef = useRef<ActionType>();
   const [status, setStatus] = useState<'pending' | 'overdue' | 'settled' | 'all'>('pending');
 
   const handleRemind = (r: TailPaymentRow) => {
     Modal.confirm({
-      title: `手动提醒 - ${r.name}`,
+      title: t('pages.tailPayment.remindModal.title', { name: r.name }),
       content: (
         <div>
-          <p>将向商机销售、销售经理、财务 发送站内信 + 企微消息，提醒跟进尾款。</p>
+          <p>{t('pages.tailPayment.remindModal.body')}</p>
           <p style={{ color: '#faad14' }}>
-            当前尾款：
+            {t('pages.tailPayment.remindModal.currentPrefix')}
             <strong>
               {currencySymbol(r.currency)}
               {Number(r.remaining || 0).toLocaleString()}
             </strong>
-            （已交付 {r.days_since_delivery ?? '?'} 天）
+            {t('pages.tailPayment.remindModal.deliveredFor', {
+              days: r.days_since_delivery ?? '?',
+            })}
           </p>
           {r.tail_payment_last_notified_at ? (
             <p style={{ color: '#999', fontSize: 12 }}>
-              上次提醒：{r.tail_payment_last_notified_at}
+              {t('pages.tailPayment.remindModal.lastAt', {
+                at: r.tail_payment_last_notified_at,
+              })}
             </p>
           ) : null}
         </div>
       ),
-      okText: '发送提醒',
+      okText: t('pages.tailPayment.remindModal.ok'),
       onOk: async () => {
         const res: any = await remindTailPayment(r.id);
         if (res.success) {
-          message.success('已发送提醒');
+          message.success(t('pages.tailPayment.msg.sent'));
           actionRef.current?.reload();
         } else {
-          message.error(res.errorMessage || '发送失败');
+          message.error(res.errorMessage || t('pages.tailPayment.msg.sendFailed'));
         }
       },
     });
@@ -69,21 +76,21 @@ const TailPayment: React.FC = () => {
 
   const columns: ProColumns<TailPaymentRow>[] = [
     {
-      title: '状态',
+      title: t('common.status'),
       dataIndex: 'is_settled',
       width: 100,
       search: false,
       render: (_, r) => {
-        if (r.is_settled) return <Tag color="green">已结清</Tag>;
-        if (r.is_overdue) return <Tag color="red">逾期</Tag>;
-        return <Tag color="orange">待收</Tag>;
+        if (r.is_settled) return <Tag color="green">{t('pages.tailPayment.status.settled')}</Tag>;
+        if (r.is_overdue) return <Tag color="red">{t('pages.tailPayment.status.overdue')}</Tag>;
+        return <Tag color="orange">{t('pages.tailPayment.status.pending')}</Tag>;
       },
     },
-    { title: '商机', dataIndex: 'name', ellipsis: true, width: 220 },
-    { title: '客户', dataIndex: 'customer_name', width: 160, ellipsis: true },
-    { title: '销售', dataIndex: 'owner', width: 100, search: false },
+    { title: t('pages.tailPayment.col.opportunity'), dataIndex: 'name', ellipsis: true, width: 220 },
+    { title: t('pages.tailPayment.col.customer'), dataIndex: 'customer_name', width: 160, ellipsis: true },
+    { title: t('pages.tailPayment.col.sales'), dataIndex: 'owner', width: 100, search: false },
     {
-      title: '应收',
+      title: t('pages.tailPayment.col.totalAmount'),
       dataIndex: 'total_amount',
       width: 140,
       search: false,
@@ -96,7 +103,7 @@ const TailPayment: React.FC = () => {
       ),
     },
     {
-      title: '已收',
+      title: t('pages.tailPayment.col.paidConfirmed'),
       dataIndex: 'paid_confirmed',
       width: 140,
       search: false,
@@ -109,7 +116,7 @@ const TailPayment: React.FC = () => {
       ),
     },
     {
-      title: '尾款',
+      title: t('pages.tailPayment.col.remaining'),
       dataIndex: 'remaining',
       width: 140,
       search: false,
@@ -122,7 +129,7 @@ const TailPayment: React.FC = () => {
       ),
     },
     {
-      title: '回款进度',
+      title: t('pages.tailPayment.col.progress'),
       dataIndex: 'progress',
       width: 160,
       search: false,
@@ -133,7 +140,7 @@ const TailPayment: React.FC = () => {
       },
     },
     {
-      title: '交付完成',
+      title: t('pages.tailPayment.col.deliveryCompleted'),
       dataIndex: 'delivery_completed_at',
       width: 120,
       search: false,
@@ -141,22 +148,23 @@ const TailPayment: React.FC = () => {
         r.delivery_completed_at ? r.delivery_completed_at.split(' ')[0] : '-',
     },
     {
-      title: '距今',
+      title: t('pages.tailPayment.col.daysSince'),
       dataIndex: 'days_since_delivery',
       width: 80,
       search: false,
       align: 'right',
       render: (_, r) => {
         if (r.days_since_delivery == null) return '-';
-        if (r.is_settled) return <span style={{ color: '#999' }}>{r.days_since_delivery} 天</span>;
+        const label = t('pages.tailPayment.cell.daysSuffix', { days: r.days_since_delivery });
+        if (r.is_settled) return <span style={{ color: '#999' }}>{label}</span>;
         if (r.days_since_delivery >= 30) {
-          return <span style={{ color: '#ff4d4f', fontWeight: 600 }}>{r.days_since_delivery} 天</span>;
+          return <span style={{ color: '#ff4d4f', fontWeight: 600 }}>{label}</span>;
         }
-        return <span>{r.days_since_delivery} 天</span>;
+        return <span>{label}</span>;
       },
     },
     {
-      title: '上次提醒',
+      title: t('pages.tailPayment.col.lastReminder'),
       dataIndex: 'tail_payment_last_notified_at',
       width: 140,
       search: false,
@@ -168,11 +176,11 @@ const TailPayment: React.FC = () => {
             </span>
           </Tooltip>
         ) : (
-          <span style={{ color: '#ccc' }}>未提醒</span>
+          <span style={{ color: '#ccc' }}>{t('pages.tailPayment.cell.notReminded')}</span>
         ),
     },
     {
-      title: '操作',
+      title: t('common.actions'),
       valueType: 'option',
       width: 140,
       fixed: 'right',
@@ -185,13 +193,13 @@ const TailPayment: React.FC = () => {
               target="_blank"
               rel="noreferrer"
             >
-              查看
+              {t('pages.tailPayment.action.view')}
             </a>,
           ];
         }
         return [
           <a key="remind" onClick={() => handleRemind(r)}>
-            提醒
+            {t('pages.tailPayment.action.remind')}
           </a>,
           <a
             key="view"
@@ -199,7 +207,7 @@ const TailPayment: React.FC = () => {
             target="_blank"
             rel="noreferrer"
           >
-            查看
+            {t('pages.tailPayment.action.view')}
           </a>,
         ];
       },
@@ -215,14 +223,14 @@ const TailPayment: React.FC = () => {
           setTimeout(() => actionRef.current?.reload(), 0);
         }}
         items={[
-          { key: 'pending', label: '待收尾款' },
-          { key: 'overdue', label: '逾期 30 天+' },
-          { key: 'settled', label: '已结清' },
-          { key: 'all', label: '全部' },
+          { key: 'pending', label: t('pages.tailPayment.tab.pending') },
+          { key: 'overdue', label: t('pages.tailPayment.tab.overdue') },
+          { key: 'settled', label: t('pages.tailPayment.tab.settled') },
+          { key: 'all', label: t('pages.tailPayment.tab.all') },
         ]}
       />
       <ProTable<TailPaymentRow>
-        headerTitle="尾款追踪"
+        headerTitle={t('pages.tailPayment.headerTitle')}
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
