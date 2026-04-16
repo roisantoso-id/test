@@ -744,4 +744,21 @@ export default {
   'pages.customers.level.L4': 'L4 - 非上市品牌公司',
   'pages.customers.level.L5': 'L5 - 中小型企业',
   'pages.customers.level.L6': 'L6 - 个人创业小公司',
+
+  // Pages: Leads
+  'pages.leads.source.website': '官网',
+  'pages.leads.source.referral': '转介绍',
+  'pages.leads.source.exhibition': '展会',
+  'pages.leads.source.socialMedia': '社交媒体',
+  'pages.leads.source.coldCall': '陌生拜访',
+  'pages.leads.status.new': '新建',
+  'pages.leads.status.contacted': '已联系',
+  'pages.leads.status.qualified': '已确认需求',
+  'pages.leads.status.proposal': '已报价',
+  'pages.leads.status.negotiation': '谈判中',
+  'pages.leads.status.won': '已成交',
+  'pages.leads.status.lost': '已失败',
+  'pages.leads.confirm.release': '确认释放到公海？',
+  'pages.leads.confirm.convert': '确认转为商机？',
+  'pages.leads.confirm.claim': '确认认领？',
 };

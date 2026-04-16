@@ -12,6 +12,7 @@ import React, { useRef, useState, useCallback } from 'react';
 
 const Leads: React.FC = () => {
   const intl = useIntl();
+  const t = (id: string) => intl.formatMessage({ id });
   const actionRef = useRef<ActionType>();
   const [modalOpen, setModalOpen] = useState(false);
   const [currentRow, setCurrentRow] = useState<API.Lead | undefined>();
@@ -72,24 +73,32 @@ const Leads: React.FC = () => {
       { title: intl.formatMessage({ id: 'leads.phone' }), dataIndex: 'phone', search: false },
       { title: intl.formatMessage({ id: 'leads.requirement' }), dataIndex: 'requirement', ellipsis: true, search: false },
       {
-        title: intl.formatMessage({ id: 'leads.source' }),
+        title: t('leads.source'),
         dataIndex: 'source',
         valueEnum: {
-          website: { text: 'Website' },
-          referral: { text: 'Referral' },
-          exhibition: { text: 'Exhibition' },
-          socialMedia: { text: 'Social Media' },
-          coldCall: { text: 'Cold Call' },
+          website: { text: t('pages.leads.source.website') },
+          referral: { text: t('pages.leads.source.referral') },
+          exhibition: { text: t('pages.leads.source.exhibition') },
+          socialMedia: { text: t('pages.leads.source.socialMedia') },
+          coldCall: { text: t('pages.leads.source.coldCall') },
         },
       },
       {
-        title: intl.formatMessage({ id: 'leads.status' }),
+        title: t('leads.status'),
         dataIndex: 'status',
-        render: (_, record) => <Tag color={statusColors[record.status]}>{record.status}</Tag>,
+        render: (_, record) => (
+          <Tag color={statusColors[record.status]}>
+            {t(`pages.leads.status.${record.status}`) || record.status}
+          </Tag>
+        ),
         valueEnum: {
-          new: { text: 'New' }, contacted: { text: 'Contacted' },
-          qualified: { text: 'Qualified' }, proposal: { text: 'Proposal' },
-          negotiation: { text: 'Negotiation' }, won: { text: 'Won' }, lost: { text: 'Lost' },
+          new: { text: t('pages.leads.status.new') },
+          contacted: { text: t('pages.leads.status.contacted') },
+          qualified: { text: t('pages.leads.status.qualified') },
+          proposal: { text: t('pages.leads.status.proposal') },
+          negotiation: { text: t('pages.leads.status.negotiation') },
+          won: { text: t('pages.leads.status.won') },
+          lost: { text: t('pages.leads.status.lost') },
         },
       },
       {
@@ -110,24 +119,24 @@ const Leads: React.FC = () => {
                   {intl.formatMessage({ id: 'common.edit' })}
                 </a>
                 <Popconfirm
-                  title={intl.formatMessage({ id: 'leads.release' }) + '?'}
+                  title={t('pages.leads.confirm.release')}
                   onConfirm={async () => {
                     await releaseLeadToPublic(record.id);
-                    message.success(intl.formatMessage({ id: 'common.saveSuccess' }));
+                    message.success(t('common.saveSuccess'));
                     actionRef.current?.reload();
                   }}
                 >
-                  <a>{intl.formatMessage({ id: 'leads.release' })}</a>
+                  <a>{t('leads.release')}</a>
                 </Popconfirm>
                 <Popconfirm
-                  title={intl.formatMessage({ id: 'leads.convert' }) + '?'}
+                  title={t('pages.leads.confirm.convert')}
                   onConfirm={async () => {
                     await convertToOpportunity(record.id);
-                    message.success(intl.formatMessage({ id: 'common.saveSuccess' }));
+                    message.success(t('common.saveSuccess'));
                     actionRef.current?.reload();
                   }}
                 >
-                  <a style={{ color: '#52c41a' }}>{intl.formatMessage({ id: 'leads.convert' })}</a>
+                  <a style={{ color: '#52c41a' }}>{t('leads.convert')}</a>
                 </Popconfirm>
                 <Popconfirm
                   title={intl.formatMessage({ id: 'common.confirmDelete' })}
@@ -143,14 +152,14 @@ const Leads: React.FC = () => {
             )}
             {poolType === 'public' && (
               <Popconfirm
-                title={intl.formatMessage({ id: 'leads.claim' }) + '?'}
+                title={t('pages.leads.confirm.claim')}
                 onConfirm={async () => {
                   await claimLead(record.id);
-                  message.success(intl.formatMessage({ id: 'common.saveSuccess' }));
+                  message.success(t('common.saveSuccess'));
                   actionRef.current?.reload();
                 }}
               >
-                <a style={{ color: '#1677ff' }}>{intl.formatMessage({ id: 'leads.claim' })}</a>
+                <a style={{ color: '#1677ff' }}>{t('leads.claim')}</a>
               </Popconfirm>
             )}
           </Space>
@@ -216,21 +225,21 @@ const Leads: React.FC = () => {
         <ProFormText name="email" label="Email" />
         <ProFormText name="phone" label={intl.formatMessage({ id: 'leads.phone' })} />
         <ProFormTextArea name="requirement" label={intl.formatMessage({ id: 'leads.requirement' })} />
-        <ProFormSelect name="source" label={intl.formatMessage({ id: 'leads.source' })} options={[
-          { label: 'Website', value: 'website' },
-          { label: 'Referral', value: 'referral' },
-          { label: 'Exhibition', value: 'exhibition' },
-          { label: 'Social Media', value: 'socialMedia' },
-          { label: 'Cold Call', value: 'coldCall' },
+        <ProFormSelect name="source" label={t('leads.source')} options={[
+          { label: t('pages.leads.source.website'), value: 'website' },
+          { label: t('pages.leads.source.referral'), value: 'referral' },
+          { label: t('pages.leads.source.exhibition'), value: 'exhibition' },
+          { label: t('pages.leads.source.socialMedia'), value: 'socialMedia' },
+          { label: t('pages.leads.source.coldCall'), value: 'coldCall' },
         ]} />
-        <ProFormSelect name="status" label={intl.formatMessage({ id: 'leads.status' })} options={[
-          { label: 'New', value: 'new' },
-          { label: 'Contacted', value: 'contacted' },
-          { label: 'Qualified', value: 'qualified' },
-          { label: 'Proposal', value: 'proposal' },
-          { label: 'Negotiation', value: 'negotiation' },
-          { label: 'Won', value: 'won' },
-          { label: 'Lost', value: 'lost' },
+        <ProFormSelect name="status" label={t('leads.status')} options={[
+          { label: t('pages.leads.status.new'), value: 'new' },
+          { label: t('pages.leads.status.contacted'), value: 'contacted' },
+          { label: t('pages.leads.status.qualified'), value: 'qualified' },
+          { label: t('pages.leads.status.proposal'), value: 'proposal' },
+          { label: t('pages.leads.status.negotiation'), value: 'negotiation' },
+          { label: t('pages.leads.status.won'), value: 'won' },
+          { label: t('pages.leads.status.lost'), value: 'lost' },
         ]} />
         <ProFormDigit name="expected_amount" label={intl.formatMessage({ id: 'leads.amount' })} />
         <ProFormText name="owner" label={intl.formatMessage({ id: 'leads.owner' })} />
@@ -247,15 +256,20 @@ const Leads: React.FC = () => {
         {drawerLead && (
           <div style={{ marginBottom: 24 }}>
             <h3>{drawerLead.name}</h3>
-            <p>{intl.formatMessage({ id: 'leads.contact' })}: {drawerLead.contact_person || '-'}</p>
-            <p>{intl.formatMessage({ id: 'leads.phone' })}: {drawerLead.phone || '-'}</p>
-            <p>{intl.formatMessage({ id: 'leads.status' })}: <Tag color={statusColors[drawerLead.status]}>{drawerLead.status}</Tag></p>
+            <p>{t('leads.contact')}: {drawerLead.contact_person || '-'}</p>
+            <p>{t('leads.phone')}: {drawerLead.phone || '-'}</p>
+            <p>
+              {t('leads.status')}:{' '}
+              <Tag color={statusColors[drawerLead.status]}>
+                {intl.formatMessage({ id: `pages.leads.status.${drawerLead.status}` }) || drawerLead.status}
+              </Tag>
+            </p>
             {drawerLead.requirement && (
-              <p>{intl.formatMessage({ id: 'leads.requirement' })}: {drawerLead.requirement}</p>
+              <p>{t('leads.requirement')}: {drawerLead.requirement}</p>
             )}
           </div>
         )}
-        <h4>{intl.formatMessage({ id: 'leads.followup' })}</h4>
+        <h4>{t('leads.followup')}</h4>
         {followupLoading ? (
           <Spin />
         ) : (

@@ -744,4 +744,21 @@ export default {
   'pages.customers.level.L4': 'L4 - Non-listed Brands',
   'pages.customers.level.L5': 'L5 - SMEs',
   'pages.customers.level.L6': 'L6 - Micro Businesses',
+
+  // Pages: Leads
+  'pages.leads.source.website': 'Website',
+  'pages.leads.source.referral': 'Referral',
+  'pages.leads.source.exhibition': 'Exhibition',
+  'pages.leads.source.socialMedia': 'Social Media',
+  'pages.leads.source.coldCall': 'Cold Call',
+  'pages.leads.status.new': 'New',
+  'pages.leads.status.contacted': 'Contacted',
+  'pages.leads.status.qualified': 'Qualified',
+  'pages.leads.status.proposal': 'Proposal',
+  'pages.leads.status.negotiation': 'Negotiation',
+  'pages.leads.status.won': 'Won',
+  'pages.leads.status.lost': 'Lost',
+  'pages.leads.confirm.release': 'Release to public pool?',
+  'pages.leads.confirm.convert': 'Convert to opportunity?',
+  'pages.leads.confirm.claim': 'Claim this lead?',
 };

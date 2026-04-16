@@ -744,4 +744,21 @@ export default {
   'pages.customers.level.L4': 'L4 - Brand Non-Terdaftar',
   'pages.customers.level.L5': 'L5 - UKM',
   'pages.customers.level.L6': 'L6 - Usaha Mikro',
+
+  // Pages: Leads
+  'pages.leads.source.website': 'Situs Web',
+  'pages.leads.source.referral': 'Rujukan',
+  'pages.leads.source.exhibition': 'Pameran',
+  'pages.leads.source.socialMedia': 'Media Sosial',
+  'pages.leads.source.coldCall': 'Cold Call',
+  'pages.leads.status.new': 'Baru',
+  'pages.leads.status.contacted': 'Dihubungi',
+  'pages.leads.status.qualified': 'Terkualifikasi',
+  'pages.leads.status.proposal': 'Proposal',
+  'pages.leads.status.negotiation': 'Negosiasi',
+  'pages.leads.status.won': 'Menang',
+  'pages.leads.status.lost': 'Kalah',
+  'pages.leads.confirm.release': 'Lepaskan ke kolam publik?',
+  'pages.leads.confirm.convert': 'Ubah menjadi peluang?',
+  'pages.leads.confirm.claim': 'Klaim prospek ini?',
 };
