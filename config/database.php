@@ -479,6 +479,16 @@ class Database {
             UNIQUE(product_id, vendor_id)
         )");
 
+        // 供应商覆盖的服务分类（替代 product_vendors 的粒度）
+        $pdo->exec("CREATE TABLE IF NOT EXISTS vendor_categories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            vendor_id INTEGER NOT NULL,
+            category TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(vendor_id, category)
+        )");
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_vendor_categories_cat ON vendor_categories(category)"); } catch (PDOException $e) {}
+
         // 任务成本登记（执行人在完成任务时提交；一个任务可多条）
         $pdo->exec("CREATE TABLE IF NOT EXISTS task_costs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

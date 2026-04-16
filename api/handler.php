@@ -3767,10 +3767,16 @@ function handleGetVendors($pdo) {
         $args[] = $kw; $args[] = $kw; $args[] = $kw; $args[] = $kw;
     }
     $stmt = $pdo->prepare("SELECT v.*,
-                                  (SELECT COUNT(*) FROM product_vendors pv WHERE pv.vendor_id=v.id) as product_count
+                                  (SELECT COUNT(*) FROM vendor_categories vc WHERE vc.vendor_id=v.id) as category_count,
+                                  (SELECT GROUP_CONCAT(category, ',') FROM vendor_categories vc WHERE vc.vendor_id=v.id) as categories_csv
                            FROM vendors v WHERE $where ORDER BY v.created_at DESC LIMIT 500");
     $stmt->execute($args);
-    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+    $rows = $stmt->fetchAll();
+    foreach ($rows as &$r) {
+        $r['categories'] = $r['categories_csv'] ? array_values(array_filter(explode(',', $r['categories_csv']))) : [];
+        unset($r['categories_csv']);
+    }
+    jsonResponse(['success' => true, 'data' => $rows]);
 }
 
 function handleGetVendor($pdo) {
@@ -3780,6 +3786,9 @@ function handleGetVendor($pdo) {
     $stmt->execute([$id]);
     $v = $stmt->fetch();
     if (!$v) jsonResponse(['success' => false, 'errorMessage' => '供应商不存在'], 404);
+    $cs = $pdo->prepare("SELECT category FROM vendor_categories WHERE vendor_id=? ORDER BY category");
+    $cs->execute([$id]);
+    $v['categories'] = array_column($cs->fetchAll(), 'category');
     jsonResponse(['success' => true, 'data' => $v]);
 }
 
@@ -3803,6 +3812,7 @@ function handleSaveVendor($pdo, $input) {
         'notes' => (string)($input['notes'] ?? ''),
         'status' => (string)($input['status'] ?? 'active'),
     ];
+    $categories = $input['categories'] ?? null; // 可选，若传则全量重写
     if ($id > 0) {
         $sets = [];
         $vals = [];
@@ -3810,57 +3820,100 @@ function handleSaveVendor($pdo, $input) {
         $vals[] = $id;
         $sql = "UPDATE vendors SET " . implode(',', $sets) . ", updated_at=CURRENT_TIMESTAMP WHERE id=?";
         $pdo->prepare($sql)->execute($vals);
+        if (is_array($categories)) syncVendorCategories($pdo, $id, $categories);
         jsonResponse(['success' => true, 'id' => $id]);
     } else {
         $cols = array_keys($fields);
         $place = implode(',', array_fill(0, count($cols), '?'));
         $sql = "INSERT INTO vendors (" . implode(',', $cols) . ") VALUES ($place)";
         $pdo->prepare($sql)->execute(array_values($fields));
-        jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
+        $newId = (int)$pdo->lastInsertId();
+        if (is_array($categories)) syncVendorCategories($pdo, $newId, $categories);
+        jsonResponse(['success' => true, 'id' => $newId]);
     }
+}
+
+// 全量重写某供应商的覆盖分类
+function syncVendorCategories($pdo, $vendorId, array $categories) {
+    try {
+        $pdo->prepare("DELETE FROM vendor_categories WHERE vendor_id=?")->execute([$vendorId]);
+        $ins = $pdo->prepare("INSERT OR IGNORE INTO vendor_categories (vendor_id, category) VALUES (?, ?)");
+        foreach ($categories as $c) {
+            $c = trim((string)$c);
+            if ($c === '') continue;
+            $ins->execute([(int)$vendorId, $c]);
+        }
+    } catch (PDOException $e) { error_log('syncVendorCategories failed: ' . $e->getMessage()); }
 }
 
 function handleDeleteVendor($pdo, $input) {
     ensureFinanceRole($pdo);
     $id = (int)($input['id'] ?? 0);
     if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
-    // 如有关联的服务或结算记录，不允许硬删
-    $linked = (int)$pdo->prepare("SELECT COUNT(*) FROM product_vendors WHERE vendor_id=?")->execute([$id]);
-    $cnt = $pdo->prepare("SELECT COUNT(*) FROM product_vendors WHERE vendor_id=?");
-    $cnt->execute([$id]);
-    if ((int)$cnt->fetchColumn() > 0) {
-        // 软删除：置为 inactive
+    // 有已发生的成本 / 结算 → 软删除（保留历史可查）
+    $used = 0;
+    try {
+        $c1 = $pdo->prepare("SELECT COUNT(*) FROM task_costs WHERE vendor_id=?");
+        $c1->execute([$id]);
+        $used += (int)$c1->fetchColumn();
+        $c2 = $pdo->prepare("SELECT COUNT(*) FROM vendor_settlements WHERE vendor_id=?");
+        $c2->execute([$id]);
+        $used += (int)$c2->fetchColumn();
+    } catch (PDOException $e) {}
+    if ($used > 0) {
         $pdo->prepare("UPDATE vendors SET status='inactive', updated_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$id]);
-        jsonResponse(['success' => true, 'message' => '已停用（存在关联服务，不能硬删除）']);
+        jsonResponse(['success' => true, 'message' => '已停用（存在历史成本/结算记录，不能硬删除）']);
     } else {
+        // 清掉分类映射 + 删主记录
+        try { $pdo->prepare("DELETE FROM vendor_categories WHERE vendor_id=?")->execute([$id]); } catch (PDOException $e) {}
+        try { $pdo->prepare("DELETE FROM product_vendors WHERE vendor_id=?")->execute([$id]); } catch (PDOException $e) {}
         $pdo->prepare("DELETE FROM vendors WHERE id=?")->execute([$id]);
         jsonResponse(['success' => true]);
     }
 }
 
-// 某服务关联的所有供应商
+// 某服务可选的供应商：通过 products.category 映射到 vendor_categories
+// 返回结构保持与旧 product_vendors 风格一致（vendor_id / vendor_name / vendor_currency / default_cost），
+// 便于前端 cost modal 直接消费
 function handleGetProductVendors($pdo) {
     $pid = (int)($_GET['product_id'] ?? 0);
     if (!$pid) jsonResponse(['success' => false, 'errorMessage' => 'product_id required'], 400);
-    $stmt = $pdo->prepare("SELECT pv.*, v.name as vendor_name, v.currency as vendor_currency, v.status as vendor_status
-                           FROM product_vendors pv
-                           JOIN vendors v ON pv.vendor_id=v.id
-                           WHERE pv.product_id=?
-                           ORDER BY pv.created_at DESC");
-    $stmt->execute([$pid]);
-    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+    $ps = $pdo->prepare("SELECT category, cost_price FROM products WHERE id=?");
+    $ps->execute([$pid]);
+    $p = $ps->fetch();
+    if (!$p) jsonResponse(['success' => true, 'data' => []]);
+    $category = trim((string)($p['category'] ?? ''));
+    $costPrice = (float)($p['cost_price'] ?? 0);
+    if ($category === '') jsonResponse(['success' => true, 'data' => []]);
+    $stmt = $pdo->prepare("SELECT v.id as vendor_id, v.name as vendor_name, v.currency as vendor_currency, v.status as vendor_status
+                           FROM vendor_categories vc
+                           JOIN vendors v ON vc.vendor_id=v.id
+                           WHERE vc.category=? AND v.status='active'
+                           ORDER BY v.name ASC");
+    $stmt->execute([$category]);
+    $rows = $stmt->fetchAll();
+    foreach ($rows as &$r) {
+        // 默认成本统一来自 products.cost_price；前端可覆盖
+        $r['default_cost'] = $costPrice;
+        $r['notes'] = '';
+    }
+    jsonResponse(['success' => true, 'data' => $rows]);
 }
 
-// 某供应商覆盖的所有服务
+// 某供应商覆盖的所有服务（按 category 聚合）
 function handleGetVendorProducts($pdo) {
     $vid = (int)($_GET['vendor_id'] ?? 0);
     if (!$vid) jsonResponse(['success' => false, 'errorMessage' => 'vendor_id required'], 400);
-    $stmt = $pdo->prepare("SELECT pv.*, p.name_zh as product_name, p.code as product_code, p.category, p.subcategory
-                           FROM product_vendors pv
-                           JOIN products p ON pv.product_id=p.id
-                           WHERE pv.vendor_id=?
-                           ORDER BY p.category, p.name_zh");
-    $stmt->execute([$vid]);
+    $cats = $pdo->prepare("SELECT category FROM vendor_categories WHERE vendor_id=?");
+    $cats->execute([$vid]);
+    $catList = array_column($cats->fetchAll(), 'category');
+    if (empty($catList)) jsonResponse(['success' => true, 'data' => []]);
+    $place = implode(',', array_fill(0, count($catList), '?'));
+    $stmt = $pdo->prepare("SELECT id as product_id, name_zh as product_name, code as product_code, category, subcategory, cost_price as default_cost
+                           FROM products
+                           WHERE status='active' AND category IN ($place)
+                           ORDER BY category, name_zh");
+    $stmt->execute($catList);
     jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
 }
 

@@ -37,7 +37,8 @@ interface VendorRow {
   settlement_bank_branch: string;
   notes: string;
   status: string;
-  product_count: number;
+  categories: string[];
+  category_count: number;
   created_at: string;
 }
 
@@ -48,6 +49,13 @@ const currencyLabel = (c?: string) => {
   if (c === 'USD') return '美元 (USD)';
   return c;
 };
+
+const CATEGORY_OPTIONS = [
+  { label: '签证', value: '签证' },
+  { label: '企业服务', value: '企业服务' },
+  { label: '财税服务', value: '财税服务' },
+  { label: '资质办理', value: '资质办理' },
+];
 
 const Vendors: React.FC = () => {
   const actionRef = useRef<ActionType>();
@@ -63,14 +71,14 @@ const Vendors: React.FC = () => {
   const openCreate = () => {
     setEditing({});
     form.resetFields();
-    form.setFieldsValue({ currency: 'IDR', status: 'active' });
+    form.setFieldsValue({ currency: 'IDR', status: 'active', categories: [] });
     setEditOpen(true);
   };
 
   const openEdit = (row: VendorRow) => {
     setEditing(row);
     form.resetFields();
-    form.setFieldsValue({ ...row });
+    form.setFieldsValue({ ...row, categories: row.categories || [] });
     setEditOpen(true);
   };
 
@@ -93,8 +101,8 @@ const Vendors: React.FC = () => {
     Modal.confirm({
       title: `删除供应商 ${row.name}？`,
       content:
-        row.product_count > 0
-          ? `该供应商已关联 ${row.product_count} 个服务，无法硬删除，将自动停用。`
+        (row.category_count || 0) > 0
+          ? `该供应商覆盖了 ${row.category_count} 个服务分类，若已有历史成本/结算记录将自动停用。`
           : '删除后不可恢复。',
       okText: '确认',
       okType: 'danger',
@@ -160,16 +168,21 @@ const Vendors: React.FC = () => {
       render: (_, r) => currencyLabel(r.currency),
     },
     {
-      title: '关联服务',
-      dataIndex: 'product_count',
-      width: 90,
+      title: '覆盖分类',
+      dataIndex: 'categories',
+      width: 240,
       search: false,
-      align: 'right',
       render: (_, r) =>
-        r.product_count > 0 ? (
-          <Tag color="blue">{r.product_count}</Tag>
+        r.categories && r.categories.length > 0 ? (
+          <Space size={4} wrap>
+            {r.categories.map((c) => (
+              <Tag key={c} color="blue">
+                {c}
+              </Tag>
+            ))}
+          </Space>
         ) : (
-          <Text type="secondary">0</Text>
+          <Text type="secondary">未设置</Text>
         ),
     },
     {
@@ -289,6 +302,18 @@ const Vendors: React.FC = () => {
             <Input.TextArea rows={2} />
           </Form.Item>
 
+          <Form.Item
+            name="categories"
+            label="覆盖服务分类"
+            tooltip="该供应商能承接哪些类别的服务（多选）。交付执行登记成本时，会按任务对应服务的分类筛选出候选供应商。"
+          >
+            <Select
+              mode="multiple"
+              placeholder="选择一个或多个服务分类"
+              options={CATEGORY_OPTIONS}
+            />
+          </Form.Item>
+
           <Typography.Title level={5}>结算账户</Typography.Title>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="settlement_bank_name" label="开户行">
@@ -340,6 +365,20 @@ const Vendors: React.FC = () => {
               {currencyLabel(detailVendor.currency)}
             </p>
             <p>
+              <strong>覆盖分类：</strong>
+              {detailVendor.categories && detailVendor.categories.length > 0 ? (
+                <Space size={4} wrap>
+                  {detailVendor.categories.map((c) => (
+                    <Tag key={c} color="blue">
+                      {c}
+                    </Tag>
+                  ))}
+                </Space>
+              ) : (
+                <Text type="secondary">未设置</Text>
+              )}
+            </p>
+            <p>
               <strong>结算账户：</strong>
               {detailVendor.settlement_account_number ? (
                 <span>
@@ -362,38 +401,49 @@ const Vendors: React.FC = () => {
             ) : null}
           </div>
         )}
-        <Typography.Title level={5}>覆盖的服务（共 {detailProducts.length}）</Typography.Title>
+        <Typography.Title level={5}>可承接的服务（共 {detailProducts.length}）</Typography.Title>
         {detailLoading ? (
           <Text type="secondary">加载中…</Text>
         ) : detailProducts.length === 0 ? (
-          <Text type="secondary">暂未关联任何服务</Text>
+          <Text type="secondary">所选分类下暂无在线服务</Text>
         ) : (
           <div>
-            {detailProducts.map((p: any) => (
-              <div
-                key={p.id}
-                style={{
-                  padding: '8px 0',
-                  borderBottom: '1px solid #f0f0f0',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: 500 }}>{p.product_name}</div>
-                  <div style={{ fontSize: 12, color: '#888' }}>
-                    {p.product_code} · {p.category}
-                    {p.subcategory ? ` / ${p.subcategory}` : ''}
-                  </div>
+            {Object.entries(
+              detailProducts.reduce((acc: Record<string, any[]>, p: any) => {
+                const key = p.category || '未分类';
+                (acc[key] = acc[key] || []).push(p);
+                return acc;
+              }, {}),
+            ).map(([cat, list]) => (
+              <div key={cat} style={{ marginBottom: 12 }}>
+                <div style={{ fontWeight: 500, marginBottom: 6 }}>
+                  <Tag color="blue">{cat}</Tag>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    （{(list as any[]).length} 项）
+                  </Text>
                 </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ color: '#fa8c16', fontWeight: 500 }}>
-                    默认成本：{Number(p.default_cost || 0).toLocaleString()}
+                {(list as any[]).map((p: any) => (
+                  <div
+                    key={p.product_id}
+                    style={{
+                      padding: '6px 0',
+                      borderBottom: '1px solid #f0f0f0',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: 13 }}>{p.product_name}</div>
+                      <div style={{ fontSize: 11, color: '#888' }}>
+                        {p.product_code}
+                        {p.subcategory ? ` · ${p.subcategory}` : ''}
+                      </div>
+                    </div>
+                    <div style={{ color: '#fa8c16', fontWeight: 500, fontSize: 12 }}>
+                      参考成本：{Number(p.default_cost || 0).toLocaleString()}
+                    </div>
                   </div>
-                  {p.notes ? (
-                    <div style={{ fontSize: 12, color: '#888' }}>{p.notes}</div>
-                  ) : null}
-                </div>
+                ))}
               </div>
             ))}
           </div>
