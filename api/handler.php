@@ -153,11 +153,48 @@ function getActionLogMap() {
     ];
 }
 
+// 不记录操作日志的 action 集合（只读查询 / 心跳 / 通知拉取 / 客户端门户）
+function getOperationLogSkipActions() {
+    return [
+        // auth / heartbeat
+        'currentUser', 'login',
+        // file serving
+        'serveFile',
+        // customer portal (外部)
+        'portalInfo', 'portalUpload', 'portalSubmitText',
+        // 通知拉取（高频、非审计价值）
+        'getNotifications', 'getUnreadNotificationCount',
+        // 各模块的 GET 查询
+        'getUsers', 'getCustomers', 'getLeads', 'getOpportunities', 'getContracts',
+        'getProducts', 'getChannels', 'getSalesTeams', 'getSalesUsers',
+        'getCustomerSources', 'getRolePermissions', 'getSystemSettings',
+        'getOperationLogs', 'getLoginLogs', 'getDashboard', 'getDashboardStats',
+        'getPaymentAccounts', 'getOpportunityFiles', 'getOpportunityPayments',
+        'getOpportunityDocuments', 'getOpportunityFollowups', 'getFollowups',
+        'getDeliveryTasks', 'getDispatchTasks', 'getMyDeliveryTasks',
+        'getDeliveryTaskDetail', 'getTeamMembers', 'getQuotationItems',
+        'getTransferLogs', 'getCustomerPortal', 'getCategoryCollectionModes',
+        'getTailPayments', 'getPendingPaymentsForFinance',
+        'getVendors', 'getVendor', 'getVendorProducts', 'getProductVendors',
+        'getTaskCosts', 'getVendorSettlementSummary', 'getVendorPendingCosts',
+        'getVendorSettlements', 'getSettlementDetails',
+        'getCommissions', 'getOpportunityProfit',
+        'getWecomUsers',
+    ];
+}
+
 // 路由阶段调用：记录上下文（含用户、标签、初步 target_id、detail）
+// 策略：黑名单跳过（只读/心跳），其他一律记录；有映射则用映射标签，否则兜底用 action 名
 function prepareOperationLog($pdo, $action, $input, $userId) {
+    if (in_array($action, getOperationLogSkipActions(), true)) return;
+
     $map = getActionLogMap();
-    if (!isset($map[$action])) return;
-    list($label, $targetType) = $map[$action];
+    if (isset($map[$action])) {
+        list($label, $targetType) = $map[$action];
+    } else {
+        $label = $action; // 兜底：直接记录 action 名
+        $targetType = '';
+    }
 
     // 获取用户名（用于日志展示）
     $uname = '';
@@ -168,16 +205,26 @@ function prepareOperationLog($pdo, $action, $input, $userId) {
         if ($u) $uname = $u['name'] ?: $u['username'] ?: '';
     } catch (PDOException $e) {}
 
-    // 初步 target_id: 优先 input['id']
+    // 初步 target_id: 优先 input['id']，再看 input 内的 *_id 字段
     $targetId = (int)($input['id'] ?? 0);
+    if (!$targetId) {
+        foreach (['opportunity_id', 'customer_id', 'lead_id', 'task_id', 'vendor_id', 'product_id', 'contract_id', 'user_id'] as $k) {
+            if (!empty($input[$k]) && is_numeric($input[$k])) { $targetId = (int)$input[$k]; break; }
+        }
+    }
 
     // detail: 从 input 常见字段里选一个
     $detail = '';
-    foreach (['name', 'title', 'service_name', 'product_name', 'code', 'username', 'contact_person', 'setting_key', 'reason'] as $k) {
-        if (!empty($input[$k]) && is_scalar($input[$k])) { $detail = (string)$input[$k]; break; }
+    foreach (['name', 'title', 'service_name', 'product_name', 'code', 'username', 'contact_person', 'setting_key', 'reason', 'content', 'notes'] as $k) {
+        if (!empty($input[$k]) && is_scalar($input[$k])) {
+            $detail = (string)$input[$k];
+            if (mb_strlen($detail) > 200) $detail = mb_substr($detail, 0, 200) . '…';
+            break;
+        }
     }
     // 部分场景带数值类 detail
     if ($detail === '' && isset($input['amount'])) $detail = 'amount=' . $input['amount'];
+    if ($detail === '' && isset($input['status'])) $detail = 'status=' . $input['status'];
 
     $GLOBALS['operation_log_ctx'] = [
         'user_id' => $userId,
