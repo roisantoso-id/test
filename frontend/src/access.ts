@@ -16,5 +16,7 @@ export default function access(initialState: { currentUser?: API.CurrentUser } |
     canAccessPricing: isAdmin || modules.includes('pricing'),
     canAccessChannels: isAdmin || modules.includes('channels'),
     canAccessSettings: isAdmin || modules.includes('settings'),
+    // 内部财务：收款确认 / 尾款追踪 / 供应商结算
+    canAccessFinance: isAdmin || modules.includes('finance') || currentUser?.role === 'finance_team',
   };
 }

@@ -231,6 +231,12 @@ declare namespace API {
     status: string;
     notes: string;
     created_at: string;
+    // 内部财务确认
+    confirmed_by?: number;
+    confirmed_by_name?: string;
+    confirmed_at?: string | null;
+    actual_amount?: number;
+    confirmation_notes?: string;
     // joined fields
     account_company?: string;
     account_bank?: string;

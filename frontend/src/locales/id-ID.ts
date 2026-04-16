@@ -9,6 +9,8 @@ export default {
   'menu.channels': 'Saluran',
   'menu.dispatch': 'Pusat Kontrol',
   'menu.deliveryExec': 'Tugas Saya',
+  'menu.finance': 'Keuangan',
+  'menu.finance.paymentConfirm': 'Konfirmasi Pembayaran',
   'menu.settings': 'Pengaturan',
 
   // Login

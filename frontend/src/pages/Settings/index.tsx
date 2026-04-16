@@ -17,7 +17,7 @@ import {
   SafetyOutlined, DashboardOutlined, FundOutlined, SendOutlined, DeploymentUnitOutlined,
   DollarOutlined, SettingOutlined, ClockCircleOutlined,
   FileTextOutlined, LoginOutlined, CheckCircleOutlined, CloseCircleOutlined,
-  BellOutlined, WechatOutlined, ExperimentOutlined,
+  BellOutlined, WechatOutlined, ExperimentOutlined, AccountBookOutlined,
 } from '@ant-design/icons';
 import { API_BASE_URL } from '@/services/config';
 import React, { useEffect, useRef, useState } from 'react';
@@ -655,6 +655,7 @@ const moduleList = [
   { key: 'delivery_exec', label: '交付执行', icon: <SendOutlined /> },
   { key: 'pricing', label: '服务定价', icon: <DollarOutlined /> },
   { key: 'channels', label: '渠道管理', icon: <TeamOutlined /> },
+  { key: 'finance', label: '财务', icon: <AccountBookOutlined /> },
   { key: 'settings', label: '系统设置', icon: <SettingOutlined /> },
 ];
 

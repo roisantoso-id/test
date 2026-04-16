@@ -175,6 +175,17 @@ export async function deleteOpportunityPayment(id: number) {
   return request('', { method: 'POST', params: { action: 'deleteOpportunityPayment' }, data: { id } });
 }
 
+// 内部财务：客户收款确认
+export async function confirmOpportunityPayment(data: { id: number; actual_amount?: number; confirmation_notes?: string }) {
+  return request('', { method: 'POST', params: { action: 'confirmOpportunityPayment' }, data });
+}
+export async function revokeOpportunityPayment(data: { id: number; reason: string }) {
+  return request('', { method: 'POST', params: { action: 'revokeOpportunityPayment' }, data });
+}
+export async function getPendingPaymentsForFinance(params?: { status?: 'pending' | 'confirmed' | 'all' }) {
+  return request('', { params: { action: 'getPendingPaymentsForFinance', ...(params || {}) } });
+}
+
 // Opportunity Documents
 export async function getOpportunityDocuments(opportunity_id: number) {
   return request('', { params: { action: 'getOpportunityDocuments', opportunity_id } });

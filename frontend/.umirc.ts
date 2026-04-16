@@ -92,6 +92,16 @@ export default defineConfig({
       access: 'canAccessChannels',
     },
     {
+      name: 'finance',
+      icon: 'AccountBookOutlined',
+      path: '/finance',
+      access: 'canAccessFinance',
+      routes: [
+        { path: '/finance', redirect: '/finance/payment-confirm' },
+        { name: 'paymentConfirm', path: '/finance/payment-confirm', component: './Finance/PaymentConfirm' },
+      ],
+    },
+    {
       name: 'settings',
       icon: 'SettingOutlined',
       path: '/settings',

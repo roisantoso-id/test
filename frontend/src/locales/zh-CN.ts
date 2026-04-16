@@ -10,6 +10,8 @@ export default {
   'menu.dispatch': '中控管理',
   'menu.deliveryExec': '交付执行',
   'menu.settings': '系统设置',
+  'menu.finance': '财务',
+  'menu.finance.paymentConfirm': '客户收款确认',
 
   // Login
   'pages.login.title': '斑兔企服',

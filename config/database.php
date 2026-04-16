@@ -428,6 +428,12 @@ class Database {
         try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN tax_amount REAL DEFAULT 0"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN untaxed_amount REAL DEFAULT 0"); } catch (PDOException $e) {}
 
+        // Migration: 内部财务确认到账字段
+        try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN confirmed_by INTEGER DEFAULT 0"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN confirmed_at DATETIME DEFAULT NULL"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN actual_amount REAL DEFAULT 0"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN confirmation_notes TEXT DEFAULT ''"); } catch (PDOException $e) {}
+
         // Migration: add pool field to opportunities (公海/私海)
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN pool TEXT DEFAULT 'private'"); } catch (PDOException $e) {}
 

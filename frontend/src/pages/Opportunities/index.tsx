@@ -1041,7 +1041,7 @@ const Opportunities: React.FC = () => {
                           </Descriptions.Item>
                           <Descriptions.Item label="状态">
                             <Tag color={p.status === 'confirmed' ? 'green' : 'orange'}>
-                              {p.status === 'confirmed' ? '已确认' : '待确认'}
+                              {p.status === 'confirmed' ? '已确认到账' : '待财务确认'}
                             </Tag>
                           </Descriptions.Item>
                           {p.billing_company && (
@@ -1051,7 +1051,32 @@ const Opportunities: React.FC = () => {
                           {(p as any).exchange_rate > 0 && (
                             <Descriptions.Item label="汇率">1 {(p as any).quotation_currency} = {(p as any).exchange_rate} {p.payment_method?.startsWith('idr') ? 'IDR' : 'CNY'}</Descriptions.Item>
                           )}
+                          {p.status === 'confirmed' && (p as any).actual_amount > 0 && (
+                            <Descriptions.Item label="实际到账">
+                              {(() => {
+                                const diff = Math.abs(Number((p as any).actual_amount || 0) - Number(p.amount || 0)) > 0.001;
+                                return (
+                                  <span style={{ color: diff ? '#fa8c16' : undefined, fontWeight: 600 }}>
+                                    {pCs} {Number((p as any).actual_amount).toLocaleString()}
+                                    {diff ? ' ⚠ 与录入不一致' : ''}
+                                  </span>
+                                );
+                              })()}
+                            </Descriptions.Item>
+                          )}
+                          {p.status === 'confirmed' && (p as any).confirmed_by_name && (
+                            <Descriptions.Item label="确认人">{(p as any).confirmed_by_name}</Descriptions.Item>
+                          )}
+                          {p.status === 'confirmed' && (p as any).confirmed_at && (
+                            <Descriptions.Item label="确认时间">{(p as any).confirmed_at}</Descriptions.Item>
+                          )}
                         </Descriptions>
+                        {(p as any).confirmation_notes && (
+                          <div style={{ marginTop: 8 }}>
+                            <Text type="secondary">确认备注: </Text>
+                            <Text style={{ whiteSpace: 'pre-wrap' }}>{(p as any).confirmation_notes}</Text>
+                          </div>
+                        )}
                         {quotationItems.length > 0 && (
                           <div style={{ marginTop: 8 }}>
                             <Text type="secondary">服务内容: </Text>

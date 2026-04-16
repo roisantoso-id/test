@@ -9,6 +9,8 @@ export default {
   'menu.channels': 'Channels',
   'menu.dispatch': 'Dispatch',
   'menu.deliveryExec': 'My Delivery',
+  'menu.finance': 'Finance',
+  'menu.finance.paymentConfirm': 'Payment Confirmation',
   'menu.settings': 'Settings',
 
   // Login

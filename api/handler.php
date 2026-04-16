@@ -134,6 +134,9 @@ function getActionLogMap() {
         'saveCategoryCollectionModes' => ['修改分类提交模式', 'category'],
         // 系统
         'testWecomSend' => ['测试企微推送', 'system'],
+        // 内部财务
+        'confirmOpportunityPayment' => ['确认收款到账', 'payment'],
+        'revokeOpportunityPayment' => ['撤销收款确认', 'payment'],
     ];
 }
 
@@ -707,6 +710,17 @@ try {
             break;
         case 'getWecomUsers':
             handleGetWecomUsers($pdo);
+            break;
+
+        // --- 内部财务：客户收款确认 ---
+        case 'confirmOpportunityPayment':
+            handleConfirmOpportunityPayment($pdo, $input);
+            break;
+        case 'revokeOpportunityPayment':
+            handleRevokeOpportunityPayment($pdo, $input);
+            break;
+        case 'getPendingPaymentsForFinance':
+            handleGetPendingPaymentsForFinance($pdo);
             break;
 
         default:
@@ -3152,7 +3166,7 @@ function handleGetOpportunityPayments($pdo) {
         jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id is required'], 400);
     }
 
-    $stmt = $pdo->prepare("SELECT op.*, pa.company_name as account_company, pa.bank_name as account_bank, pa.account_number as account_number, pa.account_name as account_name, pa.qr_code_url as account_qr_code_url FROM opportunity_payments op LEFT JOIN payment_accounts pa ON op.account_id = pa.id WHERE op.opportunity_id = ? ORDER BY op.created_at DESC");
+    $stmt = $pdo->prepare("SELECT op.*, pa.company_name as account_company, pa.bank_name as account_bank, pa.account_number as account_number, pa.account_name as account_name, pa.qr_code_url as account_qr_code_url, u.name as confirmed_by_name FROM opportunity_payments op LEFT JOIN payment_accounts pa ON op.account_id = pa.id LEFT JOIN users u ON op.confirmed_by = u.id WHERE op.opportunity_id = ? ORDER BY op.created_at DESC");
     $stmt->execute([$opportunityId]);
     $data = $stmt->fetchAll();
 
@@ -3164,9 +3178,124 @@ function handleDeleteOpportunityPayment($pdo, $input) {
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'id is required'], 400);
     }
+    // 已确认的收款不允许删除，需先由财务撤销确认
+    $row = $pdo->prepare("SELECT status FROM opportunity_payments WHERE id=?");
+    $row->execute([$id]);
+    $status = $row->fetchColumn();
+    if ($status === 'confirmed') {
+        jsonResponse(['success' => false, 'errorMessage' => '该收款已由财务确认，无法删除。如需修改请先让财务撤销确认'], 400);
+    }
     $stmt = $pdo->prepare("DELETE FROM opportunity_payments WHERE id = ?");
     $stmt->execute([$id]);
     jsonResponse(['success' => true]);
+}
+
+// ==================== 内部财务：客户收款确认 ====================
+
+// 仅 admin 和 finance_team 可操作
+function ensureFinanceRole($pdo) {
+    $userId = verifyToken();
+    $r = $pdo->prepare("SELECT role FROM users WHERE id=?");
+    $r->execute([$userId]);
+    $role = $r->fetchColumn();
+    if (!in_array($role, ['admin', 'finance_team'], true)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员和内部财务可操作'], 403);
+    }
+    return $userId;
+}
+
+function handleConfirmOpportunityPayment($pdo, $input) {
+    $userId = ensureFinanceRole($pdo);
+    $id = (int)($input['id'] ?? 0);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $actualAmount = isset($input['actual_amount']) ? (float)$input['actual_amount'] : 0.0;
+    $notes = trim((string)($input['confirmation_notes'] ?? ''));
+
+    $row = $pdo->prepare("SELECT op.*, o.name as opp_name, o.owner as opp_owner FROM opportunity_payments op JOIN opportunities o ON op.opportunity_id=o.id WHERE op.id=?");
+    $row->execute([$id]);
+    $p = $row->fetch();
+    if (!$p) jsonResponse(['success' => false, 'errorMessage' => '收款记录不存在'], 404);
+    if ($p['status'] === 'confirmed') jsonResponse(['success' => false, 'errorMessage' => '该收款已确认'], 400);
+
+    if ($actualAmount <= 0) $actualAmount = (float)$p['amount'];
+
+    $upd = $pdo->prepare("UPDATE opportunity_payments SET status='confirmed', confirmed_by=?, confirmed_at=CURRENT_TIMESTAMP, actual_amount=?, confirmation_notes=? WHERE id=?");
+    $upd->execute([$userId, $actualAmount, $notes, $id]);
+
+    // 通知商机 owner
+    $ownerUserId = findUserIdByName($pdo, $p['opp_owner'] ?? '');
+    if ($ownerUserId) {
+        $confirmerName = getCurrentUserName($pdo);
+        $ccy = $p['quotation_currency'] ?: '';
+        $diffTip = '';
+        if (abs($actualAmount - (float)$p['amount']) > 0.001) {
+            $diffTip = "（录入 {$p['amount']} / 实际到账 {$actualAmount}）";
+        }
+        createNotification($pdo, $ownerUserId, 'payment_confirmed',
+            "收款已确认到账：{$p['opp_name']}",
+            "财务 {$confirmerName} 已确认收款 {$actualAmount} {$ccy} 到账{$diffTip}。",
+            '/opportunities?oppId=' . (int)$p['opportunity_id'] . '&tab=invoice',
+            'opportunity', (int)$p['opportunity_id']);
+    }
+
+    jsonResponse(['success' => true]);
+}
+
+function handleRevokeOpportunityPayment($pdo, $input) {
+    $userId = ensureFinanceRole($pdo);
+    $id = (int)($input['id'] ?? 0);
+    $reason = trim((string)($input['reason'] ?? ''));
+    if (!$id || $reason === '') jsonResponse(['success' => false, 'errorMessage' => 'id 和 reason 都必填'], 400);
+
+    $row = $pdo->prepare("SELECT op.*, o.name as opp_name, o.owner as opp_owner FROM opportunity_payments op JOIN opportunities o ON op.opportunity_id=o.id WHERE op.id=?");
+    $row->execute([$id]);
+    $p = $row->fetch();
+    if (!$p) jsonResponse(['success' => false, 'errorMessage' => '收款记录不存在'], 404);
+    if ($p['status'] !== 'confirmed') jsonResponse(['success' => false, 'errorMessage' => '该收款当前不是已确认状态'], 400);
+
+    $newNotes = trim(($p['confirmation_notes'] ?? '') . "\n[撤销 " . date('Y-m-d H:i') . "] " . $reason);
+    $upd = $pdo->prepare("UPDATE opportunity_payments SET status='pending', confirmed_by=0, confirmed_at=NULL, actual_amount=0, confirmation_notes=? WHERE id=?");
+    $upd->execute([$newNotes, $id]);
+
+    // 通知商机 owner
+    $ownerUserId = findUserIdByName($pdo, $p['opp_owner'] ?? '');
+    if ($ownerUserId) {
+        $operator = getCurrentUserName($pdo);
+        createNotification($pdo, $ownerUserId, 'payment_revoked',
+            "收款确认已被撤销：{$p['opp_name']}",
+            "财务 {$operator} 撤销了此前对该笔收款的确认。原因：{$reason}",
+            '/opportunities?oppId=' . (int)$p['opportunity_id'] . '&tab=invoice',
+            'opportunity', (int)$p['opportunity_id']);
+    }
+
+    jsonResponse(['success' => true]);
+}
+
+// 内部财务看板：所有待确认收款
+function handleGetPendingPaymentsForFinance($pdo) {
+    ensureFinanceRole($pdo);
+    $status = $_GET['status'] ?? 'pending'; // pending | confirmed | all
+    $where = "1=1";
+    $args = [];
+    if ($status === 'pending') { $where .= " AND op.status='pending'"; }
+    elseif ($status === 'confirmed') { $where .= " AND op.status='confirmed'"; }
+
+    $sql = "SELECT op.*,
+                   o.name as opportunity_name, o.owner as opportunity_owner,
+                   c.name as customer_name,
+                   pa.company_name as account_company, pa.bank_name as account_bank, pa.account_number, pa.account_name,
+                   u.name as confirmed_by_name
+            FROM opportunity_payments op
+            JOIN opportunities o ON op.opportunity_id = o.id
+            LEFT JOIN customers c ON o.customer_id = c.id
+            LEFT JOIN payment_accounts pa ON op.account_id = pa.id
+            LEFT JOIN users u ON op.confirmed_by = u.id
+            WHERE $where
+            ORDER BY op.created_at DESC
+            LIMIT 500";
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($args);
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
 }
 
 // ==================== PAYMENT ACCOUNTS ====================
