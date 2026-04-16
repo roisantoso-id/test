@@ -20,67 +20,73 @@ import {
   BellOutlined, WechatOutlined, ExperimentOutlined, AccountBookOutlined, ShopOutlined,
 } from '@ant-design/icons';
 import { API_BASE_URL } from '@/services/config';
+import { useIntl } from '@umijs/max';
 import React, { useEffect, useRef, useState } from 'react';
 
 const { Text } = Typography;
 
-const typeOptions = [
-  { label: '人民币对公', value: 'rmb_public', color: 'blue' },
-  { label: '人民币对私', value: 'rmb_private', color: 'cyan' },
-  { label: '人民币对公二维码', value: 'rmb_public_qr', color: 'purple' },
-  { label: '人民币对私二维码', value: 'rmb_private_qr', color: 'magenta' },
-  { label: '印尼盾对公', value: 'idr_public', color: 'green' },
-  { label: '印尼盾对私', value: 'idr_private', color: 'lime' },
-  { label: '印尼盾二维码', value: 'idr_qr', color: 'orange' },
-];
-
 // ==================== 收款账户 ====================
 const PaymentAccountTab: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
   const actionRef = useRef<ActionType>();
   const [modalOpen, setModalOpen] = useState(false);
   const [currentRow, setCurrentRow] = useState<API.PaymentAccount | undefined>();
   const [qrUrl, setQrUrl] = useState<string>('');
 
+  const typeOptions = [
+    { label: t('pages.settings.payment.type.rmb_public'), value: 'rmb_public', color: 'blue' },
+    { label: t('pages.settings.payment.type.rmb_private'), value: 'rmb_private', color: 'cyan' },
+    { label: t('pages.settings.payment.type.rmb_public_qr'), value: 'rmb_public_qr', color: 'purple' },
+    { label: t('pages.settings.payment.type.rmb_private_qr'), value: 'rmb_private_qr', color: 'magenta' },
+    { label: t('pages.settings.payment.type.idr_public'), value: 'idr_public', color: 'green' },
+    { label: t('pages.settings.payment.type.idr_private'), value: 'idr_private', color: 'lime' },
+    { label: t('pages.settings.payment.type.idr_qr'), value: 'idr_qr', color: 'orange' },
+  ];
+
   const columns: ProColumns<API.PaymentAccount>[] = [
     {
-      title: '收款方式', dataIndex: 'type', width: 120,
+      title: t('pages.settings.payment.col.method'), dataIndex: 'type', width: 120,
       render: (_, record) => {
         const opt = typeOptions.find((o) => o.value === record.type);
         return <Tag color={opt?.color || 'default'}>{opt?.label || record.type}</Tag>;
       },
       valueEnum: Object.fromEntries(typeOptions.map((o) => [o.value, { text: o.label }])),
     },
-    { title: '公司主体', dataIndex: 'company_name', ellipsis: true },
-    { title: '开户行', dataIndex: 'bank_name', ellipsis: true },
-    { title: '账户名称', dataIndex: 'account_name', ellipsis: true, search: false },
-    { title: '账号', dataIndex: 'account_number', ellipsis: true, search: false },
-    { title: '支行', dataIndex: 'branch', ellipsis: true, search: false },
+    { title: t('pages.settings.payment.col.company'), dataIndex: 'company_name', ellipsis: true },
+    { title: t('pages.settings.payment.col.bank'), dataIndex: 'bank_name', ellipsis: true },
+    { title: t('pages.settings.payment.col.accountName'), dataIndex: 'account_name', ellipsis: true, search: false },
+    { title: t('pages.settings.payment.col.accountNumber'), dataIndex: 'account_number', ellipsis: true, search: false },
+    { title: t('pages.settings.payment.col.branch'), dataIndex: 'branch', ellipsis: true, search: false },
     {
-      title: '二维码', dataIndex: 'qr_code_url', width: 70, search: false,
+      title: t('pages.settings.payment.col.qr'), dataIndex: 'qr_code_url', width: 70, search: false,
       render: (_, record) => record.qr_code_url
         ? <img src={record.qr_code_url} alt="QR" style={{ width: 40, height: 40, objectFit: 'contain' }} />
         : '-',
     },
     {
-      title: '状态', dataIndex: 'status', width: 80,
+      title: t('pages.settings.common.status'), dataIndex: 'status', width: 80,
       render: (_, record) => (
         <Tag color={record.status === 'active' ? 'green' : 'red'}>
-          {record.status === 'active' ? '启用' : '停用'}
+          {record.status === 'active' ? t('pages.settings.common.active') : t('pages.settings.common.inactive')}
         </Tag>
       ),
-      valueEnum: { active: { text: '启用', status: 'Success' }, inactive: { text: '停用', status: 'Error' } },
+      valueEnum: {
+        active: { text: t('pages.settings.common.active'), status: 'Success' },
+        inactive: { text: t('pages.settings.common.inactive'), status: 'Error' },
+      },
     },
-    { title: '备注', dataIndex: 'notes', ellipsis: true, search: false },
+    { title: t('pages.settings.common.notes'), dataIndex: 'notes', ellipsis: true, search: false },
     {
-      title: '操作', valueType: 'option', width: 120,
+      title: intl.formatMessage({ id: 'common.actions' }), valueType: 'option', width: 120,
       render: (_, record) => [
-        <a key="edit" onClick={() => { setCurrentRow(record); setQrUrl(record.qr_code_url || ''); setModalOpen(true); }}>编辑</a>,
-        <Popconfirm key="del" title="确认删除该账户?" onConfirm={async () => {
+        <a key="edit" onClick={() => { setCurrentRow(record); setQrUrl(record.qr_code_url || ''); setModalOpen(true); }}>{t('pages.settings.common.edit')}</a>,
+        <Popconfirm key="del" title={t('pages.settings.payment.confirmDelete')} onConfirm={async () => {
           await deletePaymentAccount(record.id);
-          message.success('已删除');
+          message.success(t('pages.settings.common.deleted'));
           actionRef.current?.reload();
         }}>
-          <a style={{ color: 'red' }}>删除</a>
+          <a style={{ color: 'red' }}>{t('pages.settings.common.delete')}</a>
         </Popconfirm>,
       ],
     },
@@ -100,13 +106,13 @@ const PaymentAccountTab: React.FC = () => {
         toolBarRender={() => [
           <Button key="add" type="primary" icon={<PlusOutlined />}
             onClick={() => { setCurrentRow(undefined); setModalOpen(true); }}>
-            新增账户
+            {t('pages.settings.payment.addAccount')}
           </Button>,
         ]}
         pagination={false}
       />
       <ModalForm
-        title={currentRow ? '编辑收款账户' : '新增收款账户'}
+        title={currentRow ? t('pages.settings.payment.editTitle') : t('pages.settings.payment.addTitle')}
         open={modalOpen}
         onOpenChange={(open) => {
           if (!open) { setCurrentRow(undefined); setQrUrl(''); }
@@ -121,34 +127,37 @@ const PaymentAccountTab: React.FC = () => {
         onFinish={async (values) => {
           const isQrType = values.type?.includes('_qr');
           if (isQrType && !qrUrl) {
-            message.error('请上传二维码图片');
+            message.error(t('pages.settings.payment.qrRequired'));
             return false;
           }
           await savePaymentAccount({ ...values, id: currentRow?.id, qr_code_url: isQrType ? qrUrl : '' });
-          message.success('保存成功');
+          message.success(t('pages.settings.common.saveSuccess'));
           setModalOpen(false);
           actionRef.current?.reload();
           return true;
         }}
       >
-        <ProFormSelect name="type" label="收款方式" rules={[{ required: true }]}
+        <ProFormSelect name="type" label={t('pages.settings.payment.col.method')} rules={[{ required: true }]}
           options={typeOptions.map((o) => ({ label: o.label, value: o.value }))} />
-        <ProFormSelect name="status" label="状态" initialValue="active"
-          options={[{ label: '启用', value: 'active' }, { label: '停用', value: 'inactive' }]} />
-        <ProFormText name="company_name" label="公司主体" rules={[{ required: true }]} />
+        <ProFormSelect name="status" label={t('pages.settings.common.status')} initialValue="active"
+          options={[
+            { label: t('pages.settings.common.active'), value: 'active' },
+            { label: t('pages.settings.common.inactive'), value: 'inactive' },
+          ]} />
+        <ProFormText name="company_name" label={t('pages.settings.payment.col.company')} rules={[{ required: true }]} />
         <ProFormDependency name={['type']}>
           {({ type }) => {
             const isQr = type?.includes('_qr');
             return (
               <>
-                {!isQr && <ProFormText name="bank_name" label="开户行" rules={[{ required: true }]} />}
-                <ProFormText name="account_name" label="账户名称" rules={[{ required: !isQr }]} />
-                {!isQr && <ProFormText name="account_number" label="账号" rules={[{ required: true }]} />}
-                {!isQr && <ProFormText name="branch" label="支行" />}
+                {!isQr && <ProFormText name="bank_name" label={t('pages.settings.payment.col.bank')} rules={[{ required: true }]} />}
+                <ProFormText name="account_name" label={t('pages.settings.payment.col.accountName')} rules={[{ required: !isQr }]} />
+                {!isQr && <ProFormText name="account_number" label={t('pages.settings.payment.col.accountNumber')} rules={[{ required: true }]} />}
+                {!isQr && <ProFormText name="branch" label={t('pages.settings.payment.col.branch')} />}
                 {isQr && (
                   <div style={{ gridColumn: 'span 2', marginBottom: 24 }}>
                     <div style={{ marginBottom: 8, fontWeight: 500 }}>
-                      <span style={{ color: '#ff4d4f', marginRight: 4 }}>*</span>二维码图片
+                      <span style={{ color: '#ff4d4f', marginRight: 4 }}>*</span>{t('pages.settings.payment.qrImageLabel')}
                     </div>
                     <Upload
                       name="file"
@@ -162,10 +171,10 @@ const PaymentAccountTab: React.FC = () => {
                           const url = info.file.response?.data?.url;
                           if (url) {
                             setQrUrl(url);
-                            message.success('二维码上传成功');
+                            message.success(t('pages.settings.payment.qrUploadSuccess'));
                           }
                         } else if (info.file.status === 'error') {
-                          message.error('上传失败');
+                          message.error(t('pages.settings.payment.uploadFailed'));
                         }
                       }}
                     >
@@ -174,7 +183,7 @@ const PaymentAccountTab: React.FC = () => {
                       ) : (
                         <div>
                           <UploadOutlined />
-                          <div style={{ marginTop: 8 }}>上传二维码</div>
+                          <div style={{ marginTop: 8 }}>{t('pages.settings.payment.uploadQr')}</div>
                         </div>
                       )}
                     </Upload>
@@ -184,55 +193,57 @@ const PaymentAccountTab: React.FC = () => {
             );
           }}
         </ProFormDependency>
-        <ProFormTextArea colProps={{ span: 24 }} name="notes" label="备注" />
+        <ProFormTextArea colProps={{ span: 24 }} name="notes" label={t('pages.settings.common.notes')} />
       </ModalForm>
     </>
   );
 };
 
 // ==================== 客户来源 ====================
-const inputTypeLabels: Record<string, string> = {
-  '': '无需额外输入',
-  none: '无需额外输入',
-  channel: '选择渠道',
-  text: '手动填写',
-};
-
 const CustomerSourceTab: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
   const actionRef = useRef<ActionType>();
   const [modalOpen, setModalOpen] = useState(false);
   const [currentRow, setCurrentRow] = useState<any>(undefined);
 
+  const inputTypeLabels: Record<string, string> = {
+    '': t('pages.settings.source.inputType.none'),
+    none: t('pages.settings.source.inputType.none'),
+    channel: t('pages.settings.source.inputType.channel'),
+    text: t('pages.settings.source.inputType.text'),
+  };
+
   const columns: ProColumns[] = [
-    { title: '来源名称', dataIndex: 'name', search: false },
-    { title: '编码', dataIndex: 'code', width: 120, search: false },
+    { title: t('pages.settings.source.col.name'), dataIndex: 'name', search: false },
+    { title: t('pages.settings.source.col.code'), dataIndex: 'code', width: 120, search: false },
     {
-      title: '附加输入', dataIndex: 'input_type', width: 120, search: false,
+      title: t('pages.settings.source.col.inputType'), dataIndex: 'input_type', width: 120, search: false,
       render: (_, record) => {
         const label = inputTypeLabels[record.input_type || ''] || record.input_type;
         const color = record.input_type === 'channel' ? 'blue' : record.input_type === 'text' ? 'orange' : 'default';
         return <Tag color={color}>{label}</Tag>;
       },
     },
-    { title: '排序', dataIndex: 'sort_order', width: 70, search: false },
+    { title: t('pages.settings.common.sortOrder'), dataIndex: 'sort_order', width: 70, search: false },
     {
-      title: '状态', dataIndex: 'status', width: 80, search: false,
+      title: t('pages.settings.common.status'), dataIndex: 'status', width: 80, search: false,
       render: (_, record) => (
         <Tag color={record.status === 'active' ? 'green' : 'red'}>
-          {record.status === 'active' ? '启用' : '停用'}
+          {record.status === 'active' ? t('pages.settings.common.active') : t('pages.settings.common.inactive')}
         </Tag>
       ),
     },
     {
-      title: '操作', valueType: 'option', width: 120,
+      title: intl.formatMessage({ id: 'common.actions' }), valueType: 'option', width: 120,
       render: (_, record) => [
-        <a key="edit" onClick={() => { setCurrentRow(record); setModalOpen(true); }}>编辑</a>,
-        <Popconfirm key="del" title="确认删除该来源?" onConfirm={async () => {
+        <a key="edit" onClick={() => { setCurrentRow(record); setModalOpen(true); }}>{t('pages.settings.common.edit')}</a>,
+        <Popconfirm key="del" title={t('pages.settings.source.confirmDelete')} onConfirm={async () => {
           await deleteCustomerSource(record.id);
-          message.success('已删除');
+          message.success(t('pages.settings.common.deleted'));
           actionRef.current?.reload();
         }}>
-          <a style={{ color: 'red' }}>删除</a>
+          <a style={{ color: 'red' }}>{t('pages.settings.common.delete')}</a>
         </Popconfirm>,
       ],
     },
@@ -252,13 +263,13 @@ const CustomerSourceTab: React.FC = () => {
         toolBarRender={() => [
           <Button key="add" type="primary" icon={<PlusOutlined />}
             onClick={() => { setCurrentRow(undefined); setModalOpen(true); }}>
-            新增来源
+            {t('pages.settings.source.addSource')}
           </Button>,
         ]}
         pagination={false}
       />
       <ModalForm
-        title={currentRow ? '编辑客户来源' : '新增客户来源'}
+        title={currentRow ? t('pages.settings.source.editTitle') : t('pages.settings.source.addTitle')}
         open={modalOpen}
         onOpenChange={(open) => { if (!open) setCurrentRow(undefined); setModalOpen(open); }}
         initialValues={currentRow ? { ...currentRow, input_type: currentRow.input_type || 'none' } : { status: 'active', sort_order: 0, input_type: 'none' }}
@@ -266,43 +277,53 @@ const CustomerSourceTab: React.FC = () => {
         grid={true}
         onFinish={async (values) => {
           await saveCustomerSource({ ...values, id: currentRow?.id });
-          message.success('保存成功');
+          message.success(t('pages.settings.common.saveSuccess'));
           setModalOpen(false);
           actionRef.current?.reload();
           return true;
         }}
       >
-        <ProFormText name="name" label="来源名称" colProps={{ span: 12 }} rules={[{ required: true, message: '请输入来源名称' }]} placeholder="如: 官网" />
-        <ProFormText name="code" label="编码" colProps={{ span: 12 }} placeholder="如: website" />
-        <ProFormSelect name="input_type" label="附加输入类型" colProps={{ span: 12 }}
+        <ProFormText name="name" label={t('pages.settings.source.col.name')} colProps={{ span: 12 }} rules={[{ required: true, message: t('pages.settings.source.nameRequired') }]} placeholder={t('pages.settings.source.namePlaceholder')} />
+        <ProFormText name="code" label={t('pages.settings.source.col.code')} colProps={{ span: 12 }} placeholder={t('pages.settings.source.codePlaceholder')} />
+        <ProFormSelect name="input_type" label={t('pages.settings.source.col.inputTypeFull')} colProps={{ span: 12 }}
           options={[
-            { label: '无需额外输入', value: 'none' },
-            { label: '选择渠道（关联渠道管理）', value: 'channel' },
-            { label: '手动填写', value: 'text' },
+            { label: t('pages.settings.source.inputType.none'), value: 'none' },
+            { label: t('pages.settings.source.inputType.channelFull'), value: 'channel' },
+            { label: t('pages.settings.source.inputType.text'), value: 'text' },
           ]}
-          extra="渠道推荐→选择渠道，其他→手动填写"
+          extra={t('pages.settings.source.inputTypeExtra')}
         />
-        <ProFormSelect name="status" label="状态" colProps={{ span: 6 }}
-          options={[{ label: '启用', value: 'active' }, { label: '停用', value: 'inactive' }]} />
-        <ProFormDigit name="sort_order" label="排序" colProps={{ span: 6 }} fieldProps={{ precision: 0 }} />
+        <ProFormSelect name="status" label={t('pages.settings.common.status')} colProps={{ span: 6 }}
+          options={[
+            { label: t('pages.settings.common.active'), value: 'active' },
+            { label: t('pages.settings.common.inactive'), value: 'inactive' },
+          ]} />
+        <ProFormDigit name="sort_order" label={t('pages.settings.common.sortOrder')} colProps={{ span: 6 }} fieldProps={{ precision: 0 }} />
       </ModalForm>
     </>
   );
 };
 
 // ==================== 账户管理 ====================
-const roleOptions = [
-  { label: '管理员', value: 'admin', color: 'red' },
-  { label: '销售经理', value: 'sales_manager', color: 'blue' },
-  { label: '销售', value: 'sales', color: 'cyan' },
-  { label: '中台负责人', value: 'dispatcher', color: 'purple' },
-  { label: '签证组', value: 'visa_team', color: 'orange' },
-  { label: '法务组', value: 'legal_team', color: 'geekblue' },
-  { label: '财税组', value: 'tax_team', color: 'green' },
-  { label: '内部财务组', value: 'finance_team', color: 'gold' },
+const roleMeta = [
+  { value: 'admin', color: 'red' },
+  { value: 'sales_manager', color: 'blue' },
+  { value: 'sales', color: 'cyan' },
+  { value: 'dispatcher', color: 'purple' },
+  { value: 'visa_team', color: 'orange' },
+  { value: 'legal_team', color: 'geekblue' },
+  { value: 'tax_team', color: 'green' },
+  { value: 'finance_team', color: 'gold' },
 ];
 
 const UserManagementTab: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
+  const roleOptions = roleMeta.map((r) => ({
+    label: t(`pages.settings.users.role.${r.value}`),
+    value: r.value,
+    color: r.color,
+  }));
   const actionRef = useRef<ActionType>();
   const [modalOpen, setModalOpen] = useState(false);
   const [currentRow, setCurrentRow] = useState<any>(undefined);
@@ -324,22 +345,22 @@ const UserManagementTab: React.FC = () => {
       if (res.success) {
         setWecomUsers(res.data || []);
         setWecomCachedAt(res.cached_at || 0);
-        if (force) message.success(`已刷新，共 ${(res.data || []).length} 人`);
+        if (force) message.success(t('pages.settings.users.wecomRefreshed', { count: (res.data || []).length }));
       } else {
-        message.warning(res.errorMessage || '获取企微用户失败');
+        message.warning(res.errorMessage || t('pages.settings.users.wecomFetchFailed'));
       }
     } catch (e: any) {
-      message.warning(e?.message || '获取企微用户失败');
+      message.warning(e?.message || t('pages.settings.users.wecomFetchFailed'));
     } finally {
       setWecomLoading(false);
     }
   };
 
   const columns: ProColumns[] = [
-    { title: '用户名', dataIndex: 'username', width: 120 },
-    { title: '姓名', dataIndex: 'name', width: 100 },
+    { title: t('pages.settings.users.col.username'), dataIndex: 'username', width: 120 },
+    { title: t('pages.settings.users.col.name'), dataIndex: 'name', width: 100 },
     {
-      title: '角色', dataIndex: 'role', width: 120,
+      title: t('pages.settings.users.col.role'), dataIndex: 'role', width: 120,
       render: (_, record) => {
         const opt = roleOptions.find((o) => o.value === record.role);
         return <Tag color={opt?.color || 'default'}>{opt?.label || record.role}</Tag>;
@@ -347,34 +368,37 @@ const UserManagementTab: React.FC = () => {
       valueEnum: Object.fromEntries(roleOptions.map((o) => [o.value, { text: o.label }])),
     },
     {
-      title: '所属分组', dataIndex: 'team_name', width: 120, search: false,
+      title: t('pages.settings.users.col.team'), dataIndex: 'team_name', width: 120, search: false,
       render: (_, record) => record.team_name
         ? <Tag icon={<TeamOutlined />} color="purple">{record.team_name}</Tag>
         : <span style={{ color: '#ccc' }}>-</span>,
     },
-    { title: '邮箱', dataIndex: 'email', ellipsis: true, search: false },
-    { title: '手机', dataIndex: 'phone', width: 130, search: false },
+    { title: t('pages.settings.users.col.email'), dataIndex: 'email', ellipsis: true, search: false },
+    { title: t('pages.settings.users.col.phone'), dataIndex: 'phone', width: 130, search: false },
     {
-      title: '状态', dataIndex: 'status', width: 80,
+      title: t('pages.settings.common.status'), dataIndex: 'status', width: 80,
       render: (_, record) => (
         <Tag color={record.status === 'active' ? 'green' : 'red'}>
-          {record.status === 'active' ? '启用' : '停用'}
+          {record.status === 'active' ? t('pages.settings.common.active') : t('pages.settings.common.inactive')}
         </Tag>
       ),
-      valueEnum: { active: { text: '启用' }, inactive: { text: '停用' } },
+      valueEnum: {
+        active: { text: t('pages.settings.common.active') },
+        inactive: { text: t('pages.settings.common.inactive') },
+      },
     },
-    { title: '创建时间', dataIndex: 'created_at', width: 170, search: false },
+    { title: t('pages.settings.users.col.createdAt'), dataIndex: 'created_at', width: 170, search: false },
     {
-      title: '操作', valueType: 'option', width: 180,
+      title: intl.formatMessage({ id: 'common.actions' }), valueType: 'option', width: 180,
       render: (_, record) => [
-        <a key="edit" onClick={() => { setCurrentRow(record); setModalOpen(true); }}>编辑</a>,
-        <a key="pwd" onClick={() => { setPwdUserId(record.id); setPwdModalOpen(true); }}>重置密码</a>,
-        <Popconfirm key="del" title="确认删除该用户?" onConfirm={async () => {
+        <a key="edit" onClick={() => { setCurrentRow(record); setModalOpen(true); }}>{t('pages.settings.common.edit')}</a>,
+        <a key="pwd" onClick={() => { setPwdUserId(record.id); setPwdModalOpen(true); }}>{t('pages.settings.users.resetPassword')}</a>,
+        <Popconfirm key="del" title={t('pages.settings.users.confirmDelete')} onConfirm={async () => {
           const res = await deleteUser(record.id);
-          if (res.success) { message.success('已删除'); actionRef.current?.reload(); }
-          else { message.error(res.errorMessage || '删除失败'); }
+          if (res.success) { message.success(t('pages.settings.common.deleted')); actionRef.current?.reload(); }
+          else { message.error(res.errorMessage || t('pages.settings.common.deleteFailed')); }
         }}>
-          <a style={{ color: 'red' }}>删除</a>
+          <a style={{ color: 'red' }}>{t('pages.settings.common.delete')}</a>
         </Popconfirm>,
       ],
     },
@@ -394,13 +418,13 @@ const UserManagementTab: React.FC = () => {
         toolBarRender={() => [
           <Button key="add" type="primary" icon={<PlusOutlined />}
             onClick={() => { setCurrentRow(undefined); setModalOpen(true); }}>
-            新增用户
+            {t('pages.settings.users.addUser')}
           </Button>,
         ]}
         pagination={false}
       />
       <ModalForm
-        title={currentRow ? '编辑用户' : '新增用户'}
+        title={currentRow ? t('pages.settings.users.editTitle') : t('pages.settings.users.addTitle')}
         open={modalOpen}
         onOpenChange={(open) => {
           if (!open) setCurrentRow(undefined);
@@ -415,94 +439,97 @@ const UserManagementTab: React.FC = () => {
         onFinish={async (values) => {
           const res = await saveUser({ ...values, id: currentRow?.id });
           if (res.success) {
-            message.success('保存成功');
+            message.success(t('pages.settings.common.saveSuccess'));
             setModalOpen(false);
             actionRef.current?.reload();
             return true;
           } else {
-            message.error(res.errorMessage || '保存失败');
+            message.error(res.errorMessage || t('pages.settings.common.saveFailed'));
             return false;
           }
         }}
       >
-        <ProFormText name="username" label="用户名" rules={[{ required: true }]} placeholder="登录用户名" />
-        <ProFormText name="name" label="姓名" rules={[{ required: true }]} placeholder="真实姓名" />
+        <ProFormText name="username" label={t('pages.settings.users.col.username')} rules={[{ required: true }]} placeholder={t('pages.settings.users.usernamePlaceholder')} />
+        <ProFormText name="name" label={t('pages.settings.users.col.name')} rules={[{ required: true }]} placeholder={t('pages.settings.users.namePlaceholder')} />
         {!currentRow && (
-          <ProFormText.Password name="password" label="密码" rules={[{ required: true, min: 6, message: '密码至少6位' }]}
-            placeholder="登录密码" />
+          <ProFormText.Password name="password" label={t('pages.settings.users.password')} rules={[{ required: true, min: 6, message: t('pages.settings.users.passwordMin') }]}
+            placeholder={t('pages.settings.users.passwordPlaceholder')} />
         )}
-        <ProFormSelect name="role" label="角色" rules={[{ required: true }]}
+        <ProFormSelect name="role" label={t('pages.settings.users.col.role')} rules={[{ required: true }]}
           options={roleOptions.map((o) => ({ label: o.label, value: o.value }))} />
-        <ProFormSelect name="team_id" label="所属分组" placeholder="选择分组（可选）"
+        <ProFormSelect name="team_id" label={t('pages.settings.users.col.team')} placeholder={t('pages.settings.users.teamPlaceholder')}
           options={[
-            { label: '无分组', value: 0 },
-            ...teams.filter((t: any) => t.status === 'active').map((t: any) => ({ label: t.name, value: t.id })),
+            { label: t('pages.settings.users.noTeam'), value: 0 },
+            ...teams.filter((tm: any) => tm.status === 'active').map((tm: any) => ({ label: tm.name, value: tm.id })),
           ]}
         />
-        <ProFormText name="email" label="邮箱" placeholder="邮箱地址" />
-        <ProFormText name="phone" label="手机" placeholder="手机号码" />
+        <ProFormText name="email" label={t('pages.settings.users.col.email')} placeholder={t('pages.settings.users.emailPlaceholder')} />
+        <ProFormText name="phone" label={t('pages.settings.users.col.phone')} placeholder={t('pages.settings.users.phonePlaceholder')} />
         <ProFormSelect
           name="wecom_userid"
-          label="企微账号"
-          placeholder={wecomLoading ? '加载中…' : '从企业微信通讯录中选择'}
-          options={wecomUsers.map((u) => ({ label: `${u.name}（${u.userid}）`, value: u.userid }))}
+          label={t('pages.settings.users.wecomAccount')}
+          placeholder={wecomLoading ? t('pages.settings.users.wecomLoading') : t('pages.settings.users.wecomPlaceholder')}
+          options={wecomUsers.map((u) => ({ label: t('pages.settings.users.wecomOptionLabel', { name: u.name, userid: u.userid }), value: u.userid }))}
           fieldProps={{
             showSearch: true,
             allowClear: true,
             loading: wecomLoading,
             optionFilterProp: 'label',
-            notFoundContent: wecomLoading ? <Spin size="small" /> : '暂无数据，请先在"站内信"里配置企业微信并启用',
+            notFoundContent: wecomLoading ? <Spin size="small" /> : t('pages.settings.users.wecomEmpty'),
             dropdownRender: (menu: any) => (
               <>
                 {menu}
                 <Divider style={{ margin: '4px 0' }} />
                 <div style={{ padding: '4px 8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    {wecomCachedAt ? `缓存于 ${new Date(wecomCachedAt * 1000).toLocaleString()}` : '尚未拉取'}
+                    {wecomCachedAt ? t('pages.settings.users.wecomCachedAt', { time: new Date(wecomCachedAt * 1000).toLocaleString() }) : t('pages.settings.users.wecomNotFetched')}
                   </Typography.Text>
                   <Button type="link" size="small" loading={wecomLoading}
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => loadWecomUsers(true)}>刷新</Button>
+                    onClick={() => loadWecomUsers(true)}>{t('pages.settings.users.wecomRefresh')}</Button>
                 </div>
               </>
             ),
           }}
-          extra="从企业微信通讯录中选择该员工；未开启企微推送时此项可留空"
+          extra={t('pages.settings.users.wecomExtra')}
         />
-        <ProFormSelect name="status" label="状态"
-          options={[{ label: '启用', value: 'active' }, { label: '停用', value: 'inactive' }]} />
-        <ProFormSelect name="lang" label="语言"
+        <ProFormSelect name="status" label={t('pages.settings.common.status')}
+          options={[
+            { label: t('pages.settings.common.active'), value: 'active' },
+            { label: t('pages.settings.common.inactive'), value: 'inactive' },
+          ]} />
+        <ProFormSelect name="lang" label={t('pages.settings.users.language')}
           options={[{ label: '中文', value: 'zh' }, { label: 'English', value: 'en' }, { label: 'Bahasa', value: 'id' }]} />
       </ModalForm>
       <ModalForm
-        title="重置密码"
+        title={t('pages.settings.users.resetPassword')}
         open={pwdModalOpen}
         onOpenChange={(open) => { if (!open) setPwdUserId(0); setPwdModalOpen(open); }}
         modalProps={{ destroyOnClose: true, width: 400 }}
         onFinish={async (values) => {
           const res = await resetUserPassword({ id: pwdUserId, password: values.password });
           if (res.success) {
-            message.success('密码已重置');
+            message.success(t('pages.settings.users.passwordReset'));
             setPwdModalOpen(false);
             return true;
           } else {
-            message.error(res.errorMessage || '重置失败');
+            message.error(res.errorMessage || t('pages.settings.users.passwordResetFailed'));
             return false;
           }
         }}
       >
-        <ProFormText.Password name="password" label="新密码" rules={[{ required: true, min: 6, message: '密码至少6位' }]} placeholder="输入新密码" />
-        <ProFormText.Password name="confirmPassword" label="确认密码"
+        <ProFormText.Password name="password" label={t('pages.settings.users.newPassword')} rules={[{ required: true, min: 6, message: t('pages.settings.users.passwordMin') }]} placeholder={t('pages.settings.users.newPasswordPlaceholder')} />
+        <ProFormText.Password name="confirmPassword" label={t('pages.settings.users.confirmPassword')}
           rules={[
-            { required: true, message: '请确认密码' },
+            { required: true, message: t('pages.settings.users.confirmPasswordRequired') },
             ({ getFieldValue }) => ({
               validator(_, value) {
                 if (!value || getFieldValue('password') === value) return Promise.resolve();
-                return Promise.reject(new Error('两次密码输入不一致'));
+                return Promise.reject(new Error(t('pages.settings.users.passwordMismatch')));
               },
             }),
           ]}
-          placeholder="再次输入新密码"
+          placeholder={t('pages.settings.users.confirmPasswordPlaceholder')}
         />
       </ModalForm>
     </>
@@ -511,6 +538,8 @@ const UserManagementTab: React.FC = () => {
 
 // ==================== 销售分组 ====================
 const SalesTeamTab: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
   const actionRef = useRef<ActionType>();
   const [modalOpen, setModalOpen] = useState(false);
   const [currentRow, setCurrentRow] = useState<any>(undefined);
@@ -528,28 +557,28 @@ const SalesTeamTab: React.FC = () => {
     .map((u: any) => ({ label: `${u.name} (${u.username})`, value: u.id }));
 
   const columns: ProColumns[] = [
-    { title: '分组名称', dataIndex: 'name', search: false, width: 150 },
+    { title: t('pages.settings.teams.col.name'), dataIndex: 'name', search: false, width: 150 },
     {
-      title: '销售经理', dataIndex: 'manager_name', width: 130, search: false,
+      title: t('pages.settings.teams.col.manager'), dataIndex: 'manager_name', width: 130, search: false,
       render: (_, record) => record.manager_name
         ? <Tag icon={<CrownOutlined />} color="blue">{record.manager_name}</Tag>
-        : <Tag color="default">未指定</Tag>,
+        : <Tag color="default">{t('pages.settings.teams.managerUnset')}</Tag>,
     },
     {
-      title: '客户群编号前缀', dataIndex: 'group_number_prefix', width: 130, search: false,
+      title: t('pages.settings.teams.col.groupPrefix'), dataIndex: 'group_number_prefix', width: 130, search: false,
       render: (_, record) => record.group_number_prefix
         ? <Tag color="volcano">{record.group_number_prefix}xxx</Tag>
-        : <span style={{ color: '#ccc' }}>未设置</span>,
+        : <span style={{ color: '#ccc' }}>{t('pages.settings.teams.prefixUnset')}</span>,
     },
     {
-      title: '组员', dataIndex: 'members', search: false,
+      title: t('pages.settings.teams.col.members'), dataIndex: 'members', search: false,
       render: (_, record) => {
         const members = record.members || [];
-        if (members.length === 0) return <span style={{ color: '#999' }}>暂无成员，请在账户管理中分配</span>;
+        if (members.length === 0) return <span style={{ color: '#999' }}>{t('pages.settings.teams.noMembers')}</span>;
         return (
           <Space size={4} wrap>
             {members.map((m: any) => (
-              <Tooltip key={m.id} title={m.role === 'sales_manager' ? '销售经理' : '销售'}>
+              <Tooltip key={m.id} title={m.role === 'sales_manager' ? t('pages.settings.teams.roleSalesManager') : t('pages.settings.teams.roleSales')}>
                 <Tag
                   icon={m.role === 'sales_manager' ? <CrownOutlined /> : <UserOutlined />}
                   color={m.role === 'sales_manager' ? 'blue' : 'cyan'}
@@ -563,28 +592,28 @@ const SalesTeamTab: React.FC = () => {
       },
     },
     {
-      title: '人数', dataIndex: 'member_count', width: 70, search: false,
-      render: (_, record) => <Tag>{record.member_count || 0}人</Tag>,
+      title: t('pages.settings.teams.col.memberCount'), dataIndex: 'member_count', width: 70, search: false,
+      render: (_, record) => <Tag>{t('pages.settings.teams.memberCountUnit', { count: record.member_count || 0 })}</Tag>,
     },
     {
-      title: '状态', dataIndex: 'status', width: 80, search: false,
+      title: t('pages.settings.common.status'), dataIndex: 'status', width: 80, search: false,
       render: (_, record) => (
         <Tag color={record.status === 'active' ? 'green' : 'red'}>
-          {record.status === 'active' ? '启用' : '停用'}
+          {record.status === 'active' ? t('pages.settings.common.active') : t('pages.settings.common.inactive')}
         </Tag>
       ),
     },
-    { title: '备注', dataIndex: 'notes', ellipsis: true, search: false },
+    { title: t('pages.settings.common.notes'), dataIndex: 'notes', ellipsis: true, search: false },
     {
-      title: '操作', valueType: 'option', width: 120,
+      title: intl.formatMessage({ id: 'common.actions' }), valueType: 'option', width: 120,
       render: (_, record) => [
-        <a key="edit" onClick={() => { setCurrentRow(record); setModalOpen(true); }}>编辑</a>,
-        <Popconfirm key="del" title="删除分组后，组内成员将变为无分组状态" onConfirm={async () => {
+        <a key="edit" onClick={() => { setCurrentRow(record); setModalOpen(true); }}>{t('pages.settings.common.edit')}</a>,
+        <Popconfirm key="del" title={t('pages.settings.teams.confirmDelete')} onConfirm={async () => {
           await deleteSalesTeam(record.id);
-          message.success('已删除');
+          message.success(t('pages.settings.common.deleted'));
           actionRef.current?.reload();
         }}>
-          <a style={{ color: 'red' }}>删除</a>
+          <a style={{ color: 'red' }}>{t('pages.settings.common.delete')}</a>
         </Popconfirm>,
       ],
     },
@@ -604,13 +633,13 @@ const SalesTeamTab: React.FC = () => {
         toolBarRender={() => [
           <Button key="add" type="primary" icon={<PlusOutlined />}
             onClick={() => { setCurrentRow(undefined); setModalOpen(true); }}>
-            新建分组
+            {t('pages.settings.teams.addTeam')}
           </Button>,
         ]}
         pagination={false}
       />
       <ModalForm
-        title={currentRow ? '编辑销售分组' : '新建销售分组'}
+        title={currentRow ? t('pages.settings.teams.editTitle') : t('pages.settings.teams.addTitle')}
         open={modalOpen}
         onOpenChange={(open) => { if (!open) setCurrentRow(undefined); setModalOpen(open); }}
         initialValues={currentRow || { status: 'active' }}
@@ -621,46 +650,60 @@ const SalesTeamTab: React.FC = () => {
         onFinish={async (values) => {
           const res = await saveSalesTeam({ ...values, id: currentRow?.id });
           if (res.success) {
-            message.success('保存成功');
+            message.success(t('pages.settings.common.saveSuccess'));
             setModalOpen(false);
             actionRef.current?.reload();
             return true;
           } else {
-            message.error(res.errorMessage || '保存失败');
+            message.error(res.errorMessage || t('pages.settings.common.saveFailed'));
             return false;
           }
         }}
       >
-        <ProFormText name="name" label="分组名称" rules={[{ required: true, message: '请输入分组名称' }]} placeholder="如：华南销售组" />
-        <ProFormSelect name="manager_id" label="销售经理" placeholder="选择销售经理"
+        <ProFormText name="name" label={t('pages.settings.teams.col.name')} rules={[{ required: true, message: t('pages.settings.teams.nameRequired') }]} placeholder={t('pages.settings.teams.namePlaceholder')} />
+        <ProFormSelect name="manager_id" label={t('pages.settings.teams.col.manager')} placeholder={t('pages.settings.teams.managerPlaceholder')}
           options={managerOptions} />
-        <ProFormText name="group_number_prefix" label="客户群编号前缀" placeholder="如：200、301、50"
-          extra="该组销售创建客户时，群编号以此开头，默认5位数，含4自动跳过"
-          rules={[{ pattern: /^\d{1,4}$/, message: '请输入1-4位数字' }]}
+        <ProFormText name="group_number_prefix" label={t('pages.settings.teams.col.groupPrefix')} placeholder={t('pages.settings.teams.prefixPlaceholder')}
+          extra={t('pages.settings.teams.prefixExtra')}
+          rules={[{ pattern: /^\d{1,4}$/, message: t('pages.settings.teams.prefixRule') }]}
         />
-        <ProFormSelect name="status" label="状态"
-          options={[{ label: '启用', value: 'active' }, { label: '停用', value: 'inactive' }]} />
-        <ProFormTextArea colProps={{ span: 24 }} name="notes" label="备注" />
+        <ProFormSelect name="status" label={t('pages.settings.common.status')}
+          options={[
+            { label: t('pages.settings.common.active'), value: 'active' },
+            { label: t('pages.settings.common.inactive'), value: 'inactive' },
+          ]} />
+        <ProFormTextArea colProps={{ span: 24 }} name="notes" label={t('pages.settings.common.notes')} />
       </ModalForm>
     </>
   );
 };
 
 // ==================== 权限配置 ====================
-const moduleList = [
-  { key: 'dashboard', label: '仪表盘', icon: <DashboardOutlined /> },
-  { key: 'customers', label: '客户管理', icon: <UserOutlined /> },
-  { key: 'opportunities', label: '商机管理', icon: <FundOutlined /> },
-  { key: 'dispatch', label: '中控管理', icon: <DeploymentUnitOutlined /> },
-  { key: 'delivery_exec', label: '交付执行', icon: <SendOutlined /> },
-  { key: 'pricing', label: '服务定价', icon: <DollarOutlined /> },
-  { key: 'channels', label: '渠道管理', icon: <TeamOutlined /> },
-  { key: 'finance', label: '财务管理', icon: <AccountBookOutlined /> },
-  { key: 'vendors', label: '供应商管理', icon: <ShopOutlined /> },
-  { key: 'settings', label: '系统设置', icon: <SettingOutlined /> },
+const moduleMeta = [
+  { key: 'dashboard', icon: <DashboardOutlined /> },
+  { key: 'customers', icon: <UserOutlined /> },
+  { key: 'opportunities', icon: <FundOutlined /> },
+  { key: 'dispatch', icon: <DeploymentUnitOutlined /> },
+  { key: 'delivery_exec', icon: <SendOutlined /> },
+  { key: 'pricing', icon: <DollarOutlined /> },
+  { key: 'channels', icon: <TeamOutlined /> },
+  { key: 'finance', icon: <AccountBookOutlined /> },
+  { key: 'vendors', icon: <ShopOutlined /> },
+  { key: 'settings', icon: <SettingOutlined /> },
 ];
 
 const RolePermissionTab: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
+  const roleOptions = roleMeta.map((r) => ({
+    label: t(`pages.settings.users.role.${r.value}`),
+    value: r.value,
+    color: r.color,
+  }));
+  const moduleList = moduleMeta.map((m) => ({
+    ...m,
+    label: t(`pages.settings.roles.module.${m.key}`),
+  }));
   const [permissions, setPermissions] = useState<Record<string, string[]>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<string | null>(null);
@@ -673,7 +716,7 @@ const RolePermissionTab: React.FC = () => {
       (res.data || []).forEach((p: any) => { map[p.role] = p.modules || []; });
       setPermissions(map);
     } catch (e) {
-      message.error('加载权限配置失败');
+      message.error(t('pages.settings.roles.loadFailed'));
     }
     setLoading(false);
   };
@@ -691,9 +734,9 @@ const RolePermissionTab: React.FC = () => {
     setSaving(role);
     try {
       await saveRolePermissions({ role, modules: updated });
-      message.success(`${roleOptions.find((r) => r.value === role)?.label || role} 权限已更新`);
+      message.success(t('pages.settings.roles.updated', { role: roleOptions.find((r) => r.value === role)?.label || role }));
     } catch (e) {
-      message.error('保存失败');
+      message.error(t('pages.settings.common.saveFailed'));
       loadPermissions(); // rollback
     }
     setSaving(null);
@@ -701,7 +744,7 @@ const RolePermissionTab: React.FC = () => {
 
   const columns = [
     {
-      title: '角色',
+      title: t('pages.settings.roles.col.role'),
       dataIndex: 'role',
       width: 140,
       fixed: 'left' as const,
@@ -746,7 +789,7 @@ const RolePermissionTab: React.FC = () => {
     <div>
       <div style={{ marginBottom: 16, padding: '12px 16px', background: '#f6f8fa', borderRadius: 8, border: '1px solid #e8e8e8' }}>
         <SafetyOutlined style={{ marginRight: 8, color: '#1890ff' }} />
-        <span style={{ color: '#666' }}>配置每个角色可以访问哪些模块。管理员始终拥有全部权限，不可修改。修改后即时生效，用户需刷新页面。</span>
+        <span style={{ color: '#666' }}>{t('pages.settings.roles.intro')}</span>
       </div>
       <AntTable
         dataSource={dataSource}
@@ -762,19 +805,20 @@ const RolePermissionTab: React.FC = () => {
 };
 
 // ==================== 销售配置 ====================
-const recycleDaysOptions = [
-  { label: '1 天', value: '1' },
-  { label: '3 天', value: '3' },
-  { label: '5 天', value: '5' },
-  { label: '1 周', value: '7' },
-  { label: '2 周', value: '14' },
-  { label: '3 周', value: '21' },
-  { label: '1 个月', value: '30' },
-  { label: '2 个月', value: '60' },
-  { label: '3 个月', value: '90' },
-];
-
 const SalesConfigTab: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
+  const recycleDaysOptions = [
+    { label: t('pages.settings.salesConfig.days.1'), value: '1' },
+    { label: t('pages.settings.salesConfig.days.3'), value: '3' },
+    { label: t('pages.settings.salesConfig.days.5'), value: '5' },
+    { label: t('pages.settings.salesConfig.days.7'), value: '7' },
+    { label: t('pages.settings.salesConfig.days.14'), value: '14' },
+    { label: t('pages.settings.salesConfig.days.21'), value: '21' },
+    { label: t('pages.settings.salesConfig.days.30'), value: '30' },
+    { label: t('pages.settings.salesConfig.days.60'), value: '60' },
+    { label: t('pages.settings.salesConfig.days.90'), value: '90' },
+  ];
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [recycleEnabled, setRecycleEnabled] = useState(true);
@@ -796,7 +840,7 @@ const SalesConfigTab: React.FC = () => {
         setExecutorCommissionRate(map['executor_commission_rate_percent'] || '5');
       }
     } catch (e: any) {
-      message.error('加载配置失败: ' + (e?.message || '请确认服务器已更新'));
+      message.error(t('pages.settings.salesConfig.loadFailed', { msg: e?.message || t('pages.settings.salesConfig.serverNotUpdated') }));
     }
     setLoading(false);
   };
@@ -813,12 +857,12 @@ const SalesConfigTab: React.FC = () => {
         { setting_key: 'executor_commission_rate_percent', setting_value: String(executorCommissionRate) },
       ]);
       if (res.success) {
-        message.success('保存成功');
+        message.success(t('pages.settings.common.saveSuccess'));
       } else {
-        message.error(res.errorMessage || '保存失败');
+        message.error(res.errorMessage || t('pages.settings.common.saveFailed'));
       }
     } catch (e: any) {
-      message.error('保存失败: ' + (e?.message || '请检查服务器是否已更新'));
+      message.error(t('pages.settings.salesConfig.saveFailedWith', { msg: e?.message || t('pages.settings.salesConfig.serverCheck') }));
     }
     setSaving(false);
   };
@@ -828,34 +872,32 @@ const SalesConfigTab: React.FC = () => {
   return (
     <div style={{ maxWidth: 720 }}>
       <Card
-        title={<><ClockCircleOutlined style={{ marginRight: 8 }} />商机自动流转回公海</>}
+        title={<><ClockCircleOutlined style={{ marginRight: 8 }} />{t('pages.settings.salesConfig.recycleTitle')}</>}
         size="small"
         style={{ marginBottom: 16 }}
       >
         <div style={{ padding: '8px 0', marginBottom: 16, color: '#666', fontSize: 13, lineHeight: 1.8 }}>
           <Text type="secondary">
-            当销售认领或创建商机后，如果在设定时间内没有新增跟进记录，系统会自动将该商机退回公海。
-            一旦商机状态变更为"交付中"、"待收尾款"或"已完结"，则不再触发自动流转。
-            若商机从未登记过跟进记录，则按状态变更时间（status_changed_at）作为起算点。
+            {t('pages.settings.salesConfig.recycleIntro')}
           </Text>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', marginBottom: 20, gap: 12 }}>
-          <Text strong>启用自动流转：</Text>
+          <Text strong>{t('pages.settings.salesConfig.enableAuto')}</Text>
           <Switch
             checked={recycleEnabled}
             onChange={setRecycleEnabled}
-            checkedChildren="开"
-            unCheckedChildren="关"
+            checkedChildren={t('pages.settings.salesConfig.switchOn')}
+            unCheckedChildren={t('pages.settings.salesConfig.switchOff')}
           />
           {!recycleEnabled && (
-            <Tag color="warning">关闭后商机将不再自动退回公海</Tag>
+            <Tag color="warning">{t('pages.settings.salesConfig.disabledWarn')}</Tag>
           )}
         </div>
 
         {recycleEnabled && (
           <div style={{ display: 'flex', alignItems: 'center', marginBottom: 20, gap: 12 }}>
-            <Text strong>自动流转时间：</Text>
+            <Text strong>{t('pages.settings.salesConfig.autoTime')}</Text>
             <Select
               value={recycleDays}
               onChange={setRecycleDays}
@@ -863,7 +905,7 @@ const SalesConfigTab: React.FC = () => {
               options={recycleDaysOptions}
             />
             <Text type="secondary" style={{ fontSize: 12 }}>
-              （商机超过此时间未新增跟进记录则自动退回公海）
+              {t('pages.settings.salesConfig.autoTimeHint')}
             </Text>
           </div>
         )}
@@ -871,23 +913,25 @@ const SalesConfigTab: React.FC = () => {
         <Divider style={{ margin: '16px 0' }} />
 
         <Button type="primary" onClick={handleSave} loading={saving}>
-          保存配置
+          {t('pages.settings.common.saveConfig')}
         </Button>
       </Card>
 
       <Card
-        title={<><DollarOutlined style={{ marginRight: 8 }} />销售提成系数</>}
+        title={<><DollarOutlined style={{ marginRight: 8 }} />{t('pages.settings.salesConfig.commissionTitle')}</>}
         size="small"
         style={{ marginBottom: 16 }}
       >
         <div style={{ padding: '8px 0', marginBottom: 16, color: '#666', fontSize: 13, lineHeight: 1.8 }}>
           <Text type="secondary">
-            商机结清（所有收款已确认 + 所有交付任务完成 + 所有供应商成本已结算）时，
-            系统会自动按 <Text strong>毛利 × 系数</Text> 锁定该商机的提成。毛利 = 实际收款 - 供应商成本 - 渠道分成。
+            {intl.formatMessage(
+              { id: 'pages.settings.salesConfig.commissionIntro' },
+              { formula: <Text strong>{t('pages.settings.salesConfig.commissionFormula')}</Text> }
+            )}
           </Text>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-          <Text strong style={{ width: 130, display: 'inline-block' }}>销售提成系数：</Text>
+          <Text strong style={{ width: 130, display: 'inline-block' }}>{t('pages.settings.salesConfig.salesRateLabel')}</Text>
           <InputNumber
             min={0}
             max={100}
@@ -898,11 +942,11 @@ const SalesConfigTab: React.FC = () => {
             style={{ width: 160 }}
           />
           <Text type="secondary" style={{ fontSize: 12 }}>
-            商机毛利 × 该系数 = 销售本人提成
+            {t('pages.settings.salesConfig.salesRateHint')}
           </Text>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Text strong style={{ width: 130, display: 'inline-block' }}>执行提成系数：</Text>
+          <Text strong style={{ width: 130, display: 'inline-block' }}>{t('pages.settings.salesConfig.executorRateLabel')}</Text>
           <InputNumber
             min={0}
             max={100}
@@ -913,15 +957,15 @@ const SalesConfigTab: React.FC = () => {
             style={{ width: 160 }}
           />
           <Text type="secondary" style={{ fontSize: 12 }}>
-            商机毛利 × 该系数 → 均分给商机内所有任务的执行人
+            {t('pages.settings.salesConfig.executorRateHint')}
           </Text>
         </div>
         <div style={{ marginTop: 8, color: '#888', fontSize: 12 }}>
-          变更仅影响新锁定的商机，已锁定快照不受影响。
+          {t('pages.settings.salesConfig.lockNote')}
         </div>
         <Divider style={{ margin: '16px 0' }} />
         <Button type="primary" onClick={handleSave} loading={saving}>
-          保存配置
+          {t('pages.settings.common.saveConfig')}
         </Button>
       </Card>
     </div>
@@ -930,18 +974,12 @@ const SalesConfigTab: React.FC = () => {
 
 // ==================== 系统日志 ====================
 
-const actionLabelMap: Record<string, { label: string; color: string }> = {
-  '新建客户': { label: '新建客户', color: 'green' },
-  '编辑客户': { label: '编辑客户', color: 'blue' },
-  '删除客户': { label: '删除客户', color: 'red' },
-  '新建线索': { label: '新建线索', color: 'green' },
-  '编辑线索': { label: '编辑线索', color: 'blue' },
-  '删除线索': { label: '删除线索', color: 'red' },
-  '新建商机': { label: '新建商机', color: 'green' },
-  '编辑商机': { label: '编辑商机', color: 'blue' },
-  '新建用户': { label: '新建用户', color: 'green' },
-  '编辑用户': { label: '编辑用户', color: 'blue' },
-  '删除用户': { label: '删除用户', color: 'red' },
+// 日志操作类型颜色 —— DB 值保留原汁原味（中文动词），仅颜色映射
+const actionColorMap: Record<string, string> = {
+  '新建客户': 'green', '编辑客户': 'blue', '删除客户': 'red',
+  '新建线索': 'green', '编辑线索': 'blue', '删除线索': 'red',
+  '新建商机': 'green', '编辑商机': 'blue',
+  '新建用户': 'green', '编辑用户': 'blue', '删除用户': 'red',
 };
 
 function getActionColor(action: string): string {
@@ -955,41 +993,34 @@ function getActionColor(action: string): string {
   return 'default';
 }
 
-const targetTypeMap: Record<string, string> = {
-  customer: '客户',
-  lead: '线索',
-  opportunity: '商机',
-  user: '用户',
-  team: '销售分组',
-  role_permission: '角色权限',
-  system_settings: '系统设置',
-  followup: '跟进',
-  source: '客户来源',
-  channel: '渠道',
-  delivery_task: '交付任务',
-  payment_account: '收款账户',
-  contract: '合同',
-  product: '产品',
-  category: '分类',
-  system: '系统',
-};
+// 对象类型 DB 值 —— 英文 key，用 intl 翻译成当前语言
+const TARGET_TYPE_KEYS = [
+  'customer', 'lead', 'opportunity', 'user', 'team', 'role_permission',
+  'system_settings', 'followup', 'source', 'channel', 'delivery_task',
+  'payment_account', 'contract', 'product', 'category', 'system',
+];
 
 const LoginLogsSubTab: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
   const actionRef = useRef<ActionType>();
   const columns: ProColumns[] = [
     { title: 'ID', dataIndex: 'id', width: 60, search: false },
-    { title: '用户名', dataIndex: 'username', width: 120 },
+    { title: t('pages.settings.logs.col.username'), dataIndex: 'username', width: 120 },
     {
-      title: '状态', dataIndex: 'status', width: 90,
+      title: t('pages.settings.logs.col.status'), dataIndex: 'status', width: 90,
       render: (_, record: any) => record.status === 'success'
-        ? <Tag icon={<CheckCircleOutlined />} color="success">成功</Tag>
-        : <Tag icon={<CloseCircleOutlined />} color="error">失败</Tag>,
-      valueEnum: { success: { text: '成功' }, fail: { text: '失败' } },
+        ? <Tag icon={<CheckCircleOutlined />} color="success">{t('pages.settings.logs.statusSuccess')}</Tag>
+        : <Tag icon={<CloseCircleOutlined />} color="error">{t('pages.settings.logs.statusFail')}</Tag>,
+      valueEnum: {
+        success: { text: t('pages.settings.logs.statusSuccess') },
+        fail: { text: t('pages.settings.logs.statusFail') },
+      },
     },
-    { title: 'IP地址', dataIndex: 'ip', width: 140 },
-    { title: '详情', dataIndex: 'detail', ellipsis: true, search: false },
+    { title: t('pages.settings.logs.col.ip'), dataIndex: 'ip', width: 140 },
+    { title: t('pages.settings.logs.col.detail'), dataIndex: 'detail', ellipsis: true, search: false },
     {
-      title: '浏览器', dataIndex: 'user_agent', ellipsis: true, search: false, width: 200,
+      title: t('pages.settings.logs.col.browser'), dataIndex: 'user_agent', ellipsis: true, search: false, width: 200,
       render: (_, record: any) => {
         const ua = record.user_agent || '';
         // Extract browser name simply
@@ -1000,9 +1031,9 @@ const LoginLogsSubTab: React.FC = () => {
         return ua.substring(0, 50);
       },
     },
-    { title: '时间', dataIndex: 'created_at', width: 170, valueType: 'dateTime', search: false },
+    { title: t('pages.settings.logs.col.time'), dataIndex: 'created_at', width: 170, valueType: 'dateTime', search: false },
     {
-      title: '日期范围', dataIndex: 'dateRange', valueType: 'dateRange', hideInTable: true,
+      title: t('pages.settings.logs.col.dateRange'), dataIndex: 'dateRange', valueType: 'dateRange', hideInTable: true,
       search: { transform: (value: any) => ({ startDate: value[0], endDate: value[1] }) },
     },
   ];
@@ -1023,30 +1054,47 @@ const LoginLogsSubTab: React.FC = () => {
 };
 
 const OperationLogsSubTab: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
+
+  // 将 DB 中的中文动作翻译为当前语言标签，找不到的就直接展示原始 DB 值
+  const translateAction = (action: string): string => {
+    if (!action) return '';
+    const id = `pages.settings.logs.action.${action}`;
+    const msg = intl.formatMessage({ id, defaultMessage: action });
+    return msg;
+  };
+  const translateTarget = (target: string): string => {
+    if (!target) return '-';
+    if (TARGET_TYPE_KEYS.includes(target)) {
+      return intl.formatMessage({ id: `pages.settings.logs.target.${target}`, defaultMessage: target });
+    }
+    return target;
+  };
+
   const actionRef = useRef<ActionType>();
   const columns: ProColumns[] = [
     { title: 'ID', dataIndex: 'id', width: 60, search: false },
-    { title: '操作人', dataIndex: 'username', width: 100 },
+    { title: t('pages.settings.logs.col.operator'), dataIndex: 'username', width: 100 },
     {
-      title: '操作', dataIndex: 'action', width: 120,
+      title: t('pages.settings.logs.col.action'), dataIndex: 'action', width: 120,
       // 注意：URL 里已有 action=getOperationLogs，搜索字段改 key 避免撞名
       search: { transform: (value: any) => ({ action_like: value }) },
       render: (_, record: any) => {
-        const info = actionLabelMap[record.action];
-        if (info) return <Tag color={info.color}>{info.label}</Tag>;
-        return <Tag color={getActionColor(record.action)}>{record.action}</Tag>;
+        const color = actionColorMap[record.action] || getActionColor(record.action);
+        return <Tag color={color}>{translateAction(record.action)}</Tag>;
       },
     },
     {
-      title: '对象类型', dataIndex: 'target_type', width: 90, search: false,
-      render: (_, record: any) => targetTypeMap[record.target_type] || record.target_type || '-',
+      title: t('pages.settings.logs.col.targetType'), dataIndex: 'target_type', width: 90, search: false,
+      render: (_, record: any) => translateTarget(record.target_type),
     },
-    { title: '对象ID', dataIndex: 'target_id', width: 70, search: false },
-    { title: '详情', dataIndex: 'detail', ellipsis: true, search: false },
-    { title: 'IP地址', dataIndex: 'ip', width: 140, search: false },
-    { title: '时间', dataIndex: 'created_at', width: 170, valueType: 'dateTime', search: false },
+    { title: t('pages.settings.logs.col.targetId'), dataIndex: 'target_id', width: 70, search: false },
+    { title: t('pages.settings.logs.col.detail'), dataIndex: 'detail', ellipsis: true, search: false },
+    { title: t('pages.settings.logs.col.ip'), dataIndex: 'ip', width: 140, search: false },
+    { title: t('pages.settings.logs.col.time'), dataIndex: 'created_at', width: 170, valueType: 'dateTime', search: false },
     {
-      title: '日期范围', dataIndex: 'dateRange', valueType: 'dateRange', hideInTable: true,
+      title: t('pages.settings.logs.col.dateRange'), dataIndex: 'dateRange', valueType: 'dateRange', hideInTable: true,
       search: { transform: (value: any) => ({ startDate: value[0], endDate: value[1] }) },
     },
   ];
@@ -1067,6 +1115,8 @@ const OperationLogsSubTab: React.FC = () => {
 };
 
 const SystemLogsTab: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string) => intl.formatMessage({ id });
   return (
     <Tabs
       defaultActiveKey="login"
@@ -1075,12 +1125,12 @@ const SystemLogsTab: React.FC = () => {
       items={[
         {
           key: 'login',
-          label: <span><LoginOutlined style={{ marginRight: 4 }} />登录日志</span>,
+          label: <span><LoginOutlined style={{ marginRight: 4 }} />{t('pages.settings.logs.login')}</span>,
           children: <LoginLogsSubTab />,
         },
         {
           key: 'operation',
-          label: <span><FileTextOutlined style={{ marginRight: 4 }} />操作日志</span>,
+          label: <span><FileTextOutlined style={{ marginRight: 4 }} />{t('pages.settings.logs.operation')}</span>,
           children: <OperationLogsSubTab />,
         },
       ]}
@@ -1090,6 +1140,8 @@ const SystemLogsTab: React.FC = () => {
 
 // ==================== 站内信设置 ====================
 const NotificationConfigTab: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -1111,7 +1163,7 @@ const NotificationConfigTab: React.FC = () => {
         setSecret(map['wecom_secret'] || '');
       }
     } catch (e: any) {
-      message.error('加载配置失败: ' + (e?.message || ''));
+      message.error(t('pages.settings.notification.loadFailedWith', { msg: e?.message || '' }));
     }
     setLoading(false);
   };
@@ -1128,10 +1180,10 @@ const NotificationConfigTab: React.FC = () => {
         // 修改凭证后清掉 access_token 缓存
         { setting_key: 'wecom_access_token_expire', setting_value: '0' },
       ]);
-      if (res.success) message.success('已保存');
-      else message.error(res.errorMessage || '保存失败');
+      if (res.success) message.success(t('pages.settings.notification.saved'));
+      else message.error(res.errorMessage || t('pages.settings.common.saveFailed'));
     } catch (e: any) {
-      message.error('保存失败: ' + (e?.message || ''));
+      message.error(t('pages.settings.notification.saveFailedWith', { msg: e?.message || '' }));
     }
     setSaving(false);
   };
@@ -1140,10 +1192,10 @@ const NotificationConfigTab: React.FC = () => {
     setTesting(true);
     try {
       const res: any = await testWecomSend();
-      if (res.success) message.success(res.message || '已发送');
-      else message.error(res.errorMessage || '测试失败');
+      if (res.success) message.success(res.message || t('pages.settings.notification.sent'));
+      else message.error(res.errorMessage || t('pages.settings.notification.testFailed'));
     } catch (e: any) {
-      message.error('测试失败: ' + (e?.message || ''));
+      message.error(t('pages.settings.notification.testFailedWith', { msg: e?.message || '' }));
     }
     setTesting(false);
   };
@@ -1153,44 +1205,45 @@ const NotificationConfigTab: React.FC = () => {
   return (
     <div style={{ maxWidth: 760 }}>
       <Card
-        title={<><BellOutlined style={{ marginRight: 8 }} />站内信</>}
+        title={<><BellOutlined style={{ marginRight: 8 }} />{t('pages.settings.notification.cardTitle')}</>}
         size="small"
         style={{ marginBottom: 16 }}
       >
         <Text type="secondary" style={{ lineHeight: 1.8 }}>
-          系统会在关键事件发生时给相关人员发送站内信，显示在顶部铃铛图标里。已接入的触发点：
+          {t('pages.settings.notification.cardIntro')}
           <ul style={{ paddingLeft: 20, margin: '8px 0' }}>
-            <li>交付组完成某个服务的交付任务 → 通知对应商机的销售负责人</li>
+            <li>{t('pages.settings.notification.trigger1')}</li>
           </ul>
-          更多触发点将陆续接入（如商机认领、付款到账等）。
+          {t('pages.settings.notification.moreComing')}
         </Text>
       </Card>
 
       <Card
-        title={<><WechatOutlined style={{ marginRight: 8, color: '#07c160' }} />企业微信推送（可选）</>}
+        title={<><WechatOutlined style={{ marginRight: 8, color: '#07c160' }} />{t('pages.settings.notification.wecomTitle')}</>}
         size="small"
       >
         <Text type="secondary" style={{ display: 'block', marginBottom: 16, lineHeight: 1.8 }}>
-          开启后，每条站内信会同时推送到对应用户的企业微信。需要在企微管理后台创建一个「自建应用」，
-          然后把下面三项凭证填入；同时在「账户管理」里给每个用户填写对应的企微 UserID。
+          {t('pages.settings.notification.wecomIntro1')}
           <br />
-          凭证获取路径：企业微信管理后台 → 应用管理 → 自建 → 选择应用 → 查看 <Text code>AgentId</Text> 和 <Text code>Secret</Text>；
-          企业 ID 在「我的企业 → 企业信息」页。
+          {intl.formatMessage(
+            { id: 'pages.settings.notification.wecomIntro2' },
+            { agentId: <Text code>AgentId</Text>, secret: <Text code>Secret</Text> }
+          )}
         </Text>
 
         <div style={{ display: 'flex', alignItems: 'center', marginBottom: 20, gap: 12 }}>
-          <Text strong>启用企业微信推送：</Text>
+          <Text strong>{t('pages.settings.notification.enableWecom')}</Text>
           <Switch
             checked={enabled}
             onChange={setEnabled}
-            checkedChildren="开"
-            unCheckedChildren="关"
+            checkedChildren={t('pages.settings.salesConfig.switchOn')}
+            unCheckedChildren={t('pages.settings.salesConfig.switchOff')}
           />
-          {!enabled && <Tag>关闭后仅显示站内信</Tag>}
+          {!enabled && <Tag>{t('pages.settings.notification.disabledHint')}</Tag>}
         </div>
 
         <div style={{ marginBottom: 12 }}>
-          <Text strong style={{ display: 'block', marginBottom: 4 }}>企业 ID (CorpID)</Text>
+          <Text strong style={{ display: 'block', marginBottom: 4 }}>{t('pages.settings.notification.corpidLabel')}</Text>
           <Input
             value={corpid}
             onChange={(e) => setCorpid(e.target.value)}
@@ -1199,7 +1252,7 @@ const NotificationConfigTab: React.FC = () => {
         </div>
 
         <div style={{ marginBottom: 12 }}>
-          <Text strong style={{ display: 'block', marginBottom: 4 }}>应用 AgentId</Text>
+          <Text strong style={{ display: 'block', marginBottom: 4 }}>{t('pages.settings.notification.agentidLabel')}</Text>
           <Input
             value={agentid}
             onChange={(e) => setAgentid(e.target.value)}
@@ -1208,11 +1261,11 @@ const NotificationConfigTab: React.FC = () => {
         </div>
 
         <div style={{ marginBottom: 20 }}>
-          <Text strong style={{ display: 'block', marginBottom: 4 }}>应用 Secret</Text>
+          <Text strong style={{ display: 'block', marginBottom: 4 }}>{t('pages.settings.notification.secretLabel')}</Text>
           <Input.Password
             value={secret}
             onChange={(e) => setSecret(e.target.value)}
-            placeholder="自建应用 Secret"
+            placeholder={t('pages.settings.notification.secretPlaceholder')}
             autoComplete="new-password"
           />
         </div>
@@ -1221,7 +1274,7 @@ const NotificationConfigTab: React.FC = () => {
 
         <Space>
           <Button type="primary" onClick={handleSave} loading={saving}>
-            保存配置
+            {t('pages.settings.common.saveConfig')}
           </Button>
           <Button
             icon={<ExperimentOutlined />}
@@ -1229,10 +1282,10 @@ const NotificationConfigTab: React.FC = () => {
             loading={testing}
             disabled={!enabled}
           >
-            发送测试消息给我
+            {t('pages.settings.notification.testBtn')}
           </Button>
           <Text type="secondary" style={{ fontSize: 12 }}>
-            测试会用你当前账号的企微 UserID 发送
+            {t('pages.settings.notification.testHint')}
           </Text>
         </Space>
       </Card>
@@ -1242,19 +1295,21 @@ const NotificationConfigTab: React.FC = () => {
 
 // ==================== 主页面 ====================
 const Settings: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string) => intl.formatMessage({ id });
   return (
     <Card bordered={false}>
       <Tabs
         defaultActiveKey="users"
         items={[
-          { key: 'users', label: '账户管理', children: <UserManagementTab /> },
-          { key: 'teams', label: '销售分组', children: <SalesTeamTab /> },
-          { key: 'salesConfig', label: '销售配置', children: <SalesConfigTab /> },
-          { key: 'notifications', label: '站内信', children: <NotificationConfigTab /> },
-          { key: 'permissions', label: '权限配置', children: <RolePermissionTab /> },
-          { key: 'payment', label: '收款账户', children: <PaymentAccountTab /> },
-          { key: 'source', label: '客户来源', children: <CustomerSourceTab /> },
-          { key: 'logs', label: '系统日志', children: <SystemLogsTab /> },
+          { key: 'users', label: t('pages.settings.tab.users'), children: <UserManagementTab /> },
+          { key: 'teams', label: t('pages.settings.tab.teams'), children: <SalesTeamTab /> },
+          { key: 'salesConfig', label: t('pages.settings.tab.salesConfig'), children: <SalesConfigTab /> },
+          { key: 'notifications', label: t('pages.settings.tab.notifications'), children: <NotificationConfigTab /> },
+          { key: 'permissions', label: t('pages.settings.tab.permissions'), children: <RolePermissionTab /> },
+          { key: 'payment', label: t('pages.settings.tab.payment'), children: <PaymentAccountTab /> },
+          { key: 'source', label: t('pages.settings.tab.source'), children: <CustomerSourceTab /> },
+          { key: 'logs', label: t('pages.settings.tab.logs'), children: <SystemLogsTab /> },
         ]}
       />
     </Card>
