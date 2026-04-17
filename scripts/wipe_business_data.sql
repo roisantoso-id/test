@@ -38,6 +38,7 @@ DELETE FROM opportunities;
 
 -- ---- 财务侧 ----
 DELETE FROM finance;
+DELETE FROM invoices;
 DELETE FROM executor_commissions;
 DELETE FROM vendor_settlements;
 
@@ -58,6 +59,7 @@ DELETE FROM sqlite_sequence WHERE name IN (
   'delivery_tasks',
   'task_costs',
   'finance',
+  'invoices',
   'executor_commissions',
   'vendor_settlements',
   'notifications'
@@ -76,6 +78,7 @@ UNION ALL SELECT '回款', COUNT(*) FROM opportunity_payments
 UNION ALL SELECT '交付任务', COUNT(*) FROM delivery_tasks
 UNION ALL SELECT '任务成本', COUNT(*) FROM task_costs
 UNION ALL SELECT '财务', COUNT(*) FROM finance
+UNION ALL SELECT '发票', COUNT(*) FROM invoices
 UNION ALL SELECT '执行人提成', COUNT(*) FROM executor_commissions
 UNION ALL SELECT '供应商结算', COUNT(*) FROM vendor_settlements
 UNION ALL SELECT '通知', COUNT(*) FROM notifications;
