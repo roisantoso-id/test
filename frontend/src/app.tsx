@@ -11,6 +11,7 @@ import {
 } from '@ant-design/icons';
 import { API_BASE_URL } from '@/services/config';
 import { changeOwnPassword } from '@/services/api';
+import { firstAccessiblePath } from '@/utils/firstAccessiblePath';
 import NotificationBell from '@/components/NotificationBell';
 import React, { useState } from 'react';
 
@@ -266,6 +267,17 @@ export const layout: RunTimeLayoutConfig = ({ initialState, setInitialState }) =
       const { location } = history;
       if (!initialState?.currentUser && location.pathname !== '/user/login' && !location.pathname.startsWith('/customer-portal')) {
         history.push('/user/login');
+        return;
+      }
+      // 已登录但落地在 /dashboard 却没有看板权限 → 自动转到第一个有权限的页面
+      const u: any = initialState?.currentUser;
+      if (u && location.pathname === '/dashboard') {
+        const isAdmin = u.role === 'admin';
+        const mods: string[] = u.modules || [];
+        if (!isAdmin && !mods.includes('dashboard')) {
+          const target = firstAccessiblePath(u);
+          if (target && target !== '/dashboard') history.replace(target);
+        }
       }
     },
   };

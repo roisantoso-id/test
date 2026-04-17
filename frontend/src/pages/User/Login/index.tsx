@@ -1,4 +1,5 @@
-import { login } from '@/services/api';
+import { login, getCurrentUser } from '@/services/api';
+import { firstAccessiblePath } from '@/utils/firstAccessiblePath';
 import { LockOutlined, UserOutlined } from '@ant-design/icons';
 import { LoginForm, ProFormText } from '@ant-design/pro-components';
 import { useModel, useIntl, history } from '@umijs/max';
@@ -145,8 +146,19 @@ const Login: React.FC = () => {
         localStorage.setItem('token', res.token);
         message.success(intl.formatMessage({ id: 'pages.login.success' }));
         const urlParams = new URL(window.location.href).searchParams;
-        const redirect = urlParams.get('redirect') || '/dashboard';
-        window.location.href = redirect;
+        const redirectParam = urlParams.get('redirect');
+        let target = redirectParam || '';
+        if (!target) {
+          // 根据用户权限选第一个能进的页面，而不是写死 /dashboard
+          try {
+            const uRes: any = await getCurrentUser();
+            const u = uRes?.data || uRes;
+            target = firstAccessiblePath(u);
+          } catch {
+            target = '/dashboard';
+          }
+        }
+        window.location.href = target;
         return;
       }
       message.error(res.message || intl.formatMessage({ id: 'pages.login.failure' }));
