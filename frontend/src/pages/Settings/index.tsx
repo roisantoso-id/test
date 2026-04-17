@@ -1479,14 +1479,14 @@ const Settings: React.FC = () => {
       <Tabs
         defaultActiveKey="users"
         items={[
-          { key: 'users', label: t('pages.settings.tab.users'), children: <UserManagementTab /> },
-          { key: 'teams', label: t('pages.settings.tab.teams'), children: <SalesTeamTab /> },
-          { key: 'salesConfig', label: t('pages.settings.tab.salesConfig'), children: <SalesConfigTab /> },
-          { key: 'notifications', label: t('pages.settings.tab.notifications'), children: <NotificationConfigTab /> },
-          { key: 'permissions', label: t('pages.settings.tab.permissions'), children: <RolePermissionTab /> },
-          { key: 'payment', label: t('pages.settings.tab.payment'), children: <PaymentAccountTab /> },
-          { key: 'source', label: t('pages.settings.tab.source'), children: <CustomerSourceTab /> },
-          { key: 'logs', label: t('pages.settings.tab.logs'), children: <SystemLogsTab /> },
+          { key: 'users', label: <span><UserOutlined /> {t('pages.settings.tab.users')}</span>, children: <UserManagementTab /> },
+          { key: 'teams', label: <span><TeamOutlined /> {t('pages.settings.tab.teams')}</span>, children: <SalesTeamTab /> },
+          { key: 'salesConfig', label: <span><DollarOutlined /> {t('pages.settings.tab.salesConfig')}</span>, children: <SalesConfigTab /> },
+          { key: 'notifications', label: <span><BellOutlined /> {t('pages.settings.tab.notifications')}</span>, children: <NotificationConfigTab /> },
+          { key: 'permissions', label: <span><SafetyOutlined /> {t('pages.settings.tab.permissions')}</span>, children: <RolePermissionTab /> },
+          { key: 'payment', label: <span><AccountBookOutlined /> {t('pages.settings.tab.payment')}</span>, children: <PaymentAccountTab /> },
+          { key: 'source', label: <span><ShopOutlined /> {t('pages.settings.tab.source')}</span>, children: <CustomerSourceTab /> },
+          { key: 'logs', label: <span><FileTextOutlined /> {t('pages.settings.tab.logs')}</span>, children: <SystemLogsTab /> },
         ]}
       />
     </Card>
