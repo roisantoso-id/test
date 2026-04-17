@@ -21,6 +21,11 @@ import {
   Empty,
   Space,
 } from 'antd';
+import {
+  ClockCircleOutlined,
+  CheckCircleOutlined,
+  AppstoreOutlined,
+} from '@ant-design/icons';
 import React, { useRef, useState } from 'react';
 
 const { Text } = Typography;
@@ -266,9 +271,9 @@ const PaymentConfirm: React.FC = () => {
           setTimeout(() => actionRef.current?.reload(), 0);
         }}
         items={[
-          { key: 'pending', label: t('pages.paymentConfirm.tab.pending') },
-          { key: 'confirmed', label: t('pages.paymentConfirm.tab.confirmed') },
-          { key: 'all', label: t('pages.paymentConfirm.tab.all') },
+          { key: 'pending', label: <span><ClockCircleOutlined /> {t('pages.paymentConfirm.tab.pending')}</span> },
+          { key: 'confirmed', label: <span><CheckCircleOutlined /> {t('pages.paymentConfirm.tab.confirmed')}</span> },
+          { key: 'all', label: <span><AppstoreOutlined /> {t('pages.paymentConfirm.tab.all')}</span> },
         ]}
       />
       <ProTable

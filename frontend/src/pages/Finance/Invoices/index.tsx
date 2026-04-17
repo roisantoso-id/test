@@ -15,7 +15,13 @@ import {
   Upload,
   message,
 } from 'antd';
-import { UploadOutlined, DeleteOutlined } from '@ant-design/icons';
+import {
+  UploadOutlined,
+  DeleteOutlined,
+  ClockCircleOutlined,
+  CheckCircleOutlined,
+  AppstoreOutlined,
+} from '@ant-design/icons';
 import React, { useEffect, useState } from 'react';
 
 const { Text } = Typography;
@@ -246,9 +252,9 @@ const Invoices: React.FC = () => {
         activeKey={tab}
         onChange={(k) => setTab(k as any)}
         items={[
-          { key: 'pending', label: '待开票' },
-          { key: 'issued', label: '已开票' },
-          { key: 'all', label: '全部' },
+          { key: 'pending', label: <span><ClockCircleOutlined /> 待开票</span> },
+          { key: 'issued', label: <span><CheckCircleOutlined /> 已开票</span> },
+          { key: 'all', label: <span><AppstoreOutlined /> 全部</span> },
         ]}
       />
       <ProTable<Row>

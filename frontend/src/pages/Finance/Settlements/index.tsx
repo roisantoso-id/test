@@ -21,6 +21,7 @@ import {
   Typography,
   message,
 } from 'antd';
+import { ClockCircleOutlined, CheckCircleOutlined } from '@ant-design/icons';
 import React, { useEffect, useState } from 'react';
 
 const { Text } = Typography;
@@ -342,8 +343,8 @@ const Settlements: React.FC = () => {
         activeKey={tab}
         onChange={(k) => setTab(k as any)}
         items={[
-          { key: 'pending', label: t('pages.settlements.tab.pending') },
-          { key: 'history', label: t('pages.settlements.tab.history') },
+          { key: 'pending', label: <span><ClockCircleOutlined /> {t('pages.settlements.tab.pending')}</span> },
+          { key: 'history', label: <span><CheckCircleOutlined /> {t('pages.settlements.tab.history')}</span> },
         ]}
       />
 

@@ -3,6 +3,12 @@ import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
 import { Tag, Tabs, Tooltip, Typography, Modal, message, Progress } from 'antd';
+import {
+  ClockCircleOutlined,
+  ExclamationCircleOutlined,
+  CheckCircleOutlined,
+  AppstoreOutlined,
+} from '@ant-design/icons';
 import React, { useRef, useState } from 'react';
 
 const { Text } = Typography;
@@ -223,10 +229,10 @@ const TailPayment: React.FC = () => {
           setTimeout(() => actionRef.current?.reload(), 0);
         }}
         items={[
-          { key: 'pending', label: t('pages.tailPayment.tab.pending') },
-          { key: 'overdue', label: t('pages.tailPayment.tab.overdue') },
-          { key: 'settled', label: t('pages.tailPayment.tab.settled') },
-          { key: 'all', label: t('pages.tailPayment.tab.all') },
+          { key: 'pending', label: <span><ClockCircleOutlined /> {t('pages.tailPayment.tab.pending')}</span> },
+          { key: 'overdue', label: <span><ExclamationCircleOutlined /> {t('pages.tailPayment.tab.overdue')}</span> },
+          { key: 'settled', label: <span><CheckCircleOutlined /> {t('pages.tailPayment.tab.settled')}</span> },
+          { key: 'all', label: <span><AppstoreOutlined /> {t('pages.tailPayment.tab.all')}</span> },
         ]}
       />
       <ProTable<TailPaymentRow>

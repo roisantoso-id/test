@@ -13,6 +13,11 @@ import {
   Typography,
   message,
 } from 'antd';
+import {
+  ClockCircleOutlined,
+  CheckCircleOutlined,
+  AppstoreOutlined,
+} from '@ant-design/icons';
 import React, { useEffect, useState } from 'react';
 
 const { Text } = Typography;
@@ -209,9 +214,9 @@ const ExecutorCommission: React.FC = () => {
         activeKey={tab}
         onChange={(k) => setTab(k as any)}
         items={[
-          { key: 'pending_release', label: t('pages.executorCommission.tab.pendingRelease') },
-          { key: 'released', label: t('pages.executorCommission.tab.released') },
-          { key: 'all', label: t('pages.executorCommission.tab.all') },
+          { key: 'pending_release', label: <span><ClockCircleOutlined /> {t('pages.executorCommission.tab.pendingRelease')}</span> },
+          { key: 'released', label: <span><CheckCircleOutlined /> {t('pages.executorCommission.tab.released')}</span> },
+          { key: 'all', label: <span><AppstoreOutlined /> {t('pages.executorCommission.tab.all')}</span> },
         ]}
       />
       <ProTable<Row>
