@@ -1646,18 +1646,6 @@ const Opportunities: React.FC = () => {
                           key={product.id}
                           title={<Space><FileTextOutlined />{item.service_name || product.name_zh}</Space>}
                           style={{ marginBottom: 16 }}
-                          extra={
-                            <Button
-                              size="small"
-                              icon={<EditOutlined />}
-                              onClick={() => setEditingProductDocs({
-                                productId: product.id,
-                                docs: requiredDocs.map((d) => `${d.name}|${d.type}`).join('\n') || '',
-                              })}
-                            >
-                              {t('pages.opportunities.docs.configureBtn')}
-                            </Button>
-                          }
                         >
                           {requiredDocs.length === 0 ? (
                             <Text type="secondary">{t('pages.opportunities.docs.notConfigured')}</Text>
