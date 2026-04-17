@@ -192,7 +192,31 @@ const Dispatch: React.FC = () => {
       },
     },
     { title: '商机', dataIndex: 'opportunity_name', ellipsis: true, width: 200 },
-    { title: '客户', dataIndex: 'customer_name', width: 140, ellipsis: true },
+    {
+      title: '客户',
+      dataIndex: 'customer_group_name',
+      width: 200,
+      ellipsis: { showTitle: true },
+      render: (_, r: any) => {
+        const group = r.customer_group_name;
+        const short = r.customer_short_name || r.customer_name;
+        if (!group && !short) return <span style={{ color: '#ccc' }}>-</span>;
+        const text = group || short;
+        return (
+          <Tooltip title={`${group || ''}${short ? ` / ${short}` : ''}`} placement="topLeft">
+            <span
+              style={{ color: '#1677ff', cursor: 'pointer' }}
+              onClick={() => {
+                navigator.clipboard.writeText(text || '');
+                message.success('已复制');
+              }}
+            >
+              {text}
+            </span>
+          </Tooltip>
+        );
+      },
+    },
     {
       title: '分类',
       dataIndex: 'product_category',

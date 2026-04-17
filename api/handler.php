@@ -5396,11 +5396,12 @@ function isCompanyRegProduct(array $prod): bool {
 }
 
 // 判定某产品是否「长期签证」（签证类别下的长期签种）
+// 按业务约定：仅 工作签 / 投资签 视为长期签证
 function isLongTermVisaProduct(array $prod): bool {
     $cat = (string)($prod['category'] ?? '');
-    if ($cat !== '签证') return false;
+    if ($cat !== '签证' && $cat !== '签证办理') return false;
     $sub = (string)($prod['subcategory'] ?? '');
-    static $longSubs = ['工作签', '投资签', '退休签', '家属签', '学生签', '社会文化签'];
+    static $longSubs = ['工作签', '投资签'];
     return in_array($sub, $longSubs, true);
 }
 
@@ -5526,10 +5527,14 @@ function handleGetDispatchTasks($pdo) {
     $sql = "SELECT dt.*, u.name as assigned_user_name,
                    p.delivery_time as product_delivery_time,
                    p.category as product_category,
-                   p.subcategory as product_subcategory
+                   p.subcategory as product_subcategory,
+                   c.group_name as customer_group_name,
+                   c.short_name as customer_short_name
             FROM delivery_tasks dt
             LEFT JOIN users u ON dt.assigned_to = u.id
             LEFT JOIN products p ON dt.product_id = p.id
+            LEFT JOIN opportunities o ON dt.opportunity_id = o.id
+            LEFT JOIN customers c ON o.customer_id = c.id
             WHERE 1=1";
     $params = [];
     if ($status) { $sql .= " AND dt.status = ?"; $params[] = $status; }
