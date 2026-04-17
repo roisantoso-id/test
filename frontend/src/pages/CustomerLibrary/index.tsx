@@ -14,9 +14,12 @@ import {
 } from '@ant-design/icons';
 
 // 服务分类 → Ant Design Pro 风格 icon + 主题色
+// 兼容新老两套分类名（老：签证办理 / 工商服务）
 const CATEGORY_META: Record<string, { icon: React.ReactNode; color: string }> = {
   '签证': { icon: <IdcardOutlined />, color: 'geekblue' },
+  '签证办理': { icon: <IdcardOutlined />, color: 'geekblue' },
   '企业服务': { icon: <BankOutlined />, color: 'blue' },
+  '工商服务': { icon: <BankOutlined />, color: 'blue' },
   '财税服务': { icon: <CalculatorOutlined />, color: 'green' },
   '资质办理': { icon: <SafetyCertificateOutlined />, color: 'gold' },
 };
