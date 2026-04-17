@@ -57,6 +57,8 @@ export const runPassportOCR = async (file: File): Promise<ValidationVerdict> => 
         level: 'warn',
         summary: 'PDF 无法自动识别',
         details: ['系统暂不支持 PDF 自动识别护照号，请核对后提交，或改用图片格式上传。'],
+        expiryStatus: 'unknown',
+        monthsUntilExpiry: null,
       };
     }
     if (!file.type.startsWith('image/')) {
@@ -64,6 +66,8 @@ export const runPassportOCR = async (file: File): Promise<ValidationVerdict> => 
         level: 'warn',
         summary: '非图片文件跳过识别',
         details: ['当前文件不是图片，系统未进行护照号自动校验。'],
+        expiryStatus: 'unknown',
+        monthsUntilExpiry: null,
       };
     }
     const dataUrl = await prepareImage(file);
@@ -77,6 +81,8 @@ export const runPassportOCR = async (file: File): Promise<ValidationVerdict> => 
       level: 'warn',
       summary: '识别过程出错',
       details: [String(e?.message || e) || '未知错误，请手动核对护照内容。'],
+      expiryStatus: 'unknown',
+      monthsUntilExpiry: null,
     };
   }
 };

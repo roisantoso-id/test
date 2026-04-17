@@ -30,11 +30,77 @@ export type PassportUploadProps = {
 
 const showVerdictAndConfirm = (v: ValidationVerdict): Promise<boolean> =>
   new Promise((resolve) => {
+    // —— 到期日硬阻断：低于 6 个月 ——
+    if (v.expiryStatus === 'blocked') {
+      Modal.error({
+        title: '护照有效期不足，拒绝上传',
+        width: 520,
+        content: (
+          <div>
+            <Paragraph style={{ marginBottom: 8 }}>
+              <Text strong>{v.summary}</Text>
+            </Paragraph>
+            <ul style={{ paddingLeft: 20, color: '#d46b08', fontSize: 13, marginBottom: 8 }}>
+              {v.details.map((d, i) => (
+                <li key={i}>{d}</li>
+              ))}
+            </ul>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              请更新护照后重新上传。
+            </Text>
+          </div>
+        ),
+        okText: '我知道了',
+        onOk: () => resolve(false),
+      });
+      return;
+    }
+
+    // —— 6 ≤ 月数 < 18：让客户选签证类型 ——
+    if (v.expiryStatus === 'short_only') {
+      Modal.confirm({
+        title: '护照有效期较短 — 请选择签证类型',
+        width: 560,
+        icon: null,
+        okText: '办理短期签证（继续上传）',
+        cancelText: '办理长期签证（停止上传）',
+        okButtonProps: { type: 'primary' },
+        cancelButtonProps: { danger: true },
+        content: (
+          <div>
+            <Paragraph style={{ marginBottom: 8 }}>
+              <Text strong style={{ color: '#d46b08' }}>{v.summary}</Text>
+            </Paragraph>
+            {v.passportNumber && (
+              <Paragraph style={{ marginBottom: 8, color: '#555' }}>
+                识别到护照号：<Text code>{v.passportNumber}</Text>
+                {v.countryLabel ? <Text type="secondary">（{v.countryLabel}）</Text> : null}
+              </Paragraph>
+            )}
+            <ul style={{ paddingLeft: 20, color: '#595959', fontSize: 13, marginBottom: 8 }}>
+              {v.details.map((d, i) => (
+                <li key={i}>{d}</li>
+              ))}
+            </ul>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              长期签证需要护照至少 18 个月有效期。若本次为长期签证，请先更新护照后再来。
+            </Text>
+          </div>
+        ),
+        onOk: () => resolve(true),       // 办短期 → 允许上传
+        onCancel: () => resolve(false),  // 办长期 → 阻断
+      });
+      return;
+    }
+
+    // —— 识别通过 ——
     if (v.level === 'ok') {
       message.success(v.summary);
       resolve(true);
       return;
     }
+
+    // —— 其他异常（MRZ 不完整 / 校验位错等），走原有允许覆盖的 warn 流程 ——
     Modal.confirm({
       title: '护照识别异常',
       width: 520,
@@ -50,6 +116,12 @@ const showVerdictAndConfirm = (v: ValidationVerdict): Promise<boolean> =>
             <Paragraph style={{ marginBottom: 8, color: '#555' }}>
               识别到护照号：<Text code>{v.passportNumber}</Text>
               {v.countryLabel ? <Text type="secondary">（{v.countryLabel}）</Text> : null}
+            </Paragraph>
+          )}
+          {v.expiryDateText && (
+            <Paragraph style={{ marginBottom: 8, color: '#555' }}>
+              护照到期：<Text code>{v.expiryDateText}</Text>
+              {v.monthsUntilExpiry != null ? <Text type="secondary">（约 {v.monthsUntilExpiry} 个月）</Text> : null}
             </Paragraph>
           )}
           <ul style={{ paddingLeft: 20, color: '#d48806', fontSize: 13, marginBottom: 8 }}>
