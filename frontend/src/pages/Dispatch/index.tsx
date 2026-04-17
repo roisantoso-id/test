@@ -1,5 +1,6 @@
 import {
   getDispatchTasks,
+  recomputeSuspensions,
   getTeamMembers,
   assignDeliveryTask,
   getDeliveryTaskDetail,
@@ -340,6 +341,39 @@ const Dispatch: React.FC = () => {
         search={{ labelWidth: 80 }}
         scroll={{ x: 1820 }}
         params={{ status: statusTab }}
+        toolBarRender={() => [
+          <Button
+            key="recompute"
+            onClick={() => {
+              Modal.confirm({
+                title: '重算组合单挂起状态？',
+                content:
+                  '根据最新规则重新判定所有商机，调整任务在「待分配 ↔ 挂起中」之间的状态。已分配 / 进行中 / 已完成的任务不会被动到。',
+                okText: '确认重算',
+                cancelText: '取消',
+                onOk: async () => {
+                  try {
+                    const res: any = await recomputeSuspensions();
+                    if (res?.success) {
+                      const s = res.summary || {};
+                      Modal.success({
+                        title: '重算完成',
+                        content: `共检查 ${s.checked_opps ?? 0} 个商机：新增挂起 ${s.suspended ?? 0}，释放 ${s.released ?? 0}`,
+                      });
+                      actionRef.current?.reload();
+                    } else {
+                      message.error(res?.errorMessage || '重算失败');
+                    }
+                  } catch (e: any) {
+                    message.error(e?.message || '重算失败');
+                  }
+                },
+              });
+            }}
+          >
+            重算挂起
+          </Button>,
+        ]}
         request={async (params: any) => {
           const { status: _ignored, ...rest } = params;
           const effective = statusTab ? { ...rest, status: statusTab } : rest;

@@ -516,6 +516,13 @@ export async function getWecomUsers(refresh?: boolean) {
     params: { action: 'getWecomUsers', ...(refresh ? { refresh: 1 } : {}) },
   });
 }
+export async function recomputeSuspensions() {
+  return request<{
+    success: boolean;
+    summary: { suspended: number; released: number; checked_opps: number };
+    errorMessage?: string;
+  }>('', { method: 'POST', params: { action: 'recomputeSuspensions' } });
+}
 export async function bulkImportWecomUsers() {
   return request<{
     success: boolean;

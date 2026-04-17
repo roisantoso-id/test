@@ -154,6 +154,7 @@ function getActionLogMap() {
         'issueInvoice' => ['开具发票', 'opportunity_payment'],
         'uploadInvoiceFile' => ['上传发票凭证', 'opportunity_payment'],
         'bulkImportWecomUsers' => ['从企微批量导入账户', 'user'],
+        'recomputeSuspensions' => ['重算组合单挂起', 'delivery_task'],
     ];
 }
 
@@ -791,6 +792,9 @@ try {
             break;
         case 'bulkImportWecomUsers':
             handleBulkImportWecomUsers($pdo, $input);
+            break;
+        case 'recomputeSuspensions':
+            handleRecomputeSuspensions($pdo, $input);
             break;
 
         // --- 内部财务：客户收款确认 ---
@@ -4572,6 +4576,64 @@ function computeOpportunityProfit($pdo, $oppId) {
 }
 
 // 判断商机是否可结清（所有收款 confirmed + 任务完成 + 所有 task_costs 已结算/取消）
+// 管理员一键：根据最新判定规则，把所有商机的「组合单挂起」状态重算
+// 仅修改 status 在 {awaiting_assignment, suspended} 之间的任务；已分配/已完成不动
+function handleRecomputeSuspensions($pdo, $input) {
+    $userId = verifyToken();
+    if (!isUserAdmin($pdo, $userId)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员可操作'], 403);
+    }
+    $stmt = $pdo->query("SELECT DISTINCT opportunity_id FROM delivery_tasks");
+    $oppIds = array_map('intval', array_column($stmt->fetchAll(), 'opportunity_id'));
+
+    $summary = ['suspended' => 0, 'released' => 0, 'checked_opps' => count($oppIds)];
+    foreach ($oppIds as $oppId) {
+        // 取商机的 quotation_items + products 判断是否组合单
+        $qs = $pdo->prepare("SELECT qi.product_id, p.category, p.subcategory, p.name_zh as product_name_zh
+                             FROM quotation_items qi LEFT JOIN products p ON qi.product_id=p.id
+                             WHERE qi.opportunity_id=?");
+        $qs->execute([$oppId]);
+        $items = $qs->fetchAll();
+
+        $hasReg = false; $hasLong = false;
+        foreach ($items as $it) {
+            if (isCompanyRegProduct($it)) $hasReg = true;
+            if (isLongTermVisaProduct($it)) $hasLong = true;
+        }
+        $isCombo = $hasReg && $hasLong;
+
+        // 检查该商机是否已完成公司注册（若已完成，所有挂起都应释放）
+        $regCompleted = false;
+        $tc = $pdo->prepare("SELECT dt.id, dt.product_id, dt.status, p.category, p.subcategory, p.name_zh
+                             FROM delivery_tasks dt LEFT JOIN products p ON dt.product_id=p.id
+                             WHERE dt.opportunity_id=? AND (dt.status IN ('awaiting_assignment','suspended','completed'))");
+        $tc->execute([$oppId]);
+        $tasks = $tc->fetchAll();
+        foreach ($tasks as $t) {
+            if ($t['status'] === 'completed' && isCompanyRegProduct($t)) {
+                $regCompleted = true;
+                break;
+            }
+        }
+
+        foreach ($tasks as $t) {
+            $curStatus = $t['status'];
+            if ($curStatus === 'completed') continue;
+            $shouldSuspend = $isCombo && !$regCompleted && !isCompanyRegProduct($t);
+            if ($shouldSuspend && $curStatus === 'awaiting_assignment') {
+                $pdo->prepare("UPDATE delivery_tasks SET status='suspended', updated_at=CURRENT_TIMESTAMP WHERE id=?")
+                    ->execute([(int)$t['id']]);
+                $summary['suspended']++;
+            } elseif (!$shouldSuspend && $curStatus === 'suspended') {
+                $pdo->prepare("UPDATE delivery_tasks SET status='awaiting_assignment', updated_at=CURRENT_TIMESTAMP WHERE id=?")
+                    ->execute([(int)$t['id']]);
+                $summary['released']++;
+            }
+        }
+    }
+    jsonResponse(['success' => true, 'summary' => $summary]);
+}
+
 function isOpportunityFullyClosed($pdo, $oppId) {
     try {
         // 至少有一条确认收款（避免 0 元商机误判）
@@ -5390,19 +5452,25 @@ function handleUpdateProductDeliverySteps($pdo, $input) {
 function isCompanyRegProduct(array $prod): bool {
     $sub = (string)($prod['subcategory'] ?? '');
     $name = (string)($prod['name_zh'] ?? $prod['product_name_zh'] ?? '');
-    if ($sub === '公司注册') return true;
+    if (mb_strpos($sub, '公司注册') !== false) return true;
     if (mb_strpos($name, '公司注册') !== false) return true;
     return false;
 }
 
 // 判定某产品是否「长期签证」（签证类别下的长期签种）
 // 按业务约定：仅 工作签 / 投资签 视为长期签证
+// 子类值形如 "[E28]投资签" / "工作签-初办" 等带前后缀，用子串匹配兜底
 function isLongTermVisaProduct(array $prod): bool {
     $cat = (string)($prod['category'] ?? '');
     if ($cat !== '签证' && $cat !== '签证办理') return false;
     $sub = (string)($prod['subcategory'] ?? '');
+    $name = (string)($prod['name_zh'] ?? $prod['product_name_zh'] ?? '');
     static $longSubs = ['工作签', '投资签'];
-    return in_array($sub, $longSubs, true);
+    foreach ($longSubs as $target) {
+        if (mb_strpos($sub, $target) !== false) return true;
+        if (mb_strpos($name, $target) !== false) return true;
+    }
+    return false;
 }
 
 function handleConfirmStartDelivery($pdo, $input) {
