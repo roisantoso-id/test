@@ -193,7 +193,7 @@ const Dispatch: React.FC = () => {
     },
     { title: '商机', dataIndex: 'opportunity_name', ellipsis: true, width: 200 },
     {
-      title: '客户',
+      title: '群名',
       dataIndex: 'customer_group_name',
       width: 220,
       ellipsis: { showTitle: true },
@@ -216,9 +216,9 @@ const Dispatch: React.FC = () => {
       },
     },
     {
-      title: '分类',
+      title: '服务分类',
       dataIndex: 'product_category',
-      width: 150,
+      width: 160,
       ellipsis: { showTitle: true },
       render: (_, r: any) => {
         if (!r.product_category) return <span style={{ color: '#ccc' }}>-</span>;
