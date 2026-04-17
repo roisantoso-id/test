@@ -33,6 +33,11 @@ import {
   CalculatorOutlined,
   SafetyCertificateOutlined,
   AppstoreOutlined,
+  ClockCircleOutlined,
+  UserAddOutlined,
+  SyncOutlined,
+  PauseCircleOutlined,
+  CheckCircleOutlined,
 } from '@ant-design/icons';
 
 // 服务分类 → Ant Design Pro 风格 icon + 主题色
@@ -264,12 +269,12 @@ const Dispatch: React.FC = () => {
           setTimeout(() => actionRef.current?.reload(), 0);
         }}
         items={[
-          { key: 'awaiting_assignment', label: '待分配' },
-          { key: 'assigned', label: '已分配' },
-          { key: 'in_progress', label: '进行中' },
-          { key: 'suspended', label: '挂起中' },
-          { key: 'completed', label: '已完成' },
-          { key: '', label: '全部' },
+          { key: 'awaiting_assignment', label: <span><ClockCircleOutlined /> 待分配</span> },
+          { key: 'assigned', label: <span><UserAddOutlined /> 已分配</span> },
+          { key: 'in_progress', label: <span><SyncOutlined /> 进行中</span> },
+          { key: 'suspended', label: <span><PauseCircleOutlined /> 挂起中</span> },
+          { key: 'completed', label: <span><CheckCircleOutlined /> 已完成</span> },
+          { key: '', label: <span><AppstoreOutlined /> 全部</span> },
         ]}
       />
       <ProTable
