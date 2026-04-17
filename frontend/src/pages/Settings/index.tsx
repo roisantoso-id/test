@@ -1335,20 +1335,6 @@ const NotificationConfigTab: React.FC = () => {
   return (
     <div style={{ maxWidth: 760 }}>
       <Card
-        title={<><BellOutlined style={{ marginRight: 8 }} />{t('pages.settings.notification.cardTitle')}</>}
-        size="small"
-        style={{ marginBottom: 16 }}
-      >
-        <Text type="secondary" style={{ lineHeight: 1.8 }}>
-          {t('pages.settings.notification.cardIntro')}
-          <ul style={{ paddingLeft: 20, margin: '8px 0' }}>
-            <li>{t('pages.settings.notification.trigger1')}</li>
-          </ul>
-          {t('pages.settings.notification.moreComing')}
-        </Text>
-      </Card>
-
-      <Card
         title={<><BellOutlined style={{ marginRight: 8 }} />{t('pages.settings.notification.triggers.cardTitle')}</>}
         size="small"
         style={{ marginBottom: 16 }}
