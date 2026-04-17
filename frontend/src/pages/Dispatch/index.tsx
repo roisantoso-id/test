@@ -195,23 +195,21 @@ const Dispatch: React.FC = () => {
     {
       title: '客户',
       dataIndex: 'customer_group_name',
-      width: 200,
+      width: 220,
       ellipsis: { showTitle: true },
       render: (_, r: any) => {
         const group = r.customer_group_name;
-        const short = r.customer_short_name || r.customer_name;
-        if (!group && !short) return <span style={{ color: '#ccc' }}>-</span>;
-        const text = group || short;
+        if (!group) return <span style={{ color: '#ccc' }}>-</span>;
         return (
-          <Tooltip title={`${group || ''}${short ? ` / ${short}` : ''}`} placement="topLeft">
+          <Tooltip title={group} placement="topLeft">
             <span
-              style={{ color: '#1677ff', cursor: 'pointer' }}
+              style={{ color: '#1677ff', cursor: 'pointer', fontWeight: 500 }}
               onClick={() => {
-                navigator.clipboard.writeText(text || '');
+                navigator.clipboard.writeText(group);
                 message.success('已复制');
               }}
             >
-              {text}
+              {group}
             </span>
           </Tooltip>
         );
