@@ -1068,6 +1068,7 @@ export default {
   'pages.deliveryExec.greetingAfternoon': 'Selamat sore',
   'pages.deliveryExec.greetingEvening': 'Selamat malam',
   'pages.deliveryExec.headerSummary': '{all} tugas hari ini, {inProgress} sedang berjalan',
+  'pages.deliveryExec.labelCustomerGroup': 'Grup Pelanggan',
   'pages.deliveryExec.statTotal': 'Total Tugas',
   'pages.deliveryExec.statInProgress': 'Berjalan',
   'pages.deliveryExec.statCompleted': 'Selesai',

@@ -560,6 +560,22 @@ const DeliveryExec: React.FC = () => {
             <Descriptions column={2} size="small" bordered>
               <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelOpp' })}>{detail.data.opportunity_name}</Descriptions.Item>
               <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelOwner' })}>{detail.data.opp_owner || '-'}</Descriptions.Item>
+              <Descriptions.Item label={intl.formatMessage({ id: 'pages.deliveryExec.labelCustomerGroup' })} span={2}>
+                {detail.data.customer_group_name ? (
+                  <span
+                    style={{ color: '#1677ff', cursor: 'pointer', fontWeight: 500 }}
+                    title={intl.formatMessage({ id: 'pages.customers.msg.copyTitle' })}
+                    onClick={() => {
+                      navigator.clipboard.writeText(detail.data.customer_group_name || '');
+                      message.success(intl.formatMessage({ id: 'pages.customers.msg.copied' }));
+                    }}
+                  >
+                    {detail.data.customer_group_name}
+                  </span>
+                ) : (
+                  <span style={{ color: '#ccc' }}>-</span>
+                )}
+              </Descriptions.Item>
               <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelExecutor' })}>
                 {detail.data.assigned_user_name || detail.data.assigned_to_name || '-'}
               </Descriptions.Item>

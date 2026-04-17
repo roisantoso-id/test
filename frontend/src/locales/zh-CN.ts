@@ -1068,6 +1068,7 @@ export default {
   'pages.deliveryExec.greetingAfternoon': '下午好',
   'pages.deliveryExec.greetingEvening': '晚上好',
   'pages.deliveryExec.headerSummary': '今日共 {all} 个任务,其中 {inProgress} 个执行中',
+  'pages.deliveryExec.labelCustomerGroup': '客户群',
   'pages.deliveryExec.statTotal': '任务总数',
   'pages.deliveryExec.statInProgress': '执行中',
   'pages.deliveryExec.statCompleted': '已完成',

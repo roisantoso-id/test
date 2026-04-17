@@ -1068,6 +1068,7 @@ export default {
   'pages.deliveryExec.greetingAfternoon': 'Good afternoon',
   'pages.deliveryExec.greetingEvening': 'Good evening',
   'pages.deliveryExec.headerSummary': '{all} tasks today, {inProgress} in progress',
+  'pages.deliveryExec.labelCustomerGroup': 'Customer Group',
   'pages.deliveryExec.statTotal': 'Total Tasks',
   'pages.deliveryExec.statInProgress': 'In Progress',
   'pages.deliveryExec.statCompleted': 'Completed',
