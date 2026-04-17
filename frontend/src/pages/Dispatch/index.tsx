@@ -165,11 +165,15 @@ const Dispatch: React.FC = () => {
     } catch {}
   };
 
+  const nowrapCell = () => ({ style: { whiteSpace: 'nowrap' as const } });
+
   const columns: ProColumns[] = [
     {
       title: '状态',
       dataIndex: 'status',
-      width: 100,
+      width: 110,
+      fixed: 'left',
+      onCell: nowrapCell,
       valueEnum: Object.fromEntries(
         Object.entries(STATUS).map(([k, v]) => [k, { text: v.label, status: v.badge }]),
       ),
@@ -182,6 +186,7 @@ const Dispatch: React.FC = () => {
       title: '优先级',
       dataIndex: 'priority',
       width: 90,
+      onCell: nowrapCell,
       render: (_, r) => {
         const p = PRIORITY[r.priority || 'normal'];
         return r.priority && r.priority !== 'normal' ? (
@@ -191,12 +196,24 @@ const Dispatch: React.FC = () => {
         );
       },
     },
-    { title: '商机', dataIndex: 'opportunity_name', ellipsis: true, width: 200 },
+    {
+      title: '商机',
+      dataIndex: 'opportunity_name',
+      ellipsis: { showTitle: true },
+      width: 220,
+      onCell: nowrapCell,
+      render: (_, r: any) => (
+        <Tooltip title={r.opportunity_name} placement="topLeft">
+          <span>{r.opportunity_name}</span>
+        </Tooltip>
+      ),
+    },
     {
       title: '群名',
       dataIndex: 'customer_group_name',
-      width: 220,
+      width: 240,
       ellipsis: { showTitle: true },
+      onCell: nowrapCell,
       render: (_, r: any) => {
         const group = r.customer_group_name;
         if (!group) return <span style={{ color: '#ccc' }}>-</span>;
@@ -218,8 +235,9 @@ const Dispatch: React.FC = () => {
     {
       title: '服务分类',
       dataIndex: 'product_category',
-      width: 160,
+      width: 180,
       ellipsis: { showTitle: true },
+      onCell: nowrapCell,
       render: (_, r: any) => {
         if (!r.product_category) return <span style={{ color: '#ccc' }}>-</span>;
         const meta = CATEGORY_META[r.product_category] || defaultCategoryMeta;
@@ -231,11 +249,24 @@ const Dispatch: React.FC = () => {
         );
       },
     },
-    { title: '服务项目', dataIndex: 'service_name', ellipsis: true, search: false },
+    {
+      title: '服务项目',
+      dataIndex: 'service_name',
+      width: 220,
+      ellipsis: { showTitle: true },
+      search: false,
+      onCell: nowrapCell,
+      render: (_, r: any) => (
+        <Tooltip title={r.service_name} placement="topLeft">
+          <span>{r.service_name}</span>
+        </Tooltip>
+      ),
+    },
     {
       title: '执行组',
       dataIndex: 'assigned_team',
-      width: 100,
+      width: 110,
+      onCell: nowrapCell,
       render: (_, r) => {
         const t = TEAMS[r.assigned_team];
         return t ? <Tag color={t.color}>{t.label}</Tag> : <Tag>未知</Tag>;
@@ -246,16 +277,18 @@ const Dispatch: React.FC = () => {
       dataIndex: 'assigned_to_name',
       width: 110,
       search: false,
+      onCell: nowrapCell,
       render: (_, r) =>
         r.assigned_to_name || <span style={{ color: '#ccc' }}>未分配</span>,
     },
-    { title: '截止', dataIndex: 'due_date', width: 110, search: false, render: (_, r) => r.due_date || '-' },
-    { title: '创建时间', dataIndex: 'created_at', width: 160, search: false },
+    { title: '截止', dataIndex: 'due_date', width: 110, search: false, onCell: nowrapCell, render: (_, r) => r.due_date || '-' },
+    { title: '创建时间', dataIndex: 'created_at', width: 160, search: false, onCell: nowrapCell },
     {
       title: '操作',
       valueType: 'option',
-      width: 150,
+      width: 140,
       fixed: 'right',
+      onCell: nowrapCell,
       render: (_, r) => [
         <a key="detail" onClick={() => openDetail(r)}>
           详情
@@ -305,7 +338,7 @@ const Dispatch: React.FC = () => {
         rowKey="id"
         columns={columns}
         search={{ labelWidth: 80 }}
-        scroll={{ x: 1500 }}
+        scroll={{ x: 1820 }}
         params={{ status: statusTab }}
         request={async (params: any) => {
           const { status: _ignored, ...rest } = params;
