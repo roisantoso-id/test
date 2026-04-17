@@ -159,6 +159,56 @@ const DeliveryExec: React.FC = () => {
   };
 
   const handleComplete = async (id: number) => {
+    // 预检：交付步骤是否都已标记完成
+    try {
+      const stepList: any[] = detail ? parseList(detail.data.delivery_steps) : [];
+      const progList: any[] = detail ? parseList(detail.data.step_progress) : [];
+      const stepCount = Math.max(stepList.length, progList.length);
+      const unfinished: { index: number; title: string; status: string }[] = [];
+      for (let i = 0; i < stepCount; i++) {
+        const st = progList[i]?.status || 'pending';
+        if (st !== 'done') {
+          const title =
+            (typeof stepList[i] === 'string' ? stepList[i] : stepList[i]?.title) ||
+            progList[i]?.title ||
+            `步骤 ${i + 1}`;
+          unfinished.push({ index: i + 1, title, status: st });
+        }
+      }
+      if (unfinished.length > 0) {
+        const statusLabel: Record<string, string> = {
+          pending: '未开始',
+          doing: '进行中',
+          blocked: '阻塞',
+        };
+        Modal.warning({
+          title: `还有 ${unfinished.length} 个步骤未完成`,
+          width: 520,
+          content: (
+            <div>
+              <div style={{ marginBottom: 8, color: '#666' }}>
+                请先在「交付步骤」中把以下步骤状态改为「已完成」后，再点完成任务：
+              </div>
+              <ul style={{ paddingLeft: 20, margin: 0 }}>
+                {unfinished.map((u) => (
+                  <li key={u.index} style={{ marginBottom: 4 }}>
+                    <span style={{ color: '#1677ff' }}>#{u.index}</span> {u.title}
+                    <span style={{ marginLeft: 8, color: '#ff4d4f' }}>
+                      [{statusLabel[u.status] || u.status}]
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ),
+          okText: '我知道了',
+        });
+        return;
+      }
+    } catch (e) {
+      // 预检失败不阻断，继续走后端校验
+    }
+
     const res: any = await completeDeliveryTask(id);
     if (res.success) {
       message.success(intl.formatMessage({ id: 'deliveryExec.taskCompleted' }));
