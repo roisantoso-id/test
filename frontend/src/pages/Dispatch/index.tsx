@@ -24,6 +24,7 @@ import {
   Card,
   Tooltip,
   Steps,
+  Tabs,
 } from 'antd';
 import { FileOutlined } from '@ant-design/icons';
 import React, { useEffect, useRef, useState } from 'react';
@@ -98,6 +99,9 @@ const Dispatch: React.FC = () => {
   const [detailOpen, setDetailOpen] = useState(false);
   const [detail, setDetail] = useState<any>(null);
 
+  // 状态 Tab 过滤（'' = 全部）
+  const [statusTab, setStatusTab] = useState<string>('awaiting_assignment');
+
   const openAssign = async (row: any) => {
     setCurrent(row);
     form.resetFields();
@@ -165,6 +169,21 @@ const Dispatch: React.FC = () => {
     },
     { title: '商机', dataIndex: 'opportunity_name', ellipsis: true, width: 200 },
     { title: '客户', dataIndex: 'customer_name', width: 140, ellipsis: true },
+    {
+      title: '分类',
+      dataIndex: 'product_category',
+      width: 130,
+      ellipsis: { showTitle: true },
+      render: (_, r: any) => {
+        if (!r.product_category) return <span style={{ color: '#ccc' }}>-</span>;
+        return (
+          <Tag color="blue" style={{ marginRight: 0 }}>
+            {r.product_category}
+            {r.product_subcategory ? ` / ${r.product_subcategory}` : ''}
+          </Tag>
+        );
+      },
+    },
     { title: '服务项目', dataIndex: 'service_name', ellipsis: true, search: false },
     {
       title: '执行组',
@@ -218,15 +237,33 @@ const Dispatch: React.FC = () => {
 
   return (
     <>
+      <Tabs
+        activeKey={statusTab}
+        onChange={(k) => {
+          setStatusTab(k);
+          setTimeout(() => actionRef.current?.reload(), 0);
+        }}
+        items={[
+          { key: 'awaiting_assignment', label: '待分配' },
+          { key: 'assigned', label: '已分配' },
+          { key: 'in_progress', label: '进行中' },
+          { key: 'suspended', label: '挂起中' },
+          { key: 'completed', label: '已完成' },
+          { key: '', label: '全部' },
+        ]}
+      />
       <ProTable
         headerTitle="中控管理 - 交付任务池"
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
         search={{ labelWidth: 80 }}
-        scroll={{ x: 1400 }}
-        request={async (params) => {
-          const res: any = await getDispatchTasks(params);
+        scroll={{ x: 1500 }}
+        params={{ status: statusTab }}
+        request={async (params: any) => {
+          const { status: _ignored, ...rest } = params;
+          const effective = statusTab ? { ...rest, status: statusTab } : rest;
+          const res: any = await getDispatchTasks(effective);
           return { data: res.data || [], total: (res.data || []).length, success: true };
         }}
         pagination={{ pageSize: 20 }}

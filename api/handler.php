@@ -5523,7 +5523,14 @@ function handleConfirmStartDelivery($pdo, $input) {
 function handleGetDispatchTasks($pdo) {
     verifyToken();
     $status = $_GET['status'] ?? '';
-    $sql = "SELECT dt.*, u.name as assigned_user_name, p.delivery_time as product_delivery_time FROM delivery_tasks dt LEFT JOIN users u ON dt.assigned_to = u.id LEFT JOIN products p ON dt.product_id = p.id WHERE 1=1";
+    $sql = "SELECT dt.*, u.name as assigned_user_name,
+                   p.delivery_time as product_delivery_time,
+                   p.category as product_category,
+                   p.subcategory as product_subcategory
+            FROM delivery_tasks dt
+            LEFT JOIN users u ON dt.assigned_to = u.id
+            LEFT JOIN products p ON dt.product_id = p.id
+            WHERE 1=1";
     $params = [];
     if ($status) { $sql .= " AND dt.status = ?"; $params[] = $status; }
     $sql .= " ORDER BY CASE dt.status WHEN 'awaiting_assignment' THEN 1 WHEN 'assigned' THEN 2 WHEN 'in_progress' THEN 3 WHEN 'suspended' THEN 4 WHEN 'completed' THEN 5 ELSE 9 END, dt.created_at DESC";
