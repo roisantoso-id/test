@@ -26,7 +26,23 @@ import {
   Steps,
   Tabs,
 } from 'antd';
-import { FileOutlined } from '@ant-design/icons';
+import {
+  FileOutlined,
+  IdcardOutlined,
+  BankOutlined,
+  CalculatorOutlined,
+  SafetyCertificateOutlined,
+  AppstoreOutlined,
+} from '@ant-design/icons';
+
+// 服务分类 → Ant Design Pro 风格 icon + 主题色
+const CATEGORY_META: Record<string, { icon: React.ReactNode; color: string }> = {
+  '签证': { icon: <IdcardOutlined />, color: 'geekblue' },
+  '企业服务': { icon: <BankOutlined />, color: 'blue' },
+  '财税服务': { icon: <CalculatorOutlined />, color: 'green' },
+  '资质办理': { icon: <SafetyCertificateOutlined />, color: 'gold' },
+};
+const defaultCategoryMeta = { icon: <AppstoreOutlined />, color: 'default' };
 import React, { useEffect, useRef, useState } from 'react';
 import dayjs from 'dayjs';
 import { useIntl } from '@umijs/max';
@@ -172,12 +188,13 @@ const Dispatch: React.FC = () => {
     {
       title: '分类',
       dataIndex: 'product_category',
-      width: 130,
+      width: 150,
       ellipsis: { showTitle: true },
       render: (_, r: any) => {
         if (!r.product_category) return <span style={{ color: '#ccc' }}>-</span>;
+        const meta = CATEGORY_META[r.product_category] || defaultCategoryMeta;
         return (
-          <Tag color="blue" style={{ marginRight: 0 }}>
+          <Tag color={meta.color} icon={meta.icon} style={{ marginRight: 0 }}>
             {r.product_category}
             {r.product_subcategory ? ` / ${r.product_subcategory}` : ''}
           </Tag>

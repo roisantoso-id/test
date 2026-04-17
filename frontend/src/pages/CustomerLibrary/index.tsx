@@ -4,7 +4,23 @@ import type { ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
 import { Button, Input, Space, Tag, Tooltip, Typography } from 'antd';
-import { DownloadOutlined } from '@ant-design/icons';
+import {
+  DownloadOutlined,
+  IdcardOutlined,
+  BankOutlined,
+  CalculatorOutlined,
+  SafetyCertificateOutlined,
+  AppstoreOutlined,
+} from '@ant-design/icons';
+
+// 服务分类 → Ant Design Pro 风格 icon + 主题色
+const CATEGORY_META: Record<string, { icon: React.ReactNode; color: string }> = {
+  '签证': { icon: <IdcardOutlined />, color: 'geekblue' },
+  '企业服务': { icon: <BankOutlined />, color: 'blue' },
+  '财税服务': { icon: <CalculatorOutlined />, color: 'green' },
+  '资质办理': { icon: <SafetyCertificateOutlined />, color: 'gold' },
+};
+const defaultCategoryMeta = { icon: <AppstoreOutlined />, color: 'default' };
 import React, { useEffect, useState } from 'react';
 
 const { Text } = Typography;
@@ -92,16 +108,17 @@ const CustomerLibrary: React.FC = () => {
     {
       title: t('pages.customerLibrary.col.category'),
       dataIndex: 'product_category',
-      width: 110,
-      render: (_, r) =>
-        r.product_category ? (
-          <Tag>
+      width: 160,
+      render: (_, r) => {
+        if (!r.product_category) return <Text type="secondary">-</Text>;
+        const meta = CATEGORY_META[r.product_category] || defaultCategoryMeta;
+        return (
+          <Tag color={meta.color} icon={meta.icon}>
             {r.product_category}
             {r.product_subcategory ? ` / ${r.product_subcategory}` : ''}
           </Tag>
-        ) : (
-          <Text type="secondary">-</Text>
-        ),
+        );
+      },
     },
     {
       title: t('pages.customerLibrary.col.status'),
