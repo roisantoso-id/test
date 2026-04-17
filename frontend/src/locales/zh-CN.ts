@@ -2,6 +2,8 @@ export default {
   // Menu
   'menu.dashboard': '仪表盘',
   'menu.customers': '客户管理',
+  'menu.customers.list': '客户列表',
+  'menu.customers.library': '客户资料库',
   'menu.leads': '线索管理',
   'menu.opportunities': '商机管理',
   'menu.contracts': '方案管理',
@@ -745,6 +747,29 @@ export default {
   'pages.customers.level.L5': 'L5 - 中小型企业',
   'pages.customers.level.L6': 'L6 - 个人创业小公司',
 
+  // Pages: Customer Library
+  'pages.customerLibrary.headerTitle': '客户资料库',
+  'pages.customerLibrary.intro': '按客户 + 已办理服务归档，方便查找历史交付资料。',
+  'pages.customerLibrary.search.placeholder': '搜索客户 / 简称 / 服务名称',
+  'pages.customerLibrary.col.customer': '客户',
+  'pages.customerLibrary.col.service': '服务',
+  'pages.customerLibrary.col.category': '分类',
+  'pages.customerLibrary.col.opportunity': '商机',
+  'pages.customerLibrary.col.executor': '执行人',
+  'pages.customerLibrary.col.completedAt': '交付完成',
+  'pages.customerLibrary.col.files': '交付文件',
+  'pages.customerLibrary.col.status': '状态',
+  'pages.customerLibrary.status.completed': '已完成',
+  'pages.customerLibrary.status.inProgress': '进行中',
+  'pages.customerLibrary.status.assigned': '已分配',
+  'pages.customerLibrary.status.pending': '待分配',
+  'pages.customerLibrary.status.suspended': '挂起中',
+  'pages.customerLibrary.noFiles': '无交付文件',
+  'pages.customerLibrary.download': '下载',
+  'pages.customerLibrary.filesCount': '{n} 个文件',
+  'pages.customerLibrary.filter.customer': '按客户',
+  'pages.customerLibrary.filter.all': '全部客户',
+
   // Pages: Leads
   'pages.leads.source.website': '官网',
   'pages.leads.source.referral': '转介绍',
@@ -1339,6 +1364,8 @@ export default {
   'pages.settings.notification.triggers.type.delivery_daily_report': '交付日报',
   'pages.settings.notification.triggers.type.docs_pending': '办理资料未齐每日提醒',
   'pages.settings.notification.triggers.type.quotation_overpriced': '报价超直客价 20%',
+  'pages.settings.notification.triggers.type.task_suspended': '任务挂起（组合单）',
+  'pages.settings.notification.triggers.type.task_unsuspended': '挂起任务解除',
 
   // Logs
   'pages.settings.logs.login': '登录日志',

@@ -2,6 +2,8 @@ export default {
   // Menu
   'menu.dashboard': 'Dasbor',
   'menu.customers': 'Pelanggan',
+  'menu.customers.list': 'Daftar Pelanggan',
+  'menu.customers.library': 'Pustaka Pelanggan',
   'menu.leads': 'Prospek',
   'menu.opportunities': 'Peluang',
   'menu.contracts': 'Kontrak',
@@ -745,6 +747,29 @@ export default {
   'pages.customers.level.L5': 'L5 - UKM',
   'pages.customers.level.L6': 'L6 - Usaha Mikro',
 
+  // Pages: Customer Library
+  'pages.customerLibrary.headerTitle': 'Pustaka Pelanggan',
+  'pages.customerLibrary.intro': 'Arsip layanan dan file terkirim per pelanggan — untuk mencari materi historis.',
+  'pages.customerLibrary.search.placeholder': 'Cari pelanggan / singkatan / layanan',
+  'pages.customerLibrary.col.customer': 'Pelanggan',
+  'pages.customerLibrary.col.service': 'Layanan',
+  'pages.customerLibrary.col.category': 'Kategori',
+  'pages.customerLibrary.col.opportunity': 'Peluang',
+  'pages.customerLibrary.col.executor': 'Eksekutor',
+  'pages.customerLibrary.col.completedAt': 'Selesai',
+  'pages.customerLibrary.col.files': 'File',
+  'pages.customerLibrary.col.status': 'Status',
+  'pages.customerLibrary.status.completed': 'Selesai',
+  'pages.customerLibrary.status.inProgress': 'Berjalan',
+  'pages.customerLibrary.status.assigned': 'Ditugaskan',
+  'pages.customerLibrary.status.pending': 'Menunggu',
+  'pages.customerLibrary.status.suspended': 'Ditunda',
+  'pages.customerLibrary.noFiles': 'Tidak ada file',
+  'pages.customerLibrary.download': 'Unduh',
+  'pages.customerLibrary.filesCount': '{n} file',
+  'pages.customerLibrary.filter.customer': 'Per Pelanggan',
+  'pages.customerLibrary.filter.all': 'Semua Pelanggan',
+
   // Pages: Leads
   'pages.leads.source.website': 'Situs Web',
   'pages.leads.source.referral': 'Rujukan',
@@ -1339,6 +1364,8 @@ export default {
   'pages.settings.notification.triggers.type.delivery_daily_report': 'Laporan harian pengiriman',
   'pages.settings.notification.triggers.type.docs_pending': 'Dokumen belum lengkap (harian)',
   'pages.settings.notification.triggers.type.quotation_overpriced': 'Penawaran melebihi harga langsung 20%',
+  'pages.settings.notification.triggers.type.task_suspended': 'Tugas ditunda (order kombinasi)',
+  'pages.settings.notification.triggers.type.task_unsuspended': 'Tugas yang ditunda dirilis',
 
   // Logs
   'pages.settings.logs.login': 'Log Login',

@@ -95,6 +95,9 @@ export async function saveCustomer(data: Partial<API.Customer>) {
 export async function deleteCustomer(id: number) {
   return request('', { method: 'POST', params: { action: 'deleteCustomer' }, data: { id } });
 }
+export async function getCustomerLibrary(params?: { keyword?: string; customer_id?: number }) {
+  return request('', { params: { action: 'getCustomerLibrary', ...(params || {}) } });
+}
 export async function backfillGroupIds() {
   return request('', { method: 'POST', params: { action: 'backfillGroupIds' } });
 }

@@ -1,0 +1,199 @@
+import { getCustomerLibrary } from '@/services/api';
+import { API_BASE_URL } from '@/services/config';
+import type { ProColumns } from '@ant-design/pro-components';
+import { ProTable } from '@ant-design/pro-components';
+import { useIntl } from '@umijs/max';
+import { Button, Input, Space, Tag, Tooltip, Typography } from 'antd';
+import { DownloadOutlined } from '@ant-design/icons';
+import React, { useEffect, useState } from 'react';
+
+const { Text } = Typography;
+
+interface Row {
+  task_id: number;
+  opportunity_id: number;
+  product_id: number;
+  service_name: string;
+  status: string;
+  completed_at: string | null;
+  assigned_to_name: string;
+  opportunity_name: string;
+  customer_id: number;
+  customer_name: string;
+  customer_short: string;
+  customer_group: string;
+  product_category: string;
+  product_subcategory: string;
+  product_name_zh: string;
+  files: Array<{ id: string; name: string; path: string; url?: string; size?: number; uploaded_at?: string }>;
+}
+
+const STATUS_KEY: Record<string, string> = {
+  completed: 'pages.customerLibrary.status.completed',
+  in_progress: 'pages.customerLibrary.status.inProgress',
+  assigned: 'pages.customerLibrary.status.assigned',
+  awaiting_assignment: 'pages.customerLibrary.status.pending',
+  suspended: 'pages.customerLibrary.status.suspended',
+};
+
+const STATUS_COLOR: Record<string, string> = {
+  completed: 'green',
+  in_progress: 'orange',
+  assigned: 'blue',
+  awaiting_assignment: 'default',
+  suspended: 'gold',
+};
+
+const CustomerLibrary: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
+
+  const [rows, setRows] = useState<Row[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [keyword, setKeyword] = useState('');
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const res: any = await getCustomerLibrary(keyword.trim() ? { keyword: keyword.trim() } : {});
+      setRows(res.data || []);
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => {
+    load();
+  }, []);
+
+  const fileUrl = (rel: string) =>
+    `${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(rel)}`;
+
+  const columns: ProColumns<Row>[] = [
+    {
+      title: t('pages.customerLibrary.col.customer'),
+      dataIndex: 'customer_group',
+      width: 260,
+      ellipsis: { showTitle: true },
+      render: (_, r) => (
+        <Tooltip title={`${r.customer_group || ''} / ${r.customer_name || ''}`} placement="topLeft">
+          <div style={{ lineHeight: 1.3 }}>
+            <div style={{ fontWeight: 500 }}>{r.customer_short || r.customer_name || '-'}</div>
+            <div style={{ fontSize: 11, color: '#888' }}>{r.customer_group || ''}</div>
+          </div>
+        </Tooltip>
+      ),
+    },
+    {
+      title: t('pages.customerLibrary.col.service'),
+      dataIndex: 'service_name',
+      width: 200,
+      ellipsis: { showTitle: true },
+    },
+    {
+      title: t('pages.customerLibrary.col.category'),
+      dataIndex: 'product_category',
+      width: 110,
+      render: (_, r) =>
+        r.product_category ? (
+          <Tag>
+            {r.product_category}
+            {r.product_subcategory ? ` / ${r.product_subcategory}` : ''}
+          </Tag>
+        ) : (
+          <Text type="secondary">-</Text>
+        ),
+    },
+    {
+      title: t('pages.customerLibrary.col.status'),
+      dataIndex: 'status',
+      width: 100,
+      render: (_, r) => {
+        const key = STATUS_KEY[r.status];
+        const color = STATUS_COLOR[r.status] || 'default';
+        return <Tag color={color}>{key ? t(key) : r.status}</Tag>;
+      },
+    },
+    {
+      title: t('pages.customerLibrary.col.opportunity'),
+      dataIndex: 'opportunity_name',
+      width: 200,
+      ellipsis: { showTitle: true },
+      render: (_, r) => (
+        <a
+          href={`/opportunities?oppId=${r.opportunity_id}`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          {r.opportunity_name || `#${r.opportunity_id}`}
+        </a>
+      ),
+    },
+    {
+      title: t('pages.customerLibrary.col.executor'),
+      dataIndex: 'assigned_to_name',
+      width: 100,
+      render: (_, r) => r.assigned_to_name || <Text type="secondary">-</Text>,
+    },
+    {
+      title: t('pages.customerLibrary.col.completedAt'),
+      dataIndex: 'completed_at',
+      width: 140,
+      render: (_, r) => r.completed_at || <Text type="secondary">-</Text>,
+    },
+    {
+      title: t('pages.customerLibrary.col.files'),
+      dataIndex: 'files',
+      render: (_, r) => {
+        if (!r.files || r.files.length === 0) {
+          return <Text type="secondary">{t('pages.customerLibrary.noFiles')}</Text>;
+        }
+        return (
+          <Space size={[4, 4]} wrap>
+            {r.files.map((f) => (
+              <Tooltip key={f.id || f.path} title={f.name}>
+                <a
+                  href={f.url || fileUrl(f.path)}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{ fontSize: 12 }}
+                >
+                  <DownloadOutlined /> {f.name.length > 20 ? f.name.slice(0, 20) + '…' : f.name}
+                </a>
+              </Tooltip>
+            ))}
+          </Space>
+        );
+      },
+    },
+  ];
+
+  return (
+    <ProTable<Row>
+      headerTitle={t('pages.customerLibrary.headerTitle')}
+      search={false}
+      columns={columns}
+      dataSource={rows}
+      loading={loading}
+      rowKey="task_id"
+      pagination={{ pageSize: 30 }}
+      scroll={{ x: 1500 }}
+      toolBarRender={() => [
+        <Input.Search
+          key="search"
+          placeholder={t('pages.customerLibrary.search.placeholder')}
+          allowClear
+          style={{ width: 300 }}
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+          onSearch={load}
+        />,
+        <Button key="refresh" onClick={load}>
+          {intl.formatMessage({ id: 'common.refresh' })}
+        </Button>,
+      ]}
+      options={false}
+    />
+  );
+};
+
+export default CustomerLibrary;

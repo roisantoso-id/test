@@ -53,8 +53,12 @@ export default defineConfig({
       name: 'customers',
       icon: 'UserOutlined',
       path: '/customers',
-      component: './Customers',
       access: 'canAccessCustomers',
+      routes: [
+        { path: '/customers', redirect: '/customers/list' },
+        { name: 'list', path: '/customers/list', component: './Customers' },
+        { name: 'library', path: '/customers/library', component: './CustomerLibrary' },
+      ],
     },
     {
       name: 'opportunities',

@@ -70,6 +70,7 @@ const STATUS: Record<string, { label: string; badge: any; color: string }> = {
   awaiting_assignment: { label: '待分配', badge: 'default', color: 'default' },
   assigned: { label: '已分配', badge: 'processing', color: 'blue' },
   in_progress: { label: '进行中', badge: 'warning', color: 'orange' },
+  suspended: { label: '挂起中', badge: 'default', color: 'gold' },
   completed: { label: '已完成', badge: 'success', color: 'green' },
 };
 
@@ -193,7 +194,9 @@ const Dispatch: React.FC = () => {
         <a key="detail" onClick={() => openDetail(r)}>
           详情
         </a>,
-        r.status !== 'completed' ? (
+        r.status === 'suspended' ? (
+          <span key="sus" style={{ color: '#999' }}>挂起中</span>
+        ) : r.status !== 'completed' ? (
           <a key="assign" onClick={() => openAssign(r)}>
             {r.assigned_to ? '改派' : '分配'}
           </a>

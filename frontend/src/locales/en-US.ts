@@ -2,6 +2,8 @@ export default {
   // Menu
   'menu.dashboard': 'Dashboard',
   'menu.customers': 'Customers',
+  'menu.customers.list': 'Customer List',
+  'menu.customers.library': 'Customer Library',
   'menu.leads': 'Leads',
   'menu.opportunities': 'Opportunities',
   'menu.contracts': 'Contracts',
@@ -745,6 +747,29 @@ export default {
   'pages.customers.level.L5': 'L5 - SMEs',
   'pages.customers.level.L6': 'L6 - Micro Businesses',
 
+  // Pages: Customer Library
+  'pages.customerLibrary.headerTitle': 'Customer Library',
+  'pages.customerLibrary.intro': 'Archive of services and delivered files by customer — for finding past deliverables.',
+  'pages.customerLibrary.search.placeholder': 'Search customer / short name / service',
+  'pages.customerLibrary.col.customer': 'Customer',
+  'pages.customerLibrary.col.service': 'Service',
+  'pages.customerLibrary.col.category': 'Category',
+  'pages.customerLibrary.col.opportunity': 'Opportunity',
+  'pages.customerLibrary.col.executor': 'Executor',
+  'pages.customerLibrary.col.completedAt': 'Completed',
+  'pages.customerLibrary.col.files': 'Files',
+  'pages.customerLibrary.col.status': 'Status',
+  'pages.customerLibrary.status.completed': 'Completed',
+  'pages.customerLibrary.status.inProgress': 'In Progress',
+  'pages.customerLibrary.status.assigned': 'Assigned',
+  'pages.customerLibrary.status.pending': 'Pending',
+  'pages.customerLibrary.status.suspended': 'Suspended',
+  'pages.customerLibrary.noFiles': 'No files',
+  'pages.customerLibrary.download': 'Download',
+  'pages.customerLibrary.filesCount': '{n} files',
+  'pages.customerLibrary.filter.customer': 'By Customer',
+  'pages.customerLibrary.filter.all': 'All Customers',
+
   // Pages: Leads
   'pages.leads.source.website': 'Website',
   'pages.leads.source.referral': 'Referral',
@@ -1339,6 +1364,8 @@ export default {
   'pages.settings.notification.triggers.type.delivery_daily_report': 'Delivery daily report',
   'pages.settings.notification.triggers.type.docs_pending': 'Documents pending (daily)',
   'pages.settings.notification.triggers.type.quotation_overpriced': 'Quotation over direct price by 20%',
+  'pages.settings.notification.triggers.type.task_suspended': 'Task suspended (combo order)',
+  'pages.settings.notification.triggers.type.task_unsuspended': 'Suspended task released',
 
   // Logs
   'pages.settings.logs.login': 'Login Logs',

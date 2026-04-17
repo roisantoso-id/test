@@ -1237,6 +1237,8 @@ const NOTIF_TRIGGERS: Array<{ type: string; channel: 'both' | 'inapp' | 'wecom' 
   { type: 'delivery_daily_report', channel: 'both' },
   { type: 'docs_pending', channel: 'inapp' },
   { type: 'quotation_overpriced', channel: 'both' },
+  { type: 'task_suspended', channel: 'both' },
+  { type: 'task_unsuspended', channel: 'both' },
 ];
 
 const NotificationConfigTab: React.FC = () => {

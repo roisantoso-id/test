@@ -183,6 +183,7 @@ function getOperationLogSkipActions() {
         'getTaskCosts', 'getVendorSettlementSummary', 'getVendorPendingCosts',
         'getVendorSettlements', 'getSettlementDetails',
         'getCommissions', 'getOpportunityProfit', 'getExecutorCommissions',
+        'getCustomerLibrary',
         'getInvoiceRequests',
         'getWecomUsers',
     ];
@@ -866,6 +867,9 @@ try {
             handleDeleteOpportunityFollowup($pdo, $input);
             break;
 
+        case 'getCustomerLibrary':
+            handleGetCustomerLibrary($pdo);
+            break;
         case 'getCommissions':
             handleGetCommissions($pdo);
             break;
@@ -1404,6 +1408,52 @@ function handleGetCustomers($pdo) {
     $data = $stmt->fetchAll();
 
     jsonResponse(['success' => true, 'data' => $data, 'total' => $total]);
+}
+
+// 客户资料库：列出客户已办服务 + 关联的交付件文件
+function handleGetCustomerLibrary($pdo) {
+    verifyToken();
+    $keyword = trim((string)($_GET['keyword'] ?? ''));
+    $customerId = (int)($_GET['customer_id'] ?? 0);
+
+    $where = "1=1";
+    $args = [];
+    if ($customerId > 0) { $where .= " AND c.id=?"; $args[] = $customerId; }
+    if ($keyword !== '') {
+        $kw = '%' . $keyword . '%';
+        $where .= " AND (c.name LIKE ? OR c.short_name LIKE ? OR c.group_name LIKE ? OR dt.service_name LIKE ?)";
+        $args[] = $kw; $args[] = $kw; $args[] = $kw; $args[] = $kw;
+    }
+
+    // 只取已经产生交付数据的任务（有交付文件 或 已完成）
+    $sql = "SELECT dt.id as task_id, dt.opportunity_id, dt.product_id, dt.service_name,
+                   dt.status, dt.completed_at, dt.delivery_files, dt.assigned_to_name,
+                   o.name as opportunity_name,
+                   c.id as customer_id, c.name as customer_name, c.short_name as customer_short, c.group_name as customer_group,
+                   p.category as product_category, p.subcategory as product_subcategory, p.name_zh as product_name_zh
+            FROM delivery_tasks dt
+            JOIN opportunities o ON dt.opportunity_id = o.id
+            LEFT JOIN customers c ON o.customer_id = c.id
+            LEFT JOIN products p ON dt.product_id = p.id
+            WHERE $where
+            ORDER BY c.id DESC, dt.completed_at DESC, dt.created_at DESC
+            LIMIT 500";
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($args);
+    $rows = $stmt->fetchAll();
+    // 解析 delivery_files 为数组 + URL
+    foreach ($rows as &$r) {
+        $files = [];
+        try { $files = json_decode((string)($r['delivery_files'] ?? '[]'), true) ?: []; } catch (Exception $e) {}
+        foreach ($files as &$f) {
+            if (!empty($f['path']) && empty($f['url'])) {
+                $f['url'] = '/api/handler.php?action=serveFile&path=' . urlencode((string)$f['path']);
+            }
+        }
+        $r['files'] = $files;
+        unset($r['delivery_files']);
+    }
+    jsonResponse(['success' => true, 'data' => $rows]);
 }
 
 function handleCreateCustomer($pdo, $input) {
@@ -5336,6 +5386,24 @@ function handleUpdateProductDeliverySteps($pdo, $input) {
 /**
  * Called from sales to dispatch delivery tasks. Requires all customer docs submitted.
  */
+// 判定某产品是否「公司注册」
+function isCompanyRegProduct(array $prod): bool {
+    $sub = (string)($prod['subcategory'] ?? '');
+    $name = (string)($prod['name_zh'] ?? $prod['product_name_zh'] ?? '');
+    if ($sub === '公司注册') return true;
+    if (mb_strpos($name, '公司注册') !== false) return true;
+    return false;
+}
+
+// 判定某产品是否「长期签证」（签证类别下的长期签种）
+function isLongTermVisaProduct(array $prod): bool {
+    $cat = (string)($prod['category'] ?? '');
+    if ($cat !== '签证') return false;
+    $sub = (string)($prod['subcategory'] ?? '');
+    static $longSubs = ['工作签', '投资签', '退休签', '家属签', '学生签', '社会文化签'];
+    return in_array($sub, $longSubs, true);
+}
+
 function handleConfirmStartDelivery($pdo, $input) {
     $userId = verifyToken();
     $oppId = (int)($input['opportunity_id'] ?? 0);
@@ -5353,11 +5421,21 @@ function handleConfirmStartDelivery($pdo, $input) {
     $opp = $oppStmt->fetch();
     if (!$opp) jsonResponse(['success' => false, 'errorMessage' => 'Opportunity not found'], 404);
 
-    $itemsStmt = $pdo->prepare("SELECT qi.*, p.category, p.delivery_steps, p.delivery_documents, p.name_zh as product_name_zh FROM quotation_items qi LEFT JOIN products p ON qi.product_id = p.id WHERE qi.opportunity_id = ?");
+    $itemsStmt = $pdo->prepare("SELECT qi.*, p.category, p.subcategory, p.delivery_steps, p.delivery_documents, p.name_zh as product_name_zh FROM quotation_items qi LEFT JOIN products p ON qi.product_id = p.id WHERE qi.opportunity_id = ?");
     $itemsStmt->execute([$oppId]);
     $items = $itemsStmt->fetchAll();
 
+    // 检查是否为「公司注册 + 长期签证」组合单：两者都出现在报价里才算组合
+    $hasCompanyReg = false;
+    $hasLongTermVisa = false;
+    foreach ($items as $it) {
+        if (isCompanyRegProduct($it)) $hasCompanyReg = true;
+        if (isLongTermVisaProduct($it)) $hasLongTermVisa = true;
+    }
+    $isCombo = $hasCompanyReg && $hasLongTermVisa;
+
     $created = 0;
+    $suspendedTasks = []; // 记录被挂起的任务用于后续通知
     foreach ($items as $it) {
         if (empty($it['product_id'])) continue;
         // skip duplicate
@@ -5383,7 +5461,13 @@ function handleConfirmStartDelivery($pdo, $input) {
             $progress[] = ['index' => $i, 'status' => 'pending', 'notes' => '', 'completed_at' => '', 'completed_by' => ''];
         }
 
-        $stmt = $pdo->prepare("INSERT INTO delivery_tasks (opportunity_id, opportunity_name, customer_name, product_id, service_name, service_code, assigned_team, status, delivery_steps, step_progress, required_delivery_documents, created_by, assigned_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'awaiting_assignment', ?, ?, ?, ?, NULL)");
+        // 组合单：非公司注册的任务全部挂起，等公司注册完成后自动释放
+        $initialStatus = 'awaiting_assignment';
+        if ($isCombo && !isCompanyRegProduct($it)) {
+            $initialStatus = 'suspended';
+        }
+
+        $stmt = $pdo->prepare("INSERT INTO delivery_tasks (opportunity_id, opportunity_name, customer_name, product_id, service_name, service_code, assigned_team, status, delivery_steps, step_progress, required_delivery_documents, created_by, assigned_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)");
         $stmt->execute([
             $oppId,
             $opp['name'] ?? '',
@@ -5392,12 +5476,16 @@ function handleConfirmStartDelivery($pdo, $input) {
             $it['service_name'] ?? ($it['product_name_zh'] ?? ''),
             $it['service_code'] ?? '',
             $team,
+            $initialStatus,
             $steps,
             json_encode($progress, JSON_UNESCAPED_UNICODE),
             $it['delivery_documents'] ?? '',
             $userId,
         ]);
         $created++;
+        if ($initialStatus === 'suspended') {
+            $suspendedTasks[] = $it['service_name'] ?? ($it['product_name_zh'] ?? '');
+        }
     }
 
     // Advance opp stage → delivering
@@ -5405,14 +5493,31 @@ function handleConfirmStartDelivery($pdo, $input) {
 
     // 通知交付中控：销售已确认开始交付，可派单
     if ($created > 0) {
+        $dispatchableCount = $created - count($suspendedTasks);
+        $suffix = empty($suspendedTasks) ? '' : "（其中 " . count($suspendedTasks) . " 个因「公司注册+长期签证」组合单规则已挂起，待公司注册完成后自动释放）";
         notifyByRoles($pdo, ['admin', 'dispatcher'], 'delivery_ready_for_dispatch',
             "待派单：{$opp['name']}",
-            "销售 " . ($opp['owner'] ?? '') . " 已确认开始交付，共 {$created} 个交付任务待派单。",
-            '/delivery/dispatch?oppId=' . (int)$oppId,
+            "销售 " . ($opp['owner'] ?? '') . " 已确认开始交付，共 {$dispatchableCount} 个交付任务待派单{$suffix}。",
+            '/dispatch?oppId=' . (int)$oppId,
             'opportunity', (int)$oppId);
     }
 
-    jsonResponse(['success' => true, 'created' => $created]);
+    // 挂起通知销售
+    if (!empty($suspendedTasks)) {
+        try {
+            $ownerId = findUserIdByName($pdo, $opp['owner'] ?? '');
+            if ($ownerId) {
+                $names = implode('、', $suspendedTasks);
+                createNotification($pdo, $ownerId, 'task_suspended',
+                    "任务已挂起：{$opp['name']}",
+                    "由于该商机为「公司注册 + 长期签证」组合单，以下任务已挂起：{$names}。待公司注册完成后将自动释放派单。",
+                    '/opportunities?oppId=' . (int)$oppId . '&tab=documents',
+                    'opportunity', (int)$oppId);
+            }
+        } catch (Exception $e) { error_log('notify task_suspended failed: ' . $e->getMessage()); }
+    }
+
+    jsonResponse(['success' => true, 'created' => $created, 'suspended' => count($suspendedTasks), 'is_combo' => $isCombo]);
 }
 
 function handleGetDispatchTasks($pdo) {
@@ -5421,7 +5526,7 @@ function handleGetDispatchTasks($pdo) {
     $sql = "SELECT dt.*, u.name as assigned_user_name, p.delivery_time as product_delivery_time FROM delivery_tasks dt LEFT JOIN users u ON dt.assigned_to = u.id LEFT JOIN products p ON dt.product_id = p.id WHERE 1=1";
     $params = [];
     if ($status) { $sql .= " AND dt.status = ?"; $params[] = $status; }
-    $sql .= " ORDER BY CASE dt.status WHEN 'awaiting_assignment' THEN 1 WHEN 'assigned' THEN 2 WHEN 'in_progress' THEN 3 WHEN 'completed' THEN 4 ELSE 9 END, dt.created_at DESC";
+    $sql .= " ORDER BY CASE dt.status WHEN 'awaiting_assignment' THEN 1 WHEN 'assigned' THEN 2 WHEN 'in_progress' THEN 3 WHEN 'suspended' THEN 4 WHEN 'completed' THEN 5 ELSE 9 END, dt.created_at DESC";
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
@@ -6158,6 +6263,37 @@ function handleCompleteDeliveryTask($pdo, $input) {
                     (int)$opp['id']
                 );
             }
+
+            // 组合单：如果完成的是「公司注册」任务，自动释放同商机的 suspended 任务
+            try {
+                $prodStmt = $pdo->prepare("SELECT category, subcategory, name_zh FROM products WHERE id=?");
+                $prodStmt->execute([(int)$row['product_id']]);
+                $prod = $prodStmt->fetch() ?: [];
+                if (isCompanyRegProduct($prod)) {
+                    $rel = $pdo->prepare("SELECT id, service_name FROM delivery_tasks WHERE opportunity_id=? AND status='suspended'");
+                    $rel->execute([$row['opportunity_id']]);
+                    $releaseList = $rel->fetchAll();
+                    if (!empty($releaseList)) {
+                        $pdo->prepare("UPDATE delivery_tasks SET status='awaiting_assignment', updated_at=CURRENT_TIMESTAMP WHERE opportunity_id=? AND status='suspended'")
+                            ->execute([$row['opportunity_id']]);
+                        // 通知销售
+                        if ($ownerUserId) {
+                            $names = implode('、', array_map(fn($t) => $t['service_name'] ?: '交付任务', $releaseList));
+                            createNotification($pdo, $ownerUserId, 'task_unsuspended',
+                                "挂起已解除：{$opp['name']}",
+                                "公司注册已完成，以下挂起任务已自动释放到待派单队列：{$names}。",
+                                '/opportunities?oppId=' . (int)$opp['id'] . '&tab=documents',
+                                'opportunity', (int)$opp['id']);
+                        }
+                        // 通知中控新的可派单
+                        notifyByRoles($pdo, ['admin', 'dispatcher'], 'delivery_ready_for_dispatch',
+                            "新增待派单：{$opp['name']}",
+                            "「公司注册」已完成，组合单中原本挂起的 " . count($releaseList) . " 个任务已释放，可派单。",
+                            '/dispatch?oppId=' . (int)$opp['id'],
+                            'opportunity', (int)$opp['id']);
+                    }
+                }
+            } catch (Exception $e) { error_log('release suspended tasks failed: ' . $e->getMessage()); }
         }
     } catch (Exception $e) { error_log('notify on complete delivery failed: ' . $e->getMessage()); }
 
