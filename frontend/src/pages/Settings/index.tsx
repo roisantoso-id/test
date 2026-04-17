@@ -1213,6 +1213,32 @@ const SystemLogsTab: React.FC = () => {
 };
 
 // ==================== 站内信设置 ====================
+// 所有通知触发节点 — 键值对应后端 createNotification/notifyByRoles 里的 type
+const NOTIF_TRIGGERS: Array<{ type: string; channel: 'both' | 'inapp' | 'wecom' }> = [
+  { type: 'login_alert', channel: 'wecom' },
+  { type: 'opportunity_auto_recycled', channel: 'both' },
+  { type: 'opportunity_released', channel: 'both' },
+  { type: 'opportunity_transferred', channel: 'both' },
+  { type: 'opportunity_in_public_pool', channel: 'both' },
+  { type: 'opportunity_stage_advanced', channel: 'both' },
+  { type: 'portal_document_submitted', channel: 'both' },
+  { type: 'payment_created', channel: 'both' },
+  { type: 'payment_confirmed', channel: 'both' },
+  { type: 'payment_revoked', channel: 'both' },
+  { type: 'payment_proof_pending', channel: 'both' },
+  { type: 'invoice_request_created', channel: 'both' },
+  { type: 'invoice_issued', channel: 'both' },
+  { type: 'tail_payment_overdue', channel: 'both' },
+  { type: 'task_cost_cancelled', channel: 'both' },
+  { type: 'delivery_ready_for_dispatch', channel: 'both' },
+  { type: 'delivery_task_assigned', channel: 'both' },
+  { type: 'delivery_task_rejected', channel: 'both' },
+  { type: 'delivery_task_completed', channel: 'both' },
+  { type: 'delivery_daily_report', channel: 'both' },
+  { type: 'docs_pending', channel: 'inapp' },
+  { type: 'quotation_overpriced', channel: 'both' },
+];
+
 const NotificationConfigTab: React.FC = () => {
   const intl = useIntl();
   const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
@@ -1223,6 +1249,8 @@ const NotificationConfigTab: React.FC = () => {
   const [corpid, setCorpid] = useState('');
   const [agentid, setAgentid] = useState('');
   const [secret, setSecret] = useState('');
+  const [triggerState, setTriggerState] = useState<Record<string, boolean>>({});
+  const [triggerSaving, setTriggerSaving] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -1235,11 +1263,37 @@ const NotificationConfigTab: React.FC = () => {
         setCorpid(map['wecom_corpid'] || '');
         setAgentid(map['wecom_agentid'] || '');
         setSecret(map['wecom_secret'] || '');
+        const tState: Record<string, boolean> = {};
+        NOTIF_TRIGGERS.forEach(({ type }) => {
+          const v = map[`notif_enabled_${type}`];
+          tState[type] = v !== '0';
+        });
+        setTriggerState(tState);
       }
     } catch (e: any) {
       message.error(t('pages.settings.notification.loadFailedWith', { msg: e?.message || '' }));
     }
     setLoading(false);
+  };
+
+  const toggleTrigger = async (type: string, on: boolean) => {
+    setTriggerSaving(type);
+    const prev = triggerState;
+    setTriggerState({ ...prev, [type]: on });
+    try {
+      const res = await saveSystemSettings([
+        { setting_key: `notif_enabled_${type}`, setting_value: on ? '1' : '0' },
+      ]);
+      if (!res.success) {
+        message.error(res.errorMessage || t('pages.settings.common.saveFailed'));
+        setTriggerState(prev);
+      }
+    } catch (e: any) {
+      message.error(t('pages.settings.notification.saveFailedWith', { msg: e?.message || '' }));
+      setTriggerState(prev);
+    } finally {
+      setTriggerSaving(null);
+    }
   };
   useEffect(() => { load(); }, []);
 
@@ -1290,6 +1344,53 @@ const NotificationConfigTab: React.FC = () => {
           </ul>
           {t('pages.settings.notification.moreComing')}
         </Text>
+      </Card>
+
+      <Card
+        title={<><BellOutlined style={{ marginRight: 8 }} />{t('pages.settings.notification.triggers.cardTitle')}</>}
+        size="small"
+        style={{ marginBottom: 16 }}
+      >
+        <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
+          {t('pages.settings.notification.triggers.intro')}
+        </Text>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: 8,
+          }}
+        >
+          {NOTIF_TRIGGERS.map(({ type, channel }) => (
+            <div
+              key={type}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '6px 10px',
+                background: '#fafafa',
+                border: '1px solid #f0f0f0',
+                borderRadius: 4,
+              }}
+            >
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {t(`pages.settings.notification.triggers.type.${type}`)}
+                </div>
+                <div style={{ fontSize: 11, color: '#999' }}>
+                  {t(`pages.settings.notification.triggers.channel.${channel}`)}
+                </div>
+              </div>
+              <Switch
+                checked={!!triggerState[type]}
+                loading={triggerSaving === type}
+                onChange={(v) => toggleTrigger(type, v)}
+                size="small"
+              />
+            </div>
+          ))}
+        </div>
       </Card>
 
       <Card

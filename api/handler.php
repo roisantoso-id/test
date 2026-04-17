@@ -948,12 +948,14 @@ function handleLogin($pdo, $input) {
         logLoginAttempt($pdo, (int)$user['id'], $username, 'success', '登录成功');
 
         // 登录成功 → 仅企微提醒（不发站内信），提示"你的账户在 X 时间 X IP 登录"
-        try {
-            $loginTime = date('Y-m-d H:i:s');
-            $title = '登录提醒';
-            $content = "你的账户于 {$loginTime} 登录（IP {$ip}）。若非本人操作，请立即修改密码。";
-            sendWecomMessage($pdo, (int)$user['id'], $title, $content, '');
-        } catch (Exception $e) { error_log('wecom login notify failed: ' . $e->getMessage()); }
+        if (isNotifEnabled($pdo, 'login_alert')) {
+            try {
+                $loginTime = date('Y-m-d H:i:s');
+                $title = '登录提醒';
+                $content = "你的账户于 {$loginTime} 登录（IP {$ip}）。若非本人操作，请立即修改密码。";
+                sendWecomMessage($pdo, (int)$user['id'], $title, $content, '');
+            } catch (Exception $e) { error_log('wecom login notify failed: ' . $e->getMessage()); }
+        }
 
         jsonResponse([
             'success' => true,
@@ -2276,16 +2278,28 @@ function handleSaveQuotationItems($pdo, $input) {
     $stmt = $pdo->prepare("DELETE FROM quotation_items WHERE opportunity_id = ?");
     $stmt->execute([$opportunityId]);
 
+    // 提前读商机币种，用来决定用 price_cny 还是 price_idr 做直客价基准
+    $oppInfo = null;
+    try {
+        $s = $pdo->prepare("SELECT name, currency, owner FROM opportunities WHERE id=?");
+        $s->execute([$opportunityId]);
+        $oppInfo = $s->fetch();
+    } catch (PDOException $e) {}
+    $oppCurrency = strtoupper((string)($oppInfo['currency'] ?? 'IDR'));
+    $priceCol = ($oppCurrency === 'CNY') ? 'price_cny' : 'price_idr';
+
     // Insert new items
     $totalAmount = 0;
+    $overpriced = []; // 超出直客价 20% 的行
     $insertStmt = $pdo->prepare("INSERT INTO quotation_items (opportunity_id, product_id, service_name, quantity, unit_price, amount, notes) VALUES (?, ?, ?, ?, ?, ?, ?)");
     foreach ($items as $item) {
         $qty = $item['quantity'] ?? 1;
         $price = $item['unit_price'] ?? 0;
         $amount = $qty * $price;
+        $pid = $item['product_id'] ?? null;
         $insertStmt->execute([
             $opportunityId,
-            $item['product_id'] ?? null,
+            $pid,
             $item['service_name'] ?? '',
             $qty,
             $price,
@@ -2293,6 +2307,44 @@ function handleSaveQuotationItems($pdo, $input) {
             $item['notes'] ?? '',
         ]);
         $totalAmount += $amount;
+
+        // 检查是否超出直客价 20%
+        if ($pid && (float)$price > 0) {
+            try {
+                $ps = $pdo->prepare("SELECT name_zh, $priceCol as direct_price FROM products WHERE id=?");
+                $ps->execute([$pid]);
+                $prod = $ps->fetch();
+                if ($prod && (float)($prod['direct_price'] ?? 0) > 0) {
+                    $directPrice = (float)$prod['direct_price'];
+                    $ratio = (float)$price / $directPrice;
+                    if ($ratio > 1.2) {
+                        $overpriced[] = [
+                            'name' => $prod['name_zh'] ?? ($item['service_name'] ?? ''),
+                            'price' => (float)$price,
+                            'direct_price' => $directPrice,
+                            'ratio_percent' => round(($ratio - 1) * 100, 1),
+                        ];
+                    }
+                }
+            } catch (PDOException $e) {}
+        }
+    }
+
+    // 有超出 → 通知销售经理
+    if (!empty($overpriced) && $oppInfo) {
+        $oppName = $oppInfo['name'] ?? '';
+        $owner = $oppInfo['owner'] ?? '';
+        $lines = [];
+        foreach ($overpriced as $o) {
+            $lines[] = "「{$o['name']}」报价 {$o['price']}，直客价 {$o['direct_price']}，高出 {$o['ratio_percent']}%";
+        }
+        $content = "销售「{$owner}」对商机「{$oppName}」的报价中，以下服务报价超出直客价 20%：\n" . implode("\n", $lines);
+        $link = '/opportunities?oppId=' . (int)$opportunityId . '&tab=quotation';
+        try {
+            notifyByRoles($pdo, ['sales_manager'], 'quotation_overpriced',
+                "报价超直客价 20%：{$oppName}",
+                $content, $link, 'opportunity', (int)$opportunityId);
+        } catch (Exception $e) { error_log('notify quotation_overpriced failed: ' . $e->getMessage()); }
     }
 
     // Compute discounted total
@@ -3897,6 +3949,7 @@ function autoScanDocsReminders($pdo) {
             $ownerId = findUserIdByName($pdo, $o['owner'] ?? '');
             if (!$ownerId) continue;
             $remain = $ds['required'] - $ds['submitted'];
+            if (!isNotifEnabled($pdo, 'docs_pending')) continue;
             // 仅站内信（不推送企微），避免每日打扰
             try {
                 $ins = $pdo->prepare("INSERT INTO notifications (user_id, type, title, content, link_url, ref_type, ref_id) VALUES (?, ?, ?, ?, ?, ?, ?)");
@@ -5462,10 +5515,28 @@ function handleMarkAllNotificationsRead($pdo) {
     jsonResponse(['success' => true]);
 }
 
+// 通知触发节点总开关：按 notification type 关闭/启用
+// 管理员可在「系统设置 → 站内信」里按节点开关
+function isNotifEnabled($pdo, $type) {
+    static $cache = null;
+    if ($cache === null) {
+        $cache = [];
+        try {
+            $rows = $pdo->query("SELECT setting_key, setting_value FROM system_settings WHERE setting_key LIKE 'notif_enabled_%'")->fetchAll();
+            foreach ($rows as $r) { $cache[$r['setting_key']] = $r['setting_value']; }
+        } catch (PDOException $e) {}
+    }
+    $key = 'notif_enabled_' . $type;
+    // 默认开；显式 '0' 才关
+    return (($cache[$key] ?? '1') !== '0');
+}
+
 // createNotification: 写入一条站内信。$userId 必填；若找不到用户则静默忽略（不影响主流程）。
 // 如果启用了企业微信，会异步（同进程内静默调用，失败不影响主流程）同时推送到企微。
 function createNotification($pdo, $userId, $type, $title, $content = '', $linkUrl = '', $refType = '', $refId = 0) {
     if (!$userId) return false;
+    // 类型被禁用 → 直接跳过
+    if (!isNotifEnabled($pdo, $type)) return false;
     $newId = false;
     try {
         $stmt = $pdo->prepare("INSERT INTO notifications (user_id, type, title, content, link_url, ref_type, ref_id) VALUES (?, ?, ?, ?, ?, ?, ?)");
