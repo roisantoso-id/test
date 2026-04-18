@@ -165,6 +165,9 @@ function getActionLogMap() {
         'voidExecutorCommissionSettlement' => ['撤销执行绩效批次', 'executor_commission_batch'],
         'uploadVendorSettlementProof' => ['上传供应商结算凭证', 'vendor_settlement'],
         'voidVendorSettlement' => ['撤销供应商结算批次', 'vendor_settlement'],
+        'createChannelSettlement' => ['创建渠道结算批次', 'channel_settlement'],
+        'uploadChannelSettlementProof' => ['上传渠道结算凭证', 'channel_settlement'],
+        'voidChannelSettlement' => ['撤销渠道结算批次', 'channel_settlement'],
     ];
 }
 
@@ -196,6 +199,7 @@ function getOperationLogSkipActions() {
         'getCommissions', 'getOpportunityProfit', 'getExecutorCommissions',
         'getCommissionSettlements', 'getCommissionSettlementDetail',
         'getExecutorCommissionSettlements', 'getExecutorCommissionSettlementDetail',
+        'getChannelCommissions', 'getChannelSettlements', 'getChannelSettlementDetail',
         'getCustomerLibrary',
         'getInvoiceRequests',
         'getWecomUsers',
@@ -842,6 +846,25 @@ try {
             break;
         case 'getExecutorCommissionSettlementDetail':
             handleGetExecutorCommissionSettlementDetail($pdo);
+            break;
+        // --- 渠道佣金 / 结算批次 ---
+        case 'getChannelCommissions':
+            handleGetChannelCommissions($pdo);
+            break;
+        case 'createChannelSettlement':
+            handleCreateChannelSettlement($pdo, $input);
+            break;
+        case 'uploadChannelSettlementProof':
+            handleUploadChannelSettlementProof($pdo);
+            break;
+        case 'voidChannelSettlement':
+            handleVoidChannelSettlement($pdo, $input);
+            break;
+        case 'getChannelSettlements':
+            handleGetChannelSettlements($pdo);
+            break;
+        case 'getChannelSettlementDetail':
+            handleGetChannelSettlementDetail($pdo);
             break;
 
         // --- 内部财务：客户收款确认 ---
@@ -1551,7 +1574,7 @@ function handleCreateCustomer($pdo, $input) {
 
     $creatorName = getCurrentUserName($pdo);
 
-    $stmt = $pdo->prepare("INSERT INTO customers (name, short_name, contact_person, email, phone, wechat, type, industry, country, address, level, group_id, group_name, source, source_detail, notes, created_by, created_by_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt = $pdo->prepare("INSERT INTO customers (name, short_name, contact_person, email, phone, wechat, type, industry, country, address, level, group_id, group_name, source, source_detail, notes, created_by, created_by_name, channel_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     $stmt->execute([
         $name,
         $shortName,
@@ -1571,6 +1594,7 @@ function handleCreateCustomer($pdo, $input) {
         $input['notes'] ?? '',
         (int)($userId ?: 0),
         $creatorName ?: '',
+        (int)($input['channel_id'] ?? 0),
     ]);
 
     $id = (int)$pdo->lastInsertId();
@@ -1667,7 +1691,7 @@ function handleUpdateCustomer($pdo, $input) {
         }
     }
 
-    $stmt = $pdo->prepare("UPDATE customers SET name=?, short_name=?, contact_person=?, email=?, phone=?, wechat=?, type=?, industry=?, country=?, address=?, level=?, group_id=?, group_name=?, source=?, source_detail=?, notes=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt = $pdo->prepare("UPDATE customers SET name=?, short_name=?, contact_person=?, email=?, phone=?, wechat=?, type=?, industry=?, country=?, address=?, level=?, group_id=?, group_name=?, source=?, source_detail=?, notes=?, channel_id=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
     $stmt->execute([
         $input['name'] ?? '',
         $shortName,
@@ -1685,6 +1709,7 @@ function handleUpdateCustomer($pdo, $input) {
         $input['source'] ?? '',
         $input['source_detail'] ?? '',
         $input['notes'] ?? '',
+        (int)($input['channel_id'] ?? 0),
         $id,
     ]);
     jsonResponse(['success' => true]);
@@ -3380,7 +3405,7 @@ function handleGetChannels($pdo) {
 
 function handleCreateChannel($pdo, $input) {
     $channelNo = 'CH-' . time();
-    $stmt = $pdo->prepare("INSERT INTO channels (channel_no, name, settlement_cycle, contact_person, contact_phone, contact_email, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt = $pdo->prepare("INSERT INTO channels (channel_no, name, settlement_cycle, contact_person, contact_phone, contact_email, status, notes, commission_ratio) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
     $stmt->execute([
         $channelNo,
         $input['name'] ?? '',
@@ -3390,6 +3415,7 @@ function handleCreateChannel($pdo, $input) {
         $input['contact_email'] ?? '',
         $input['status'] ?? 'active',
         $input['notes'] ?? '',
+        (float)($input['commission_ratio'] ?? 0),
     ]);
     jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
 }
@@ -3399,7 +3425,7 @@ function handleUpdateChannel($pdo, $input) {
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'id is required'], 400);
     }
-    $stmt = $pdo->prepare("UPDATE channels SET name = ?, settlement_cycle = ?, contact_person = ?, contact_phone = ?, contact_email = ?, status = ?, notes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
+    $stmt = $pdo->prepare("UPDATE channels SET name = ?, settlement_cycle = ?, contact_person = ?, contact_phone = ?, contact_email = ?, status = ?, notes = ?, commission_ratio = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
     $stmt->execute([
         $input['name'] ?? '',
         $input['settlement_cycle'] ?? 'monthly',
@@ -3408,6 +3434,7 @@ function handleUpdateChannel($pdo, $input) {
         $input['contact_email'] ?? '',
         $input['status'] ?? 'active',
         $input['notes'] ?? '',
+        (float)($input['commission_ratio'] ?? 0),
         $id,
     ]);
     jsonResponse(['success' => true]);
@@ -4867,7 +4894,64 @@ function maybeLockOpportunityProfit($pdo, $oppId) {
                 }
             }
         } catch (Exception $e) { error_log('lock executor commissions failed: ' . $e->getMessage()); }
+
+        // 同步锁定渠道佣金：若客户绑定了渠道 且渠道有 commission_ratio
+        try { maybeLockChannelCommission($pdo, $oppId); } catch (Exception $e) { error_log('lock channel commission failed: ' . $e->getMessage()); }
     } catch (Exception $e) { error_log('maybeLockOpportunityProfit failed: ' . $e->getMessage()); }
+}
+
+// 渠道佣金锁定：基于净利润（毛利 - 销售提成 - 执行提成）× 渠道比例
+// 仅当商机完成 & 客户已绑定渠道 & 渠道比例 > 0 时生成一条 channel_commissions
+function maybeLockChannelCommission($pdo, $oppId) {
+    // 已有则跳过
+    $chk = $pdo->prepare("SELECT id FROM channel_commissions WHERE opportunity_id=?");
+    $chk->execute([$oppId]);
+    if ($chk->fetch()) return;
+
+    // 查客户 channel
+    $s = $pdo->prepare("SELECT o.currency, o.customer_id, c.channel_id
+                        FROM opportunities o
+                        LEFT JOIN customers c ON o.customer_id=c.id
+                        WHERE o.id=?");
+    $s->execute([$oppId]);
+    $r = $s->fetch();
+    if (!$r || empty($r['channel_id'])) return;
+
+    // 查渠道 commission_ratio
+    $cs = $pdo->prepare("SELECT id, name, commission_ratio FROM channels WHERE id=?");
+    $cs->execute([(int)$r['channel_id']]);
+    $ch = $cs->fetch();
+    if (!$ch || (float)$ch['commission_ratio'] <= 0) return;
+
+    // 查商机毛利快照 + 销售提成
+    $pp = $pdo->prepare("SELECT revenue, vendor_cost, channel_cost, gross_profit, commission, currency
+                         FROM opportunity_profits WHERE opportunity_id=?");
+    $pp->execute([$oppId]);
+    $profit = $pp->fetch();
+    if (!$profit) return;
+    // 查执行提成合计
+    $es = $pdo->prepare("SELECT COALESCE(SUM(commission), 0) FROM executor_commissions WHERE opportunity_id=?");
+    $es->execute([$oppId]);
+    $execTotal = (float)$es->fetchColumn();
+
+    $gross = (float)$profit['gross_profit'];
+    $salesComm = (float)$profit['commission'];
+    $net = $gross - $salesComm - $execTotal;
+    if ($net <= 0) return; // 净利 <=0 不生成应付
+
+    $ratio = (float)$ch['commission_ratio'];
+    $commission = round($net * $ratio / 100.0, 2);
+    if ($commission <= 0) return;
+
+    $pdo->prepare("INSERT INTO channel_commissions
+        (opportunity_id, channel_id, channel_name, currency, revenue, vendor_cost, channel_cost,
+         sales_commission, executor_commission, net_profit, ratio, commission)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")->execute([
+        $oppId, (int)$ch['id'], (string)$ch['name'], (string)$profit['currency'],
+        (float)$profit['revenue'], (float)$profit['vendor_cost'], (float)$profit['channel_cost'],
+        round($salesComm, 2), round($execTotal, 2), round($net, 2),
+        round($ratio, 4), $commission,
+    ]);
 }
 
 // 执行人员提成列表：admin/finance 看全部；其他用户只看自己
@@ -5328,6 +5412,161 @@ function handleGetExecutorCommissionSettlements($pdo) {
     $rows = $stmt->fetchAll();
     foreach ($rows as &$r) { $r['proof_files'] = json_decode((string)$r['proof_files'] ?: '[]', true) ?: []; }
     jsonResponse(['success' => true, 'data' => $rows]);
+}
+
+// ==================== 渠道佣金 & 结算批次 ====================
+
+// 渠道佣金明细列表（财务/admin 看全部；普通用户看自己为渠道对接人的 —— 暂无角色，先全部可查）
+function handleGetChannelCommissions($pdo) {
+    ensureFinanceRole($pdo);
+    $status = $_GET['status'] ?? 'pending_release';
+    $where = "1=1"; $args = [];
+    if ($status === 'pending_release') {
+        $where .= " AND cc.released_at IS NULL AND (cc.settlement_batch_id=0 OR cc.settlement_batch_id IS NULL)";
+    } elseif ($status === 'released') {
+        $where .= " AND cc.released_at IS NOT NULL";
+    }
+    if (!empty($_GET['channel_id'])) {
+        $where .= " AND cc.channel_id=?"; $args[] = (int)$_GET['channel_id'];
+    }
+    $stmt = $pdo->prepare("SELECT cc.*, o.name as opp_name, o.customer_name
+                           FROM channel_commissions cc
+                           LEFT JOIN opportunities o ON cc.opportunity_id=o.id
+                           WHERE $where
+                           ORDER BY cc.locked_at DESC LIMIT 500");
+    $stmt->execute($args);
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+}
+
+// 创建渠道结算批次
+function handleCreateChannelSettlement($pdo, $input) {
+    ensureFinanceRole($pdo);
+    $userId = verifyToken();
+    $uname = getCurrentUserName($pdo);
+    $itemIds = $input['item_ids'] ?? [];
+    $notes = (string)($input['notes'] ?? '');
+    if (!is_array($itemIds) || empty($itemIds)) {
+        jsonResponse(['success' => false, 'errorMessage' => '请选择至少一条渠道佣金记录'], 400);
+    }
+    $ph = implode(',', array_fill(0, count($itemIds), '?'));
+    $args = array_map('intval', $itemIds);
+    $rows = $pdo->prepare("SELECT id, channel_id, channel_name, currency, commission FROM channel_commissions
+                           WHERE id IN ($ph)
+                             AND released_at IS NULL
+                             AND (settlement_batch_id=0 OR settlement_batch_id IS NULL)");
+    $rows->execute($args);
+    $valid = $rows->fetchAll();
+    if (empty($valid)) jsonResponse(['success' => false, 'errorMessage' => '所选记录无效或已在其他批次'], 400);
+
+    $chIds = array_unique(array_map(fn($r) => (int)$r['channel_id'], $valid));
+    if (count($chIds) > 1) jsonResponse(['success' => false, 'errorMessage' => '所选记录渠道不一致，请分批结算'], 400);
+    $currencies = array_unique(array_map(fn($r) => $r['currency'] ?: 'IDR', $valid));
+    if (count($currencies) > 1) jsonResponse(['success' => false, 'errorMessage' => '币种不一致，请分批结算'], 400);
+
+    $total = array_sum(array_map(fn($r) => (float)$r['commission'], $valid));
+    $currency = $currencies[0];
+    $chId = $chIds[0];
+    $chName = (string)$valid[0]['channel_name'];
+
+    $pdo->beginTransaction();
+    try {
+        $batchNo = genBatchNo('CH');
+        $ins = $pdo->prepare("INSERT INTO channel_settlements
+            (batch_no, channel_id, channel_name, currency, total_amount, item_count, status, notes, created_by, created_by_name)
+            VALUES (?, ?, ?, ?, ?, ?, 'pending_proof', ?, ?, ?)");
+        $ins->execute([$batchNo, $chId, $chName, $currency, round($total, 2), count($valid), $notes, $userId, $uname]);
+        $batchId = (int)$pdo->lastInsertId();
+
+        $validIds = array_map(fn($r) => (int)$r['id'], $valid);
+        $upPH = implode(',', array_fill(0, count($validIds), '?'));
+        $pdo->prepare("UPDATE channel_commissions SET settlement_batch_id=? WHERE id IN ($upPH)")
+            ->execute(array_merge([$batchId], $validIds));
+        $pdo->commit();
+    } catch (Exception $e) {
+        $pdo->rollBack();
+        jsonResponse(['success' => false, 'errorMessage' => '生成失败：' . $e->getMessage()], 500);
+    }
+    jsonResponse(['success' => true, 'batch_id' => $batchId, 'batch_no' => $batchNo, 'total' => $total, 'count' => count($valid)]);
+}
+
+// 上传凭证并结算
+function handleUploadChannelSettlementProof($pdo) {
+    ensureFinanceRole($pdo);
+    $userId = verifyToken();
+    $uname = getCurrentUserName($pdo);
+    $batchId = (int)($_POST['batch_id'] ?? $_GET['batch_id'] ?? 0);
+    if (!$batchId) jsonResponse(['success' => false, 'errorMessage' => 'batch_id required'], 400);
+    $s = $pdo->prepare("SELECT id, status, channel_id, proof_files FROM channel_settlements WHERE id=?");
+    $s->execute([$batchId]);
+    $b = $s->fetch();
+    if (!$b) jsonResponse(['success' => false, 'errorMessage' => '批次不存在'], 404);
+    if ($b['status'] === 'settled') jsonResponse(['success' => false, 'errorMessage' => '该批次已结算'], 400);
+
+    $saved = saveSettlementProofs('channel', $batchId);
+    if (empty($saved)) jsonResponse(['success' => false, 'errorMessage' => '凭证上传失败'], 400);
+    $existing = json_decode((string)$b['proof_files'] ?: '[]', true) ?: [];
+    $all = array_merge($existing, $saved);
+
+    $pdo->prepare("UPDATE channel_settlements SET proof_files=?, status='settled', settled_at=CURRENT_TIMESTAMP, settled_by=?, settled_by_name=? WHERE id=?")
+        ->execute([json_encode($all, JSON_UNESCAPED_UNICODE), $userId, $uname, $batchId]);
+    $pdo->prepare("UPDATE channel_commissions SET released_at=CURRENT_TIMESTAMP, released_by=?, released_by_name=? WHERE settlement_batch_id=?")
+        ->execute([$userId, $uname, $batchId]);
+    jsonResponse(['success' => true, 'proof_files' => $all]);
+}
+
+// 撤销批次
+function handleVoidChannelSettlement($pdo, $input) {
+    ensureFinanceRole($pdo);
+    $batchId = (int)($input['batch_id'] ?? 0);
+    if (!$batchId) jsonResponse(['success' => false, 'errorMessage' => 'batch_id required'], 400);
+    $s = $pdo->prepare("SELECT status FROM channel_settlements WHERE id=?");
+    $s->execute([$batchId]);
+    $st = $s->fetchColumn();
+    if ($st === false) jsonResponse(['success' => false, 'errorMessage' => '批次不存在'], 404);
+    if ($st === 'settled') jsonResponse(['success' => false, 'errorMessage' => '已结算不能撤销'], 400);
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare("UPDATE channel_commissions SET settlement_batch_id=0 WHERE settlement_batch_id=?")->execute([$batchId]);
+        $pdo->prepare("DELETE FROM channel_settlements WHERE id=?")->execute([$batchId]);
+        $pdo->commit();
+    } catch (Exception $e) {
+        $pdo->rollBack();
+        jsonResponse(['success' => false, 'errorMessage' => '撤销失败：' . $e->getMessage()], 500);
+    }
+    jsonResponse(['success' => true]);
+}
+
+// 批次列表
+function handleGetChannelSettlements($pdo) {
+    ensureFinanceRole($pdo);
+    $status = $_GET['status'] ?? '';
+    $where = "1=1"; $args = [];
+    if ($status && $status !== 'all') { $where .= " AND status=?"; $args[] = $status; }
+    if (!empty($_GET['channel_id'])) { $where .= " AND channel_id=?"; $args[] = (int)$_GET['channel_id']; }
+    $stmt = $pdo->prepare("SELECT * FROM channel_settlements WHERE $where ORDER BY created_at DESC LIMIT 500");
+    $stmt->execute($args);
+    $rows = $stmt->fetchAll();
+    foreach ($rows as &$r) { $r['proof_files'] = json_decode((string)$r['proof_files'] ?: '[]', true) ?: []; }
+    jsonResponse(['success' => true, 'data' => $rows]);
+}
+
+// 单批次明细
+function handleGetChannelSettlementDetail($pdo) {
+    ensureFinanceRole($pdo);
+    $batchId = (int)($_GET['batch_id'] ?? 0);
+    if (!$batchId) jsonResponse(['success' => false, 'errorMessage' => 'batch_id required'], 400);
+    $s = $pdo->prepare("SELECT * FROM channel_settlements WHERE id=?");
+    $s->execute([$batchId]);
+    $batch = $s->fetch();
+    if (!$batch) jsonResponse(['success' => false, 'errorMessage' => '批次不存在'], 404);
+    $batch['proof_files'] = json_decode((string)$batch['proof_files'] ?: '[]', true) ?: [];
+    $itm = $pdo->prepare("SELECT cc.*, o.name as opp_name, o.customer_name
+                          FROM channel_commissions cc
+                          LEFT JOIN opportunities o ON cc.opportunity_id=o.id
+                          WHERE cc.settlement_batch_id=?
+                          ORDER BY cc.locked_at DESC");
+    $itm->execute([$batchId]);
+    jsonResponse(['success' => true, 'batch' => $batch, 'items' => $itm->fetchAll()]);
 }
 
 // -------- 执行绩效：单批次明细 --------

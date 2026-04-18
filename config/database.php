@@ -642,6 +642,58 @@ class Database {
         try { $pdo->exec("ALTER TABLE opportunity_profits ADD COLUMN settlement_batch_id INTEGER DEFAULT 0"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE executor_commissions ADD COLUMN settlement_batch_id INTEGER DEFAULT 0"); } catch (PDOException $e) {}
 
+        // 渠道：commission_ratio = 渠道佣金比例（%，作用于净利润）
+        try { $pdo->exec("ALTER TABLE channels ADD COLUMN commission_ratio REAL DEFAULT 0"); } catch (PDOException $e) {}
+        // 客户：channel_id = 关联渠道（新客户起启用）
+        try { $pdo->exec("ALTER TABLE customers ADD COLUMN channel_id INTEGER DEFAULT 0"); } catch (PDOException $e) {}
+
+        // 渠道应付佣金明细（一商机一条，商机完成/结清时生成）
+        $pdo->exec("CREATE TABLE IF NOT EXISTS channel_commissions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            opportunity_id INTEGER NOT NULL UNIQUE,
+            channel_id INTEGER NOT NULL,
+            channel_name TEXT DEFAULT '',
+            currency TEXT DEFAULT 'IDR',
+            revenue REAL DEFAULT 0,
+            vendor_cost REAL DEFAULT 0,
+            channel_cost REAL DEFAULT 0,
+            sales_commission REAL DEFAULT 0,
+            executor_commission REAL DEFAULT 0,
+            net_profit REAL DEFAULT 0,
+            ratio REAL DEFAULT 0,
+            commission REAL DEFAULT 0,
+            notes TEXT DEFAULT '',
+            locked_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            settlement_batch_id INTEGER DEFAULT 0,
+            released_at DATETIME,
+            released_by INTEGER DEFAULT 0,
+            released_by_name TEXT DEFAULT ''
+        )");
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_ch_comm_channel ON channel_commissions(channel_id, released_at)"); } catch (PDOException $e) {}
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_ch_comm_batch ON channel_commissions(settlement_batch_id)"); } catch (PDOException $e) {}
+
+        // 渠道结算批次（同 commission_settlements 结构）
+        $pdo->exec("CREATE TABLE IF NOT EXISTS channel_settlements (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            batch_no TEXT DEFAULT '',
+            channel_id INTEGER NOT NULL,
+            channel_name TEXT NOT NULL,
+            currency TEXT DEFAULT 'IDR',
+            total_amount REAL NOT NULL DEFAULT 0,
+            item_count INTEGER DEFAULT 0,
+            status TEXT DEFAULT 'pending_proof',
+            proof_files TEXT DEFAULT '[]',
+            notes TEXT DEFAULT '',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            created_by INTEGER DEFAULT 0,
+            created_by_name TEXT DEFAULT '',
+            settled_at DATETIME,
+            settled_by INTEGER DEFAULT 0,
+            settled_by_name TEXT DEFAULT ''
+        )");
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_ch_settle_status ON channel_settlements(status, created_at)"); } catch (PDOException $e) {}
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_ch_settle_channel ON channel_settlements(channel_id)"); } catch (PDOException $e) {}
+
         // Opportunity transfer logs (商机流转记录)
         $pdo->exec("CREATE TABLE IF NOT EXISTS opportunity_transfers (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
