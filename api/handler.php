@@ -1459,6 +1459,145 @@ function handleGetDashboard($pdo) {
 // ==================== BUSINESS ANALYTICS (经营分析) ====================
 // 说明：所有金额仅统计 currency='IDR' 的记录，简化多币种问题；计数不区分币种。
 
+// 核心概要聚合（给定时间区间），返回 summary 结构；用于本期 / 环比 / 同比 三套
+function computeAnalyticsSummary($pdo, string $start, string $end): array {
+    $startFull = $start . ' 00:00:00';
+    $endPlus = $end . ' 23:59:59';
+
+    // 回款字段探测：confirmed_at 优先，无则 paid_at
+    static $dateCol = null;
+    if ($dateCol === null) {
+        $dateCol = 'paid_at';
+        try {
+            $col = $pdo->query("PRAGMA table_info(opportunity_payments)")->fetchAll();
+            foreach ($col as $c) if ($c['name'] === 'confirmed_at') { $dateCol = 'confirmed_at'; break; }
+        } catch (PDOException $e) {}
+    }
+
+    $s1 = $pdo->prepare("SELECT COUNT(*) c, COALESCE(SUM(CASE WHEN currency='IDR' THEN total_amount ELSE 0 END),0) amt
+                          FROM opportunities WHERE created_at BETWEEN ? AND ?");
+    $s1->execute([$startFull, $endPlus]);
+    $new = $s1->fetch() ?: ['c' => 0, 'amt' => 0];
+
+    $s2 = $pdo->prepare("SELECT COUNT(*) c, COALESCE(SUM(CASE WHEN currency='IDR' THEN total_amount ELSE 0 END),0) amt
+                          FROM opportunities WHERE status='completed' AND status_changed_at BETWEEN ? AND ?");
+    $s2->execute([$startFull, $endPlus]);
+    $won = $s2->fetch() ?: ['c' => 0, 'amt' => 0];
+
+    $s3 = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN currency='IDR' THEN amount ELSE 0 END),0) amt
+                          FROM opportunity_payments WHERE $dateCol BETWEEN ? AND ?");
+    $s3->execute([$startFull, $endPlus]);
+    $rev = (float)$s3->fetchColumn();
+
+    $s4 = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END),0)
+                          FROM opportunity_profits WHERE locked_at BETWEEN ? AND ?");
+    $s4->execute([$startFull, $endPlus]);
+    $commL = (float)$s4->fetchColumn();
+
+    $s5 = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END),0)
+                          FROM opportunity_profits WHERE released_at BETWEEN ? AND ?");
+    $s5->execute([$startFull, $endPlus]);
+    $commR = (float)$s5->fetchColumn();
+
+    $s6 = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END),0)
+                          FROM executor_commissions WHERE locked_at BETWEEN ? AND ?");
+    $s6->execute([$startFull, $endPlus]);
+    $ecL = (float)$s6->fetchColumn();
+
+    $s7 = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END),0)
+                          FROM executor_commissions WHERE released_at BETWEEN ? AND ?");
+    $s7->execute([$startFull, $endPlus]);
+    $ecR = (float)$s7->fetchColumn();
+
+    $s8 = $pdo->prepare("SELECT COUNT(*) FROM delivery_tasks WHERE status='completed' AND completed_at BETWEEN ? AND ?");
+    $s8->execute([$startFull, $endPlus]);
+    $doneTasks = (int)$s8->fetchColumn();
+
+    return [
+        'new_opps_count' => (int)$new['c'],
+        'new_opps_amount' => (float)$new['amt'],
+        'won_opps_count' => (int)$won['c'],
+        'won_opps_amount' => (float)$won['amt'],
+        'revenue' => $rev,
+        'sales_commission_locked' => $commL,
+        'sales_commission_released' => $commR,
+        'executor_commission_locked' => $ecL,
+        'executor_commission_released' => $ecR,
+        'completed_tasks' => $doneTasks,
+    ];
+}
+
+// 日度趋势（按 DATE(...) 分组）：返回 [{date, new_opps_count, new_opps_amount, revenue, won_opps_count, completed_tasks}]
+function computeAnalyticsTrend($pdo, string $start, string $end): array {
+    $startFull = $start . ' 00:00:00';
+    $endPlus = $end . ' 23:59:59';
+
+    // 生成日期序列（SQLite 无 generate_series，用 PHP 先预填，再按 date 填数）
+    $out = [];
+    $d = strtotime($start);
+    $endT = strtotime($end);
+    while ($d <= $endT) {
+        $key = date('Y-m-d', $d);
+        $out[$key] = [
+            'date' => $key,
+            'new_opps_count' => 0,
+            'new_opps_amount' => 0,
+            'won_opps_count' => 0,
+            'won_opps_amount' => 0,
+            'revenue' => 0,
+            'completed_tasks' => 0,
+        ];
+        $d = strtotime('+1 day', $d);
+    }
+
+    // 新增商机
+    $a = $pdo->prepare("SELECT DATE(created_at) d, COUNT(*) c,
+                               COALESCE(SUM(CASE WHEN currency='IDR' THEN total_amount ELSE 0 END),0) amt
+                        FROM opportunities WHERE created_at BETWEEN ? AND ? GROUP BY DATE(created_at)");
+    $a->execute([$startFull, $endPlus]);
+    foreach ($a->fetchAll() as $r) {
+        if (isset($out[$r['d']])) {
+            $out[$r['d']]['new_opps_count'] = (int)$r['c'];
+            $out[$r['d']]['new_opps_amount'] = (float)$r['amt'];
+        }
+    }
+    // 成交
+    $b = $pdo->prepare("SELECT DATE(status_changed_at) d, COUNT(*) c,
+                               COALESCE(SUM(CASE WHEN currency='IDR' THEN total_amount ELSE 0 END),0) amt
+                        FROM opportunities
+                        WHERE status='completed' AND status_changed_at BETWEEN ? AND ?
+                        GROUP BY DATE(status_changed_at)");
+    $b->execute([$startFull, $endPlus]);
+    foreach ($b->fetchAll() as $r) {
+        if (isset($out[$r['d']])) {
+            $out[$r['d']]['won_opps_count'] = (int)$r['c'];
+            $out[$r['d']]['won_opps_amount'] = (float)$r['amt'];
+        }
+    }
+    // 回款
+    $dateCol = 'paid_at';
+    try {
+        $col = $pdo->query("PRAGMA table_info(opportunity_payments)")->fetchAll();
+        foreach ($col as $c) if ($c['name'] === 'confirmed_at') { $dateCol = 'confirmed_at'; break; }
+    } catch (PDOException $e) {}
+    $c = $pdo->prepare("SELECT DATE($dateCol) d, COALESCE(SUM(CASE WHEN currency='IDR' THEN amount ELSE 0 END),0) amt
+                        FROM opportunity_payments WHERE $dateCol BETWEEN ? AND ? GROUP BY DATE($dateCol)");
+    $c->execute([$startFull, $endPlus]);
+    foreach ($c->fetchAll() as $r) {
+        if (isset($out[$r['d']])) $out[$r['d']]['revenue'] = (float)$r['amt'];
+    }
+    // 完成任务
+    $dd = $pdo->prepare("SELECT DATE(completed_at) d, COUNT(*) c
+                         FROM delivery_tasks WHERE status='completed' AND completed_at BETWEEN ? AND ?
+                         GROUP BY DATE(completed_at)");
+    $dd->execute([$startFull, $endPlus]);
+    foreach ($dd->fetchAll() as $r) {
+        if (isset($out[$r['d']])) $out[$r['d']]['completed_tasks'] = (int)$r['c'];
+    }
+
+    return array_values($out);
+}
+
 function handleGetAnalytics($pdo) {
     $userId = verifyToken();
     $role = getUserRole($pdo, $userId);
@@ -1680,22 +1819,35 @@ function handleGetAnalytics($pdo) {
         $sumEcR += $e['commission_released'];
     }
 
+    // 使用统一聚合保持 summary 与下面 compare 同一口径
+    $summary = computeAnalyticsSummary($pdo, $start, $end);
+    $summary['in_progress_tasks'] = $sumInProg; // 快照（不随区间变化）
+
+    // 环比：紧邻前一段（同长度）
+    $lenDays = max(1, (strtotime($end) - strtotime($start)) / 86400 + 1);
+    $prevEnd = date('Y-m-d', strtotime($start . ' -1 day'));
+    $prevStart = date('Y-m-d', strtotime($prevEnd . ' -' . ($lenDays - 1) . ' day'));
+    $summaryPrev = computeAnalyticsSummary($pdo, $prevStart, $prevEnd);
+
+    // 同比：去年同期
+    $yoyStart = date('Y-m-d', strtotime($start . ' -1 year'));
+    $yoyEnd = date('Y-m-d', strtotime($end . ' -1 year'));
+    $summaryYoy = computeAnalyticsSummary($pdo, $yoyStart, $yoyEnd);
+
+    // 趋势
+    $trend = computeAnalyticsTrend($pdo, $start, $end);
+
     jsonResponse([
         'success' => true,
         'data' => [
             'range' => ['start' => $start, 'end' => $end],
+            'prev_range' => ['start' => $prevStart, 'end' => $prevEnd],
+            'yoy_range' => ['start' => $yoyStart, 'end' => $yoyEnd],
             'currency_note' => '金额仅统计 IDR；笔数/次数不区分币种',
-            'summary' => [
-                'new_opps_count' => $sumNew, 'new_opps_amount' => $sumNewAmt,
-                'won_opps_count' => $sumWon, 'won_opps_amount' => $sumWonAmt,
-                'revenue' => $sumRev,
-                'sales_commission_locked' => $sumCommL,
-                'sales_commission_released' => $sumCommR,
-                'executor_commission_locked' => $sumEcL,
-                'executor_commission_released' => $sumEcR,
-                'completed_tasks' => $sumDone,
-                'in_progress_tasks' => $sumInProg,
-            ],
+            'summary' => $summary,
+            'summary_prev' => $summaryPrev,
+            'summary_yoy' => $summaryYoy,
+            'trend' => $trend,
             'by_sales' => $bySales,
             'by_sales_team' => $bySalesTeam,
             'by_executor' => $byExecutor,

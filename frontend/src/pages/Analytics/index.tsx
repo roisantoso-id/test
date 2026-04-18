@@ -14,15 +14,52 @@ import {
   Typography,
   Tooltip,
   Alert,
+  Segmented,
 } from 'antd';
 import dayjs, { Dayjs } from 'dayjs';
 import isoWeek from 'dayjs/plugin/isoWeek';
 import React, { useEffect, useMemo, useState } from 'react';
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip as RcTooltip,
+  Legend,
+  ResponsiveContainer,
+} from 'recharts';
+import { ArrowUpOutlined, ArrowDownOutlined } from '@ant-design/icons';
 
 dayjs.extend(isoWeek);
 
 const { Text } = Typography;
 const { RangePicker } = DatePicker;
+
+// 计算 (cur - prev) / prev 的百分比；prev=0 且 cur>0 返回 +∞（符号 ↑）
+function delta(cur: number, prev: number): { pct: number | null; sign: 'up' | 'down' | 'flat' } {
+  const c = Number(cur || 0);
+  const p = Number(prev || 0);
+  if (p === 0 && c === 0) return { pct: 0, sign: 'flat' };
+  if (p === 0) return { pct: null, sign: 'up' };
+  const pct = ((c - p) / p) * 100;
+  if (Math.abs(pct) < 0.05) return { pct: 0, sign: 'flat' };
+  return { pct, sign: pct > 0 ? 'up' : 'down' };
+}
+
+const DeltaTag: React.FC<{ label: string; cur: number; prev: number }> = ({ label, cur, prev }) => {
+  const d = delta(cur, prev);
+  if (d.sign === 'flat') {
+    return <Text style={{ color: '#999', fontSize: 12 }}>{label}：持平</Text>;
+  }
+  const color = d.sign === 'up' ? '#52c41a' : '#ff4d4f';
+  const Icon = d.sign === 'up' ? ArrowUpOutlined : ArrowDownOutlined;
+  return (
+    <Text style={{ color, fontSize: 12 }}>
+      {label}：<Icon /> {d.pct === null ? '新增' : `${Math.abs(d.pct).toFixed(1)}%`}
+    </Text>
+  );
+};
 
 type Preset = 'this_week' | 'last_week' | 'this_month' | 'last_month' | 'custom';
 
@@ -70,10 +107,24 @@ const Analytics: React.FC = () => {
   }, [range[0].valueOf(), range[1].valueOf()]);
 
   const summary = data?.summary || {};
+  const summaryPrev = data?.summary_prev || {};
+  const summaryYoy = data?.summary_yoy || {};
+  const trend: any[] = data?.trend || [];
   const bySales: any[] = data?.by_sales || [];
   const bySalesTeam: any[] = data?.by_sales_team || [];
   const byExecutor: any[] = data?.by_executor || [];
   const byExecutorTeam: any[] = data?.by_executor_team || [];
+
+  const [trendMetric, setTrendMetric] = useState<'revenue' | 'new_opps_amount' | 'won_opps_amount' | 'new_opps_count' | 'won_opps_count' | 'completed_tasks'>('revenue');
+  const trendMetrics = [
+    { label: '回款', value: 'revenue' },
+    { label: '新增商机金额', value: 'new_opps_amount' },
+    { label: '成交商机金额', value: 'won_opps_amount' },
+    { label: '新增商机数', value: 'new_opps_count' },
+    { label: '成交商机数', value: 'won_opps_count' },
+    { label: '完成任务', value: 'completed_tasks' },
+  ];
+  const isAmountMetric = ['revenue', 'new_opps_amount', 'won_opps_amount'].includes(trendMetric);
 
   const teamOptions = useMemo(() => {
     const set = new Set<string>();
@@ -326,6 +377,10 @@ const Analytics: React.FC = () => {
             <div style={{ marginTop: 4, color: '#888', fontSize: 12 }}>
               {fmtIdr(summary.new_opps_amount || 0)}
             </div>
+            <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <DeltaTag label="环比" cur={summary.new_opps_count} prev={summaryPrev.new_opps_count} />
+              <DeltaTag label="同比" cur={summary.new_opps_count} prev={summaryYoy.new_opps_count} />
+            </div>
           </Card>
         </Col>
         <Col xs={12} sm={8} md={6}>
@@ -339,6 +394,10 @@ const Analytics: React.FC = () => {
             <div style={{ marginTop: 4, color: '#888', fontSize: 12 }}>
               {fmtIdr(summary.won_opps_amount || 0)}
             </div>
+            <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <DeltaTag label="环比" cur={summary.won_opps_amount} prev={summaryPrev.won_opps_amount} />
+              <DeltaTag label="同比" cur={summary.won_opps_amount} prev={summaryYoy.won_opps_amount} />
+            </div>
           </Card>
         </Col>
         <Col xs={12} sm={8} md={6}>
@@ -350,6 +409,10 @@ const Analytics: React.FC = () => {
               precision={0}
               valueStyle={{ color: '#1677ff' }}
             />
+            <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <DeltaTag label="环比" cur={summary.revenue} prev={summaryPrev.revenue} />
+              <DeltaTag label="同比" cur={summary.revenue} prev={summaryYoy.revenue} />
+            </div>
           </Card>
         </Col>
         <Col xs={12} sm={8} md={6}>
@@ -361,6 +424,10 @@ const Analytics: React.FC = () => {
             />
             <div style={{ marginTop: 4, color: '#888', fontSize: 12 }}>
               在处理 {summary.in_progress_tasks || 0}
+            </div>
+            <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <DeltaTag label="环比" cur={summary.completed_tasks} prev={summaryPrev.completed_tasks} />
+              <DeltaTag label="同比" cur={summary.completed_tasks} prev={summaryYoy.completed_tasks} />
             </div>
           </Card>
         </Col>
@@ -375,6 +442,10 @@ const Analytics: React.FC = () => {
             <div style={{ marginTop: 4, color: '#888', fontSize: 12 }}>
               已发 {fmtIdr(summary.sales_commission_released || 0)}
             </div>
+            <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <DeltaTag label="环比" cur={summary.sales_commission_locked} prev={summaryPrev.sales_commission_locked} />
+              <DeltaTag label="同比" cur={summary.sales_commission_locked} prev={summaryYoy.sales_commission_locked} />
+            </div>
           </Card>
         </Col>
         <Col xs={12} sm={8} md={6}>
@@ -388,9 +459,66 @@ const Analytics: React.FC = () => {
             <div style={{ marginTop: 4, color: '#888', fontSize: 12 }}>
               已发 {fmtIdr(summary.executor_commission_released || 0)}
             </div>
+            <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <DeltaTag label="环比" cur={summary.executor_commission_locked} prev={summaryPrev.executor_commission_locked} />
+              <DeltaTag label="同比" cur={summary.executor_commission_locked} prev={summaryYoy.executor_commission_locked} />
+            </div>
           </Card>
         </Col>
       </Row>
+
+      {/* 趋势图 */}
+      <Card
+        size="small"
+        style={{ marginBottom: 16 }}
+        title="日度趋势"
+        extra={
+          <Segmented
+            size="small"
+            value={trendMetric}
+            onChange={(v) => setTrendMetric(v as any)}
+            options={trendMetrics}
+          />
+        }
+      >
+        {trend.length === 0 ? (
+          <div style={{ padding: 40, textAlign: 'center', color: '#999' }}>暂无数据</div>
+        ) : (
+          <div style={{ width: '100%', height: 280 }}>
+            <ResponsiveContainer>
+              <LineChart data={trend} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
+                <XAxis dataKey="date" tickFormatter={(v) => v.slice(5)} />
+                <YAxis
+                  tickFormatter={(v) =>
+                    isAmountMetric ? `${(v / 1_000_000).toFixed(1)}M` : String(v)
+                  }
+                  width={60}
+                />
+                <RcTooltip
+                  formatter={(v: any) =>
+                    isAmountMetric ? [fmtIdr(v), trendMetrics.find((m) => m.value === trendMetric)?.label] : [v, trendMetrics.find((m) => m.value === trendMetric)?.label]
+                  }
+                  labelFormatter={(l) => l}
+                />
+                <Legend />
+                <Line
+                  type="monotone"
+                  dataKey={trendMetric}
+                  name={trendMetrics.find((m) => m.value === trendMetric)?.label || ''}
+                  stroke={isAmountMetric ? '#1677ff' : '#52c41a'}
+                  strokeWidth={2}
+                  dot={{ r: 3 }}
+                  activeDot={{ r: 5 }}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+        <div style={{ marginTop: 8, fontSize: 12, color: '#888' }}>
+          对比区间 · 环比 {data?.prev_range?.start}~{data?.prev_range?.end} · 同比 {data?.yoy_range?.start}~{data?.yoy_range?.end}
+        </div>
+      </Card>
 
       {data?.currency_note && (
         <Alert
