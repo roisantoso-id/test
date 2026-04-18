@@ -259,11 +259,27 @@ export async function createVendorSettlement(data: {
   vendor_id: number;
   cost_ids: number[];
   notes?: string;
-  proof_files?: any[];
 }) {
-  return request('', { method: 'POST', params: { action: 'createVendorSettlement' }, data });
+  return request<{
+    success: boolean;
+    batch_id?: number;
+    batch_no?: string;
+    total?: number;
+    count?: number;
+    errorMessage?: string;
+  }>('', { method: 'POST', params: { action: 'createVendorSettlement' }, data });
 }
-export async function getVendorSettlements(params?: { vendor_id?: number }) {
+export async function voidVendorSettlement(batch_id: number) {
+  return request<{ success: boolean; errorMessage?: string }>('', {
+    method: 'POST',
+    params: { action: 'voidVendorSettlement' },
+    data: { batch_id },
+  });
+}
+export async function getVendorSettlements(params?: {
+  status?: 'pending_proof' | 'settled' | 'all';
+  vendor_id?: number;
+}) {
   return request('', { params: { action: 'getVendorSettlements', ...(params || {}) } });
 }
 export async function getSettlementDetails(batch_id: number) {

@@ -2,13 +2,14 @@ import {
   getVendorSettlementSummary,
   getVendorPendingCosts,
   createVendorSettlement,
+  voidVendorSettlement,
   getVendorSettlements,
   getSettlementDetails,
   cancelTaskCost,
 } from '@/services/api';
+import { API_BASE_URL } from '@/services/config';
 import type { ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
-import { useIntl } from '@umijs/max';
 import {
   Button,
   Drawer,
@@ -19,9 +20,18 @@ import {
   Tabs,
   Tag,
   Typography,
+  Upload,
+  Descriptions,
+  Popconfirm,
   message,
 } from 'antd';
-import { ClockCircleOutlined, CheckCircleOutlined } from '@ant-design/icons';
+import {
+  ClockCircleOutlined,
+  CheckCircleOutlined,
+  DollarOutlined,
+  UploadOutlined,
+  EyeOutlined,
+} from '@ant-design/icons';
 import React, { useEffect, useState } from 'react';
 
 const { Text } = Typography;
@@ -49,26 +59,30 @@ interface PendingCostRow {
   assigned_to_name: string;
 }
 
-interface SettlementRow {
+interface BatchRow {
   id: number;
+  batch_no: string;
   vendor_id: number;
   vendor_name: string;
   currency: string;
   total_amount: number;
   cost_count: number;
+  status: 'pending_proof' | 'settled';
+  proof_files: { id: string; name: string; path: string; size?: number; uploaded_at?: string }[];
   notes: string;
   settled_by_name: string;
-  settled_at: string;
+  settled_at: string | null;
   created_at: string;
+  created_by_name: string;
 }
 
+const fileUrl = (rel: string) =>
+  `${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(rel)}`;
+
 const Settlements: React.FC = () => {
-  const intl = useIntl();
-  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
+  const [tab, setTab] = useState<'pending' | 'in_progress' | 'settled'>('pending');
 
-  const [tab, setTab] = useState<'pending' | 'history'>('pending');
-
-  // pending state
+  // ---- 待结算：按供应商汇总 + 明细勾选 ----
   const [summary, setSummary] = useState<SummaryRow[]>([]);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [detailDrawerOpen, setDetailDrawerOpen] = useState(false);
@@ -80,12 +94,15 @@ const Settlements: React.FC = () => {
   const [settleOpen, setSettleOpen] = useState(false);
   const [settleNotes, setSettleNotes] = useState('');
 
-  // history state
-  const [history, setHistory] = useState<SettlementRow[]>([]);
-  const [historyLoading, setHistoryLoading] = useState(false);
-  const [historyDetailOpen, setHistoryDetailOpen] = useState(false);
-  const [historyDetail, setHistoryDetail] = useState<any>(null);
-  const [historyDetailItems, setHistoryDetailItems] = useState<any[]>([]);
+  // ---- 结算中 / 已结算 批次 ----
+  const [batches, setBatches] = useState<BatchRow[]>([]);
+  const [loadingBatches, setLoadingBatches] = useState(false);
+
+  const [batchDetailOpen, setBatchDetailOpen] = useState(false);
+  const [batchDetail, setBatchDetail] = useState<BatchRow | null>(null);
+  const [batchItems, setBatchItems] = useState<any[]>([]);
+
+  const [uploadBatchId, setUploadBatchId] = useState<number | null>(null);
 
   const loadSummary = async () => {
     setSummaryLoading(true);
@@ -111,19 +128,19 @@ const Settlements: React.FC = () => {
     }
   };
 
-  const loadHistory = async () => {
-    setHistoryLoading(true);
+  const loadBatches = async (status: 'pending_proof' | 'settled') => {
+    setLoadingBatches(true);
     try {
-      const res: any = await getVendorSettlements();
-      setHistory(res.data || []);
+      const res: any = await getVendorSettlements({ status });
+      setBatches(res.data || []);
     } finally {
-      setHistoryLoading(false);
+      setLoadingBatches(false);
     }
   };
 
   useEffect(() => {
     if (tab === 'pending') loadSummary();
-    else loadHistory();
+    else loadBatches(tab === 'in_progress' ? 'pending_proof' : 'settled');
   }, [tab]);
 
   const openDetailDrawer = async (row: SummaryRow) => {
@@ -135,35 +152,31 @@ const Settlements: React.FC = () => {
   const handleCancelCost = (cost: PendingCostRow) => {
     let reason = '';
     Modal.confirm({
-      title: t('pages.settlements.cancel.title', { service: cost.service_name }),
+      title: `撤销成本记录：${cost.service_name}`,
       content: (
         <div>
-          <p>
-            {t('pages.settlements.cancel.body', {
-              executor: cost.submitted_by_name || cost.assigned_to_name || '-',
-            })}
-          </p>
+          <p>该成本由 {cost.submitted_by_name || cost.assigned_to_name || '-'} 登记，撤销后将从此池移除。</p>
           <Input.TextArea
-            placeholder={t('pages.settlements.cancel.reasonPlaceholder')}
+            placeholder="撤销原因"
             onChange={(e) => (reason = e.target.value)}
             rows={3}
           />
         </div>
       ),
-      okText: t('pages.settlements.cancel.ok'),
+      okText: '确认撤销',
       okType: 'danger',
       onOk: async () => {
         if (!reason.trim()) {
-          message.warning(t('pages.settlements.msg.reasonRequired'));
+          message.warning('请填写撤销原因');
           return Promise.reject();
         }
         const res: any = await cancelTaskCost({ id: cost.id, reason: reason.trim() });
         if (res.success) {
-          message.success(t('pages.settlements.msg.cancelSuccess'));
+          message.success('已撤销');
           if (detailVendor) await loadPending(detailVendor);
           await loadSummary();
         } else {
-          message.error(res.errorMessage || t('pages.settlements.msg.cancelFailed'));
+          message.error(res.errorMessage || '撤销失败');
         }
       },
     });
@@ -171,7 +184,7 @@ const Settlements: React.FC = () => {
 
   const openSettle = () => {
     if (selectedKeys.length === 0) {
-      message.warning(t('pages.settlements.msg.selectAtLeastOne'));
+      message.warning('请选择至少一条成本明细');
       return;
     }
     setSettleNotes('');
@@ -186,42 +199,52 @@ const Settlements: React.FC = () => {
       notes: settleNotes,
     });
     if (res.success) {
-      message.success(
-        t('pages.settlements.msg.settleSuccess', {
-          currency: detailVendor.currency,
-          amount: Number(res.total || 0).toLocaleString(),
-          count: res.count,
-        }),
-      );
+      message.success(`批次 ${res.batch_no} 已生成，请在「结算中」上传转账凭证`);
       setSettleOpen(false);
       setDetailDrawerOpen(false);
       await loadSummary();
+      setTab('in_progress');
     } else {
-      message.error(res.errorMessage || t('pages.settlements.msg.settleFailed'));
+      message.error(res.errorMessage || '生成失败');
     }
   };
 
-  const openHistoryDetail = async (row: SettlementRow) => {
-    setHistoryDetail(row);
-    setHistoryDetailOpen(true);
+  const handleVoid = async (batchId: number) => {
+    const res: any = await voidVendorSettlement(batchId);
+    if (res.success) {
+      message.success('批次已撤销，成本明细回到待结算池');
+      loadBatches('pending_proof');
+    } else {
+      message.error(res.errorMessage || '撤销失败');
+    }
+  };
+
+  const openBatchDetail = async (row: BatchRow) => {
+    setBatchDetail(row);
+    setBatchDetailOpen(true);
     try {
       const res: any = await getSettlementDetails(row.id);
-      setHistoryDetailItems(res.data || []);
+      setBatchItems(res.data || []);
     } catch {
-      setHistoryDetailItems([]);
+      setBatchItems([]);
     }
   };
 
+  const totalSelected = pendingCosts
+    .filter((c) => selectedKeys.includes(c.id))
+    .reduce((a, b) => a + Number(b.amount || 0), 0);
+
+  // ---- 列定义 ----
   const summaryColumns: ProColumns<SummaryRow>[] = [
-    { title: t('pages.settlements.col.vendor'), dataIndex: 'vendor_name', width: 200 },
+    { title: '供应商', dataIndex: 'vendor_name', width: 200 },
     {
-      title: t('pages.settlements.col.currency'),
+      title: '币种',
       dataIndex: 'currency',
       width: 80,
       render: (_, r) => <Tag color="blue">{r.currency}</Tag>,
     },
     {
-      title: t('pages.settlements.col.pendingAmount'),
+      title: '待结算金额',
       dataIndex: 'total_amount',
       width: 180,
       align: 'right',
@@ -232,30 +255,30 @@ const Settlements: React.FC = () => {
       ),
     },
     {
-      title: t('pages.settlements.col.costCount'),
+      title: '笔数',
       dataIndex: 'cost_count',
       width: 90,
       align: 'right',
       render: (_, r) => <Tag>{r.cost_count}</Tag>,
     },
     {
-      title: t('common.actions'),
+      title: '操作',
       valueType: 'option',
       width: 120,
       render: (_, r) => [
         <a key="detail" onClick={() => openDetailDrawer(r)}>
-          {t('pages.settlements.action.viewSettle')}
+          查看/生成批次
         </a>,
       ],
     },
   ];
 
   const pendingColumns: ProColumns<PendingCostRow>[] = [
-    { title: t('pages.settlements.col.opportunity'), dataIndex: 'opp_name', ellipsis: true, width: 220 },
-    { title: t('pages.settlements.col.service'), dataIndex: 'service_name', ellipsis: true, width: 200 },
-    { title: t('pages.settlements.col.customer'), dataIndex: 'customer_name', ellipsis: true, width: 140 },
+    { title: '商机', dataIndex: 'opp_name', ellipsis: true, width: 220 },
+    { title: '服务', dataIndex: 'service_name', ellipsis: true, width: 200 },
+    { title: '客户', dataIndex: 'customer_name', ellipsis: true, width: 140 },
     {
-      title: t('pages.settlements.col.amount'),
+      title: '金额',
       dataIndex: 'amount',
       width: 130,
       align: 'right',
@@ -265,77 +288,91 @@ const Settlements: React.FC = () => {
         </Text>
       ),
     },
-    { title: t('pages.settlements.col.executor'), dataIndex: 'submitted_by_name', width: 100 },
-    { title: t('pages.settlements.col.submittedAt'), dataIndex: 'submitted_at', width: 140 },
+    { title: '登记人', dataIndex: 'submitted_by_name', width: 100 },
+    { title: '登记时间', dataIndex: 'submitted_at', width: 140 },
+    { title: '备注', dataIndex: 'notes', ellipsis: true, width: 180, render: (_, r) => r.notes || <Text type="secondary">-</Text> },
     {
-      title: t('pages.settlements.col.notes'),
-      dataIndex: 'notes',
-      ellipsis: true,
-      width: 180,
-      render: (_, r) => r.notes || <Text type="secondary">-</Text>,
-    },
-    {
-      title: t('common.actions'),
+      title: '操作',
       valueType: 'option',
       width: 80,
       render: (_, r) => [
         <a key="cancel" style={{ color: '#ff4d4f' }} onClick={() => handleCancelCost(r)}>
-          {t('pages.settlements.action.cancel')}
+          撤销
         </a>,
       ],
     },
   ];
 
-  const historyColumns: ProColumns<SettlementRow>[] = [
-    { title: t('pages.settlements.col.settledAt'), dataIndex: 'settled_at', width: 140 },
-    { title: t('pages.settlements.col.vendor'), dataIndex: 'vendor_name', width: 180 },
+  const batchColumns: ProColumns<BatchRow>[] = [
+    { title: '批次号', dataIndex: 'batch_no', width: 150, render: (_, r) => <Text code>{r.batch_no || `#${r.id}`}</Text> },
+    { title: '供应商', dataIndex: 'vendor_name', width: 180 },
     {
-      title: t('pages.settlements.col.currency'),
+      title: '币种',
       dataIndex: 'currency',
       width: 80,
       render: (_, r) => <Tag color="blue">{r.currency}</Tag>,
     },
     {
-      title: t('pages.settlements.col.amount'),
+      title: '合计',
       dataIndex: 'total_amount',
       width: 160,
       align: 'right',
       render: (_, r) => (
-        <Text strong style={{ color: '#52c41a' }}>
+        <Text strong style={{ color: tab === 'in_progress' ? '#fa541c' : '#52c41a' }}>
           {r.currency} {Number(r.total_amount || 0).toLocaleString()}
         </Text>
       ),
     },
+    { title: '笔数', dataIndex: 'cost_count', width: 70, align: 'right' },
+    { title: '备注', dataIndex: 'notes', ellipsis: true },
+    { title: '创建人', dataIndex: 'created_by_name', width: 100 },
+    { title: '创建时间', dataIndex: 'created_at', width: 140 },
+    ...(tab === 'settled'
+      ? ([
+          {
+            title: '凭证',
+            dataIndex: 'proof_files',
+            width: 80,
+            render: (_: any, r: BatchRow) => `${(r.proof_files || []).length} 张`,
+          },
+          { title: '结算时间', dataIndex: 'settled_at', width: 140 },
+          { title: '结算人', dataIndex: 'settled_by_name', width: 100 },
+        ] as ProColumns<BatchRow>[])
+      : []),
     {
-      title: t('pages.settlements.col.costCount'),
-      dataIndex: 'cost_count',
-      width: 80,
-      align: 'right',
-      render: (_, r) => <Tag>{r.cost_count}</Tag>,
-    },
-    { title: t('pages.settlements.col.operator'), dataIndex: 'settled_by_name', width: 100 },
-    {
-      title: t('pages.settlements.col.notes'),
-      dataIndex: 'notes',
-      ellipsis: true,
-      width: 200,
-      render: (_, r) => r.notes || <Text type="secondary">-</Text>,
-    },
-    {
-      title: '',
+      title: '操作',
       valueType: 'option',
-      width: 80,
-      render: (_, r) => [
-        <a key="detail" onClick={() => openHistoryDetail(r)}>
-          {t('pages.settlements.action.detail')}
-        </a>,
-      ],
+      width: 220,
+      fixed: 'right',
+      render: (_, r) => {
+        const actions: React.ReactNode[] = [
+          <a key="detail" onClick={() => openBatchDetail(r)}>
+            <EyeOutlined /> 明细
+          </a>,
+        ];
+        if (r.status === 'pending_proof') {
+          actions.push(
+            <a key="upload" onClick={() => setUploadBatchId(r.id)}>
+              <UploadOutlined /> 上传凭证
+            </a>,
+          );
+          actions.push(
+            <Popconfirm
+              key="void"
+              title="撤销此批次？"
+              description="撤销后成本明细将回到待结算池"
+              onConfirm={() => handleVoid(r.id)}
+              okText="确认撤销"
+              cancelText="取消"
+            >
+              <a style={{ color: '#ff4d4f' }}>撤销</a>
+            </Popconfirm>,
+          );
+        }
+        return actions;
+      },
     },
   ];
-
-  const totalSelected = pendingCosts
-    .filter((c) => selectedKeys.includes(c.id))
-    .reduce((a, b) => a + Number(b.amount || 0), 0);
 
   return (
     <>
@@ -343,14 +380,15 @@ const Settlements: React.FC = () => {
         activeKey={tab}
         onChange={(k) => setTab(k as any)}
         items={[
-          { key: 'pending', label: <span><ClockCircleOutlined /> {t('pages.settlements.tab.pending')}</span> },
-          { key: 'history', label: <span><CheckCircleOutlined /> {t('pages.settlements.tab.history')}</span> },
+          { key: 'pending', label: <span><ClockCircleOutlined /> 待结算</span> },
+          { key: 'in_progress', label: <span><DollarOutlined /> 结算中</span> },
+          { key: 'settled', label: <span><CheckCircleOutlined /> 已结算</span> },
         ]}
       />
 
       {tab === 'pending' ? (
         <ProTable<SummaryRow>
-          headerTitle={t('pages.settlements.summary.headerTitle')}
+          headerTitle="按供应商汇总"
           search={false}
           columns={summaryColumns}
           dataSource={summary}
@@ -358,34 +396,32 @@ const Settlements: React.FC = () => {
           rowKey={(r) => `${r.vendor_id}-${r.currency}`}
           pagination={false}
           toolBarRender={() => [
-            <Button key="refresh" onClick={loadSummary}>
-              {t('pages.settlements.action.refresh')}
-            </Button>,
+            <Button key="refresh" onClick={loadSummary}>刷新</Button>,
           ]}
+          options={false}
         />
       ) : (
-        <ProTable<SettlementRow>
-          headerTitle={t('pages.settlements.history.headerTitle')}
+        <ProTable<BatchRow>
+          headerTitle={tab === 'in_progress' ? '结算中批次' : '已结算批次'}
           search={false}
-          columns={historyColumns}
-          dataSource={history}
-          loading={historyLoading}
+          columns={batchColumns}
+          dataSource={batches}
+          loading={loadingBatches}
           rowKey="id"
           pagination={{ pageSize: 20 }}
+          scroll={{ x: 1500 }}
           toolBarRender={() => [
-            <Button key="refresh" onClick={loadHistory}>
-              {t('pages.settlements.action.refresh')}
+            <Button key="refresh" onClick={() => loadBatches(tab === 'in_progress' ? 'pending_proof' : 'settled')}>
+              刷新
             </Button>,
           ]}
+          options={false}
         />
       )}
 
+      {/* 待结算：勾选生成批次 Drawer */}
       <Drawer
-        title={
-          detailVendor
-            ? t('pages.settlements.drawer.pendingTitle', { vendor: detailVendor.vendor_name })
-            : t('pages.settlements.drawer.pendingDefaultTitle')
-        }
+        title={detailVendor ? `生成结算批次 · ${detailVendor.vendor_name}` : '生成结算批次'}
         open={detailDrawerOpen}
         onClose={() => setDetailDrawerOpen(false)}
         width={1000}
@@ -393,14 +429,10 @@ const Settlements: React.FC = () => {
           detailVendor ? (
             <Space>
               <Text type="secondary">
-                {t('pages.settlements.drawer.selectedSummary', {
-                  count: selectedKeys.length,
-                  currency: detailVendor.currency,
-                  amount: totalSelected.toLocaleString(),
-                })}
+                已选 {selectedKeys.length} 条 · {detailVendor.currency} {totalSelected.toLocaleString()}
               </Text>
               <Button type="primary" onClick={openSettle} disabled={selectedKeys.length === 0}>
-                {t('pages.settlements.action.markSettled')}
+                生成结算单
               </Button>
             </Space>
           ) : null
@@ -420,87 +452,145 @@ const Settlements: React.FC = () => {
         />
       </Drawer>
 
+      {/* 确认生成 Modal */}
       <Modal
-        title={t('pages.settlements.settle.title')}
+        title="生成结算单"
         open={settleOpen}
         onCancel={() => setSettleOpen(false)}
         onOk={handleConfirmSettle}
-        okText={t('pages.settlements.settle.okText')}
+        okText="确认生成"
         destroyOnClose
       >
         {detailVendor && (
-          <div>
-            <p>
-              {t('pages.settlements.settle.vendorLabel')}
-              <strong>{detailVendor.vendor_name}</strong>
-            </p>
-            <p>
-              {t('pages.settlements.settle.amountLabel')}
-              <strong style={{ color: '#fa541c' }}>
+          <Descriptions column={1} bordered size="small" style={{ marginBottom: 12 }}>
+            <Descriptions.Item label="供应商">{detailVendor.vendor_name}</Descriptions.Item>
+            <Descriptions.Item label="币种">{detailVendor.currency}</Descriptions.Item>
+            <Descriptions.Item label="笔数">{selectedKeys.length}</Descriptions.Item>
+            <Descriptions.Item label="合计">
+              <Text strong style={{ color: '#fa541c' }}>
                 {detailVendor.currency} {totalSelected.toLocaleString()}
-              </strong>
-              {t('pages.settlements.settle.itemsCount', { count: selectedKeys.length })}
-            </p>
-            <Input.TextArea
-              rows={3}
-              placeholder={t('pages.settlements.settle.notesPlaceholder')}
-              value={settleNotes}
-              onChange={(e) => setSettleNotes(e.target.value)}
-            />
-          </div>
+              </Text>
+            </Descriptions.Item>
+          </Descriptions>
         )}
+        <Input.TextArea
+          rows={3}
+          placeholder="备注（可选，如转账批次备注、银行信息）"
+          value={settleNotes}
+          onChange={(e) => setSettleNotes(e.target.value)}
+        />
       </Modal>
 
+      {/* 上传凭证 Modal */}
+      <Modal
+        title="上传转账凭证"
+        open={uploadBatchId !== null}
+        onCancel={() => setUploadBatchId(null)}
+        footer={null}
+        destroyOnClose
+      >
+        <p style={{ color: '#888', marginBottom: 12 }}>
+          上传转账截图/银行回单后，批次自动标记为「已结算」
+        </p>
+        <Upload.Dragger
+          name="files"
+          multiple
+          action={`${API_BASE_URL}?action=uploadVendorSettlementProof&batch_id=${uploadBatchId}`}
+          headers={{ Authorization: `Bearer ${localStorage.getItem('token') || ''}` }}
+          onChange={(info) => {
+            const { status, response } = info.file;
+            if (status === 'done') {
+              if (response?.success) {
+                message.success('凭证已上传，批次已结算');
+                setUploadBatchId(null);
+                loadBatches('pending_proof');
+                setTab('settled');
+              } else {
+                message.error(response?.errorMessage || '上传失败');
+              }
+            } else if (status === 'error') {
+              message.error('上传失败');
+            }
+          }}
+        >
+          <p className="ant-upload-drag-icon"><UploadOutlined /></p>
+          <p className="ant-upload-text">点击或拖拽文件到此处</p>
+          <p className="ant-upload-hint">支持多张图片/PDF</p>
+        </Upload.Dragger>
+      </Modal>
+
+      {/* 批次明细 Drawer */}
       <Drawer
-        title={
-          historyDetail
-            ? t('pages.settlements.drawer.historyTitle', { vendor: historyDetail.vendor_name })
-            : t('pages.settlements.drawer.historyDefaultTitle')
-        }
-        open={historyDetailOpen}
-        onClose={() => setHistoryDetailOpen(false)}
+        title={batchDetail ? `批次明细 · ${batchDetail.batch_no || '#' + batchDetail.id}` : '批次明细'}
+        open={batchDetailOpen}
+        onClose={() => setBatchDetailOpen(false)}
         width={900}
       >
-        {historyDetail && (
-          <div style={{ marginBottom: 12 }}>
-            <p>
-              {t('pages.settlements.drawer.settledAt')}
-              <strong>{historyDetail.settled_at}</strong>
-            </p>
-            <p>
-              {t('pages.settlements.drawer.amountLabel')}
-              <strong style={{ color: '#52c41a' }}>
-                {historyDetail.currency} {Number(historyDetail.total_amount || 0).toLocaleString()}
-              </strong>
-              {t('pages.settlements.drawer.itemsCount', { count: historyDetail.cost_count })}
-            </p>
-            {historyDetail.notes ? (
-              <p>
-                {t('pages.settlements.drawer.notesLabel')}
-                {historyDetail.notes}
-              </p>
-            ) : null}
-          </div>
+        {batchDetail && (
+          <>
+            <Descriptions column={2} bordered size="small" style={{ marginBottom: 16 }}>
+              <Descriptions.Item label="供应商">{batchDetail.vendor_name}</Descriptions.Item>
+              <Descriptions.Item label="状态">
+                {batchDetail.status === 'pending_proof' ? (
+                  <Tag color="orange">结算中</Tag>
+                ) : (
+                  <Tag color="green">已结算</Tag>
+                )}
+              </Descriptions.Item>
+              <Descriptions.Item label="币种">{batchDetail.currency}</Descriptions.Item>
+              <Descriptions.Item label="合计">
+                <Text strong style={{ color: '#52c41a' }}>
+                  {batchDetail.currency} {Number(batchDetail.total_amount || 0).toLocaleString()}
+                </Text>
+              </Descriptions.Item>
+              <Descriptions.Item label="创建">
+                {batchDetail.created_at}（{batchDetail.created_by_name || '-'}）
+              </Descriptions.Item>
+              <Descriptions.Item label="结算">
+                {batchDetail.settled_at ? `${batchDetail.settled_at}（${batchDetail.settled_by_name || '-'}）` : '-'}
+              </Descriptions.Item>
+              <Descriptions.Item label="备注" span={2}>{batchDetail.notes || '-'}</Descriptions.Item>
+            </Descriptions>
+
+            {batchDetail.proof_files && batchDetail.proof_files.length > 0 && (
+              <div style={{ marginBottom: 16 }}>
+                <Text strong>转账凭证</Text>
+                <div style={{ marginTop: 8 }}>
+                  <Space wrap>
+                    {batchDetail.proof_files.map((f) => (
+                      <a key={f.id} href={fileUrl(f.path)} target="_blank" rel="noreferrer">
+                        <UploadOutlined /> {f.name}
+                      </a>
+                    ))}
+                  </Space>
+                </div>
+              </div>
+            )}
+
+            <Text strong>明细（{batchItems.length} 条）</Text>
+            <Table
+              rowKey="id"
+              size="small"
+              style={{ marginTop: 8 }}
+              columns={[
+                { title: '商机', dataIndex: 'opp_name', ellipsis: true, width: 220 },
+                { title: '服务', dataIndex: 'service_name', ellipsis: true, width: 200 },
+                { title: '客户', dataIndex: 'customer_name', ellipsis: true, width: 160 },
+                {
+                  title: '金额',
+                  dataIndex: 'amount',
+                  align: 'right',
+                  width: 140,
+                  render: (v: any, r: any) => `${r.currency} ${Number(v || 0).toLocaleString()}`,
+                },
+                { title: '执行人', dataIndex: 'assigned_to_name', width: 100 },
+              ]}
+              dataSource={batchItems}
+              pagination={false}
+              scroll={{ x: 900 }}
+            />
+          </>
         )}
-        <Table
-          rowKey="id"
-          columns={[
-            { title: t('pages.settlements.col.opportunity'), dataIndex: 'opp_name', ellipsis: true, width: 220 },
-            { title: t('pages.settlements.col.service'), dataIndex: 'service_name', ellipsis: true, width: 200 },
-            { title: t('pages.settlements.col.customer'), dataIndex: 'customer_name', ellipsis: true, width: 160 },
-            {
-              title: t('pages.settlements.col.amount'),
-              dataIndex: 'amount',
-              align: 'right',
-              width: 140,
-              render: (v: any, r: any) => `${r.currency} ${Number(v || 0).toLocaleString()}`,
-            },
-            { title: t('pages.settlements.col.executor'), dataIndex: 'assigned_to_name', width: 100 },
-          ]}
-          dataSource={historyDetailItems}
-          pagination={false}
-          scroll={{ x: 900 }}
-        />
       </Drawer>
     </>
   );

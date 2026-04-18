@@ -163,6 +163,8 @@ function getActionLogMap() {
         'createExecutorCommissionSettlement' => ['创建执行绩效结算批次', 'executor_commission_batch'],
         'uploadExecutorCommissionSettlementProof' => ['上传执行绩效凭证', 'executor_commission_batch'],
         'voidExecutorCommissionSettlement' => ['撤销执行绩效批次', 'executor_commission_batch'],
+        'uploadVendorSettlementProof' => ['上传供应商结算凭证', 'vendor_settlement'],
+        'voidVendorSettlement' => ['撤销供应商结算批次', 'vendor_settlement'],
     ];
 }
 
@@ -898,6 +900,12 @@ try {
             break;
         case 'createVendorSettlement':
             handleCreateVendorSettlement($pdo, $input);
+            break;
+        case 'uploadVendorSettlementProof':
+            handleUploadVendorSettlementProof($pdo);
+            break;
+        case 'voidVendorSettlement':
+            handleVoidVendorSettlement($pdo, $input);
             break;
         case 'getVendorSettlements':
             handleGetVendorSettlements($pdo);
@@ -4479,17 +4487,15 @@ function handleGetVendorPendingCosts($pdo) {
     jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
 }
 
-// 创建结算批次：将选中的成本明细标记为已结算
+// 创建结算批次：status=pending_proof，task_costs 标记占用但尚未落账
 function handleCreateVendorSettlement($pdo, $input) {
     ensureFinanceRole($pdo);
     $vendorId = (int)($input['vendor_id'] ?? 0);
     $costIds = $input['cost_ids'] ?? [];
     $notes = (string)($input['notes'] ?? '');
-    $proofFiles = is_array($input['proof_files'] ?? null) ? $input['proof_files'] : [];
     if (!$vendorId) jsonResponse(['success' => false, 'errorMessage' => 'vendor_id required'], 400);
     if (!is_array($costIds) || empty($costIds)) jsonResponse(['success' => false, 'errorMessage' => '请选择至少一条成本明细'], 400);
 
-    // 校验并汇总
     $placeholders = implode(',', array_fill(0, count($costIds), '?'));
     $args = array_merge([$vendorId], array_map('intval', $costIds));
     $rows = $pdo->prepare("SELECT id, amount, currency FROM task_costs
@@ -4497,9 +4503,8 @@ function handleCreateVendorSettlement($pdo, $input) {
                              AND status='pending' AND (settlement_batch_id=0 OR settlement_batch_id IS NULL)");
     $rows->execute($args);
     $valid = $rows->fetchAll();
-    if (empty($valid)) jsonResponse(['success' => false, 'errorMessage' => '所选记录无效或已结算'], 400);
+    if (empty($valid)) jsonResponse(['success' => false, 'errorMessage' => '所选记录无效或已在其他批次'], 400);
 
-    // 校验币种一致
     $currencies = array_unique(array_map(fn($r) => $r['currency'], $valid));
     if (count($currencies) > 1) jsonResponse(['success' => false, 'errorMessage' => '所选记录币种不一致，请分批结算'], 400);
 
@@ -4511,25 +4516,60 @@ function handleCreateVendorSettlement($pdo, $input) {
 
     $pdo->beginTransaction();
     try {
+        $batchNo = genBatchNo('V');
+        // 注：status='pending_proof'，settled_at 暂为 NULL
         $ins = $pdo->prepare("INSERT INTO vendor_settlements
-            (vendor_id, currency, total_amount, cost_count, proof_files, notes, settled_by, settled_by_name)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-        $ins->execute([$vendorId, $currency, $total, count($valid), json_encode($proofFiles), $notes, $userId, $uname]);
+            (batch_no, vendor_id, currency, total_amount, cost_count, proof_files, notes, status, created_by, created_by_name, settled_at, settled_by, settled_by_name)
+            VALUES (?, ?, ?, ?, ?, '[]', ?, 'pending_proof', ?, ?, NULL, 0, '')");
+        $ins->execute([$batchNo, $vendorId, $currency, $total, count($valid), $notes, $userId, $uname]);
         $batchId = (int)$pdo->lastInsertId();
 
         $validIds = array_map(fn($r) => (int)$r['id'], $valid);
         $upPH = implode(',', array_fill(0, count($validIds), '?'));
-        $upArgs = array_merge([$batchId], $validIds);
-        $pdo->prepare("UPDATE task_costs SET status='settled', settlement_batch_id=?, updated_at=CURRENT_TIMESTAMP WHERE id IN ($upPH)")
-            ->execute($upArgs);
+        // task_costs 状态保持 pending，仅记录 settlement_batch_id 占位，防止重复勾选
+        $pdo->prepare("UPDATE task_costs SET settlement_batch_id=?, updated_at=CURRENT_TIMESTAMP WHERE id IN ($upPH)")
+            ->execute(array_merge([$batchId], $validIds));
 
         $pdo->commit();
     } catch (Exception $e) {
         $pdo->rollBack();
         jsonResponse(['success' => false, 'errorMessage' => '结算失败：' . $e->getMessage()], 500);
     }
+    jsonResponse(['success' => true, 'batch_id' => $batchId, 'batch_no' => $batchNo, 'total' => $total, 'count' => count($valid)]);
+}
 
-    // 该结算批次涉及的所有商机都尝试锁定毛利快照
+// 上传转账凭证并把批次标记为 settled
+function handleUploadVendorSettlementProof($pdo) {
+    ensureFinanceRole($pdo);
+    $userId = verifyToken();
+    $uname = getCurrentUserName($pdo);
+    $batchId = (int)($_POST['batch_id'] ?? $_GET['batch_id'] ?? 0);
+    if (!$batchId) jsonResponse(['success' => false, 'errorMessage' => 'batch_id required'], 400);
+    $s = $pdo->prepare("SELECT id, status, vendor_id, proof_files FROM vendor_settlements WHERE id=?");
+    $s->execute([$batchId]);
+    $b = $s->fetch();
+    if (!$b) jsonResponse(['success' => false, 'errorMessage' => '批次不存在'], 404);
+    if ($b['status'] === 'settled') jsonResponse(['success' => false, 'errorMessage' => '该批次已结算'], 400);
+
+    $saved = saveSettlementProofs('vendor', $batchId);
+    if (empty($saved)) jsonResponse(['success' => false, 'errorMessage' => '凭证上传失败'], 400);
+    $existing = json_decode((string)$b['proof_files'] ?: '[]', true) ?: [];
+    $all = array_merge($existing, $saved);
+
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare("UPDATE vendor_settlements SET proof_files=?, status='settled', settled_at=CURRENT_TIMESTAMP, settled_by=?, settled_by_name=? WHERE id=?")
+            ->execute([json_encode($all, JSON_UNESCAPED_UNICODE), $userId, $uname, $batchId]);
+        // 此时才把 task_costs 正式标为 settled
+        $pdo->prepare("UPDATE task_costs SET status='settled', updated_at=CURRENT_TIMESTAMP WHERE settlement_batch_id=?")
+            ->execute([$batchId]);
+        $pdo->commit();
+    } catch (Exception $e) {
+        $pdo->rollBack();
+        jsonResponse(['success' => false, 'errorMessage' => '结算失败：' . $e->getMessage()], 500);
+    }
+
+    // 锁定相关商机毛利快照
     try {
         $oppStmt = $pdo->prepare("SELECT DISTINCT opportunity_id FROM task_costs WHERE settlement_batch_id=?");
         $oppStmt->execute([$batchId]);
@@ -4540,13 +4580,37 @@ function handleCreateVendorSettlement($pdo, $input) {
         }
     } catch (Exception $e) {}
 
-    jsonResponse(['success' => true, 'batch_id' => $batchId, 'total' => $total, 'count' => count($valid)]);
+    jsonResponse(['success' => true, 'proof_files' => $all]);
 }
 
-// 结算历史
+// 撤销未结算的供应商批次
+function handleVoidVendorSettlement($pdo, $input) {
+    ensureFinanceRole($pdo);
+    $batchId = (int)($input['batch_id'] ?? 0);
+    if (!$batchId) jsonResponse(['success' => false, 'errorMessage' => 'batch_id required'], 400);
+    $s = $pdo->prepare("SELECT status FROM vendor_settlements WHERE id=?");
+    $s->execute([$batchId]);
+    $st = $s->fetchColumn();
+    if ($st === false) jsonResponse(['success' => false, 'errorMessage' => '批次不存在'], 404);
+    if ($st === 'settled') jsonResponse(['success' => false, 'errorMessage' => '已结算批次不能撤销'], 400);
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare("UPDATE task_costs SET settlement_batch_id=0 WHERE settlement_batch_id=?")->execute([$batchId]);
+        $pdo->prepare("DELETE FROM vendor_settlements WHERE id=?")->execute([$batchId]);
+        $pdo->commit();
+    } catch (Exception $e) {
+        $pdo->rollBack();
+        jsonResponse(['success' => false, 'errorMessage' => '撤销失败：' . $e->getMessage()], 500);
+    }
+    jsonResponse(['success' => true]);
+}
+
+// 结算历史（支持 status=pending_proof / settled / all）
 function handleGetVendorSettlements($pdo) {
     ensureFinanceRole($pdo);
     $where = "1=1"; $args = [];
+    $status = $_GET['status'] ?? '';
+    if ($status && $status !== 'all') { $where .= " AND vs.status=?"; $args[] = $status; }
     if (!empty($_GET['vendor_id'])) { $where .= " AND vs.vendor_id=?"; $args[] = (int)$_GET['vendor_id']; }
     $stmt = $pdo->prepare("SELECT vs.*, v.name as vendor_name
                            FROM vendor_settlements vs
@@ -4554,7 +4618,11 @@ function handleGetVendorSettlements($pdo) {
                            WHERE $where
                            ORDER BY vs.created_at DESC LIMIT 500");
     $stmt->execute($args);
-    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+    $rows = $stmt->fetchAll();
+    foreach ($rows as &$r) {
+        $r['proof_files'] = json_decode((string)($r['proof_files'] ?: '[]'), true) ?: [];
+    }
+    jsonResponse(['success' => true, 'data' => $rows]);
 }
 
 // 结算批次包含的成本明细
