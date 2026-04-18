@@ -341,9 +341,7 @@ const Pricing: React.FC = () => {
           extra="留空将根据中文名自动翻译" />
         <ProFormSelect name="category" label="服务分类" rules={[{ required: true }]} options={CATEGORY_OPTIONS} />
         <ProFormText name="subcategory" label="服务子类" />
-        <ProFormText name="delivery_time" label="直客交付时效" />
-        <ProFormText name="channel_delivery_time" label="渠道交付时效" />
-        <ProFormText name="sla" label="SLA" />
+        <ProFormText name="delivery_time" label="交付时效" placeholder="例：1个工作日 / 3-5 days" />
         <ProFormDigit name="cost_price" label="成本价(IDR)" fieldProps={{ precision: 0 }} />
         <ProFormDigit name="channel_price_idr" label="渠道价(IDR)" fieldProps={{ precision: 0 }} />
         <ProFormDigit name="channel_price_cny" label="渠道价(CNY)" fieldProps={{ precision: 0 }} />
