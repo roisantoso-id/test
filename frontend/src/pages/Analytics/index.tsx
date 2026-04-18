@@ -387,7 +387,7 @@ const Analytics: React.FC = () => {
       <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
         <Col xs={12} sm={8} md={6}>
           <Card size="small" loading={loading}>
-            <Statistic title={t('pages.analytics.stat.newOpps')} value={summary.new_opps_count || 0} suffix={t('pages.analytics.stat.suffixCount')} />
+            <Statistic title={t('pages.analytics.stat.newOpps')} value={summary.new_opps_count || 0} />
             <div style={{ marginTop: 4, color: '#888', fontSize: 12 }}>
               {fmtIdr(summary.new_opps_amount || 0)}
             </div>
@@ -402,7 +402,6 @@ const Analytics: React.FC = () => {
             <Statistic
               title={t('pages.analytics.stat.wonOpps')}
               value={summary.won_opps_count || 0}
-              suffix={t('pages.analytics.stat.suffixCount')}
               valueStyle={{ color: '#52c41a' }}
             />
             <div style={{ marginTop: 4, color: '#888', fontSize: 12 }}>
@@ -434,7 +433,6 @@ const Analytics: React.FC = () => {
             <Statistic
               title={t('pages.analytics.stat.completedTasks')}
               value={summary.completed_tasks || 0}
-              suffix={t('pages.analytics.stat.suffixCount')}
             />
             <div style={{ marginTop: 4, color: '#888', fontSize: 12 }}>
               {t('pages.analytics.stat.inProgressTasks', { count: summary.in_progress_tasks || 0 })}
