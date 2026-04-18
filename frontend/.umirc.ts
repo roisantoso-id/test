@@ -53,13 +53,19 @@ export default defineConfig({
       name: 'customers',
       icon: 'UserOutlined',
       path: '/customers',
+      component: './Customers',
       access: 'canAccessCustomers',
-      routes: [
-        { path: '/customers', redirect: '/customers/list' },
-        { name: 'list', path: '/customers/list', component: './Customers' },
-        { name: 'library', path: '/customers/library', component: './CustomerLibrary' },
-      ],
     },
+    {
+      name: 'customerLibrary',
+      icon: 'FolderOpenOutlined',
+      path: '/customer-library',
+      component: './CustomerLibrary',
+      access: 'canAccessCustomerLibrary',
+    },
+    // 兼容老路径：/customers/library → /customer-library
+    { path: '/customers/library', redirect: '/customer-library' },
+    { path: '/customers/list', redirect: '/customers' },
     {
       name: 'opportunities',
       icon: 'FundOutlined',

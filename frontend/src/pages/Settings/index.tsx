@@ -757,6 +757,7 @@ const moduleMeta = [
   { key: 'dashboard', icon: <DashboardOutlined /> },
   { key: 'analytics', icon: <LineChartOutlined /> },
   { key: 'customers', icon: <UserOutlined /> },
+  { key: 'customer_library', icon: <UserOutlined /> },
   { key: 'opportunities', icon: <FundOutlined /> },
   { key: 'dispatch', icon: <DeploymentUnitOutlined /> },
   { key: 'delivery_exec', icon: <SendOutlined /> },

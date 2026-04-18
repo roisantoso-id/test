@@ -6,6 +6,15 @@ export default function access(initialState: { currentUser?: API.CurrentUser } |
   return {
     canAccessDashboard: isAdmin || modules.includes('dashboard'),
     canAccessCustomers: isAdmin || modules.includes('customers'),
+    // 客户资料库：独立模块（中台/交付组需要看已交付资料但不应看客户管理）
+    canAccessCustomerLibrary:
+      isAdmin ||
+      modules.includes('customer_library') ||
+      modules.includes('customers') ||
+      currentUser?.role === 'dispatcher' ||
+      currentUser?.role === 'visa_team' ||
+      currentUser?.role === 'legal_team' ||
+      currentUser?.role === 'tax_team',
     canAccessOpportunities: isAdmin || modules.includes('opportunities'),
     // Old key kept for backward compat (not used in routes)
     canAccessDelivery: isAdmin || modules.includes('delivery'),
