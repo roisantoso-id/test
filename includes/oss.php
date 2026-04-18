@@ -61,10 +61,10 @@ function ossGetConfig($pdo): ?array {
     static $cached = null;
     if ($cached !== null) return $cached;
     try {
-        $stmt = $pdo->query("SELECT key, value FROM system_settings WHERE key LIKE 'oss.%'");
+        $stmt = $pdo->query("SELECT setting_key, setting_value FROM system_settings WHERE setting_key LIKE 'oss.%'");
         $rows = $stmt->fetchAll();
         $map = [];
-        foreach ($rows as $r) $map[$r['key']] = (string)$r['value'];
+        foreach ($rows as $r) $map[$r['setting_key']] = (string)$r['setting_value'];
         if (empty($map['oss.enabled']) || $map['oss.enabled'] !== '1') {
             $cached = null;
             return null;

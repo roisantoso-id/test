@@ -1921,10 +1921,10 @@ function handleGetOssSettings($pdo) {
         jsonResponse(['success' => false, 'errorMessage' => '仅管理员可查看'], 403);
     }
     require_once __DIR__ . '/../includes/oss.php';
-    $stmt = $pdo->query("SELECT key, value FROM system_settings WHERE key LIKE 'oss.%'");
+    $stmt = $pdo->query("SELECT setting_key, setting_value FROM system_settings WHERE setting_key LIKE 'oss.%'");
     $rows = $stmt->fetchAll();
     $map = [];
-    foreach ($rows as $r) $map[$r['key']] = (string)$r['value'];
+    foreach ($rows as $r) $map[$r['setting_key']] = (string)$r['setting_value'];
     // 返回给前端时 access_key_secret 不回显原文，只返回是否已配置
     $hasSecret = !empty($map['oss.access_key_secret']);
     jsonResponse(['success' => true, 'data' => [
@@ -1963,8 +1963,8 @@ function handleSaveOssSettings($pdo, $input) {
     if ($keySecret !== '') {
         $kv['oss.access_key_secret'] = encryptSecret($keySecret);
     }
-    $up = $pdo->prepare("INSERT INTO system_settings (key, value) VALUES (?, ?)
-                         ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP");
+    $up = $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?)
+                         ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value, updated_at=CURRENT_TIMESTAMP");
     foreach ($kv as $k => $v) $up->execute([$k, $v]);
     jsonResponse(['success' => true]);
 }
