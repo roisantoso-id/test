@@ -19,6 +19,7 @@ export default {
   'menu.finance.commission': 'Sales Commissions',
   'menu.finance.executorCommission': 'Executor Performance',
   'menu.vendors': 'Vendors',
+  'menu.myCommissions': 'My Settlements',
   'menu.settings': 'Settings',
 
   // Login

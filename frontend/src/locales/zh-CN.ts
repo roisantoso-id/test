@@ -20,6 +20,7 @@ export default {
   'menu.finance.commission': '销售提成管理',
   'menu.finance.executorCommission': '执行绩效管理',
   'menu.vendors': '供应商管理',
+  'menu.myCommissions': '我的结算',
 
   // Login
   'pages.login.title': '斑兔企服',

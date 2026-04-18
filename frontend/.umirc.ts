@@ -118,6 +118,12 @@ export default defineConfig({
       access: 'canAccessVendors',
     },
     {
+      name: 'myCommissions',
+      icon: 'WalletOutlined',
+      path: '/my-commissions',
+      component: './MyCommissions',
+    },
+    {
       name: 'settings',
       icon: 'SettingOutlined',
       path: '/settings',

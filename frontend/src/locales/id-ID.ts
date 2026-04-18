@@ -19,6 +19,7 @@ export default {
   'menu.finance.commission': 'Komisi Sales',
   'menu.finance.executorCommission': 'Kinerja Eksekutor',
   'menu.vendors': 'Manajemen Pemasok',
+  'menu.myCommissions': 'Penyelesaian Saya',
   'menu.settings': 'Pengaturan',
 
   // Login
