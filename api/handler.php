@@ -165,6 +165,7 @@ function getActionLogMap() {
         'voidExecutorCommissionSettlement' => ['撤销执行绩效批次', 'executor_commission_batch'],
         'uploadVendorSettlementProof' => ['上传供应商结算凭证', 'vendor_settlement'],
         'voidVendorSettlement' => ['撤销供应商结算批次', 'vendor_settlement'],
+        'saveOssSettings' => ['修改 OSS 存储配置', 'oss_settings'],
         'createChannelSettlement' => ['创建渠道结算批次', 'channel_settlement'],
         'uploadChannelSettlementProof' => ['上传渠道结算凭证', 'channel_settlement'],
         'voidChannelSettlement' => ['撤销渠道结算批次', 'channel_settlement'],
@@ -201,6 +202,7 @@ function getOperationLogSkipActions() {
         'getExecutorCommissionSettlements', 'getExecutorCommissionSettlementDetail',
         'getChannelCommissions', 'getChannelSettlements', 'getChannelSettlementDetail',
         'getAnalytics',
+        'getOssSettings', 'testOssConnection',
         'getCustomerLibrary',
         'getInvoiceRequests',
         'getWecomUsers',
@@ -507,6 +509,17 @@ try {
             handleGetAnalytics($pdo);
             break;
 
+        // --- OSS 附件存储配置 ---
+        case 'getOssSettings':
+            handleGetOssSettings($pdo);
+            break;
+        case 'saveOssSettings':
+            handleSaveOssSettings($pdo, $input);
+            break;
+        case 'testOssConnection':
+            handleTestOssConnection($pdo);
+            break;
+
         // --- Customers ---
         case 'getCustomers':
             handleGetCustomers($pdo);
@@ -601,10 +614,10 @@ try {
             handleUploadFile($pdo, $input);
             break;
         case 'uploadQrCode':
-            handleUploadQrCode();
+            handleUploadQrCode($pdo);
             break;
         case 'serveFile':
-            handleServeFile();
+            handleServeFile($pdo);
             break;
         case 'getOpportunityFiles':
             handleGetOpportunityFiles($pdo);
@@ -1898,6 +1911,72 @@ function handleGetAnalytics($pdo) {
             'by_executor_team' => $byExecutorTeam,
         ],
     ]);
+}
+
+// ==================== OSS SETTINGS ====================
+
+function handleGetOssSettings($pdo) {
+    $userId = verifyToken();
+    if (!isUserAdmin($pdo, $userId)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员可查看'], 403);
+    }
+    require_once __DIR__ . '/../includes/oss.php';
+    $stmt = $pdo->query("SELECT key, value FROM system_settings WHERE key LIKE 'oss.%'");
+    $rows = $stmt->fetchAll();
+    $map = [];
+    foreach ($rows as $r) $map[$r['key']] = (string)$r['value'];
+    // 返回给前端时 access_key_secret 不回显原文，只返回是否已配置
+    $hasSecret = !empty($map['oss.access_key_secret']);
+    jsonResponse(['success' => true, 'data' => [
+        'enabled' => !empty($map['oss.enabled']) && $map['oss.enabled'] === '1',
+        'endpoint' => $map['oss.endpoint'] ?? '',
+        'region' => $map['oss.region'] ?? '',
+        'bucket' => $map['oss.bucket'] ?? '',
+        'access_key_id' => $map['oss.access_key_id'] ?? '',
+        'has_access_key_secret' => $hasSecret,
+        'path_prefix' => $map['oss.path_prefix'] ?? '',
+    ]]);
+}
+
+function handleSaveOssSettings($pdo, $input) {
+    $userId = verifyToken();
+    if (!isUserAdmin($pdo, $userId)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员可修改'], 403);
+    }
+    require_once __DIR__ . '/../includes/oss.php';
+    $enabled = !empty($input['enabled']) ? '1' : '0';
+    $endpoint = trim((string)($input['endpoint'] ?? ''));
+    $region = trim((string)($input['region'] ?? ''));
+    $bucket = trim((string)($input['bucket'] ?? ''));
+    $keyId = trim((string)($input['access_key_id'] ?? ''));
+    $keySecret = (string)($input['access_key_secret'] ?? ''); // 空串表示不修改
+    $prefix = trim((string)($input['path_prefix'] ?? ''), '/');
+
+    $kv = [
+        'oss.enabled' => $enabled,
+        'oss.endpoint' => $endpoint,
+        'oss.region' => $region,
+        'oss.bucket' => $bucket,
+        'oss.access_key_id' => $keyId,
+        'oss.path_prefix' => $prefix,
+    ];
+    if ($keySecret !== '') {
+        $kv['oss.access_key_secret'] = encryptSecret($keySecret);
+    }
+    $up = $pdo->prepare("INSERT INTO system_settings (key, value) VALUES (?, ?)
+                         ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP");
+    foreach ($kv as $k => $v) $up->execute([$k, $v]);
+    jsonResponse(['success' => true]);
+}
+
+function handleTestOssConnection($pdo) {
+    $userId = verifyToken();
+    if (!isUserAdmin($pdo, $userId)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员可测试'], 403);
+    }
+    require_once __DIR__ . '/../includes/oss.php';
+    $r = ossTest($pdo);
+    jsonResponse(['success' => $r['ok'], 'message' => $r['msg']]);
 }
 
 // ==================== CUSTOMERS ====================
@@ -3503,14 +3582,13 @@ function handlePortalUpload($pdo) {
         jsonResponse(['success' => false, 'errorMessage' => '不支持的文件类型'], 400);
     }
 
-    $uploadDir = __DIR__ . '/../data/uploads/' . (int)$opp['id'];
-    if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
-    $safeName = time() . '_portal_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $origName);
-    $filePath = $uploadDir . '/' . $safeName;
-    if (!move_uploaded_file($file['tmp_name'], $filePath)) {
-        jsonResponse(['success' => false, 'errorMessage' => '保存失败'], 500);
+    require_once __DIR__ . '/../includes/oss.php';
+    try {
+        $up = uploadAttachment($pdo, $file['tmp_name'], $origName, 'opportunities/portal', (string)(int)$opp['id']);
+        $relative = $up['path'];
+    } catch (Exception $e) {
+        jsonResponse(['success' => false, 'errorMessage' => '保存失败：' . $e->getMessage()], 500);
     }
-    $relative = 'data/uploads/' . (int)$opp['id'] . '/' . $safeName;
 
     // Upsert into opportunity_documents
     $sel = $pdo->prepare("SELECT id FROM opportunity_documents WHERE opportunity_id = ? AND product_id = ? AND doc_name = ? LIMIT 1");
@@ -3629,23 +3707,14 @@ function handleUploadFile($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => 'File upload error: ' . $file['error']], 400);
     }
 
-    // Create upload directory
-    $uploadDir = __DIR__ . '/../data/uploads/' . $opportunityId;
-    if (!is_dir($uploadDir)) {
-        mkdir($uploadDir, 0755, true);
-    }
-
-    // Generate unique filename
+    require_once __DIR__ . '/../includes/oss.php';
     $originalName = basename($file['name']);
-    $uniqueName = time() . '_' . $originalName;
-    $filePath = $uploadDir . '/' . $uniqueName;
-
-    if (!move_uploaded_file($file['tmp_name'], $filePath)) {
-        jsonResponse(['success' => false, 'errorMessage' => 'Failed to save file'], 500);
+    try {
+        $up = uploadAttachment($pdo, $file['tmp_name'], $originalName, 'opportunities', (string)(int)$opportunityId);
+        $relativePath = $up['path'];
+    } catch (Exception $e) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Failed to save file: ' . $e->getMessage()], 500);
     }
-
-    // Store relative path in DB
-    $relativePath = 'data/uploads/' . $opportunityId . '/' . $uniqueName;
 
     $stmt = $pdo->prepare("INSERT INTO opportunity_files (opportunity_id, file_type, file_name, file_path, amount, notes) VALUES (?, ?, ?, ?, ?, ?)");
     $stmt->execute([$opportunityId, $fileType, $originalName, $relativePath, $amount, $notes]);
@@ -3666,7 +3735,7 @@ function handleUploadFile($pdo, $input) {
     ]);
 }
 
-function handleUploadQrCode() {
+function handleUploadQrCode($pdo) {
     if (empty($_FILES['file'])) {
         jsonResponse(['success' => false, 'errorMessage' => 'No file uploaded'], 400);
     }
@@ -3682,22 +3751,13 @@ function handleUploadQrCode() {
         jsonResponse(['success' => false, 'errorMessage' => '仅支持 PNG/JPG/GIF/WEBP 图片格式'], 400);
     }
 
-    // Create upload directory
-    $uploadDir = __DIR__ . '/../data/uploads/qrcode';
-    if (!is_dir($uploadDir)) {
-        mkdir($uploadDir, 0755, true);
+    require_once __DIR__ . '/../includes/oss.php';
+    try {
+        $up = uploadAttachment($pdo, $file['tmp_name'], basename($file['name']), 'qrcode', '');
+        $relativePath = $up['path'];
+    } catch (Exception $e) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Failed to save file: ' . $e->getMessage()], 500);
     }
-
-    // Generate unique filename
-    $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
-    $uniqueName = 'qr_' . time() . '_' . mt_rand(1000, 9999) . '.' . $ext;
-    $filePath = $uploadDir . '/' . $uniqueName;
-
-    if (!move_uploaded_file($file['tmp_name'], $filePath)) {
-        jsonResponse(['success' => false, 'errorMessage' => 'Failed to save file'], 500);
-    }
-
-    $relativePath = 'data/uploads/qrcode/' . $uniqueName;
 
     $url = '/api/handler.php?action=serveFile&path=' . urlencode($relativePath);
 
@@ -3710,7 +3770,7 @@ function handleUploadQrCode() {
     ]);
 }
 
-function handleServeFile() {
+function handleServeFile($pdo) {
     $path = $_GET['path'] ?? '';
     if (!$path) {
         http_response_code(400);
@@ -3718,7 +3778,14 @@ function handleServeFile() {
         exit;
     }
 
-    // Prevent directory traversal
+    // OSS 路径：走签名 URL 302 跳转
+    if (strpos($path, 'oss://') === 0) {
+        require_once __DIR__ . '/../includes/oss.php';
+        ossStreamToClient($pdo, $path);
+        exit;
+    }
+
+    // 本地文件：保持原逻辑
     $path = str_replace('..', '', $path);
     $fullPath = __DIR__ . '/../' . $path;
 
@@ -4314,14 +4381,14 @@ function handleUploadInvoiceFile($pdo, $input) {
     $file = $_FILES['file'];
     if ($file['error'] !== UPLOAD_ERR_OK) jsonResponse(['success' => false, 'errorMessage' => 'File upload error: ' . $file['error']], 400);
 
-    $uploadDir = __DIR__ . '/../data/uploads/' . $oppId . '/invoices';
-    if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
+    require_once __DIR__ . '/../includes/oss.php';
     $originalName = basename($file['name']);
-    $uniqueName = time() . '_' . mt_rand(1000, 9999) . '_' . $originalName;
-    $filePath = $uploadDir . '/' . $uniqueName;
-    if (!move_uploaded_file($file['tmp_name'], $filePath)) jsonResponse(['success' => false, 'errorMessage' => 'Failed to save file'], 500);
-
-    $relativePath = 'data/uploads/' . $oppId . '/invoices/' . $uniqueName;
+    try {
+        $up = uploadAttachment($pdo, $file['tmp_name'], $originalName, 'invoices', (string)$oppId);
+        $relativePath = $up['path'];
+    } catch (Exception $e) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Failed to save file: ' . $e->getMessage()], 500);
+    }
     jsonResponse([
         'success' => true,
         'data' => [
@@ -5026,7 +5093,7 @@ function handleUploadVendorSettlementProof($pdo) {
     if (!$b) jsonResponse(['success' => false, 'errorMessage' => '批次不存在'], 404);
     if ($b['status'] === 'settled') jsonResponse(['success' => false, 'errorMessage' => '该批次已结算'], 400);
 
-    $saved = saveSettlementProofs('vendor', $batchId);
+    $saved = saveSettlementProofs('vendor', $batchId, $pdo);
     if (empty($saved)) jsonResponse(['success' => false, 'errorMessage' => '凭证上传失败'], 400);
     $existing = json_decode((string)$b['proof_files'] ?: '[]', true) ?: [];
     $all = array_merge($existing, $saved);
@@ -5544,30 +5611,35 @@ function settlementProofDir(string $type, int $batchId): string {
     return $dir;
 }
 
-// 保存上传的凭证文件，返回 JSON 数组
-function saveSettlementProofs(string $type, int $batchId): array {
+// 保存上传的凭证文件：优先 OSS，未启用时落本地。返回 JSON 数组。
+function saveSettlementProofs(string $type, int $batchId, $pdo = null): array {
+    if ($pdo === null) { global $pdo; }
+    require_once __DIR__ . '/../includes/oss.php';
     if (empty($_FILES['files']) && empty($_FILES['file'])) {
         jsonResponse(['success' => false, 'errorMessage' => '请上传凭证'], 400);
     }
     $entries = [];
     $files = $_FILES['files'] ?? $_FILES['file'];
-    // normalize 多文件 / 单文件
     $isMulti = is_array($files['name']);
     $count = $isMulti ? count($files['name']) : 1;
-    $dir = settlementProofDir($type, $batchId);
-    $rel = 'data/settlements/' . $type . '_' . $batchId;
+    $category = 'settlements/' . $type;
+    $scope = (string)$batchId;
     for ($i = 0; $i < $count; $i++) {
         $err = $isMulti ? $files['error'][$i] : $files['error'];
         $tmp = $isMulti ? $files['tmp_name'][$i] : $files['tmp_name'];
         $orig = basename($isMulti ? $files['name'][$i] : $files['name']);
         $size = $isMulti ? $files['size'][$i] : $files['size'];
         if ($err !== UPLOAD_ERR_OK) continue;
-        $unique = time() . '_' . $i . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $orig);
-        if (!move_uploaded_file($tmp, $dir . '/' . $unique)) continue;
+        try {
+            $r = uploadAttachment($pdo, $tmp, $orig, $category, $scope);
+        } catch (Exception $e) {
+            error_log('saveSettlementProofs upload failed: ' . $e->getMessage());
+            continue;
+        }
         $entries[] = [
             'id' => uniqid('proof_', true),
-            'name' => $orig,
-            'path' => $rel . '/' . $unique,
+            'name' => $r['name'],
+            'path' => $r['path'],
             'size' => (int)$size,
             'uploaded_at' => date('Y-m-d H:i:s'),
         ];
@@ -5640,7 +5712,7 @@ function handleUploadCommissionSettlementProof($pdo) {
     if (!$b) jsonResponse(['success' => false, 'errorMessage' => '批次不存在'], 404);
     if ($b['status'] === 'settled') jsonResponse(['success' => false, 'errorMessage' => '该批次已结算'], 400);
 
-    $saved = saveSettlementProofs('commission', $batchId);
+    $saved = saveSettlementProofs('commission', $batchId, $pdo);
     if (empty($saved)) jsonResponse(['success' => false, 'errorMessage' => '凭证上传失败'], 400);
     $existing = json_decode((string)$b['proof_files'] ?: '[]', true) ?: [];
     $all = array_merge($existing, $saved);
@@ -5801,7 +5873,7 @@ function handleUploadExecutorCommissionSettlementProof($pdo) {
     if (!$b) jsonResponse(['success' => false, 'errorMessage' => '批次不存在'], 404);
     if ($b['status'] === 'settled') jsonResponse(['success' => false, 'errorMessage' => '该批次已结算'], 400);
 
-    $saved = saveSettlementProofs('executor', $batchId);
+    $saved = saveSettlementProofs('executor', $batchId, $pdo);
     if (empty($saved)) jsonResponse(['success' => false, 'errorMessage' => '凭证上传失败'], 400);
     $existing = json_decode((string)$b['proof_files'] ?: '[]', true) ?: [];
     $all = array_merge($existing, $saved);
@@ -5950,7 +6022,7 @@ function handleUploadChannelSettlementProof($pdo) {
     if (!$b) jsonResponse(['success' => false, 'errorMessage' => '批次不存在'], 404);
     if ($b['status'] === 'settled') jsonResponse(['success' => false, 'errorMessage' => '该批次已结算'], 400);
 
-    $saved = saveSettlementProofs('channel', $batchId);
+    $saved = saveSettlementProofs('channel', $batchId, $pdo);
     if (empty($saved)) jsonResponse(['success' => false, 'errorMessage' => '凭证上传失败'], 400);
     $existing = json_decode((string)$b['proof_files'] ?: '[]', true) ?: [];
     $all = array_merge($existing, $saved);
@@ -7497,14 +7569,13 @@ function handleUploadDeliveryFile($pdo) {
     $allowed = ['jpg','jpeg','png','gif','webp','pdf','doc','docx','xls','xlsx','zip','rar','heic'];
     if (!in_array($ext, $allowed, true)) jsonResponse(['success' => false, 'errorMessage' => '不支持的文件类型'], 400);
 
-    $uploadDir = __DIR__ . '/../data/uploads/delivery/' . $row['opportunity_id'];
-    if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
-    $safeName = preg_replace('/[^A-Za-z0-9_\-\.\p{Han}]/u', '_', basename($file['name']));
-    $uniqueName = time() . '_' . mt_rand(1000, 9999) . '_' . $safeName;
-    $fullPath = $uploadDir . '/' . $uniqueName;
-    if (!move_uploaded_file($file['tmp_name'], $fullPath)) jsonResponse(['success' => false, 'errorMessage' => 'Failed to save'], 500);
-
-    $relative = 'data/uploads/delivery/' . $row['opportunity_id'] . '/' . $uniqueName;
+    require_once __DIR__ . '/../includes/oss.php';
+    try {
+        $up = uploadAttachment($pdo, $file['tmp_name'], basename($file['name']), 'delivery', (string)(int)$row['opportunity_id']);
+        $relative = $up['path'];
+    } catch (Exception $e) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Failed to save: ' . $e->getMessage()], 500);
+    }
     $tag = $_POST['tag'] ?? '';
     $list = json_decode($row['delivery_files'] ?: '[]', true) ?: [];
     $list[] = [

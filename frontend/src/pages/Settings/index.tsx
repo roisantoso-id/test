@@ -21,7 +21,7 @@ import {
   BellOutlined, WechatOutlined, ExperimentOutlined, AccountBookOutlined, ShopOutlined,
 } from '@ant-design/icons';
 import { API_BASE_URL } from '@/services/config';
-import { useIntl } from '@umijs/max';
+import { useIntl, request } from '@umijs/max';
 import React, { useEffect, useRef, useState } from 'react';
 
 const { Text } = Typography;
@@ -1457,6 +1457,107 @@ const NotificationConfigTab: React.FC = () => {
   );
 };
 
+// ==================== OSS 存储配置 ====================
+const OssSettingsTab: React.FC = () => {
+  const [loading, setLoading] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [form] = Form.useForm();
+  const [hasSecret, setHasSecret] = useState(false);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const res: any = await request('', { params: { action: 'getOssSettings' } });
+      if (res.success && res.data) {
+        form.setFieldsValue({
+          enabled: res.data.enabled,
+          endpoint: res.data.endpoint || 'https://oss-ap-southeast-5.aliyuncs.com',
+          region: res.data.region || 'oss-ap-southeast-5',
+          bucket: res.data.bucket,
+          access_key_id: res.data.access_key_id,
+          access_key_secret: '',
+          path_prefix: res.data.path_prefix || 'prod',
+        });
+        setHasSecret(!!res.data.has_access_key_secret);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const save = async () => {
+    const v = await form.validateFields();
+    const res: any = await request('', { method: 'POST', params: { action: 'saveOssSettings' }, data: v });
+    if (res.success) {
+      message.success('已保存，配置立即生效（后续上传走 OSS）');
+      load();
+    } else {
+      message.error(res.errorMessage || '保存失败');
+    }
+  };
+
+  const test = async () => {
+    setTesting(true);
+    try {
+      const res: any = await request('', { params: { action: 'testOssConnection' } });
+      if (res.success) {
+        message.success(res.message || 'OSS 连接成功');
+      } else {
+        message.error(res.message || '连接失败');
+      }
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  return (
+    <div style={{ maxWidth: 720 }}>
+      <Typography.Paragraph type="secondary">
+        配置阿里云 OSS 对象存储用于附件文件（合同、交付件、转账凭证、客户资料等）。
+        启用后所有新上传的文件直接入 OSS；未启用或配置不全时会落回本地 <code>data/uploads/</code>。
+        历史文件保留在原位置不受影响。AccessKey Secret 以 AES-256 加密保存在 DB。
+      </Typography.Paragraph>
+      <Form form={form} layout="vertical" disabled={loading}>
+        <Form.Item name="enabled" label="启用 OSS" valuePropName="checked">
+          <Checkbox>启用后新附件直传 OSS</Checkbox>
+        </Form.Item>
+        <Form.Item name="endpoint" label="Endpoint" rules={[{ required: true }]}>
+          <Input placeholder="https://oss-ap-southeast-5.aliyuncs.com" />
+        </Form.Item>
+        <Form.Item name="region" label="Region" extra="如 oss-ap-southeast-5（雅加达）">
+          <Input placeholder="oss-ap-southeast-5" />
+        </Form.Item>
+        <Form.Item name="bucket" label="Bucket" rules={[{ required: true }]}>
+          <Input placeholder="bantucrm-attachments" />
+        </Form.Item>
+        <Form.Item name="access_key_id" label="AccessKey ID" rules={[{ required: true }]}>
+          <Input />
+        </Form.Item>
+        <Form.Item
+          name="access_key_secret"
+          label={hasSecret ? 'AccessKey Secret（已保存，留空不修改）' : 'AccessKey Secret'}
+          rules={hasSecret ? [] : [{ required: true }]}
+        >
+          <Input.Password autoComplete="new-password" placeholder={hasSecret ? '已保存（不回显）' : ''} />
+        </Form.Item>
+        <Form.Item
+          name="path_prefix"
+          label="路径前缀"
+          extra="存入 OSS 的 key 前缀，区分环境/项目，例如 prod 或 bantu/prod"
+        >
+          <Input placeholder="prod" />
+        </Form.Item>
+        <Space>
+          <Button type="primary" onClick={save} loading={loading}>保存</Button>
+          <Button onClick={test} loading={testing}>测试连接</Button>
+        </Space>
+      </Form>
+    </div>
+  );
+};
+
 // ==================== 主页面 ====================
 const Settings: React.FC = () => {
   const intl = useIntl();
@@ -1473,6 +1574,7 @@ const Settings: React.FC = () => {
           { key: 'permissions', label: <span><SafetyOutlined /> {t('pages.settings.tab.permissions')}</span>, children: <RolePermissionTab /> },
           { key: 'payment', label: <span><AccountBookOutlined /> {t('pages.settings.tab.payment')}</span>, children: <PaymentAccountTab /> },
           { key: 'source', label: <span><ShopOutlined /> {t('pages.settings.tab.source')}</span>, children: <CustomerSourceTab /> },
+          { key: 'oss', label: <span><SafetyOutlined /> OSS 存储</span>, children: <OssSettingsTab /> },
           { key: 'logs', label: <span><FileTextOutlined /> {t('pages.settings.tab.logs')}</span>, children: <SystemLogsTab /> },
         ]}
       />
