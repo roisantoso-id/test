@@ -196,6 +196,33 @@ const Pricing: React.FC = () => {
     },
   ];
 
+  // 把 xlsx 多行文本解析成 delivery_steps JSON: [{title, description}, ...]
+  // 每行形如 "1审核客户资料|1-2个工作日" 或 "2交付evisa|file"
+  const parseStepsText = (raw: any): string => {
+    if (!raw) return '';
+    const text = String(raw).trim();
+    if (!text) return '';
+    // 如果已经是 JSON 数组直接返回
+    if (text.startsWith('[')) {
+      try { JSON.parse(text); return text; } catch {}
+    }
+    const items = text.split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((line) => {
+        // 去掉行首的编号 "1." "1、" "1 " 等
+        const cleaned = line.replace(/^\d+[.、\s]*/, '').trim();
+        const pipeIdx = cleaned.indexOf('|');
+        if (pipeIdx === -1) return { title: cleaned, description: '' };
+        return {
+          title: cleaned.slice(0, pipeIdx).trim(),
+          description: cleaned.slice(pipeIdx + 1).trim(),
+        };
+      })
+      .filter((s) => s.title);
+    return JSON.stringify(items);
+  };
+
   const handleExcelUpload = async (file: File) => {
     setImporting(true);
     try {
@@ -235,7 +262,7 @@ const Pricing: React.FC = () => {
           price_idr: num(row[10]),
           price_cny: num(row[11]),
           required_documents: row[18] || '',
-          delivery_steps: row[19] || '',
+          delivery_steps: parseStepsText(row[19]),
           delivery_documents: row[20] || '',
           has_executor_commission: hasExec ? 1 : 0,
           description: '',
