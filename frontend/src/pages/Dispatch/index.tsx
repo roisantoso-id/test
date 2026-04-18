@@ -87,35 +87,36 @@ function suggestDueDate(deliveryTime?: string): dayjs.Dayjs | null {
   return addWorkingDays(dayjs(), effective);
 }
 
-const TEAMS: Record<string, { label: string; color: string }> = {
-  visa_team: { label: '签证组', color: 'orange' },
-  legal_team: { label: '法务组', color: 'geekblue' },
-  tax_team: { label: '财税组', color: 'green' },
+const TEAMS: Record<string, { labelKey: string; color: string }> = {
+  visa_team: { labelKey: 'pages.dispatch.team.visa', color: 'orange' },
+  legal_team: { labelKey: 'pages.dispatch.team.legal', color: 'geekblue' },
+  tax_team: { labelKey: 'pages.dispatch.team.tax', color: 'green' },
 };
 
-const STATUS: Record<string, { label: string; badge: any; color: string }> = {
-  awaiting_assignment: { label: '待分配', badge: 'default', color: 'default' },
-  assigned: { label: '已分配', badge: 'processing', color: 'blue' },
-  in_progress: { label: '进行中', badge: 'warning', color: 'orange' },
-  suspended: { label: '挂起中', badge: 'default', color: 'gold' },
-  completed: { label: '已完成', badge: 'success', color: 'green' },
+const STATUS: Record<string, { labelKey: string; badge: any; color: string }> = {
+  awaiting_assignment: { labelKey: 'pages.dispatch.status.awaitingAssignment', badge: 'default', color: 'default' },
+  assigned: { labelKey: 'pages.dispatch.status.assigned', badge: 'processing', color: 'blue' },
+  in_progress: { labelKey: 'pages.dispatch.status.inProgress', badge: 'warning', color: 'orange' },
+  suspended: { labelKey: 'pages.dispatch.status.suspended', badge: 'default', color: 'gold' },
+  completed: { labelKey: 'pages.dispatch.status.completed', badge: 'success', color: 'green' },
 };
 
-const STEP_STATUS: Record<string, { label: string; color: string }> = {
-  pending: { label: '未开始', color: 'default' },
-  doing: { label: '进行中', color: 'processing' },
-  done: { label: '已完成', color: 'success' },
-  blocked: { label: '受阻', color: 'error' },
+const STEP_STATUS: Record<string, { labelKey: string; color: string }> = {
+  pending: { labelKey: 'pages.dispatch.stepStatus.pending', color: 'default' },
+  doing: { labelKey: 'pages.dispatch.stepStatus.doing', color: 'processing' },
+  done: { labelKey: 'pages.dispatch.stepStatus.done', color: 'success' },
+  blocked: { labelKey: 'pages.dispatch.stepStatus.blocked', color: 'error' },
 };
 
-const PRIORITY: Record<string, { label: string; color: string }> = {
-  normal: { label: '普通', color: 'default' },
-  urgent: { label: '紧急', color: 'red' },
-  critical: { label: '非常紧急', color: 'volcano' },
+const PRIORITY: Record<string, { labelKey: string; color: string }> = {
+  normal: { labelKey: 'pages.dispatch.priority.normal', color: 'default' },
+  urgent: { labelKey: 'pages.dispatch.priority.urgent', color: 'red' },
+  critical: { labelKey: 'pages.dispatch.priority.critical', color: 'volcano' },
 };
 
 const Dispatch: React.FC = () => {
   const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
   const actionRef = useRef<ActionType>();
   const [assignOpen, setAssignOpen] = useState(false);
   const [current, setCurrent] = useState<any>(null);
@@ -158,11 +159,11 @@ const Dispatch: React.FC = () => {
         priority: v.priority,
       });
       if (res.success) {
-        message.success('已分配');
+        message.success(t('pages.dispatch.msg.assigned'));
         setAssignOpen(false);
         actionRef.current?.reload();
       } else {
-        message.error(res.errorMessage || '分配失败');
+        message.error(res.errorMessage || t('pages.dispatch.msg.assignFailed'));
       }
     } catch {}
   };
@@ -171,35 +172,35 @@ const Dispatch: React.FC = () => {
 
   const columns: ProColumns[] = [
     {
-      title: '状态',
+      title: t('pages.dispatch.col.status'),
       dataIndex: 'status',
       width: 110,
       fixed: 'left',
       onCell: nowrapCell,
       valueEnum: Object.fromEntries(
-        Object.entries(STATUS).map(([k, v]) => [k, { text: v.label, status: v.badge }]),
+        Object.entries(STATUS).map(([k, v]) => [k, { text: t(v.labelKey), status: v.badge }]),
       ),
       render: (_, r) => {
-        const s = STATUS[r.status] || { label: r.status, badge: 'default' };
-        return <Badge status={s.badge} text={s.label} />;
+        const s = STATUS[r.status];
+        return <Badge status={s?.badge || 'default'} text={s ? t(s.labelKey) : r.status} />;
       },
     },
     {
-      title: '优先级',
+      title: t('pages.dispatch.col.priority'),
       dataIndex: 'priority',
       width: 90,
       onCell: nowrapCell,
       render: (_, r) => {
         const p = PRIORITY[r.priority || 'normal'];
         return r.priority && r.priority !== 'normal' ? (
-          <Tag color={p.color}>{p.label}</Tag>
+          <Tag color={p.color}>{t(p.labelKey)}</Tag>
         ) : (
-          <span style={{ color: '#999' }}>普通</span>
+          <span style={{ color: '#999' }}>{t('pages.dispatch.priority.normal')}</span>
         );
       },
     },
     {
-      title: '商机',
+      title: t('pages.dispatch.col.opportunity'),
       dataIndex: 'opportunity_name',
       ellipsis: { showTitle: true },
       width: 220,
@@ -211,7 +212,7 @@ const Dispatch: React.FC = () => {
       ),
     },
     {
-      title: '群名',
+      title: t('pages.dispatch.col.groupName'),
       dataIndex: 'customer_group_name',
       width: 240,
       ellipsis: { showTitle: true },
@@ -225,7 +226,7 @@ const Dispatch: React.FC = () => {
               style={{ color: '#1677ff', cursor: 'pointer', fontWeight: 500 }}
               onClick={() => {
                 navigator.clipboard.writeText(group);
-                message.success('已复制');
+                message.success(t('pages.dispatch.msg.copied'));
               }}
             >
               {group}
@@ -235,7 +236,7 @@ const Dispatch: React.FC = () => {
       },
     },
     {
-      title: '服务分类',
+      title: t('pages.dispatch.col.serviceCategory'),
       dataIndex: 'product_category',
       width: 180,
       ellipsis: { showTitle: true },
@@ -252,7 +253,7 @@ const Dispatch: React.FC = () => {
       },
     },
     {
-      title: '服务项目',
+      title: t('pages.dispatch.col.service'),
       dataIndex: 'service_name',
       width: 220,
       ellipsis: { showTitle: true },
@@ -265,35 +266,35 @@ const Dispatch: React.FC = () => {
       ),
     },
     {
-      title: '执行组',
+      title: t('pages.dispatch.col.team'),
       dataIndex: 'assigned_team',
       width: 110,
       onCell: nowrapCell,
       render: (_, r) => {
-        const t = TEAMS[r.assigned_team];
-        return t ? <Tag color={t.color}>{t.label}</Tag> : <Tag>未知</Tag>;
+        const team = TEAMS[r.assigned_team];
+        return team ? <Tag color={team.color}>{t(team.labelKey)}</Tag> : <Tag>{t('pages.dispatch.team.unknown')}</Tag>;
       },
     },
     {
-      title: '执行人',
+      title: t('pages.dispatch.col.assignee'),
       dataIndex: 'assigned_to_name',
       width: 110,
       search: false,
       onCell: nowrapCell,
       render: (_, r) =>
-        r.assigned_to_name || <span style={{ color: '#ccc' }}>未分配</span>,
+        r.assigned_to_name || <span style={{ color: '#ccc' }}>{t('pages.dispatch.unassigned')}</span>,
     },
-    { title: '截止', dataIndex: 'due_date', width: 110, search: false, onCell: nowrapCell, render: (_, r) => r.due_date || '-' },
-    { title: '创建时间', dataIndex: 'created_at', width: 160, search: false, onCell: nowrapCell },
+    { title: t('pages.dispatch.col.dueDate'), dataIndex: 'due_date', width: 110, search: false, onCell: nowrapCell, render: (_, r) => r.due_date || '-' },
+    { title: t('pages.dispatch.col.createdAt'), dataIndex: 'created_at', width: 160, search: false, onCell: nowrapCell },
     {
-      title: '操作',
+      title: t('pages.dispatch.col.operation'),
       valueType: 'option',
       width: 140,
       fixed: 'right',
       onCell: nowrapCell,
       render: (_, r) => [
         <a key="detail" onClick={() => openDetail(r)}>
-          详情
+          {t('pages.dispatch.action.detail')}
         </a>,
         r.status === 'suspended' ? (
           <a
@@ -301,27 +302,27 @@ const Dispatch: React.FC = () => {
             style={{ color: '#faad14' }}
             onClick={() => {
               Modal.confirm({
-                title: '解除挂起？',
-                content: `确认手动释放「${r.service_name || '任务'}」，将进入待派单队列。`,
-                okText: '确认解除',
-                cancelText: '取消',
+                title: t('pages.dispatch.unsuspend.title'),
+                content: t('pages.dispatch.unsuspend.content', { service: r.service_name || t('pages.dispatch.taskFallback') }),
+                okText: t('pages.dispatch.unsuspend.ok'),
+                cancelText: t('common.settlement.action.cancel'),
                 onOk: async () => {
                   const res: any = await unsuspendDeliveryTask(r.id);
                   if (res?.success) {
-                    message.success('已解除挂起');
+                    message.success(t('pages.dispatch.unsuspend.success'));
                     actionRef.current?.reload();
                   } else {
-                    message.error(res?.errorMessage || '操作失败');
+                    message.error(res?.errorMessage || t('pages.dispatch.unsuspend.failed'));
                   }
                 },
               });
             }}
           >
-            解除挂起
+            {t('pages.dispatch.action.unsuspend')}
           </a>
         ) : r.status !== 'completed' ? (
           <a key="assign" onClick={() => openAssign(r)}>
-            {r.assigned_to ? '改派' : '分配'}
+            {r.assigned_to ? t('pages.dispatch.action.reassign') : t('pages.dispatch.action.assign')}
           </a>
         ) : null,
       ],
@@ -348,16 +349,16 @@ const Dispatch: React.FC = () => {
           setTimeout(() => actionRef.current?.reload(), 0);
         }}
         items={[
-          { key: 'awaiting_assignment', label: <span><ClockCircleOutlined /> 待分配</span> },
-          { key: 'assigned', label: <span><UserAddOutlined /> 已分配</span> },
-          { key: 'in_progress', label: <span><SyncOutlined /> 进行中</span> },
-          { key: 'suspended', label: <span><PauseCircleOutlined /> 挂起中</span> },
-          { key: 'completed', label: <span><CheckCircleOutlined /> 已完成</span> },
-          { key: '', label: <span><AppstoreOutlined /> 全部</span> },
+          { key: 'awaiting_assignment', label: <span><ClockCircleOutlined /> {t('pages.dispatch.status.awaitingAssignment')}</span> },
+          { key: 'assigned', label: <span><UserAddOutlined /> {t('pages.dispatch.status.assigned')}</span> },
+          { key: 'in_progress', label: <span><SyncOutlined /> {t('pages.dispatch.status.inProgress')}</span> },
+          { key: 'suspended', label: <span><PauseCircleOutlined /> {t('pages.dispatch.status.suspended')}</span> },
+          { key: 'completed', label: <span><CheckCircleOutlined /> {t('pages.dispatch.status.completed')}</span> },
+          { key: '', label: <span><AppstoreOutlined /> {t('pages.dispatch.status.all')}</span> },
         ]}
       />
       <ProTable
-        headerTitle="中控管理 - 交付任务池"
+        headerTitle={t('pages.dispatch.headerTitle')}
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
@@ -369,32 +370,35 @@ const Dispatch: React.FC = () => {
             key="recompute"
             onClick={() => {
               Modal.confirm({
-                title: '重算组合单挂起状态？',
-                content:
-                  '根据最新规则重新判定所有商机，调整任务在「待分配 ↔ 挂起中」之间的状态。已分配 / 进行中 / 已完成的任务不会被动到。',
-                okText: '确认重算',
-                cancelText: '取消',
+                title: t('pages.dispatch.recompute.title'),
+                content: t('pages.dispatch.recompute.content'),
+                okText: t('pages.dispatch.recompute.ok'),
+                cancelText: t('common.settlement.action.cancel'),
                 onOk: async () => {
                   try {
                     const res: any = await recomputeSuspensions();
                     if (res?.success) {
                       const s = res.summary || {};
                       Modal.success({
-                        title: '重算完成',
-                        content: `共检查 ${s.checked_opps ?? 0} 个商机：新增挂起 ${s.suspended ?? 0}，释放 ${s.released ?? 0}`,
+                        title: t('pages.dispatch.recompute.doneTitle'),
+                        content: t('pages.dispatch.recompute.doneContent', {
+                          opps: s.checked_opps ?? 0,
+                          suspended: s.suspended ?? 0,
+                          released: s.released ?? 0,
+                        }),
                       });
                       actionRef.current?.reload();
                     } else {
-                      message.error(res?.errorMessage || '重算失败');
+                      message.error(res?.errorMessage || t('pages.dispatch.recompute.failed'));
                     }
                   } catch (e: any) {
-                    message.error(e?.message || '重算失败');
+                    message.error(e?.message || t('pages.dispatch.recompute.failed'));
                   }
                 },
               });
             }}
           >
-            重算挂起
+            {t('pages.dispatch.action.recompute')}
           </Button>,
         ]}
         request={async (params: any) => {
@@ -407,11 +411,11 @@ const Dispatch: React.FC = () => {
       />
 
       <Modal
-        title={current ? `${intl.formatMessage({ id: 'dispatch.assignTitle' })} - ${current.service_name}` : intl.formatMessage({ id: 'dispatch.assignTitle' })}
+        title={current ? `${t('pages.dispatch.assign.title')} - ${current.service_name}` : t('pages.dispatch.assign.title')}
         open={assignOpen}
         onCancel={() => setAssignOpen(false)}
         onOk={handleAssign}
-        okText="确认分配"
+        okText={t('pages.dispatch.assign.ok')}
         destroyOnClose
       >
         {current && (
@@ -430,40 +434,40 @@ const Dispatch: React.FC = () => {
             </div>
             <div style={{ marginTop: 4 }}>
               <Tag color={TEAMS[current.assigned_team]?.color}>
-                {TEAMS[current.assigned_team]?.label || current.assigned_team}
+                {TEAMS[current.assigned_team] ? t(TEAMS[current.assigned_team].labelKey) : current.assigned_team}
               </Tag>
               <span style={{ color: '#0052D9' }}>{current.service_name}</span>
             </div>
             {current.rejection_reason ? (
               <div style={{ marginTop: 6, color: '#ff4d4f' }}>
-                打回原因：{current.rejection_reason}
+                {t('pages.dispatch.rejectionReason')}：{current.rejection_reason}
               </div>
             ) : null}
           </div>
         )}
         <Form form={form} layout="vertical">
           <Form.Item
-            label="执行人"
+            label={t('pages.dispatch.col.assignee')}
             name="assigned_to"
-            rules={[{ required: true, message: '请选择执行人' }]}
+            rules={[{ required: true, message: t('pages.dispatch.assign.requiredAssignee') }]}
           >
             <Select
-              placeholder="选择组内成员"
+              placeholder={t('pages.dispatch.assign.selectMember')}
               options={members.map((m) => ({ label: `${m.name} (${m.username})`, value: m.id }))}
-              notFoundContent={members.length === 0 ? '该组暂无成员' : undefined}
+              notFoundContent={members.length === 0 ? t('pages.dispatch.assign.noMember') : undefined}
             />
           </Form.Item>
-          <Form.Item label="优先级" name="priority" initialValue="normal">
+          <Form.Item label={t('pages.dispatch.col.priority')} name="priority" initialValue="normal">
             <Select
-              options={Object.entries(PRIORITY).map(([k, v]) => ({ label: v.label, value: k }))}
+              options={Object.entries(PRIORITY).map(([k, v]) => ({ label: t(v.labelKey), value: k }))}
             />
           </Form.Item>
           <Form.Item
-            label="截止日期"
+            label={t('pages.dispatch.col.dueDate')}
             name="due_date"
             extra={
               current?.product_delivery_time
-                ? intl.formatMessage({ id: 'dispatch.dueDateHint' }, { time: current.product_delivery_time })
+                ? t('pages.dispatch.dueDateHint', { time: current.product_delivery_time })
                 : undefined
             }
           >
@@ -473,7 +477,7 @@ const Dispatch: React.FC = () => {
       </Modal>
 
       <Drawer
-        title={detail?.data ? `${intl.formatMessage({ id: 'dispatch.taskDetail' })} - ${detail.data.service_name}` : intl.formatMessage({ id: 'dispatch.taskDetail' })}
+        title={detail?.data ? `${t('pages.dispatch.detail.title')} - ${detail.data.service_name}` : t('pages.dispatch.detail.title')}
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
         width="60vw"
@@ -481,33 +485,33 @@ const Dispatch: React.FC = () => {
         {detail?.data && (
           <>
             <Descriptions column={2} size="small" bordered>
-              <Descriptions.Item label="商机">{detail.data.opportunity_name}</Descriptions.Item>
-              <Descriptions.Item label="客户">{detail.data.customer_name}</Descriptions.Item>
-              <Descriptions.Item label="服务">{detail.data.service_name}</Descriptions.Item>
-              <Descriptions.Item label={intl.formatMessage({ id: 'dispatch.owner' })}>{detail.data.opp_owner || '-'}</Descriptions.Item>
-              <Descriptions.Item label="执行组">
+              <Descriptions.Item label={t('pages.dispatch.detail.opportunity')}>{detail.data.opportunity_name}</Descriptions.Item>
+              <Descriptions.Item label={t('pages.dispatch.detail.customer')}>{detail.data.customer_name}</Descriptions.Item>
+              <Descriptions.Item label={t('pages.dispatch.detail.service')}>{detail.data.service_name}</Descriptions.Item>
+              <Descriptions.Item label={t('pages.dispatch.detail.owner')}>{detail.data.opp_owner || '-'}</Descriptions.Item>
+              <Descriptions.Item label={t('pages.dispatch.col.team')}>
                 <Tag color={TEAMS[detail.data.assigned_team]?.color}>
-                  {TEAMS[detail.data.assigned_team]?.label || detail.data.assigned_team}
+                  {TEAMS[detail.data.assigned_team] ? t(TEAMS[detail.data.assigned_team].labelKey) : detail.data.assigned_team}
                 </Tag>
               </Descriptions.Item>
-              <Descriptions.Item label="执行人">
-                {detail.data.assigned_user_name || detail.data.assigned_to_name || '未分配'}
+              <Descriptions.Item label={t('pages.dispatch.col.assignee')}>
+                {detail.data.assigned_user_name || detail.data.assigned_to_name || t('pages.dispatch.unassigned')}
               </Descriptions.Item>
-              <Descriptions.Item label="截止日期">{detail.data.due_date || '-'}</Descriptions.Item>
-              <Descriptions.Item label="优先级">
+              <Descriptions.Item label={t('pages.dispatch.col.dueDate')}>{detail.data.due_date || '-'}</Descriptions.Item>
+              <Descriptions.Item label={t('pages.dispatch.col.priority')}>
                 {(() => {
                   const p = PRIORITY[detail.data.priority || 'normal'];
-                  return <Tag color={p.color}>{p.label}</Tag>;
+                  return <Tag color={p.color}>{t(p.labelKey)}</Tag>;
                 })()}
               </Descriptions.Item>
-              <Descriptions.Item label="状态" span={2}>
+              <Descriptions.Item label={t('pages.dispatch.col.status')} span={2}>
                 <Badge
                   status={STATUS[detail.data.status]?.badge || 'default'}
-                  text={STATUS[detail.data.status]?.label || detail.data.status}
+                  text={STATUS[detail.data.status] ? t(STATUS[detail.data.status].labelKey) : detail.data.status}
                 />
               </Descriptions.Item>
               {rejectionReason ? (
-                <Descriptions.Item label="打回原因" span={2}>
+                <Descriptions.Item label={t('pages.dispatch.rejectionReason')} span={2}>
                   <span style={{ color: '#ff4d4f' }}>{rejectionReason}</span>
                 </Descriptions.Item>
               ) : null}
@@ -515,18 +519,18 @@ const Dispatch: React.FC = () => {
 
             {(detail.data.opp_requirement || detail.quotation_item?.notes || (detail.quotation_item?.quantity ?? 0) > 1) ? (
               <>
-                <Typography.Title level={5} style={{ marginTop: 20 }}>办理要求</Typography.Title>
+                <Typography.Title level={5} style={{ marginTop: 20 }}>{t('pages.dispatch.detail.requirementTitle')}</Typography.Title>
                 <Descriptions column={1} size="small" bordered>
                   {detail.quotation_item?.quantity && detail.quotation_item.quantity > 1 ? (
-                    <Descriptions.Item label="办理数量">{detail.quotation_item.quantity}</Descriptions.Item>
+                    <Descriptions.Item label={t('pages.dispatch.detail.quantity')}>{detail.quotation_item.quantity}</Descriptions.Item>
                   ) : null}
                   {detail.quotation_item?.notes ? (
-                    <Descriptions.Item label="服务备注">
+                    <Descriptions.Item label={t('pages.dispatch.detail.serviceNotes')}>
                       <span style={{ whiteSpace: 'pre-wrap' }}>{detail.quotation_item.notes}</span>
                     </Descriptions.Item>
                   ) : null}
                   {detail.data.opp_requirement ? (
-                    <Descriptions.Item label="商机需求">
+                    <Descriptions.Item label={t('pages.dispatch.detail.oppRequirement')}>
                       <span style={{ whiteSpace: 'pre-wrap' }}>{detail.data.opp_requirement}</span>
                     </Descriptions.Item>
                   ) : null}
@@ -535,17 +539,17 @@ const Dispatch: React.FC = () => {
             ) : null}
 
             <Typography.Title level={5} style={{ marginTop: 24 }}>
-              客户已提交资料
+              {t('pages.dispatch.detail.customerDocsTitle')}
               {detail.required_customer_documents ? (
                 <Tooltip title={detail.required_customer_documents}>
                   <Typography.Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>
-                    {intl.formatMessage({ id: 'dispatch.requiredDocs' })} ℹ️
+                    {t('pages.dispatch.detail.requiredDocs')} ℹ️
                   </Typography.Text>
                 </Tooltip>
               ) : null}
             </Typography.Title>
             {(detail.customer_docs || []).length === 0 ? (
-              <Empty description="客户尚未提交资料" />
+              <Empty description={t('pages.dispatch.detail.customerDocsEmpty')} />
             ) : (
               <List
                 size="small"
@@ -553,19 +557,19 @@ const Dispatch: React.FC = () => {
                 dataSource={detail.customer_docs}
                 renderItem={(d: any) => (
                   <List.Item>
-                    <Card size="small" title={d.doc_name || d.document_name || d.name || '资料'}>
+                    <Card size="small" title={d.doc_name || d.document_name || d.name || t('pages.dispatch.detail.docFallback')}>
                       {d.file_path ? (
                         <a
                           href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(d.file_path)}`}
                           target="_blank"
                           rel="noreferrer"
                         >
-                          <FileOutlined /> {d.file_name || '下载文件'}
+                          <FileOutlined /> {d.file_name || t('pages.dispatch.detail.downloadFile')}
                         </a>
                       ) : (d.text_value || d.text_content) ? (
                         <div style={{ whiteSpace: 'pre-wrap', color: '#333' }}>{d.text_value || d.text_content}</div>
                       ) : (
-                        <span style={{ color: '#999' }}>暂无内容</span>
+                        <span style={{ color: '#999' }}>{t('pages.dispatch.detail.noContent')}</span>
                       )}
                     </Card>
                   </List.Item>
@@ -574,10 +578,10 @@ const Dispatch: React.FC = () => {
             )}
 
             <Typography.Title level={5} style={{ marginTop: 24 }}>
-              交付步骤
+              {t('pages.dispatch.detail.stepsTitle')}
             </Typography.Title>
             {steps.length === 0 ? (
-              <Empty description="未配置交付步骤" />
+              <Empty description={t('pages.dispatch.detail.stepsEmpty')} />
             ) : (
               <Steps
                 direction="vertical"
@@ -589,7 +593,7 @@ const Dispatch: React.FC = () => {
                       <Space>
                         <span>{s.title}</span>
                         <Tag color={STEP_STATUS[pr.status]?.color || 'default'}>
-                          {STEP_STATUS[pr.status]?.label || pr.status}
+                          {STEP_STATUS[pr.status] ? t(STEP_STATUS[pr.status].labelKey) : pr.status}
                         </Tag>
                       </Space>
                     ),
@@ -607,7 +611,7 @@ const Dispatch: React.FC = () => {
                           <div style={{ color: '#666', marginBottom: 6 }}>{s.description}</div>
                         ) : null}
                         {pr.notes ? (
-                          <div style={{ color: '#333', fontSize: 13, marginBottom: 4 }}>备注：{pr.notes}</div>
+                          <div style={{ color: '#333', fontSize: 13, marginBottom: 4 }}>{t('pages.dispatch.detail.noteLabel')}：{pr.notes}</div>
                         ) : null}
                         {pr.completed_at ? (
                           <div style={{ fontSize: 12, color: '#999' }}>
@@ -622,17 +626,17 @@ const Dispatch: React.FC = () => {
             )}
 
             <Typography.Title level={5} style={{ marginTop: 24 }}>
-              交付文件 ({files.length})
+              {t('pages.dispatch.detail.filesTitle', { count: files.length })}
               {detail.required_delivery_documents ? (
                 <Tooltip title={detail.required_delivery_documents}>
                   <Typography.Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>
-                    {intl.formatMessage({ id: 'dispatch.requiredDocs' })} ℹ️
+                    {t('pages.dispatch.detail.requiredDocs')} ℹ️
                   </Typography.Text>
                 </Tooltip>
               ) : null}
             </Typography.Title>
             {files.length === 0 ? (
-              <Empty description="暂无交付文件" />
+              <Empty description={t('pages.dispatch.detail.filesEmpty')} />
             ) : (
               <List
                 size="small"
@@ -646,7 +650,7 @@ const Dispatch: React.FC = () => {
                         target="_blank"
                         rel="noreferrer"
                       >
-                        下载
+                        {t('pages.dispatch.detail.download')}
                       </a>,
                     ]}
                   >
