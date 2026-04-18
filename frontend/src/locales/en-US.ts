@@ -1,6 +1,7 @@
 export default {
   // Menu
   'menu.dashboard': 'Dashboard',
+  'menu.analytics': 'Business Analytics',
   'menu.customers': 'Customers',
   'menu.customers.list': 'Customer List',
   'menu.customers.library': 'Customer Library',

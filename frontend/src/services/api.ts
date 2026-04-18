@@ -410,6 +410,13 @@ export async function getChannelSettlementDetail(batch_id: number) {
   return request('', { params: { action: 'getChannelSettlementDetail', batch_id } });
 }
 
+// 经营分析
+export async function getAnalytics(params: { start: string; end: string }) {
+  return request<{ success: boolean; data: any; errorMessage?: string }>('', {
+    params: { action: 'getAnalytics', ...params },
+  });
+}
+
 // 内部财务：发票申请
 export async function getInvoiceRequests(params?: { status?: 'pending' | 'issued' | 'all' }) {
   return request('', { params: { action: 'getInvoiceRequests', ...(params || {}) } });

@@ -200,6 +200,7 @@ function getOperationLogSkipActions() {
         'getCommissionSettlements', 'getCommissionSettlementDetail',
         'getExecutorCommissionSettlements', 'getExecutorCommissionSettlementDetail',
         'getChannelCommissions', 'getChannelSettlements', 'getChannelSettlementDetail',
+        'getAnalytics',
         'getCustomerLibrary',
         'getInvoiceRequests',
         'getWecomUsers',
@@ -501,6 +502,9 @@ try {
         // --- Dashboard ---
         case 'getDashboard':
             handleGetDashboard($pdo);
+            break;
+        case 'getAnalytics':
+            handleGetAnalytics($pdo);
             break;
 
         // --- Customers ---
@@ -1448,6 +1452,254 @@ function handleGetDashboard($pdo) {
             'pendingFinalPayments' => $pendingFinalPayments,
             'recentDailyReports' => $recentDailyReports,
             'myName' => $myName,
+        ],
+    ]);
+}
+
+// ==================== BUSINESS ANALYTICS (经营分析) ====================
+// 说明：所有金额仅统计 currency='IDR' 的记录，简化多币种问题；计数不区分币种。
+
+function handleGetAnalytics($pdo) {
+    $userId = verifyToken();
+    $role = getUserRole($pdo, $userId);
+    $isManager = in_array($role, ['admin', 'finance_team', 'sales_manager']);
+    // 非管理角色只能看自己
+    $onlySelf = !$isManager;
+
+    $start = (string)($_GET['start'] ?? '');
+    $end = (string)($_GET['end'] ?? '');
+    if ($start === '' || $end === '') {
+        jsonResponse(['success' => false, 'errorMessage' => 'start/end required (YYYY-MM-DD)'], 400);
+    }
+    // 保证 end 包含全天
+    $endPlus = $end . ' 23:59:59';
+    $startFull = $start . ' 00:00:00';
+
+    // 获取所有销售 / 执行人（含团队信息），便于"无数据也占位"
+    $salesUsers = $pdo->query("SELECT u.id, u.name, u.username, u.role, u.team_id, t.name as team_name
+                               FROM users u LEFT JOIN sales_teams t ON u.team_id=t.id
+                               WHERE u.role IN ('sales','sales_manager')
+                               ORDER BY t.name, u.name")->fetchAll();
+    $execRoles = ['visa_team', 'legal_team', 'tax_team', 'dispatcher'];
+    $execInPH = implode(',', array_fill(0, count($execRoles), '?'));
+    $exs = $pdo->prepare("SELECT id, name, username, role FROM users WHERE role IN ($execInPH) ORDER BY role, name");
+    $exs->execute($execRoles);
+    $execUsers = $exs->fetchAll();
+
+    $myName = getCurrentUserName($pdo);
+
+    // ---- 按销售聚合 ----
+    // 新增商机
+    $newOpp = $pdo->prepare("SELECT owner, COUNT(*) c, SUM(CASE WHEN currency='IDR' THEN total_amount ELSE 0 END) amt
+                             FROM opportunities WHERE created_at BETWEEN ? AND ? GROUP BY owner");
+    $newOpp->execute([$startFull, $endPlus]);
+    $mapNew = [];
+    foreach ($newOpp->fetchAll() as $r) $mapNew[(string)$r['owner']] = ['count' => (int)$r['c'], 'amount' => (float)$r['amt']];
+
+    // 成交商机（status=completed 且 status_changed_at 在区间）
+    $wonOpp = $pdo->prepare("SELECT owner, COUNT(*) c, SUM(CASE WHEN currency='IDR' THEN total_amount ELSE 0 END) amt
+                             FROM opportunities
+                             WHERE status='completed' AND status_changed_at BETWEEN ? AND ?
+                             GROUP BY owner");
+    $wonOpp->execute([$startFull, $endPlus]);
+    $mapWon = [];
+    foreach ($wonOpp->fetchAll() as $r) $mapWon[(string)$r['owner']] = ['count' => (int)$r['c'], 'amount' => (float)$r['amt']];
+
+    // 回款（opportunity_payments 按已确认的 confirmed_at 算；没有该字段则用 paid_at）
+    $hasConfirmedAt = false;
+    try {
+        $col = $pdo->query("PRAGMA table_info(opportunity_payments)")->fetchAll();
+        foreach ($col as $c) if ($c['name'] === 'confirmed_at') { $hasConfirmedAt = true; break; }
+    } catch (PDOException $e) {}
+    $dateCol = $hasConfirmedAt ? 'confirmed_at' : 'paid_at';
+    $rev = $pdo->prepare("SELECT o.owner, SUM(CASE WHEN op.currency='IDR' THEN op.amount ELSE 0 END) amt
+                          FROM opportunity_payments op JOIN opportunities o ON op.opportunity_id=o.id
+                          WHERE op.$dateCol BETWEEN ? AND ?
+                          GROUP BY o.owner");
+    $rev->execute([$startFull, $endPlus]);
+    $mapRev = [];
+    foreach ($rev->fetchAll() as $r) $mapRev[(string)$r['owner']] = (float)$r['amt'];
+
+    // 销售提成（应发 = locked_at 在区间；已发 = released_at 在区间）
+    $commLocked = $pdo->prepare("SELECT owner, SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END) amt
+                                 FROM opportunity_profits WHERE locked_at BETWEEN ? AND ? GROUP BY owner");
+    $commLocked->execute([$startFull, $endPlus]);
+    $mapCommLocked = [];
+    foreach ($commLocked->fetchAll() as $r) $mapCommLocked[(string)$r['owner']] = (float)$r['amt'];
+
+    $commReleased = $pdo->prepare("SELECT owner, SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END) amt
+                                   FROM opportunity_profits WHERE released_at BETWEEN ? AND ? GROUP BY owner");
+    $commReleased->execute([$startFull, $endPlus]);
+    $mapCommReleased = [];
+    foreach ($commReleased->fetchAll() as $r) $mapCommReleased[(string)$r['owner']] = (float)$r['amt'];
+
+    // 合成 by_sales + by_sales_team
+    $bySales = [];
+    $teamAgg = [];
+    foreach ($salesUsers as $u) {
+        if ($onlySelf && (string)$u['name'] !== $myName) continue;
+        $n = (string)$u['name'];
+        $row = [
+            'user_id' => (int)$u['id'],
+            'name' => $n,
+            'role' => (string)$u['role'],
+            'team_id' => (int)$u['team_id'],
+            'team_name' => (string)($u['team_name'] ?? ''),
+            'new_opps_count' => $mapNew[$n]['count'] ?? 0,
+            'new_opps_amount' => $mapNew[$n]['amount'] ?? 0,
+            'won_opps_count' => $mapWon[$n]['count'] ?? 0,
+            'won_opps_amount' => $mapWon[$n]['amount'] ?? 0,
+            'revenue' => $mapRev[$n] ?? 0,
+            'commission_locked' => $mapCommLocked[$n] ?? 0,
+            'commission_released' => $mapCommReleased[$n] ?? 0,
+        ];
+        $bySales[] = $row;
+        $tkey = $row['team_id'] ?: 0;
+        if (!isset($teamAgg[$tkey])) {
+            $teamAgg[$tkey] = [
+                'team_id' => $tkey,
+                'team_name' => $row['team_name'] ?: '（未分组）',
+                'manager_name' => '',
+                'members' => 0,
+                'new_opps_count' => 0, 'new_opps_amount' => 0,
+                'won_opps_count' => 0, 'won_opps_amount' => 0,
+                'revenue' => 0, 'commission_locked' => 0, 'commission_released' => 0,
+            ];
+        }
+        $teamAgg[$tkey]['members']++;
+        foreach (['new_opps_count','new_opps_amount','won_opps_count','won_opps_amount','revenue','commission_locked','commission_released'] as $k) {
+            $teamAgg[$tkey][$k] += $row[$k];
+        }
+    }
+    // 补 team 的 manager_name
+    foreach ($teamAgg as &$t) {
+        if ($t['team_id'] <= 0) continue;
+        try {
+            $m = $pdo->prepare("SELECT u.name FROM sales_teams st LEFT JOIN users u ON st.manager_id=u.id WHERE st.id=?");
+            $m->execute([$t['team_id']]);
+            $t['manager_name'] = (string)($m->fetchColumn() ?: '');
+        } catch (PDOException $e) {}
+    }
+    unset($t);
+    $bySalesTeam = array_values($teamAgg);
+
+    // ---- 按执行人聚合 ----
+    // 完成任务
+    $doneTask = $pdo->prepare("SELECT assigned_to, assigned_to_name, COUNT(*) c
+                               FROM delivery_tasks WHERE status='completed' AND completed_at BETWEEN ? AND ? AND assigned_to > 0
+                               GROUP BY assigned_to");
+    $doneTask->execute([$startFull, $endPlus]);
+    $mapDone = [];
+    foreach ($doneTask->fetchAll() as $r) $mapDone[(int)$r['assigned_to']] = ['count' => (int)$r['c'], 'name' => (string)$r['assigned_to_name']];
+
+    // 在处理（快照，与区间无关）
+    $inProg = $pdo->query("SELECT assigned_to, COUNT(*) c FROM delivery_tasks
+                           WHERE status IN ('assigned','in_progress') AND assigned_to > 0
+                           GROUP BY assigned_to")->fetchAll();
+    $mapInProg = [];
+    foreach ($inProg as $r) $mapInProg[(int)$r['assigned_to']] = (int)$r['c'];
+
+    // 平均交付天数（assigned_at → completed_at）
+    $avgDays = $pdo->prepare("SELECT assigned_to,
+                                     AVG(julianday(completed_at) - julianday(assigned_at)) d
+                              FROM delivery_tasks
+                              WHERE status='completed' AND completed_at BETWEEN ? AND ?
+                                AND assigned_at IS NOT NULL AND assigned_to > 0
+                              GROUP BY assigned_to");
+    $avgDays->execute([$startFull, $endPlus]);
+    $mapAvg = [];
+    foreach ($avgDays->fetchAll() as $r) $mapAvg[(int)$r['assigned_to']] = round((float)$r['d'], 1);
+
+    // 执行提成
+    $ecLocked = $pdo->prepare("SELECT executor_id, SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END) amt
+                               FROM executor_commissions WHERE locked_at BETWEEN ? AND ? GROUP BY executor_id");
+    $ecLocked->execute([$startFull, $endPlus]);
+    $mapEcLocked = [];
+    foreach ($ecLocked->fetchAll() as $r) $mapEcLocked[(int)$r['executor_id']] = (float)$r['amt'];
+
+    $ecReleased = $pdo->prepare("SELECT executor_id, SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END) amt
+                                 FROM executor_commissions WHERE released_at BETWEEN ? AND ? GROUP BY executor_id");
+    $ecReleased->execute([$startFull, $endPlus]);
+    $mapEcReleased = [];
+    foreach ($ecReleased->fetchAll() as $r) $mapEcReleased[(int)$r['executor_id']] = (float)$r['amt'];
+
+    $roleLabel = [
+        'visa_team' => '签证组', 'legal_team' => '法务组', 'tax_team' => '财税组',
+        'dispatcher' => '中台',
+    ];
+    $byExecutor = [];
+    $execTeamAgg = [];
+    foreach ($execUsers as $u) {
+        if ($onlySelf && (string)$u['name'] !== $myName) continue;
+        $uid = (int)$u['id'];
+        $row = [
+            'user_id' => $uid,
+            'name' => (string)$u['name'],
+            'role' => (string)$u['role'],
+            'team_label' => $roleLabel[$u['role']] ?? (string)$u['role'],
+            'completed_count' => $mapDone[$uid]['count'] ?? 0,
+            'in_progress_count' => $mapInProg[$uid] ?? 0,
+            'avg_days' => $mapAvg[$uid] ?? null,
+            'commission_locked' => $mapEcLocked[$uid] ?? 0,
+            'commission_released' => $mapEcReleased[$uid] ?? 0,
+        ];
+        $byExecutor[] = $row;
+        $tkey = $row['team_label'];
+        if (!isset($execTeamAgg[$tkey])) {
+            $execTeamAgg[$tkey] = [
+                'team_label' => $tkey, 'members' => 0,
+                'completed_count' => 0, 'in_progress_count' => 0,
+                'commission_locked' => 0, 'commission_released' => 0,
+            ];
+        }
+        $execTeamAgg[$tkey]['members']++;
+        foreach (['completed_count','in_progress_count','commission_locked','commission_released'] as $k) {
+            $execTeamAgg[$tkey][$k] += $row[$k];
+        }
+    }
+    $byExecutorTeam = array_values($execTeamAgg);
+
+    // ---- 总览 ----
+    $sumNew = 0; $sumNewAmt = 0;
+    $sumWon = 0; $sumWonAmt = 0;
+    $sumRev = 0; $sumCommL = 0; $sumCommR = 0;
+    foreach ($bySales as $s) {
+        $sumNew += $s['new_opps_count'];
+        $sumNewAmt += $s['new_opps_amount'];
+        $sumWon += $s['won_opps_count'];
+        $sumWonAmt += $s['won_opps_amount'];
+        $sumRev += $s['revenue'];
+        $sumCommL += $s['commission_locked'];
+        $sumCommR += $s['commission_released'];
+    }
+    $sumDone = 0; $sumInProg = 0; $sumEcL = 0; $sumEcR = 0;
+    foreach ($byExecutor as $e) {
+        $sumDone += $e['completed_count'];
+        $sumInProg += $e['in_progress_count'];
+        $sumEcL += $e['commission_locked'];
+        $sumEcR += $e['commission_released'];
+    }
+
+    jsonResponse([
+        'success' => true,
+        'data' => [
+            'range' => ['start' => $start, 'end' => $end],
+            'currency_note' => '金额仅统计 IDR；笔数/次数不区分币种',
+            'summary' => [
+                'new_opps_count' => $sumNew, 'new_opps_amount' => $sumNewAmt,
+                'won_opps_count' => $sumWon, 'won_opps_amount' => $sumWonAmt,
+                'revenue' => $sumRev,
+                'sales_commission_locked' => $sumCommL,
+                'sales_commission_released' => $sumCommR,
+                'executor_commission_locked' => $sumEcL,
+                'executor_commission_released' => $sumEcR,
+                'completed_tasks' => $sumDone,
+                'in_progress_tasks' => $sumInProg,
+            ],
+            'by_sales' => $bySales,
+            'by_sales_team' => $bySalesTeam,
+            'by_executor' => $byExecutor,
+            'by_executor_team' => $byExecutorTeam,
         ],
     ]);
 }

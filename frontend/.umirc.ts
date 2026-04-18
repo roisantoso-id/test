@@ -119,6 +119,13 @@ export default defineConfig({
       access: 'canAccessVendors',
     },
     {
+      name: 'analytics',
+      icon: 'LineChartOutlined',
+      path: '/analytics',
+      component: './Analytics',
+      access: 'canAccessAnalytics',
+    },
+    {
       name: 'myCommissions',
       icon: 'WalletOutlined',
       path: '/my-commissions',

@@ -11,6 +11,7 @@ type Rule = { path: string; check: (u: User, mods: Set<string>, isAdmin: boolean
 
 const RULES: Rule[] = [
   { path: '/dashboard',         check: (_u, m, a) => a || m.has('dashboard') },
+  { path: '/analytics',         check: (u, _m, a) => a || u.role === 'sales_manager' || u.role === 'finance_team' },
   { path: '/dispatch',          check: (_u, m, a) => a || m.has('dispatch') },
   { path: '/delivery-exec',     check: (_u, m, a) => a || m.has('delivery_exec') },
   { path: '/opportunities',     check: (_u, m, a) => a || m.has('opportunities') },

@@ -1,6 +1,7 @@
 export default {
   // Menu
   'menu.dashboard': 'Dasbor',
+  'menu.analytics': 'Analitik Bisnis',
   'menu.customers': 'Pelanggan',
   'menu.customers.list': 'Daftar Pelanggan',
   'menu.customers.library': 'Pustaka Pelanggan',

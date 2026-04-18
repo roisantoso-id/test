@@ -29,5 +29,11 @@ export default function access(initialState: { currentUser?: API.CurrentUser } |
       currentUser?.role === 'legal_team' ||
       currentUser?.role === 'tax_team' ||
       currentUser?.role === 'dispatcher',
+    // 经营分析：admin + 销售经理 + 财务（看全局）；其他角色不可见
+    canAccessAnalytics:
+      isAdmin ||
+      currentUser?.role === 'sales_manager' ||
+      currentUser?.role === 'finance_team' ||
+      modules.includes('finance'),
   };
 }

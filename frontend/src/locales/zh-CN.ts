@@ -1,6 +1,7 @@
 export default {
   // Menu
   'menu.dashboard': '仪表盘',
+  'menu.analytics': '经营分析',
   'menu.customers': '客户管理',
   'menu.customers.list': '客户列表',
   'menu.customers.library': '客户资料库',
