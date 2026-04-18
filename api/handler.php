@@ -3289,14 +3289,16 @@ function handleGetProducts($pdo) {
 }
 
 function handleCreateProduct($pdo, $input) {
+    $hasExec = isset($input['has_executor_commission']) ? (int)(bool)$input['has_executor_commission'] : 1;
     try {
-        $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, subcategory, delivery_time, channel_delivery_time, required_documents, delivery_documents, sla, commission_rate, cost_price, channel_price_idr, channel_price_cny, price_idr, price_cny, price, unit, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, subcategory, delivery_time, channel_delivery_time, required_documents, delivery_documents, sla, commission_rate, has_executor_commission, cost_price, channel_price_idr, channel_price_cny, price_idr, price_cny, price, unit, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         $stmt->execute([
             $input['code'] ?? '', $input['name_zh'] ?? '', $input['name_en'] ?? '', $input['name_id'] ?? '',
             $input['type'] ?? '', $input['category'] ?? '',
             $input['subcategory'] ?? '', $input['delivery_time'] ?? '', $input['channel_delivery_time'] ?? '',
             $input['required_documents'] ?? '', $input['delivery_documents'] ?? '',
             $input['sla'] ?? '', $input['commission_rate'] ?? 0,
+            $hasExec,
             $input['cost_price'] ?? 0, $input['channel_price_idr'] ?? 0, $input['channel_price_cny'] ?? 0,
             $input['price_idr'] ?? 0, $input['price_cny'] ?? 0, $input['price_idr'] ?? 0,
             'IDR', $input['status'] ?? 'active', $input['description'] ?? '',
@@ -3319,14 +3321,16 @@ function handleUpdateProduct($pdo, $input) {
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
+    $hasExec = isset($input['has_executor_commission']) ? (int)(bool)$input['has_executor_commission'] : 1;
     try {
-        $stmt = $pdo->prepare("UPDATE products SET code=?, name_zh=?, name_en=?, name_id=?, type=?, category=?, subcategory=?, delivery_time=?, channel_delivery_time=?, required_documents=?, delivery_documents=?, sla=?, commission_rate=?, cost_price=?, channel_price_idr=?, channel_price_cny=?, price_idr=?, price_cny=?, price=?, status=?, description=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+        $stmt = $pdo->prepare("UPDATE products SET code=?, name_zh=?, name_en=?, name_id=?, type=?, category=?, subcategory=?, delivery_time=?, channel_delivery_time=?, required_documents=?, delivery_documents=?, sla=?, commission_rate=?, has_executor_commission=?, cost_price=?, channel_price_idr=?, channel_price_cny=?, price_idr=?, price_cny=?, price=?, status=?, description=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
         $stmt->execute([
             $input['code'] ?? '', $input['name_zh'] ?? '', $input['name_en'] ?? '', $input['name_id'] ?? '',
             $input['type'] ?? '', $input['category'] ?? '',
             $input['subcategory'] ?? '', $input['delivery_time'] ?? '', $input['channel_delivery_time'] ?? '',
             $input['required_documents'] ?? '', $input['delivery_documents'] ?? '',
             $input['sla'] ?? '', $input['commission_rate'] ?? 0,
+            $hasExec,
             $input['cost_price'] ?? 0, $input['channel_price_idr'] ?? 0, $input['channel_price_cny'] ?? 0,
             $input['price_idr'] ?? 0, $input['price_cny'] ?? 0, $input['price_idr'] ?? 0,
             $input['status'] ?? '', $input['description'] ?? '', $id,
@@ -3384,7 +3388,7 @@ function handleDeleteProduct($pdo, $input) {
 }
 
 function insertProducts($pdo, $products) {
-    $sql = "INSERT INTO products (code, name_zh, name_en, name_id, type, category, subcategory, delivery_time, required_documents, delivery_documents, sla, commission_rate, cost_price, channel_price_idr, channel_price_cny, price_idr, price_cny, price, unit, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    $sql = "INSERT INTO products (code, name_zh, name_en, name_id, type, category, subcategory, delivery_time, required_documents, delivery_documents, delivery_steps, sla, commission_rate, has_executor_commission, cost_price, channel_price_idr, channel_price_cny, price_idr, price_cny, price, unit, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
     try {
         $stmt = $pdo->prepare($sql);
     } catch (PDOException $e) {
@@ -3405,12 +3409,17 @@ function insertProducts($pdo, $products) {
     }
     $imported = 0;
     foreach ($products as $p) {
+        $hasExec = isset($p['has_executor_commission'])
+            ? (int)(bool)$p['has_executor_commission']
+            : 1;
         $stmt->execute([
             $p['code'] ?? '', $p['name_zh'] ?? '', $p['name_en'] ?? '', $p['name_id'] ?? '',
             $p['type'] ?? '', $p['category'] ?? '',
             $p['subcategory'] ?? '', $p['delivery_time'] ?? '',
             $p['required_documents'] ?? '', $p['delivery_documents'] ?? '',
+            $p['delivery_steps'] ?? '',
             $p['sla'] ?? '', $p['commission_rate'] ?? 0,
+            $hasExec,
             $p['cost_price'] ?? 0, $p['channel_price_idr'] ?? 0, $p['channel_price_cny'] ?? 0,
             $p['price_idr'] ?? 0, $p['price_cny'] ?? 0, $p['price_idr'] ?? 0,
             'IDR', $p['status'] ?? 'active', $p['description'] ?? '',
@@ -5384,8 +5393,13 @@ function maybeLockOpportunityProfit($pdo, $oppId) {
         try {
             $execRate = (float)getSystemSetting($pdo, 'executor_commission_rate_percent', '5');
             if ($execRate > 0 && $p['gross_profit'] > 0) {
-                $ts = $pdo->prepare("SELECT id, assigned_to, assigned_to_name FROM delivery_tasks
-                                     WHERE opportunity_id=? AND status='completed' AND assigned_to > 0");
+                // 仅对 product.has_executor_commission=1 的任务生成执行绩效；
+                // 代缴 等无利润产品在服务管理里标记为否，避免分摊被拉低
+                $ts = $pdo->prepare("SELECT dt.id, dt.assigned_to, dt.assigned_to_name
+                                     FROM delivery_tasks dt
+                                     LEFT JOIN products p ON dt.product_id = p.id
+                                     WHERE dt.opportunity_id=? AND dt.status='completed' AND dt.assigned_to > 0
+                                       AND COALESCE(p.has_executor_commission, 1) = 1");
                 $ts->execute([$oppId]);
                 $tasks = $ts->fetchAll();
                 $cnt = count($tasks);

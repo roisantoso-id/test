@@ -83,6 +83,8 @@ class Database {
         try { $pdo->exec("ALTER TABLE products ADD COLUMN delivery_documents TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE products ADD COLUMN sla TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE products ADD COLUMN commission_rate REAL DEFAULT 0"); } catch (PDOException $e) {}
+        // 是否计提执行绩效：1=是（默认），0=否（例如代缴类无利润、无绩效）
+        try { $pdo->exec("ALTER TABLE products ADD COLUMN has_executor_commission INTEGER DEFAULT 1"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE products ADD COLUMN channel_delivery_time TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE products ADD COLUMN delivery_steps TEXT DEFAULT ''"); } catch (PDOException $e) {}
         // Quotation items: per-line unit config (applicants list for per_unit, start_month+period_count for periodic)

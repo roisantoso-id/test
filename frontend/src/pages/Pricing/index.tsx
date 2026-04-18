@@ -220,6 +220,10 @@ const Pricing: React.FC = () => {
         idx += 1;
         const code = `ID${String(idx).padStart(3, '0')}`;
         const num = (v: any) => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+        // 列映射（新版 xlsx）：
+        //  row[18]=所需资料, row[19]=交付步骤, row[20]=交付资料, row[21]=是否有执行绩效（是/否）
+        const hasExecRaw = row[21] ? String(row[21]).trim() : '是';
+        const hasExec = !(hasExecRaw === '否' || hasExecRaw.toLowerCase() === 'no' || hasExecRaw === 'false' || hasExecRaw === '0');
         products.push({
           code, name_zh: nameZh, name_en: '', name_id: nameId,
           category: mapCategory(cat), type: sub, subcategory: sub,
@@ -231,9 +235,9 @@ const Pricing: React.FC = () => {
           price_idr: num(row[10]),
           price_cny: num(row[11]),
           required_documents: row[18] || '',
-          delivery_documents: row[19] || '',
-          sla: row[20] || '',
-          commission_rate: num(row[21]),
+          delivery_steps: row[19] || '',
+          delivery_documents: row[20] || '',
+          has_executor_commission: hasExec ? 1 : 0,
           description: '',
         });
       }
@@ -319,6 +323,16 @@ const Pricing: React.FC = () => {
         <ProFormDigit name="price_idr" label="直客价(IDR)" fieldProps={{ precision: 0 }} />
         <ProFormDigit name="price_cny" label="直客价(CNY)" fieldProps={{ precision: 0 }} />
         <ProFormDigit name="commission_rate" label="提成比例" fieldProps={{ precision: 4, step: 0.01 }} />
+        <ProFormSelect
+          name="has_executor_commission"
+          label="是否计提执行绩效"
+          options={[
+            { label: '是（默认）', value: 1 },
+            { label: '否（代缴等无利润服务）', value: 0 },
+          ]}
+          fieldProps={{ defaultValue: 1 }}
+          tooltip="为否时，该产品对应的交付任务完成后不会分配执行绩效提成"
+        />
         <ProFormTextArea colProps={{ span: 24 }} name="required_documents" label="所需资料" />
         <ProFormTextArea colProps={{ span: 24 }} name="delivery_documents" label="交付资料" />
         <ProFormTextArea colProps={{ span: 24 }} name="description" label="备注" />
