@@ -1457,7 +1457,20 @@ function handleGetDashboard($pdo) {
 }
 
 // ==================== BUSINESS ANALYTICS (经营分析) ====================
-// 说明：所有金额仅统计 currency='IDR' 的记录，简化多币种问题；计数不区分币种。
+// 说明：
+// 1. 所有金额仅统计 currency='IDR' 的记录，简化多币种问题；计数不区分币种。
+// 2. 排除「代缴美金单」类订单（products.subcategory='代缴'），因这类是纯代付
+//    政府费用、无利润、金额巨大会严重扭曲业务分析。注意保留「代缴员工社保」
+//    （subcategory='代缴员工社保'）——那是月费型服务属正常业务。
+
+// 子查询片段：该 opportunity_id 是否含任何「代缴美金单」报价项。
+// 用在 WHERE 中：opp_id_column NOT IN (analyticsExcludedOppSubquery())
+function analyticsExcludedOppSubquery(): string {
+    return "SELECT DISTINCT qi.opportunity_id
+            FROM quotation_items qi
+            JOIN products p ON qi.product_id = p.id
+            WHERE p.subcategory = '代缴'";
+}
 
 // 核心概要聚合（给定时间区间），返回 summary 结构；用于本期 / 环比 / 同比 三套
 function computeAnalyticsSummary($pdo, string $start, string $end): array {
@@ -1474,42 +1487,53 @@ function computeAnalyticsSummary($pdo, string $start, string $end): array {
         } catch (PDOException $e) {}
     }
 
+    $exclOpp = analyticsExcludedOppSubquery();
+
     $s1 = $pdo->prepare("SELECT COUNT(*) c, COALESCE(SUM(CASE WHEN currency='IDR' THEN total_amount ELSE 0 END),0) amt
-                          FROM opportunities WHERE created_at BETWEEN ? AND ?");
+                          FROM opportunities WHERE created_at BETWEEN ? AND ?
+                            AND id NOT IN ($exclOpp)");
     $s1->execute([$startFull, $endPlus]);
     $new = $s1->fetch() ?: ['c' => 0, 'amt' => 0];
 
     $s2 = $pdo->prepare("SELECT COUNT(*) c, COALESCE(SUM(CASE WHEN currency='IDR' THEN total_amount ELSE 0 END),0) amt
-                          FROM opportunities WHERE status='completed' AND status_changed_at BETWEEN ? AND ?");
+                          FROM opportunities WHERE status='completed' AND status_changed_at BETWEEN ? AND ?
+                            AND id NOT IN ($exclOpp)");
     $s2->execute([$startFull, $endPlus]);
     $won = $s2->fetch() ?: ['c' => 0, 'amt' => 0];
 
-    $s3 = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN currency='IDR' THEN amount ELSE 0 END),0) amt
-                          FROM opportunity_payments WHERE $dateCol BETWEEN ? AND ?");
+    $s3 = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN op.currency='IDR' THEN op.amount ELSE 0 END),0) amt
+                          FROM opportunity_payments op WHERE op.$dateCol BETWEEN ? AND ?
+                            AND op.opportunity_id NOT IN ($exclOpp)");
     $s3->execute([$startFull, $endPlus]);
     $rev = (float)$s3->fetchColumn();
 
     $s4 = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END),0)
-                          FROM opportunity_profits WHERE locked_at BETWEEN ? AND ?");
+                          FROM opportunity_profits WHERE locked_at BETWEEN ? AND ?
+                            AND opportunity_id NOT IN ($exclOpp)");
     $s4->execute([$startFull, $endPlus]);
     $commL = (float)$s4->fetchColumn();
 
     $s5 = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END),0)
-                          FROM opportunity_profits WHERE released_at BETWEEN ? AND ?");
+                          FROM opportunity_profits WHERE released_at BETWEEN ? AND ?
+                            AND opportunity_id NOT IN ($exclOpp)");
     $s5->execute([$startFull, $endPlus]);
     $commR = (float)$s5->fetchColumn();
 
     $s6 = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END),0)
-                          FROM executor_commissions WHERE locked_at BETWEEN ? AND ?");
+                          FROM executor_commissions WHERE locked_at BETWEEN ? AND ?
+                            AND opportunity_id NOT IN ($exclOpp)");
     $s6->execute([$startFull, $endPlus]);
     $ecL = (float)$s6->fetchColumn();
 
     $s7 = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END),0)
-                          FROM executor_commissions WHERE released_at BETWEEN ? AND ?");
+                          FROM executor_commissions WHERE released_at BETWEEN ? AND ?
+                            AND opportunity_id NOT IN ($exclOpp)");
     $s7->execute([$startFull, $endPlus]);
     $ecR = (float)$s7->fetchColumn();
 
-    $s8 = $pdo->prepare("SELECT COUNT(*) FROM delivery_tasks WHERE status='completed' AND completed_at BETWEEN ? AND ?");
+    $s8 = $pdo->prepare("SELECT COUNT(*) FROM delivery_tasks
+                          WHERE status='completed' AND completed_at BETWEEN ? AND ?
+                            AND opportunity_id NOT IN ($exclOpp)");
     $s8->execute([$startFull, $endPlus]);
     $doneTasks = (int)$s8->fetchColumn();
 
@@ -1550,10 +1574,14 @@ function computeAnalyticsTrend($pdo, string $start, string $end): array {
         $d = strtotime('+1 day', $d);
     }
 
+    $exclOpp = analyticsExcludedOppSubquery();
+
     // 新增商机
     $a = $pdo->prepare("SELECT DATE(created_at) d, COUNT(*) c,
                                COALESCE(SUM(CASE WHEN currency='IDR' THEN total_amount ELSE 0 END),0) amt
-                        FROM opportunities WHERE created_at BETWEEN ? AND ? GROUP BY DATE(created_at)");
+                        FROM opportunities WHERE created_at BETWEEN ? AND ?
+                          AND id NOT IN ($exclOpp)
+                        GROUP BY DATE(created_at)");
     $a->execute([$startFull, $endPlus]);
     foreach ($a->fetchAll() as $r) {
         if (isset($out[$r['d']])) {
@@ -1566,6 +1594,7 @@ function computeAnalyticsTrend($pdo, string $start, string $end): array {
                                COALESCE(SUM(CASE WHEN currency='IDR' THEN total_amount ELSE 0 END),0) amt
                         FROM opportunities
                         WHERE status='completed' AND status_changed_at BETWEEN ? AND ?
+                          AND id NOT IN ($exclOpp)
                         GROUP BY DATE(status_changed_at)");
     $b->execute([$startFull, $endPlus]);
     foreach ($b->fetchAll() as $r) {
@@ -1581,7 +1610,9 @@ function computeAnalyticsTrend($pdo, string $start, string $end): array {
         foreach ($col as $c) if ($c['name'] === 'confirmed_at') { $dateCol = 'confirmed_at'; break; }
     } catch (PDOException $e) {}
     $c = $pdo->prepare("SELECT DATE($dateCol) d, COALESCE(SUM(CASE WHEN currency='IDR' THEN amount ELSE 0 END),0) amt
-                        FROM opportunity_payments WHERE $dateCol BETWEEN ? AND ? GROUP BY DATE($dateCol)");
+                        FROM opportunity_payments WHERE $dateCol BETWEEN ? AND ?
+                          AND opportunity_id NOT IN ($exclOpp)
+                        GROUP BY DATE($dateCol)");
     $c->execute([$startFull, $endPlus]);
     foreach ($c->fetchAll() as $r) {
         if (isset($out[$r['d']])) $out[$r['d']]['revenue'] = (float)$r['amt'];
@@ -1589,6 +1620,7 @@ function computeAnalyticsTrend($pdo, string $start, string $end): array {
     // 完成任务
     $dd = $pdo->prepare("SELECT DATE(completed_at) d, COUNT(*) c
                          FROM delivery_tasks WHERE status='completed' AND completed_at BETWEEN ? AND ?
+                           AND opportunity_id NOT IN ($exclOpp)
                          GROUP BY DATE(completed_at)");
     $dd->execute([$startFull, $endPlus]);
     foreach ($dd->fetchAll() as $r) {
@@ -1627,24 +1659,26 @@ function handleGetAnalytics($pdo) {
 
     $myName = getCurrentUserName($pdo);
 
-    // ---- 按销售聚合 ----
-    // 新增商机
+    $exclOpp = analyticsExcludedOppSubquery();
+
+    // ---- 按销售聚合（全部排除代缴美金单商机）----
     $newOpp = $pdo->prepare("SELECT owner, COUNT(*) c, SUM(CASE WHEN currency='IDR' THEN total_amount ELSE 0 END) amt
-                             FROM opportunities WHERE created_at BETWEEN ? AND ? GROUP BY owner");
+                             FROM opportunities WHERE created_at BETWEEN ? AND ?
+                               AND id NOT IN ($exclOpp)
+                             GROUP BY owner");
     $newOpp->execute([$startFull, $endPlus]);
     $mapNew = [];
     foreach ($newOpp->fetchAll() as $r) $mapNew[(string)$r['owner']] = ['count' => (int)$r['c'], 'amount' => (float)$r['amt']];
 
-    // 成交商机（status=completed 且 status_changed_at 在区间）
     $wonOpp = $pdo->prepare("SELECT owner, COUNT(*) c, SUM(CASE WHEN currency='IDR' THEN total_amount ELSE 0 END) amt
                              FROM opportunities
                              WHERE status='completed' AND status_changed_at BETWEEN ? AND ?
+                               AND id NOT IN ($exclOpp)
                              GROUP BY owner");
     $wonOpp->execute([$startFull, $endPlus]);
     $mapWon = [];
     foreach ($wonOpp->fetchAll() as $r) $mapWon[(string)$r['owner']] = ['count' => (int)$r['c'], 'amount' => (float)$r['amt']];
 
-    // 回款（opportunity_payments 按已确认的 confirmed_at 算；没有该字段则用 paid_at）
     $hasConfirmedAt = false;
     try {
         $col = $pdo->query("PRAGMA table_info(opportunity_payments)")->fetchAll();
@@ -1654,20 +1688,24 @@ function handleGetAnalytics($pdo) {
     $rev = $pdo->prepare("SELECT o.owner, SUM(CASE WHEN op.currency='IDR' THEN op.amount ELSE 0 END) amt
                           FROM opportunity_payments op JOIN opportunities o ON op.opportunity_id=o.id
                           WHERE op.$dateCol BETWEEN ? AND ?
+                            AND o.id NOT IN ($exclOpp)
                           GROUP BY o.owner");
     $rev->execute([$startFull, $endPlus]);
     $mapRev = [];
     foreach ($rev->fetchAll() as $r) $mapRev[(string)$r['owner']] = (float)$r['amt'];
 
-    // 销售提成（应发 = locked_at 在区间；已发 = released_at 在区间）
     $commLocked = $pdo->prepare("SELECT owner, SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END) amt
-                                 FROM opportunity_profits WHERE locked_at BETWEEN ? AND ? GROUP BY owner");
+                                 FROM opportunity_profits WHERE locked_at BETWEEN ? AND ?
+                                   AND opportunity_id NOT IN ($exclOpp)
+                                 GROUP BY owner");
     $commLocked->execute([$startFull, $endPlus]);
     $mapCommLocked = [];
     foreach ($commLocked->fetchAll() as $r) $mapCommLocked[(string)$r['owner']] = (float)$r['amt'];
 
     $commReleased = $pdo->prepare("SELECT owner, SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END) amt
-                                   FROM opportunity_profits WHERE released_at BETWEEN ? AND ? GROUP BY owner");
+                                   FROM opportunity_profits WHERE released_at BETWEEN ? AND ?
+                                     AND opportunity_id NOT IN ($exclOpp)
+                                   GROUP BY owner");
     $commReleased->execute([$startFull, $endPlus]);
     $mapCommReleased = [];
     foreach ($commReleased->fetchAll() as $r) $mapCommReleased[(string)$r['owner']] = (float)$r['amt'];
@@ -1722,42 +1760,48 @@ function handleGetAnalytics($pdo) {
     unset($t);
     $bySalesTeam = array_values($teamAgg);
 
-    // ---- 按执行人聚合 ----
-    // 完成任务
+    // ---- 按执行人聚合（排除代缴美金单商机下的任务与绩效）----
     $doneTask = $pdo->prepare("SELECT assigned_to, assigned_to_name, COUNT(*) c
-                               FROM delivery_tasks WHERE status='completed' AND completed_at BETWEEN ? AND ? AND assigned_to > 0
+                               FROM delivery_tasks
+                               WHERE status='completed' AND completed_at BETWEEN ? AND ?
+                                 AND assigned_to > 0
+                                 AND opportunity_id NOT IN ($exclOpp)
                                GROUP BY assigned_to");
     $doneTask->execute([$startFull, $endPlus]);
     $mapDone = [];
     foreach ($doneTask->fetchAll() as $r) $mapDone[(int)$r['assigned_to']] = ['count' => (int)$r['c'], 'name' => (string)$r['assigned_to_name']];
 
-    // 在处理（快照，与区间无关）
+    // 在处理（快照，与区间无关，但仍排除代缴）
     $inProg = $pdo->query("SELECT assigned_to, COUNT(*) c FROM delivery_tasks
                            WHERE status IN ('assigned','in_progress') AND assigned_to > 0
+                             AND opportunity_id NOT IN ($exclOpp)
                            GROUP BY assigned_to")->fetchAll();
     $mapInProg = [];
     foreach ($inProg as $r) $mapInProg[(int)$r['assigned_to']] = (int)$r['c'];
 
-    // 平均交付天数（assigned_at → completed_at）
     $avgDays = $pdo->prepare("SELECT assigned_to,
                                      AVG(julianday(completed_at) - julianday(assigned_at)) d
                               FROM delivery_tasks
                               WHERE status='completed' AND completed_at BETWEEN ? AND ?
                                 AND assigned_at IS NOT NULL AND assigned_to > 0
+                                AND opportunity_id NOT IN ($exclOpp)
                               GROUP BY assigned_to");
     $avgDays->execute([$startFull, $endPlus]);
     $mapAvg = [];
     foreach ($avgDays->fetchAll() as $r) $mapAvg[(int)$r['assigned_to']] = round((float)$r['d'], 1);
 
-    // 执行提成
     $ecLocked = $pdo->prepare("SELECT executor_id, SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END) amt
-                               FROM executor_commissions WHERE locked_at BETWEEN ? AND ? GROUP BY executor_id");
+                               FROM executor_commissions WHERE locked_at BETWEEN ? AND ?
+                                 AND opportunity_id NOT IN ($exclOpp)
+                               GROUP BY executor_id");
     $ecLocked->execute([$startFull, $endPlus]);
     $mapEcLocked = [];
     foreach ($ecLocked->fetchAll() as $r) $mapEcLocked[(int)$r['executor_id']] = (float)$r['amt'];
 
     $ecReleased = $pdo->prepare("SELECT executor_id, SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END) amt
-                                 FROM executor_commissions WHERE released_at BETWEEN ? AND ? GROUP BY executor_id");
+                                 FROM executor_commissions WHERE released_at BETWEEN ? AND ?
+                                   AND opportunity_id NOT IN ($exclOpp)
+                                 GROUP BY executor_id");
     $ecReleased->execute([$startFull, $endPlus]);
     $mapEcReleased = [];
     foreach ($ecReleased->fetchAll() as $r) $mapEcReleased[(int)$r['executor_id']] = (float)$r['amt'];
@@ -1843,7 +1887,7 @@ function handleGetAnalytics($pdo) {
             'range' => ['start' => $start, 'end' => $end],
             'prev_range' => ['start' => $prevStart, 'end' => $prevEnd],
             'yoy_range' => ['start' => $yoyStart, 'end' => $yoyEnd],
-            'currency_note' => '金额仅统计 IDR；笔数/次数不区分币种',
+            'currency_note' => '金额仅统计 IDR；笔数/次数不区分币种；已排除「代缴美金单」类商机以避免利润失真',
             'summary' => $summary,
             'summary_prev' => $summaryPrev,
             'summary_yoy' => $summaryYoy,
