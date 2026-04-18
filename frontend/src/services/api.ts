@@ -330,6 +330,36 @@ export async function releaseExecutorCommission(data: { id: number; notes?: stri
   return request('', { method: 'POST', params: { action: 'releaseExecutorCommission' }, data });
 }
 
+// 执行绩效：批次化结算
+export async function createExecutorCommissionSettlement(data: { item_ids: number[]; notes?: string }) {
+  return request<{
+    success: boolean;
+    batch_id?: number;
+    batch_no?: string;
+    total?: number;
+    count?: number;
+    errorMessage?: string;
+  }>('', { method: 'POST', params: { action: 'createExecutorCommissionSettlement' }, data });
+}
+export async function voidExecutorCommissionSettlement(batch_id: number) {
+  return request<{ success: boolean; errorMessage?: string }>('', {
+    method: 'POST',
+    params: { action: 'voidExecutorCommissionSettlement' },
+    data: { batch_id },
+  });
+}
+export async function getExecutorCommissionSettlements(params?: {
+  status?: 'pending_proof' | 'settled' | 'all';
+  executor_id?: number;
+}) {
+  return request('', { params: { action: 'getExecutorCommissionSettlements', ...(params || {}) } });
+}
+export async function getExecutorCommissionSettlementDetail(batch_id: number) {
+  return request('', {
+    params: { action: 'getExecutorCommissionSettlementDetail', batch_id },
+  });
+}
+
 // 内部财务：发票申请
 export async function getInvoiceRequests(params?: { status?: 'pending' | 'issued' | 'all' }) {
   return request('', { params: { action: 'getInvoiceRequests', ...(params || {}) } });
