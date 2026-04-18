@@ -1,6 +1,7 @@
 import {
   getDispatchTasks,
   recomputeSuspensions,
+  unsuspendDeliveryTask,
   getTeamMembers,
   assignDeliveryTask,
   getDeliveryTaskDetail,
@@ -295,7 +296,29 @@ const Dispatch: React.FC = () => {
           详情
         </a>,
         r.status === 'suspended' ? (
-          <span key="sus" style={{ color: '#999' }}>挂起中</span>
+          <a
+            key="unsus"
+            style={{ color: '#faad14' }}
+            onClick={() => {
+              Modal.confirm({
+                title: '解除挂起？',
+                content: `确认手动释放「${r.service_name || '任务'}」，将进入待派单队列。`,
+                okText: '确认解除',
+                cancelText: '取消',
+                onOk: async () => {
+                  const res: any = await unsuspendDeliveryTask(r.id);
+                  if (res?.success) {
+                    message.success('已解除挂起');
+                    actionRef.current?.reload();
+                  } else {
+                    message.error(res?.errorMessage || '操作失败');
+                  }
+                },
+              });
+            }}
+          >
+            解除挂起
+          </a>
         ) : r.status !== 'completed' ? (
           <a key="assign" onClick={() => openAssign(r)}>
             {r.assigned_to ? '改派' : '分配'}

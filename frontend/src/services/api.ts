@@ -523,6 +523,13 @@ export async function recomputeSuspensions() {
     errorMessage?: string;
   }>('', { method: 'POST', params: { action: 'recomputeSuspensions' } });
 }
+export async function unsuspendDeliveryTask(id: number) {
+  return request<{ success: boolean; errorMessage?: string }>('', {
+    method: 'POST',
+    params: { action: 'unsuspendDeliveryTask' },
+    data: { id },
+  });
+}
 export async function bulkImportWecomUsers() {
   return request<{
     success: boolean;

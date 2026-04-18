@@ -155,6 +155,7 @@ function getActionLogMap() {
         'uploadInvoiceFile' => ['上传发票凭证', 'opportunity_payment'],
         'bulkImportWecomUsers' => ['从企微批量导入账户', 'user'],
         'recomputeSuspensions' => ['重算组合单挂起', 'delivery_task'],
+        'unsuspendDeliveryTask' => ['手动解除任务挂起', 'delivery_task'],
     ];
 }
 
@@ -795,6 +796,9 @@ try {
             break;
         case 'recomputeSuspensions':
             handleRecomputeSuspensions($pdo, $input);
+            break;
+        case 'unsuspendDeliveryTask':
+            handleUnsuspendDeliveryTask($pdo, $input);
             break;
 
         // --- 内部财务：客户收款确认 ---
@@ -4595,12 +4599,7 @@ function handleRecomputeSuspensions($pdo, $input) {
         $qs->execute([$oppId]);
         $items = $qs->fetchAll();
 
-        $hasReg = false; $hasLong = false;
-        foreach ($items as $it) {
-            if (isCompanyRegProduct($it)) $hasReg = true;
-            if (isLongTermVisaProduct($it)) $hasLong = true;
-        }
-        $isCombo = $hasReg && $hasLong;
+        [$isCombo, ] = detectComboSuspension($items);
 
         // 检查该商机是否已完成公司注册（若已完成，所有挂起都应释放）
         $regCompleted = false;
@@ -4632,6 +4631,57 @@ function handleRecomputeSuspensions($pdo, $input) {
         }
     }
     jsonResponse(['success' => true, 'summary' => $summary]);
+}
+
+// 中台手动把一个挂起中的任务释放到待分配（组合单前置未完成时也可强制放行）
+function handleUnsuspendDeliveryTask($pdo, $input) {
+    $userId = verifyToken();
+    if (!isUserAdmin($pdo, $userId)) {
+        // dispatcher 也允许
+        $u = $pdo->prepare("SELECT role FROM users WHERE id=?");
+        $u->execute([$userId]);
+        $role = (string)$u->fetchColumn();
+        if ($role !== 'dispatcher') {
+            jsonResponse(['success' => false, 'errorMessage' => '仅管理员/中台负责人可操作'], 403);
+        }
+    }
+    $id = (int)($input['id'] ?? 0);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+
+    $t = $pdo->prepare("SELECT id, status, opportunity_id, opportunity_name, service_name FROM delivery_tasks WHERE id=?");
+    $t->execute([$id]);
+    $task = $t->fetch();
+    if (!$task) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
+    if ($task['status'] !== 'suspended') {
+        jsonResponse(['success' => false, 'errorMessage' => '该任务当前状态不是挂起'], 400);
+    }
+
+    $pdo->prepare("UPDATE delivery_tasks SET status='awaiting_assignment', updated_at=CURRENT_TIMESTAMP WHERE id=?")
+        ->execute([$id]);
+
+    // 通知销售负责人
+    try {
+        $op = $pdo->prepare("SELECT owner FROM opportunities WHERE id=?");
+        $op->execute([(int)$task['opportunity_id']]);
+        $owner = (string)$op->fetchColumn();
+        $ownerUserId = findUserIdByName($pdo, $owner);
+        $svc = $task['service_name'] ?: '交付任务';
+        $oppName = $task['opportunity_name'] ?: '商机';
+        if ($ownerUserId) {
+            createNotification($pdo, $ownerUserId, 'task_unsuspended',
+                "挂起已解除：{$oppName}",
+                "中台手动释放了挂起任务「{$svc}」，已进入待派单队列。",
+                '/opportunities?oppId=' . (int)$task['opportunity_id'] . '&tab=documents',
+                'opportunity', (int)$task['opportunity_id']);
+        }
+        notifyByRoles($pdo, ['admin', 'dispatcher'], 'delivery_ready_for_dispatch',
+            "新增待派单：{$oppName}",
+            "中台已手动释放挂起任务「{$svc}」，可派单。",
+            '/dispatch?oppId=' . (int)$task['opportunity_id'],
+            'opportunity', (int)$task['opportunity_id'], $userId);
+    } catch (Exception $e) { error_log('notify unsuspend failed: ' . $e->getMessage()); }
+
+    jsonResponse(['success' => true]);
 }
 
 function isOpportunityFullyClosed($pdo, $oppId) {
@@ -5473,6 +5523,23 @@ function isLongTermVisaProduct(array $prod): bool {
     return false;
 }
 
+// 判定某产品是否「财税服务」（整个类别视为需要前置公司注册的场景）
+function isTaxServiceProduct(array $prod): bool {
+    $cat = (string)($prod['category'] ?? '');
+    return $cat === '财税服务';
+}
+
+// 组合单判定：包含「公司注册」 + （「长期签证」或「财税服务」）任一
+// 返回 [$isCombo, $hasReg]
+function detectComboSuspension(array $items): array {
+    $hasReg = false; $hasPassenger = false;
+    foreach ($items as $it) {
+        if (isCompanyRegProduct($it)) $hasReg = true;
+        if (isLongTermVisaProduct($it) || isTaxServiceProduct($it)) $hasPassenger = true;
+    }
+    return [$hasReg && $hasPassenger, $hasReg];
+}
+
 function handleConfirmStartDelivery($pdo, $input) {
     $userId = verifyToken();
     $oppId = (int)($input['opportunity_id'] ?? 0);
@@ -5494,14 +5561,8 @@ function handleConfirmStartDelivery($pdo, $input) {
     $itemsStmt->execute([$oppId]);
     $items = $itemsStmt->fetchAll();
 
-    // 检查是否为「公司注册 + 长期签证」组合单：两者都出现在报价里才算组合
-    $hasCompanyReg = false;
-    $hasLongTermVisa = false;
-    foreach ($items as $it) {
-        if (isCompanyRegProduct($it)) $hasCompanyReg = true;
-        if (isLongTermVisaProduct($it)) $hasLongTermVisa = true;
-    }
-    $isCombo = $hasCompanyReg && $hasLongTermVisa;
+    // 检查是否为需要挂起的组合单：「公司注册 + 长期签证」或「公司注册 + 财税服务」
+    [$isCombo, $hasCompanyReg] = detectComboSuspension($items);
 
     $created = 0;
     $suspendedTasks = []; // 记录被挂起的任务用于后续通知
