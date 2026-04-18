@@ -15,7 +15,7 @@ import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFo
 import { Button, message, Modal, Popconfirm, Tag, Card, Tabs, Upload, Space, Tooltip, Checkbox, Table as AntTable, Spin, Form, Select, Switch, Descriptions, Divider, Typography, Input, InputNumber } from 'antd';
 import {
   PlusOutlined, UploadOutlined, TeamOutlined, UserOutlined, CrownOutlined,
-  SafetyOutlined, DashboardOutlined, FundOutlined, SendOutlined, DeploymentUnitOutlined,
+  SafetyOutlined, DashboardOutlined, FundOutlined, SendOutlined, DeploymentUnitOutlined, LineChartOutlined,
   DollarOutlined, SettingOutlined, ClockCircleOutlined,
   FileTextOutlined, LoginOutlined, CheckCircleOutlined, CloseCircleOutlined,
   BellOutlined, WechatOutlined, ExperimentOutlined, AccountBookOutlined, ShopOutlined,
@@ -755,6 +755,7 @@ const SalesTeamTab: React.FC = () => {
 // ==================== 权限配置 ====================
 const moduleMeta = [
   { key: 'dashboard', icon: <DashboardOutlined /> },
+  { key: 'analytics', icon: <LineChartOutlined /> },
   { key: 'customers', icon: <UserOutlined /> },
   { key: 'opportunities', icon: <FundOutlined /> },
   { key: 'dispatch', icon: <DeploymentUnitOutlined /> },

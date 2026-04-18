@@ -1271,6 +1271,7 @@ export default {
 
   // Role permissions
   'pages.settings.roles.module.dashboard': 'Dashboard',
+  'pages.settings.roles.module.analytics': 'Business Analytics',
   'pages.settings.roles.module.customers': 'Customers',
   'pages.settings.roles.module.opportunities': 'Opportunities',
   'pages.settings.roles.module.dispatch': 'Dispatch',

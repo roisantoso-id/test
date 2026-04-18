@@ -1086,7 +1086,7 @@ function handleCurrentUser($pdo) {
                 $user['modules'] = ['dashboard'];
             }
         } catch (PDOException $e) {
-            $user['modules'] = ['dashboard', 'customers', 'opportunities', 'delivery', 'pricing', 'channels', 'settings'];
+            $user['modules'] = ['dashboard', 'analytics', 'customers', 'opportunities', 'dispatch', 'delivery_exec', 'delivery', 'pricing', 'channels', 'finance', 'vendors', 'settings'];
         }
         jsonResponse(['success' => true, 'data' => $user]);
     } else {
@@ -1113,7 +1113,7 @@ function handleSaveRolePermissions($pdo, $input) {
     }
     // admin 角色始终拥有全部权限，不允许修改
     if ($role === 'admin') {
-        $modules = ['dashboard', 'customers', 'opportunities', 'delivery', 'pricing', 'channels', 'settings'];
+        $modules = ['dashboard', 'analytics', 'customers', 'opportunities', 'dispatch', 'delivery_exec', 'delivery', 'pricing', 'channels', 'finance', 'vendors', 'settings'];
     }
     $modulesJson = json_encode(array_values($modules));
 

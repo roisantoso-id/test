@@ -1271,6 +1271,7 @@ export default {
 
   // Role permissions
   'pages.settings.roles.module.dashboard': 'Dasbor',
+  'pages.settings.roles.module.analytics': 'Analitik Bisnis',
   'pages.settings.roles.module.customers': 'Pelanggan',
   'pages.settings.roles.module.opportunities': 'Peluang',
   'pages.settings.roles.module.dispatch': 'Dispatch',

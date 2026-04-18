@@ -1271,6 +1271,7 @@ export default {
 
   // Role permissions
   'pages.settings.roles.module.dashboard': '仪表盘',
+  'pages.settings.roles.module.analytics': '经营分析',
   'pages.settings.roles.module.customers': '客户管理',
   'pages.settings.roles.module.opportunities': '商机管理',
   'pages.settings.roles.module.dispatch': '中控管理',
