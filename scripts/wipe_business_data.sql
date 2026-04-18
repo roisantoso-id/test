@@ -41,6 +41,7 @@ DELETE FROM finance;
 DELETE FROM invoices;
 DELETE FROM executor_commissions;
 DELETE FROM vendor_settlements;
+-- 新版结算批次（表可能不存在，失败也无所谓，放在单独事务外另行执行）
 
 -- ---- 通知（大多挂在 opp/task 上，全清避免死链）----
 DELETE FROM notifications;

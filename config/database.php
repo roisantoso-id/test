@@ -590,6 +590,57 @@ class Database {
             settled_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )");
+        // 二次结算模式：迁移 vendor_settlements 加 status（老数据按 settled 计，不影响历史视图）
+        try { $pdo->exec("ALTER TABLE vendor_settlements ADD COLUMN status TEXT DEFAULT 'settled'"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE vendor_settlements ADD COLUMN batch_no TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE vendor_settlements ADD COLUMN created_by INTEGER DEFAULT 0"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE vendor_settlements ADD COLUMN created_by_name TEXT DEFAULT ''"); } catch (PDOException $e) {}
+
+        // 销售提成结算批次
+        $pdo->exec("CREATE TABLE IF NOT EXISTS commission_settlements (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            batch_no TEXT DEFAULT '',
+            owner_name TEXT NOT NULL,
+            currency TEXT DEFAULT 'IDR',
+            total_amount REAL NOT NULL DEFAULT 0,
+            item_count INTEGER DEFAULT 0,
+            status TEXT DEFAULT 'pending_proof',
+            proof_files TEXT DEFAULT '[]',
+            notes TEXT DEFAULT '',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            created_by INTEGER DEFAULT 0,
+            created_by_name TEXT DEFAULT '',
+            settled_at DATETIME,
+            settled_by INTEGER DEFAULT 0,
+            settled_by_name TEXT DEFAULT ''
+        )");
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_comm_settle_status ON commission_settlements(status, created_at)"); } catch (PDOException $e) {}
+
+        // 执行绩效结算批次
+        $pdo->exec("CREATE TABLE IF NOT EXISTS executor_commission_settlements (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            batch_no TEXT DEFAULT '',
+            executor_id INTEGER NOT NULL,
+            executor_name TEXT NOT NULL,
+            currency TEXT DEFAULT 'IDR',
+            total_amount REAL NOT NULL DEFAULT 0,
+            item_count INTEGER DEFAULT 0,
+            status TEXT DEFAULT 'pending_proof',
+            proof_files TEXT DEFAULT '[]',
+            notes TEXT DEFAULT '',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            created_by INTEGER DEFAULT 0,
+            created_by_name TEXT DEFAULT '',
+            settled_at DATETIME,
+            settled_by INTEGER DEFAULT 0,
+            settled_by_name TEXT DEFAULT ''
+        )");
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_exec_settle_status ON executor_commission_settlements(status, created_at)"); } catch (PDOException $e) {}
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_exec_settle_executor ON executor_commission_settlements(executor_id)"); } catch (PDOException $e) {}
+
+        // 明细表加批次关联字段（老行 batch_id=0 表示未进入任何批次）
+        try { $pdo->exec("ALTER TABLE opportunity_profits ADD COLUMN settlement_batch_id INTEGER DEFAULT 0"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE executor_commissions ADD COLUMN settlement_batch_id INTEGER DEFAULT 0"); } catch (PDOException $e) {}
 
         // Opportunity transfer logs (商机流转记录)
         $pdo->exec("CREATE TABLE IF NOT EXISTS opportunity_transfers (

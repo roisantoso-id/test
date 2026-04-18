@@ -156,6 +156,13 @@ function getActionLogMap() {
         'bulkImportWecomUsers' => ['从企微批量导入账户', 'user'],
         'recomputeSuspensions' => ['重算组合单挂起', 'delivery_task'],
         'unsuspendDeliveryTask' => ['手动解除任务挂起', 'delivery_task'],
+        // 结算批次
+        'createCommissionSettlement' => ['创建销售提成结算批次', 'commission_batch'],
+        'uploadCommissionSettlementProof' => ['上传销售提成凭证', 'commission_batch'],
+        'voidCommissionSettlement' => ['撤销销售提成批次', 'commission_batch'],
+        'createExecutorCommissionSettlement' => ['创建执行绩效结算批次', 'executor_commission_batch'],
+        'uploadExecutorCommissionSettlementProof' => ['上传执行绩效凭证', 'executor_commission_batch'],
+        'voidExecutorCommissionSettlement' => ['撤销执行绩效批次', 'executor_commission_batch'],
     ];
 }
 
@@ -185,6 +192,8 @@ function getOperationLogSkipActions() {
         'getTaskCosts', 'getVendorSettlementSummary', 'getVendorPendingCosts',
         'getVendorSettlements', 'getSettlementDetails',
         'getCommissions', 'getOpportunityProfit', 'getExecutorCommissions',
+        'getCommissionSettlements', 'getCommissionSettlementDetail',
+        'getExecutorCommissionSettlements', 'getExecutorCommissionSettlementDetail',
         'getCustomerLibrary',
         'getInvoiceRequests',
         'getWecomUsers',
@@ -799,6 +808,38 @@ try {
             break;
         case 'unsuspendDeliveryTask':
             handleUnsuspendDeliveryTask($pdo, $input);
+            break;
+        // --- 结算批次：销售提成 ---
+        case 'createCommissionSettlement':
+            handleCreateCommissionSettlement($pdo, $input);
+            break;
+        case 'uploadCommissionSettlementProof':
+            handleUploadCommissionSettlementProof($pdo);
+            break;
+        case 'voidCommissionSettlement':
+            handleVoidCommissionSettlement($pdo, $input);
+            break;
+        case 'getCommissionSettlements':
+            handleGetCommissionSettlements($pdo);
+            break;
+        case 'getCommissionSettlementDetail':
+            handleGetCommissionSettlementDetail($pdo);
+            break;
+        // --- 结算批次：执行绩效 ---
+        case 'createExecutorCommissionSettlement':
+            handleCreateExecutorCommissionSettlement($pdo, $input);
+            break;
+        case 'uploadExecutorCommissionSettlementProof':
+            handleUploadExecutorCommissionSettlementProof($pdo);
+            break;
+        case 'voidExecutorCommissionSettlement':
+            handleVoidExecutorCommissionSettlement($pdo, $input);
+            break;
+        case 'getExecutorCommissionSettlements':
+            handleGetExecutorCommissionSettlements($pdo);
+            break;
+        case 'getExecutorCommissionSettlementDetail':
+            handleGetExecutorCommissionSettlementDetail($pdo);
             break;
 
         // --- 内部财务：客户收款确认 ---
@@ -4767,8 +4808,11 @@ function handleGetExecutorCommissions($pdo) {
     $role = getUserRole($pdo, $userId);
     $status = $_GET['status'] ?? 'pending_release';
     $where = "1=1"; $args = [];
-    if ($status === 'pending_release') { $where .= " AND ec.released_at IS NULL"; }
-    elseif ($status === 'released') { $where .= " AND ec.released_at IS NOT NULL"; }
+    if ($status === 'pending_release') {
+        $where .= " AND ec.released_at IS NULL AND (ec.settlement_batch_id=0 OR ec.settlement_batch_id IS NULL)";
+    } elseif ($status === 'released') {
+        $where .= " AND ec.released_at IS NOT NULL";
+    }
     // 非 admin/finance 限定只看自己
     if ($role !== 'admin' && $role !== 'finance_team') {
         $where .= " AND ec.executor_id=?";
@@ -4807,12 +4851,16 @@ function handleReleaseExecutorCommission($pdo, $input) {
 }
 
 // 列表：按状态（pending_release/released/all）
+// pending_release：未发放 + 未进入任何结算批次（可用于新建批次）
 function handleGetCommissions($pdo) {
     ensureFinanceRole($pdo);
     $status = $_GET['status'] ?? 'pending_release';
     $where = "1=1"; $args = [];
-    if ($status === 'pending_release') { $where .= " AND op.released_at IS NULL"; }
-    elseif ($status === 'released') { $where .= " AND op.released_at IS NOT NULL"; }
+    if ($status === 'pending_release') {
+        $where .= " AND op.released_at IS NULL AND (op.settlement_batch_id=0 OR op.settlement_batch_id IS NULL)";
+    } elseif ($status === 'released') {
+        $where .= " AND op.released_at IS NOT NULL";
+    }
     $stmt = $pdo->prepare("SELECT op.*, o.name as opp_name, o.customer_name
                            FROM opportunity_profits op
                            LEFT JOIN opportunities o ON op.opportunity_id=o.id
@@ -4880,6 +4928,362 @@ function handleAdjustCommission($pdo, $input) {
     $pdo->prepare("UPDATE opportunity_profits SET channel_cost=?, commission_rate=?, gross_profit=?, commission=?, notes=? WHERE id=?")
         ->execute([round($channelCost, 2), round($rate, 4), round($gross, 2), round($commission, 2), $notes, $id]);
     jsonResponse(['success' => true]);
+}
+
+// ==================== 结算批次（销售提成 / 执行绩效 / 供应商）====================
+
+// 生成批次号：类型前缀 + 年月日 + 短 hash
+function genBatchNo(string $prefix): string {
+    return $prefix . date('ymd') . substr(bin2hex(random_bytes(3)), 0, 6);
+}
+
+// 凭证存储目录：data/settlements/{type}_{batch_id}/
+function settlementProofDir(string $type, int $batchId): string {
+    $dir = __DIR__ . '/../data/settlements/' . $type . '_' . $batchId;
+    if (!is_dir($dir)) mkdir($dir, 0755, true);
+    return $dir;
+}
+
+// 保存上传的凭证文件，返回 JSON 数组
+function saveSettlementProofs(string $type, int $batchId): array {
+    if (empty($_FILES['files']) && empty($_FILES['file'])) {
+        jsonResponse(['success' => false, 'errorMessage' => '请上传凭证'], 400);
+    }
+    $entries = [];
+    $files = $_FILES['files'] ?? $_FILES['file'];
+    // normalize 多文件 / 单文件
+    $isMulti = is_array($files['name']);
+    $count = $isMulti ? count($files['name']) : 1;
+    $dir = settlementProofDir($type, $batchId);
+    $rel = 'data/settlements/' . $type . '_' . $batchId;
+    for ($i = 0; $i < $count; $i++) {
+        $err = $isMulti ? $files['error'][$i] : $files['error'];
+        $tmp = $isMulti ? $files['tmp_name'][$i] : $files['tmp_name'];
+        $orig = basename($isMulti ? $files['name'][$i] : $files['name']);
+        $size = $isMulti ? $files['size'][$i] : $files['size'];
+        if ($err !== UPLOAD_ERR_OK) continue;
+        $unique = time() . '_' . $i . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $orig);
+        if (!move_uploaded_file($tmp, $dir . '/' . $unique)) continue;
+        $entries[] = [
+            'id' => uniqid('proof_', true),
+            'name' => $orig,
+            'path' => $rel . '/' . $unique,
+            'size' => (int)$size,
+            'uploaded_at' => date('Y-m-d H:i:s'),
+        ];
+    }
+    return $entries;
+}
+
+// -------- 销售提成：创建结算批次 --------
+function handleCreateCommissionSettlement($pdo, $input) {
+    ensureFinanceRole($pdo);
+    $userId = verifyToken();
+    $uname = getCurrentUserName($pdo);
+    $itemIds = $input['item_ids'] ?? [];
+    $notes = (string)($input['notes'] ?? '');
+    if (!is_array($itemIds) || empty($itemIds)) {
+        jsonResponse(['success' => false, 'errorMessage' => '请选择至少一条提成记录'], 400);
+    }
+    $ph = implode(',', array_fill(0, count($itemIds), '?'));
+    $args = array_map('intval', $itemIds);
+    $rows = $pdo->prepare("SELECT id, owner, currency, commission FROM opportunity_profits
+                           WHERE id IN ($ph)
+                             AND released_at IS NULL
+                             AND (settlement_batch_id=0 OR settlement_batch_id IS NULL)");
+    $rows->execute($args);
+    $valid = $rows->fetchAll();
+    if (empty($valid)) jsonResponse(['success' => false, 'errorMessage' => '所选记录无效或已在其他批次'], 400);
+
+    // 单一销售 + 单一币种
+    $owners = array_unique(array_map(fn($r) => (string)$r['owner'], $valid));
+    if (count($owners) > 1) jsonResponse(['success' => false, 'errorMessage' => '所选记录销售不一致，请分批结算'], 400);
+    $currencies = array_unique(array_map(fn($r) => $r['currency'] ?: 'IDR', $valid));
+    if (count($currencies) > 1) jsonResponse(['success' => false, 'errorMessage' => '所选记录币种不一致，请分批结算'], 400);
+
+    $total = array_sum(array_map(fn($r) => (float)$r['commission'], $valid));
+    $currency = $currencies[0];
+    $owner = $owners[0] ?: '';
+
+    $pdo->beginTransaction();
+    try {
+        $batchNo = genBatchNo('C');
+        $ins = $pdo->prepare("INSERT INTO commission_settlements
+            (batch_no, owner_name, currency, total_amount, item_count, status, notes, created_by, created_by_name)
+            VALUES (?, ?, ?, ?, ?, 'pending_proof', ?, ?, ?)");
+        $ins->execute([$batchNo, $owner, $currency, round($total, 2), count($valid), $notes, $userId, $uname]);
+        $batchId = (int)$pdo->lastInsertId();
+
+        $validIds = array_map(fn($r) => (int)$r['id'], $valid);
+        $upPH = implode(',', array_fill(0, count($validIds), '?'));
+        $pdo->prepare("UPDATE opportunity_profits SET settlement_batch_id=? WHERE id IN ($upPH)")
+            ->execute(array_merge([$batchId], $validIds));
+        $pdo->commit();
+    } catch (Exception $e) {
+        $pdo->rollBack();
+        jsonResponse(['success' => false, 'errorMessage' => '生成失败：' . $e->getMessage()], 500);
+    }
+    jsonResponse(['success' => true, 'batch_id' => $batchId, 'batch_no' => $batchNo, 'total' => $total, 'count' => count($valid)]);
+}
+
+// -------- 销售提成：上传凭证并标记已结算（multipart POST）--------
+function handleUploadCommissionSettlementProof($pdo) {
+    ensureFinanceRole($pdo);
+    $userId = verifyToken();
+    $uname = getCurrentUserName($pdo);
+    $batchId = (int)($_POST['batch_id'] ?? $_GET['batch_id'] ?? 0);
+    if (!$batchId) jsonResponse(['success' => false, 'errorMessage' => 'batch_id required'], 400);
+
+    $s = $pdo->prepare("SELECT id, status, owner_name, proof_files FROM commission_settlements WHERE id=?");
+    $s->execute([$batchId]);
+    $b = $s->fetch();
+    if (!$b) jsonResponse(['success' => false, 'errorMessage' => '批次不存在'], 404);
+    if ($b['status'] === 'settled') jsonResponse(['success' => false, 'errorMessage' => '该批次已结算'], 400);
+
+    $saved = saveSettlementProofs('commission', $batchId);
+    if (empty($saved)) jsonResponse(['success' => false, 'errorMessage' => '凭证上传失败'], 400);
+    $existing = json_decode((string)$b['proof_files'] ?: '[]', true) ?: [];
+    $all = array_merge($existing, $saved);
+
+    $pdo->prepare("UPDATE commission_settlements SET proof_files=?, status='settled', settled_at=CURRENT_TIMESTAMP, settled_by=?, settled_by_name=? WHERE id=?")
+        ->execute([json_encode($all, JSON_UNESCAPED_UNICODE), $userId, $uname, $batchId]);
+    // 同步明细的 released_at（方便被打款方 & 兼容旧逻辑）
+    $pdo->prepare("UPDATE opportunity_profits SET released_at=CURRENT_TIMESTAMP, released_by=?, released_by_name=? WHERE settlement_batch_id=?")
+        ->execute([$userId, $uname, $batchId]);
+
+    // 通知销售
+    try {
+        $ownerUid = findUserIdByName($pdo, (string)$b['owner_name']);
+        if ($ownerUid) {
+            createNotification($pdo, $ownerUid, 'commission_released',
+                '销售提成已发放',
+                "你的提成批次 {$b['owner_name']} 已完成结算，可在财务管理中查看凭证。",
+                '/finance/commission', 'commission_batch', $batchId);
+        }
+    } catch (Exception $e) {}
+
+    jsonResponse(['success' => true, 'proof_files' => $all]);
+}
+
+// -------- 销售提成：撤销未结算的批次 --------
+function handleVoidCommissionSettlement($pdo, $input) {
+    ensureFinanceRole($pdo);
+    $batchId = (int)($input['batch_id'] ?? 0);
+    if (!$batchId) jsonResponse(['success' => false, 'errorMessage' => 'batch_id required'], 400);
+    $s = $pdo->prepare("SELECT status FROM commission_settlements WHERE id=?");
+    $s->execute([$batchId]);
+    $st = $s->fetchColumn();
+    if ($st === false) jsonResponse(['success' => false, 'errorMessage' => '批次不存在'], 404);
+    if ($st === 'settled') jsonResponse(['success' => false, 'errorMessage' => '已结算批次不能撤销'], 400);
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare("UPDATE opportunity_profits SET settlement_batch_id=0 WHERE settlement_batch_id=?")->execute([$batchId]);
+        $pdo->prepare("DELETE FROM commission_settlements WHERE id=?")->execute([$batchId]);
+        $pdo->commit();
+    } catch (Exception $e) {
+        $pdo->rollBack();
+        jsonResponse(['success' => false, 'errorMessage' => '撤销失败：' . $e->getMessage()], 500);
+    }
+    jsonResponse(['success' => true]);
+}
+
+// -------- 销售提成：批次列表 --------
+function handleGetCommissionSettlements($pdo) {
+    $userId = verifyToken();
+    $role = getUserRole($pdo, $userId);
+    $status = $_GET['status'] ?? ''; // pending_proof | settled | all
+    $where = "1=1"; $args = [];
+    if ($status && $status !== 'all') { $where .= " AND status=?"; $args[] = $status; }
+    // 非财务/admin：只看自己（按 owner_name 匹配登录用户）
+    if ($role !== 'admin' && $role !== 'finance_team') {
+        $uname = getCurrentUserName($pdo);
+        $where .= " AND owner_name=?";
+        $args[] = $uname;
+    } elseif (!empty($_GET['owner_name'])) {
+        $where .= " AND owner_name=?";
+        $args[] = (string)$_GET['owner_name'];
+    }
+    $stmt = $pdo->prepare("SELECT * FROM commission_settlements WHERE $where ORDER BY created_at DESC LIMIT 500");
+    $stmt->execute($args);
+    $rows = $stmt->fetchAll();
+    foreach ($rows as &$r) {
+        $r['proof_files'] = json_decode((string)$r['proof_files'] ?: '[]', true) ?: [];
+    }
+    jsonResponse(['success' => true, 'data' => $rows]);
+}
+
+// -------- 销售提成：单批次明细 --------
+function handleGetCommissionSettlementDetail($pdo) {
+    $userId = verifyToken();
+    $role = getUserRole($pdo, $userId);
+    $batchId = (int)($_GET['batch_id'] ?? 0);
+    if (!$batchId) jsonResponse(['success' => false, 'errorMessage' => 'batch_id required'], 400);
+    $s = $pdo->prepare("SELECT * FROM commission_settlements WHERE id=?");
+    $s->execute([$batchId]);
+    $batch = $s->fetch();
+    if (!$batch) jsonResponse(['success' => false, 'errorMessage' => '批次不存在'], 404);
+    $batch['proof_files'] = json_decode((string)$batch['proof_files'] ?: '[]', true) ?: [];
+
+    // 权限：非财务/admin 只能看自己的
+    if ($role !== 'admin' && $role !== 'finance_team') {
+        $uname = getCurrentUserName($pdo);
+        if ((string)$batch['owner_name'] !== $uname) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    }
+    $itm = $pdo->prepare("SELECT op.*, o.name as opp_name, o.customer_name
+                          FROM opportunity_profits op
+                          LEFT JOIN opportunities o ON op.opportunity_id=o.id
+                          WHERE op.settlement_batch_id=?
+                          ORDER BY op.locked_at DESC");
+    $itm->execute([$batchId]);
+    jsonResponse(['success' => true, 'batch' => $batch, 'items' => $itm->fetchAll()]);
+}
+
+// -------- 执行绩效：创建批次 --------
+function handleCreateExecutorCommissionSettlement($pdo, $input) {
+    ensureFinanceRole($pdo);
+    $userId = verifyToken();
+    $uname = getCurrentUserName($pdo);
+    $itemIds = $input['item_ids'] ?? [];
+    $notes = (string)($input['notes'] ?? '');
+    if (!is_array($itemIds) || empty($itemIds)) {
+        jsonResponse(['success' => false, 'errorMessage' => '请选择至少一条提成记录'], 400);
+    }
+    $ph = implode(',', array_fill(0, count($itemIds), '?'));
+    $args = array_map('intval', $itemIds);
+    $rows = $pdo->prepare("SELECT id, executor_id, executor_name, currency, commission FROM executor_commissions
+                           WHERE id IN ($ph)
+                             AND released_at IS NULL
+                             AND (settlement_batch_id=0 OR settlement_batch_id IS NULL)");
+    $rows->execute($args);
+    $valid = $rows->fetchAll();
+    if (empty($valid)) jsonResponse(['success' => false, 'errorMessage' => '所选记录无效或已在其他批次'], 400);
+
+    $execIds = array_unique(array_map(fn($r) => (int)$r['executor_id'], $valid));
+    if (count($execIds) > 1) jsonResponse(['success' => false, 'errorMessage' => '所选记录执行人不一致，请分批结算'], 400);
+    $currencies = array_unique(array_map(fn($r) => $r['currency'] ?: 'IDR', $valid));
+    if (count($currencies) > 1) jsonResponse(['success' => false, 'errorMessage' => '币种不一致，请分批结算'], 400);
+    $total = array_sum(array_map(fn($r) => (float)$r['commission'], $valid));
+    $currency = $currencies[0];
+    $execId = $execIds[0];
+    $execName = (string)$valid[0]['executor_name'];
+
+    $pdo->beginTransaction();
+    try {
+        $batchNo = genBatchNo('E');
+        $ins = $pdo->prepare("INSERT INTO executor_commission_settlements
+            (batch_no, executor_id, executor_name, currency, total_amount, item_count, status, notes, created_by, created_by_name)
+            VALUES (?, ?, ?, ?, ?, ?, 'pending_proof', ?, ?, ?)");
+        $ins->execute([$batchNo, $execId, $execName, $currency, round($total, 2), count($valid), $notes, $userId, $uname]);
+        $batchId = (int)$pdo->lastInsertId();
+
+        $validIds = array_map(fn($r) => (int)$r['id'], $valid);
+        $upPH = implode(',', array_fill(0, count($validIds), '?'));
+        $pdo->prepare("UPDATE executor_commissions SET settlement_batch_id=? WHERE id IN ($upPH)")
+            ->execute(array_merge([$batchId], $validIds));
+        $pdo->commit();
+    } catch (Exception $e) {
+        $pdo->rollBack();
+        jsonResponse(['success' => false, 'errorMessage' => '生成失败：' . $e->getMessage()], 500);
+    }
+    jsonResponse(['success' => true, 'batch_id' => $batchId, 'batch_no' => $batchNo, 'total' => $total, 'count' => count($valid)]);
+}
+
+// -------- 执行绩效：上传凭证 --------
+function handleUploadExecutorCommissionSettlementProof($pdo) {
+    ensureFinanceRole($pdo);
+    $userId = verifyToken();
+    $uname = getCurrentUserName($pdo);
+    $batchId = (int)($_POST['batch_id'] ?? $_GET['batch_id'] ?? 0);
+    if (!$batchId) jsonResponse(['success' => false, 'errorMessage' => 'batch_id required'], 400);
+    $s = $pdo->prepare("SELECT id, status, executor_id, proof_files FROM executor_commission_settlements WHERE id=?");
+    $s->execute([$batchId]);
+    $b = $s->fetch();
+    if (!$b) jsonResponse(['success' => false, 'errorMessage' => '批次不存在'], 404);
+    if ($b['status'] === 'settled') jsonResponse(['success' => false, 'errorMessage' => '该批次已结算'], 400);
+
+    $saved = saveSettlementProofs('executor', $batchId);
+    if (empty($saved)) jsonResponse(['success' => false, 'errorMessage' => '凭证上传失败'], 400);
+    $existing = json_decode((string)$b['proof_files'] ?: '[]', true) ?: [];
+    $all = array_merge($existing, $saved);
+
+    $pdo->prepare("UPDATE executor_commission_settlements SET proof_files=?, status='settled', settled_at=CURRENT_TIMESTAMP, settled_by=?, settled_by_name=? WHERE id=?")
+        ->execute([json_encode($all, JSON_UNESCAPED_UNICODE), $userId, $uname, $batchId]);
+    $pdo->prepare("UPDATE executor_commissions SET released_at=CURRENT_TIMESTAMP, released_by=?, released_by_name=? WHERE settlement_batch_id=?")
+        ->execute([$userId, $uname, $batchId]);
+    try {
+        createNotification($pdo, (int)$b['executor_id'], 'executor_commission_released',
+            '执行提成已发放',
+            "你的执行提成批次已完成结算，可在财务管理中查看凭证。",
+            '/finance/executor-commission', 'executor_commission_batch', $batchId);
+    } catch (Exception $e) {}
+    jsonResponse(['success' => true, 'proof_files' => $all]);
+}
+
+// -------- 执行绩效：撤销批次 --------
+function handleVoidExecutorCommissionSettlement($pdo, $input) {
+    ensureFinanceRole($pdo);
+    $batchId = (int)($input['batch_id'] ?? 0);
+    if (!$batchId) jsonResponse(['success' => false, 'errorMessage' => 'batch_id required'], 400);
+    $s = $pdo->prepare("SELECT status FROM executor_commission_settlements WHERE id=?");
+    $s->execute([$batchId]);
+    $st = $s->fetchColumn();
+    if ($st === false) jsonResponse(['success' => false, 'errorMessage' => '批次不存在'], 404);
+    if ($st === 'settled') jsonResponse(['success' => false, 'errorMessage' => '已结算不能撤销'], 400);
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare("UPDATE executor_commissions SET settlement_batch_id=0 WHERE settlement_batch_id=?")->execute([$batchId]);
+        $pdo->prepare("DELETE FROM executor_commission_settlements WHERE id=?")->execute([$batchId]);
+        $pdo->commit();
+    } catch (Exception $e) {
+        $pdo->rollBack();
+        jsonResponse(['success' => false, 'errorMessage' => '撤销失败：' . $e->getMessage()], 500);
+    }
+    jsonResponse(['success' => true]);
+}
+
+// -------- 执行绩效：批次列表 --------
+function handleGetExecutorCommissionSettlements($pdo) {
+    $userId = verifyToken();
+    $role = getUserRole($pdo, $userId);
+    $status = $_GET['status'] ?? '';
+    $where = "1=1"; $args = [];
+    if ($status && $status !== 'all') { $where .= " AND status=?"; $args[] = $status; }
+    if ($role !== 'admin' && $role !== 'finance_team') {
+        $where .= " AND executor_id=?";
+        $args[] = $userId;
+    } elseif (!empty($_GET['executor_id'])) {
+        $where .= " AND executor_id=?";
+        $args[] = (int)$_GET['executor_id'];
+    }
+    $stmt = $pdo->prepare("SELECT * FROM executor_commission_settlements WHERE $where ORDER BY created_at DESC LIMIT 500");
+    $stmt->execute($args);
+    $rows = $stmt->fetchAll();
+    foreach ($rows as &$r) { $r['proof_files'] = json_decode((string)$r['proof_files'] ?: '[]', true) ?: []; }
+    jsonResponse(['success' => true, 'data' => $rows]);
+}
+
+// -------- 执行绩效：单批次明细 --------
+function handleGetExecutorCommissionSettlementDetail($pdo) {
+    $userId = verifyToken();
+    $role = getUserRole($pdo, $userId);
+    $batchId = (int)($_GET['batch_id'] ?? 0);
+    if (!$batchId) jsonResponse(['success' => false, 'errorMessage' => 'batch_id required'], 400);
+    $s = $pdo->prepare("SELECT * FROM executor_commission_settlements WHERE id=?");
+    $s->execute([$batchId]);
+    $batch = $s->fetch();
+    if (!$batch) jsonResponse(['success' => false, 'errorMessage' => '批次不存在'], 404);
+    $batch['proof_files'] = json_decode((string)$batch['proof_files'] ?: '[]', true) ?: [];
+    if ($role !== 'admin' && $role !== 'finance_team') {
+        if ((int)$batch['executor_id'] !== $userId) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    }
+    $itm = $pdo->prepare("SELECT ec.*, dt.service_name, dt.opportunity_name, o.name as opp_name
+                          FROM executor_commissions ec
+                          LEFT JOIN delivery_tasks dt ON ec.task_id=dt.id
+                          LEFT JOIN opportunities o ON ec.opportunity_id=o.id
+                          WHERE ec.settlement_batch_id=?
+                          ORDER BY ec.locked_at DESC");
+    $itm->execute([$batchId]);
+    jsonResponse(['success' => true, 'batch' => $batch, 'items' => $itm->fetchAll()]);
 }
 
 // ==================== PAYMENT ACCOUNTS ====================
