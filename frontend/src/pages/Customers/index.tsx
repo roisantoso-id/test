@@ -341,6 +341,13 @@ const Customers: React.FC = () => {
             return null;
           }}
         </ProFormDependency>
+        <ProFormSelect
+          name="channel_id"
+          label="渠道归属（用于渠道佣金结算）"
+          allowClear
+          options={channels.map((c) => ({ label: c.name, value: c.id }))}
+          tooltip="客户由渠道介绍时选择；商机完成后会按渠道设置的佣金比例自动生成应付渠道佣金"
+        />
         <ProFormTextArea colProps={{ span: 24 }} name="notes" label={t('common.notes')} />
       </ModalForm>
       <ModalForm

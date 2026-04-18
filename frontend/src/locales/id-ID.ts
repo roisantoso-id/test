@@ -18,6 +18,7 @@ export default {
   'menu.finance.settlements': 'Pelunasan Pemasok',
   'menu.finance.commission': 'Komisi Sales',
   'menu.finance.executorCommission': 'Kinerja Eksekutor',
+  'menu.finance.channelSettlement': 'Penyelesaian Saluran',
   'menu.vendors': 'Manajemen Pemasok',
   'menu.myCommissions': 'Penyelesaian Saya',
   'menu.settings': 'Pengaturan',

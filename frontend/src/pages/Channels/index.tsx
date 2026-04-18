@@ -103,6 +103,15 @@ const Channels: React.FC = () => {
         <ProFormText name="contact_phone" label="联系电话" colProps={{ span: 12 }} />
         <ProFormText name="contact_email" label="联系邮箱" colProps={{ span: 12 }} />
         <ProFormSelect name="status" label="状态" colProps={{ span: 12 }} options={[{ label: '启用', value: 'active' }, { label: '停用', value: 'inactive' }]} />
+        <ProFormDigit
+          name="commission_ratio"
+          label="渠道佣金比例 (%)"
+          colProps={{ span: 12 }}
+          min={0}
+          max={100}
+          fieldProps={{ step: 0.5, precision: 2 }}
+          tooltip="商机完成后按净利润 × 该比例自动生成应付渠道佣金。0 表示不计佣金。"
+        />
         <ProFormTextArea name="notes" label="备注" colProps={{ span: 24 }} />
       </ModalForm>
     </>

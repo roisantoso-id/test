@@ -108,6 +108,7 @@ export default defineConfig({
         { name: 'settlements', path: '/finance/settlements', component: './Finance/Settlements' },
         { name: 'commission', path: '/finance/commission', component: './Finance/Commission' },
         { name: 'executorCommission', path: '/finance/executor-commission', component: './Finance/ExecutorCommission', access: 'canAccessExecutorCommission' },
+        { name: 'channelSettlement', path: '/finance/channel-settlement', component: './Finance/ChannelSettlement' },
       ],
     },
     {

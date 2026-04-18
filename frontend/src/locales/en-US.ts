@@ -18,6 +18,7 @@ export default {
   'menu.finance.settlements': 'Vendor Settlements',
   'menu.finance.commission': 'Sales Commissions',
   'menu.finance.executorCommission': 'Executor Performance',
+  'menu.finance.channelSettlement': 'Channel Settlement',
   'menu.vendors': 'Vendors',
   'menu.myCommissions': 'My Settlements',
   'menu.settings': 'Settings',

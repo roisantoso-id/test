@@ -376,6 +376,40 @@ export async function getExecutorCommissionSettlementDetail(batch_id: number) {
   });
 }
 
+// 渠道佣金 / 结算
+export async function getChannelCommissions(params?: {
+  status?: 'pending_release' | 'released' | 'all';
+  channel_id?: number;
+}) {
+  return request('', { params: { action: 'getChannelCommissions', ...(params || {}) } });
+}
+export async function createChannelSettlement(data: { item_ids: number[]; notes?: string }) {
+  return request<{
+    success: boolean;
+    batch_id?: number;
+    batch_no?: string;
+    total?: number;
+    count?: number;
+    errorMessage?: string;
+  }>('', { method: 'POST', params: { action: 'createChannelSettlement' }, data });
+}
+export async function voidChannelSettlement(batch_id: number) {
+  return request<{ success: boolean; errorMessage?: string }>('', {
+    method: 'POST',
+    params: { action: 'voidChannelSettlement' },
+    data: { batch_id },
+  });
+}
+export async function getChannelSettlements(params?: {
+  status?: 'pending_proof' | 'settled' | 'all';
+  channel_id?: number;
+}) {
+  return request('', { params: { action: 'getChannelSettlements', ...(params || {}) } });
+}
+export async function getChannelSettlementDetail(batch_id: number) {
+  return request('', { params: { action: 'getChannelSettlementDetail', batch_id } });
+}
+
 // 内部财务：发票申请
 export async function getInvoiceRequests(params?: { status?: 'pending' | 'issued' | 'all' }) {
   return request('', { params: { action: 'getInvoiceRequests', ...(params || {}) } });
