@@ -5718,10 +5718,41 @@ function isNotifEnabled($pdo, $type) {
 
 // createNotification: 写入一条站内信。$userId 必填；若找不到用户则静默忽略（不影响主流程）。
 // 如果启用了企业微信，会异步（同进程内静默调用，失败不影响主流程）同时推送到企微。
+// 查客户群名（商机/任务 → 客户 → group_name），带静态缓存避免同请求内重复查询
+function resolveCustomerGroupName($pdo, string $refType, int $refId): string {
+    if ($refId <= 0) return '';
+    static $cache = [];
+    $key = $refType . ':' . $refId;
+    if (array_key_exists($key, $cache)) return $cache[$key];
+    $name = '';
+    try {
+        if ($refType === 'opportunity') {
+            $s = $pdo->prepare("SELECT c.group_name FROM opportunities o LEFT JOIN customers c ON c.id=o.customer_id WHERE o.id=?");
+            $s->execute([$refId]);
+            $name = (string)($s->fetchColumn() ?: '');
+        } elseif ($refType === 'delivery_task') {
+            $s = $pdo->prepare("SELECT c.group_name FROM delivery_tasks dt LEFT JOIN opportunities o ON o.id=dt.opportunity_id LEFT JOIN customers c ON c.id=o.customer_id WHERE dt.id=?");
+            $s->execute([$refId]);
+            $name = (string)($s->fetchColumn() ?: '');
+        }
+    } catch (PDOException $e) { /* ignore */ }
+    $cache[$key] = $name;
+    return $name;
+}
+
 function createNotification($pdo, $userId, $type, $title, $content = '', $linkUrl = '', $refType = '', $refId = 0) {
     if (!$userId) return false;
     // 类型被禁用 → 直接跳过
     if (!isNotifEnabled($pdo, $type)) return false;
+
+    // 商机/任务类通知：自动在标题前加【群名】前缀（避免商机同名难区分）
+    if (in_array($refType, ['opportunity', 'delivery_task'], true) && $refId > 0) {
+        $group = resolveCustomerGroupName($pdo, $refType, (int)$refId);
+        if ($group !== '' && mb_strpos($title, $group) === false) {
+            $title = '【' . $group . '】' . $title;
+        }
+    }
+
     $newId = false;
     try {
         $stmt = $pdo->prepare("INSERT INTO notifications (user_id, type, title, content, link_url, ref_type, ref_id) VALUES (?, ?, ?, ?, ?, ?, ?)");
