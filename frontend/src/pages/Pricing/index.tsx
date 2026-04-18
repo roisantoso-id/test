@@ -1,4 +1,4 @@
-import { getProducts, saveProduct, importProducts, deleteProduct, updateProductDeliverySteps, getCategoryCollectionModes, saveCategoryCollectionModes } from '@/services/api';
+import { getProducts, saveProduct, importProducts, seedProducts, deleteProduct, updateProductDeliverySteps, getCategoryCollectionModes, saveCategoryCollectionModes } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormDigit, ProFormTextArea } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
@@ -124,22 +124,55 @@ const Pricing: React.FC = () => {
     { label: '按周期 (periodic) - 按月/期交付（如财税托管）', value: 'periodic' },
   ];
 
+  // 兼容解析 delivery_steps：JSON 数组、对象数组、或多行文本格式
+  const parseAnyStepsValue = (raw: any): Array<{ title: string; description: string }> => {
+    if (!raw) return [];
+    // 已经是数组
+    if (Array.isArray(raw)) {
+      return raw
+        .map((s: any) => ({ title: String(s?.title || '').trim(), description: String(s?.description || '').trim() }))
+        .filter((s) => s.title);
+    }
+    if (typeof raw !== 'string') return [];
+    const text = raw.trim();
+    if (!text) return [];
+    // 尝试 JSON
+    if (text.startsWith('[')) {
+      try {
+        const arr = JSON.parse(text);
+        if (Array.isArray(arr)) {
+          return arr
+            .map((s: any) => ({ title: String(s?.title || '').trim(), description: String(s?.description || '').trim() }))
+            .filter((s) => s.title);
+        }
+      } catch {}
+    }
+    // 回退：多行文本格式（老数据 / 直接导入文本未转 JSON）
+    const parsed = text
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const cleaned = line.replace(/^\d+[.、\s]*/, '').trim();
+        const pipeIdx = cleaned.indexOf('|');
+        if (pipeIdx === -1) return { title: cleaned, description: '' };
+        return { title: cleaned.slice(0, pipeIdx).trim(), description: cleaned.slice(pipeIdx + 1).trim() };
+      })
+      .filter((s) => s.title);
+    return parsed;
+  };
+
   const openStepsEditor = (row: any) => {
     setStepsRow(row);
-    let arr: any[] = [];
-    try {
-      const raw = row.delivery_steps;
-      if (typeof raw === 'string' && raw.trim()) arr = JSON.parse(raw);
-      else if (Array.isArray(raw)) arr = raw;
-    } catch {}
-    if (!Array.isArray(arr) || arr.length === 0) {
+    let arr = parseAnyStepsValue(row.delivery_steps);
+    if (arr.length === 0) {
       arr = [
         { title: '审核客户资料', description: '' },
         { title: '提交办理', description: '' },
         { title: '领取交付件', description: '' },
       ];
     }
-    setStepsDraft(arr.map((s: any) => ({ title: s.title || '', description: s.description || '' })));
+    setStepsDraft(arr);
     setStepsOpen(true);
   };
 
@@ -307,6 +340,29 @@ const Pricing: React.FC = () => {
             <Upload accept=".xlsx,.xls" showUploadList={false} beforeUpload={handleExcelUpload}>
               <Button icon={<UploadOutlined />} loading={importing}>Excel 导入</Button>
             </Upload>
+            <Popconfirm
+              title="从服务器 seed 文件重建？"
+              description="将清空 products 表并从 data/products_seed.json 导入 135 条服务（含规范化的交付步骤 JSON）"
+              okText="确认重建"
+              onConfirm={async () => {
+                setImporting(true);
+                try {
+                  const res: any = await seedProducts();
+                  if (res?.success) {
+                    message.success(`已重建 ${res.imported} 条`);
+                    actionRef.current?.reload();
+                  } else {
+                    message.error(res?.errorMessage || '重建失败');
+                  }
+                } catch (e: any) {
+                  message.error(e?.message || '重建失败');
+                } finally {
+                  setImporting(false);
+                }
+              }}
+            >
+              <Button loading={importing}>从 seed 重建</Button>
+            </Popconfirm>
             <Button type="primary" icon={<PlusOutlined />}
               onClick={() => { setCurrentRow(undefined); setModalOpen(true); }}>
               新增
