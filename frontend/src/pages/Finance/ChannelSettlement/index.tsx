@@ -8,6 +8,7 @@ import {
 import { API_BASE_URL } from '@/services/config';
 import type { ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
+import { useIntl } from '@umijs/max';
 import {
   Button,
   Drawer,
@@ -79,6 +80,9 @@ const fileUrl = (rel: string) =>
   `${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(rel)}`;
 
 const ChannelSettlement: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
+
   const [tab, setTab] = useState<'pending' | 'in_progress' | 'settled'>('pending');
 
   const [rows, setRows] = useState<CommissionRow[]>([]);
@@ -141,28 +145,28 @@ const ChannelSettlement: React.FC = () => {
   const handleCreate = async () => {
     if (selectedIds.length === 0) return;
     if (selectedSummary.mixed) {
-      message.warning('所选记录包含多个渠道或币种，请分批操作');
+      message.warning(t('pages.channelSettlement.mixedWarn'));
       return;
     }
     const res: any = await createChannelSettlement({ item_ids: selectedIds, notes: createNotes });
     if (res.success) {
-      message.success(`批次 ${res.batch_no} 已生成，请在「结算中」上传转账凭证`);
+      message.success(t('common.settlement.msg.batchCreated', { batchNo: res.batch_no }));
       setCreateOpen(false);
       setCreateNotes('');
       loadRows();
       setTab('in_progress');
     } else {
-      message.error(res.errorMessage || '生成失败');
+      message.error(res.errorMessage || t('common.settlement.msg.createFailed'));
     }
   };
 
   const handleVoid = async (batchId: number) => {
     const res: any = await voidChannelSettlement(batchId);
     if (res.success) {
-      message.success('批次已撤销');
+      message.success(t('pages.channelSettlement.voided'));
       loadBatches('pending_proof');
     } else {
-      message.error(res.errorMessage || '撤销失败');
+      message.error(res.errorMessage || t('common.settlement.msg.voidFailed'));
     }
   };
 
@@ -179,18 +183,18 @@ const ChannelSettlement: React.FC = () => {
 
   // 待结算列
   const pendingColumns: ProColumns<CommissionRow>[] = [
-    { title: '渠道', dataIndex: 'channel_name', width: 130 },
-    { title: '商机', dataIndex: 'opp_name', ellipsis: true, width: 200 },
-    { title: '客户', dataIndex: 'customer_name', ellipsis: true, width: 130 },
+    { title: t('pages.channelSettlement.pending.col.channel'), dataIndex: 'channel_name', width: 130 },
+    { title: t('pages.channelSettlement.pending.col.opp'), dataIndex: 'opp_name', ellipsis: true, width: 200 },
+    { title: t('pages.channelSettlement.pending.col.customer'), dataIndex: 'customer_name', ellipsis: true, width: 130 },
     {
-      title: '收入',
+      title: t('pages.channelSettlement.pending.col.revenue'),
       dataIndex: 'revenue',
       width: 120,
       align: 'right',
       render: (_, r) => fmt(r.currency, r.revenue),
     },
     {
-      title: '净利润',
+      title: t('pages.channelSettlement.pending.col.netProfit'),
       dataIndex: 'net_profit',
       width: 140,
       align: 'right',
@@ -199,14 +203,14 @@ const ChannelSettlement: React.FC = () => {
       ),
     },
     {
-      title: '比例',
+      title: t('pages.channelSettlement.pending.col.ratio'),
       dataIndex: 'ratio',
       width: 70,
       align: 'right',
       render: (_, r) => `${r.ratio}%`,
     },
     {
-      title: '应付渠道',
+      title: t('pages.channelSettlement.pending.col.commission'),
       dataIndex: 'commission',
       width: 140,
       align: 'right',
@@ -214,16 +218,16 @@ const ChannelSettlement: React.FC = () => {
         <Text strong style={{ color: '#52c41a' }}>{fmt(r.currency, r.commission)}</Text>
       ),
     },
-    { title: '锁定时间', dataIndex: 'locked_at', width: 140 },
+    { title: t('common.settlement.col.lockedAt'), dataIndex: 'locked_at', width: 140 },
   ];
 
   // 批次列
   const batchColumns: ProColumns<BatchRow>[] = [
-    { title: '批次号', dataIndex: 'batch_no', width: 150, render: (_, r) => <Text code>{r.batch_no}</Text> },
-    { title: '渠道', dataIndex: 'channel_name', width: 130 },
-    { title: '笔数', dataIndex: 'item_count', width: 70, align: 'right' },
+    { title: t('common.settlement.col.batchNo'), dataIndex: 'batch_no', width: 150, render: (_, r) => <Text code>{r.batch_no}</Text> },
+    { title: t('pages.channelSettlement.batchCol.channel'), dataIndex: 'channel_name', width: 130 },
+    { title: t('common.settlement.col.itemCount'), dataIndex: 'item_count', width: 70, align: 'right' },
     {
-      title: '合计',
+      title: t('common.settlement.col.total'),
       dataIndex: 'total_amount',
       width: 160,
       align: 'right',
@@ -231,44 +235,44 @@ const ChannelSettlement: React.FC = () => {
         <Text strong style={{ color: '#52c41a' }}>{fmt(r.currency, r.total_amount)}</Text>
       ),
     },
-    { title: '备注', dataIndex: 'notes', ellipsis: true },
-    { title: '创建人', dataIndex: 'created_by_name', width: 100 },
-    { title: '创建时间', dataIndex: 'created_at', width: 140 },
+    { title: t('common.settlement.col.notes'), dataIndex: 'notes', ellipsis: true },
+    { title: t('common.settlement.col.createdBy'), dataIndex: 'created_by_name', width: 100 },
+    { title: t('common.settlement.col.createdAt'), dataIndex: 'created_at', width: 140 },
     ...(tab === 'settled'
       ? ([
           {
-            title: '凭证',
+            title: t('common.settlement.col.proof'),
             dataIndex: 'proof_files',
             width: 80,
-            render: (_: any, r: BatchRow) => `${(r.proof_files || []).length} 张`,
+            render: (_: any, r: BatchRow) => t('common.settlement.proofCount', { count: (r.proof_files || []).length }),
           },
-          { title: '结算时间', dataIndex: 'settled_at', width: 140 },
-          { title: '结算人', dataIndex: 'settled_by_name', width: 100 },
+          { title: t('common.settlement.col.settledAt'), dataIndex: 'settled_at', width: 140 },
+          { title: t('common.settlement.col.settledBy'), dataIndex: 'settled_by_name', width: 100 },
         ] as ProColumns<BatchRow>[])
       : []),
     {
-      title: '操作',
+      title: t('common.settlement.col.operation'),
       valueType: 'option',
       width: 220,
       fixed: 'right',
       render: (_, r) => {
         const actions: React.ReactNode[] = [
-          <a key="detail" onClick={() => openDetail(r)}><EyeOutlined /> 明细</a>,
+          <a key="detail" onClick={() => openDetail(r)}><EyeOutlined /> {t('common.settlement.action.detail')}</a>,
         ];
         if (r.status === 'pending_proof') {
           actions.push(
-            <a key="upload" onClick={() => setUploadBatchId(r.id)}><UploadOutlined /> 上传凭证</a>,
+            <a key="upload" onClick={() => setUploadBatchId(r.id)}><UploadOutlined /> {t('common.settlement.action.uploadProof')}</a>,
           );
           actions.push(
             <Popconfirm
               key="void"
-              title="撤销此批次？"
-              description="撤销后所选渠道佣金将回到「待结算」池"
+              title={t('common.settlement.voidConfirm.title')}
+              description={t('pages.channelSettlement.voidDescription')}
               onConfirm={() => handleVoid(r.id)}
-              okText="确认撤销"
-              cancelText="取消"
+              okText={t('common.settlement.action.voidConfirm')}
+              cancelText={t('common.settlement.action.cancel')}
             >
-              <a style={{ color: '#ff4d4f' }}>撤销</a>
+              <a style={{ color: '#ff4d4f' }}>{t('common.settlement.action.void')}</a>
             </Popconfirm>,
           );
         }
@@ -283,9 +287,9 @@ const ChannelSettlement: React.FC = () => {
         activeKey={tab}
         onChange={(k) => setTab(k as any)}
         items={[
-          { key: 'pending', label: <span><ClockCircleOutlined /> 待结算</span> },
-          { key: 'in_progress', label: <span><DollarOutlined /> 结算中</span> },
-          { key: 'settled', label: <span><CheckCircleOutlined /> 已结算</span> },
+          { key: 'pending', label: <span><ClockCircleOutlined /> {t('common.settlement.tab.pending')}</span> },
+          { key: 'in_progress', label: <span><DollarOutlined /> {t('common.settlement.tab.inProgress')}</span> },
+          { key: 'settled', label: <span><CheckCircleOutlined /> {t('common.settlement.tab.settled')}</span> },
         ]}
       />
 
@@ -305,27 +309,27 @@ const ChannelSettlement: React.FC = () => {
               }}
             >
               <div>
-                已选 <Text strong>{selectedSummary.count}</Text> 条 ·
-                渠道：<Text strong>{selectedSummary.channelName || '混合 ⚠️'}</Text> ·
-                币种：<Text strong>{selectedSummary.currency || '混合 ⚠️'}</Text> ·
-                合计：<Text strong style={{ color: '#52c41a' }}>
-                  {selectedSummary.currency ? fmt(selectedSummary.currency, selectedSummary.total) : '-'}
-                </Text>
+                {t('pages.channelSettlement.selected.summary', {
+                  count: selectedSummary.count,
+                  channel: selectedSummary.channelName || t('pages.commission.selected.mixed'),
+                  currency: selectedSummary.currency || t('pages.commission.selected.mixed'),
+                  total: selectedSummary.currency ? fmt(selectedSummary.currency, selectedSummary.total) : '-',
+                })}
               </div>
               <Space>
-                <Button onClick={() => setSelectedIds([])}>清空</Button>
+                <Button onClick={() => setSelectedIds([])}>{t('common.settlement.action.clear')}</Button>
                 <Button
                   type="primary"
                   disabled={selectedSummary.mixed}
                   onClick={() => setCreateOpen(true)}
                 >
-                  生成结算单
+                  {t('common.settlement.action.createBatch')}
                 </Button>
               </Space>
             </div>
           )}
           <ProTable<CommissionRow>
-            headerTitle="待结算渠道佣金"
+            headerTitle={t('pages.channelSettlement.pendingHeader')}
             search={false}
             columns={pendingColumns}
             dataSource={rows}
@@ -337,7 +341,7 @@ const ChannelSettlement: React.FC = () => {
             }}
             pagination={{ pageSize: 20 }}
             scroll={{ x: 1300 }}
-            toolBarRender={() => [<Button key="refresh" onClick={loadRows}>刷新</Button>]}
+            toolBarRender={() => [<Button key="refresh" onClick={loadRows}>{t('common.settlement.action.refresh')}</Button>]}
             options={false}
           />
         </>
@@ -345,7 +349,7 @@ const ChannelSettlement: React.FC = () => {
 
       {tab !== 'pending' && (
         <ProTable<BatchRow>
-          headerTitle={tab === 'in_progress' ? '结算中批次' : '已结算批次'}
+          headerTitle={tab === 'in_progress' ? t('common.settlement.batch.inProgressTitle') : t('common.settlement.batch.settledTitle')}
           search={false}
           columns={batchColumns}
           dataSource={batches}
@@ -355,7 +359,7 @@ const ChannelSettlement: React.FC = () => {
           scroll={{ x: 1400 }}
           toolBarRender={() => [
             <Button key="refresh" onClick={() => loadBatches(tab === 'in_progress' ? 'pending_proof' : 'settled')}>
-              刷新
+              {t('common.settlement.action.refresh')}
             </Button>,
           ]}
           options={false}
@@ -363,18 +367,19 @@ const ChannelSettlement: React.FC = () => {
       )}
 
       <Modal
-        title="生成结算单"
+        title={t('pages.commission.create.title')}
         open={createOpen}
         onCancel={() => setCreateOpen(false)}
         onOk={handleCreate}
-        okText="确认生成"
+        okText={t('common.settlement.action.confirmCreate')}
+        cancelText={t('common.settlement.action.cancel')}
         destroyOnClose
       >
         <Descriptions column={1} bordered size="small" style={{ marginBottom: 12 }}>
-          <Descriptions.Item label="渠道">{selectedSummary.channelName}</Descriptions.Item>
-          <Descriptions.Item label="币种">{selectedSummary.currency}</Descriptions.Item>
-          <Descriptions.Item label="笔数">{selectedSummary.count}</Descriptions.Item>
-          <Descriptions.Item label="合计">
+          <Descriptions.Item label={t('pages.channelSettlement.create.labelChannel')}>{selectedSummary.channelName}</Descriptions.Item>
+          <Descriptions.Item label={t('pages.channelSettlement.create.labelCurrency')}>{selectedSummary.currency}</Descriptions.Item>
+          <Descriptions.Item label={t('pages.channelSettlement.create.labelCount')}>{selectedSummary.count}</Descriptions.Item>
+          <Descriptions.Item label={t('pages.channelSettlement.create.labelTotal')}>
             <Text strong style={{ color: '#52c41a' }}>
               {selectedSummary.currency ? fmt(selectedSummary.currency, selectedSummary.total) : '-'}
             </Text>
@@ -382,21 +387,21 @@ const ChannelSettlement: React.FC = () => {
         </Descriptions>
         <Input.TextArea
           rows={3}
-          placeholder="备注（可选）"
+          placeholder={t('common.settlement.notesOptional')}
           value={createNotes}
           onChange={(e) => setCreateNotes(e.target.value)}
         />
       </Modal>
 
       <Modal
-        title="上传转账凭证"
+        title={t('common.settlement.upload.title')}
         open={uploadBatchId !== null}
         onCancel={() => setUploadBatchId(null)}
         footer={null}
         destroyOnClose
       >
         <p style={{ color: '#888', marginBottom: 12 }}>
-          上传转账截图/银行回单后，批次自动标记为「已结算」
+          {t('common.settlement.upload.hint')}
         </p>
         <Upload.Dragger
           name="files"
@@ -407,26 +412,26 @@ const ChannelSettlement: React.FC = () => {
             const { status, response } = info.file;
             if (status === 'done') {
               if (response?.success) {
-                message.success('凭证已上传，批次已结算');
+                message.success(t('common.settlement.upload.successMsg'));
                 setUploadBatchId(null);
                 loadBatches('pending_proof');
                 setTab('settled');
               } else {
-                message.error(response?.errorMessage || '上传失败');
+                message.error(response?.errorMessage || t('common.settlement.upload.failedMsg'));
               }
             } else if (status === 'error') {
-              message.error('上传失败');
+              message.error(t('common.settlement.upload.failedMsg'));
             }
           }}
         >
           <p className="ant-upload-drag-icon"><UploadOutlined /></p>
-          <p className="ant-upload-text">点击或拖拽文件到此处</p>
-          <p className="ant-upload-hint">支持多张图片/PDF</p>
+          <p className="ant-upload-text">{t('common.settlement.upload.dragText')}</p>
+          <p className="ant-upload-hint">{t('common.settlement.upload.supportPdf')}</p>
         </Upload.Dragger>
       </Modal>
 
       <Drawer
-        title={detailBatch ? `批次明细 · ${detailBatch.batch_no}` : '批次明细'}
+        title={detailBatch ? t('common.settlement.detail.title', { batchNo: detailBatch.batch_no }) : t('common.settlement.detail.defaultTitle')}
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
         width={960}
@@ -434,30 +439,32 @@ const ChannelSettlement: React.FC = () => {
         {detailBatch && (
           <>
             <Descriptions column={2} bordered size="small" style={{ marginBottom: 16 }}>
-              <Descriptions.Item label="渠道">{detailBatch.channel_name}</Descriptions.Item>
-              <Descriptions.Item label="状态">
+              <Descriptions.Item label={t('pages.channelSettlement.detail.channelLabel')}>{detailBatch.channel_name}</Descriptions.Item>
+              <Descriptions.Item label={t('common.settlement.col.status')}>
                 {detailBatch.status === 'pending_proof' ? (
-                  <Tag color="orange">结算中</Tag>
+                  <Tag color="orange">{t('common.settlement.status.inProgress')}</Tag>
                 ) : (
-                  <Tag color="green">已结算</Tag>
+                  <Tag color="green">{t('common.settlement.status.settled')}</Tag>
                 )}
               </Descriptions.Item>
-              <Descriptions.Item label="币种">{detailBatch.currency}</Descriptions.Item>
-              <Descriptions.Item label="合计">
+              <Descriptions.Item label={t('common.settlement.col.currency')}>{detailBatch.currency}</Descriptions.Item>
+              <Descriptions.Item label={t('common.settlement.col.total')}>
                 <Text strong style={{ color: '#52c41a' }}>
                   {fmt(detailBatch.currency, detailBatch.total_amount)}
                 </Text>
               </Descriptions.Item>
-              <Descriptions.Item label="创建">{detailBatch.created_at}（{detailBatch.created_by_name}）</Descriptions.Item>
-              <Descriptions.Item label="结算">
-                {detailBatch.settled_at ? `${detailBatch.settled_at}（${detailBatch.settled_by_name || '-'}）` : '-'}
+              <Descriptions.Item label={t('common.settlement.detail.createLabel')}>
+                {t('common.settlement.detail.creationCell', { time: detailBatch.created_at, name: detailBatch.created_by_name })}
               </Descriptions.Item>
-              <Descriptions.Item label="备注" span={2}>{detailBatch.notes || '-'}</Descriptions.Item>
+              <Descriptions.Item label={t('common.settlement.detail.settleLabel')}>
+                {detailBatch.settled_at ? t('common.settlement.detail.creationCell', { time: detailBatch.settled_at, name: detailBatch.settled_by_name || '-' }) : '-'}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('common.settlement.col.notes')} span={2}>{detailBatch.notes || '-'}</Descriptions.Item>
             </Descriptions>
 
             {detailBatch.proof_files && detailBatch.proof_files.length > 0 && (
               <div style={{ marginBottom: 16 }}>
-                <Text strong>转账凭证</Text>
+                <Text strong>{t('common.settlement.detail.proofList')}</Text>
                 <div style={{ marginTop: 8 }}>
                   <Space wrap>
                     {detailBatch.proof_files.map((f) => (
@@ -470,24 +477,24 @@ const ChannelSettlement: React.FC = () => {
               </div>
             )}
 
-            <Text strong>明细（{detailItems.length} 条）</Text>
+            <Text strong>{t('common.settlement.detail.itemsCount', { count: detailItems.length })}</Text>
             <ProTable<CommissionRow>
               search={false}
               options={false}
               pagination={false}
               columns={[
-                { title: '商机', dataIndex: 'opp_name', ellipsis: true },
-                { title: '客户', dataIndex: 'customer_name', width: 130 },
+                { title: t('pages.channelSettlement.detail.col.opp'), dataIndex: 'opp_name', ellipsis: true },
+                { title: t('pages.channelSettlement.detail.col.customer'), dataIndex: 'customer_name', width: 130 },
                 {
-                  title: '净利润',
+                  title: t('pages.channelSettlement.detail.col.netProfit'),
                   dataIndex: 'net_profit',
                   width: 130,
                   align: 'right',
                   render: (_, r) => fmt(r.currency, r.net_profit),
                 },
-                { title: '比例', dataIndex: 'ratio', width: 70, render: (_, r) => `${r.ratio}%` },
+                { title: t('pages.channelSettlement.detail.col.ratio'), dataIndex: 'ratio', width: 70, render: (_, r) => `${r.ratio}%` },
                 {
-                  title: '应付渠道',
+                  title: t('pages.channelSettlement.detail.col.commission'),
                   dataIndex: 'commission',
                   width: 130,
                   align: 'right',

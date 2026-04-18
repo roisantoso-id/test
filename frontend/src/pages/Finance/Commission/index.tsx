@@ -28,7 +28,6 @@ import {
 import {
   ClockCircleOutlined,
   CheckCircleOutlined,
-  AppstoreOutlined,
   UploadOutlined,
   DollarOutlined,
   EyeOutlined,
@@ -163,28 +162,28 @@ const Commission: React.FC = () => {
   const handleCreate = async () => {
     if (selectedIds.length === 0) return;
     if (selectedSummary.mixed) {
-      message.warning('所选记录包含多个销售或币种，请分批操作');
+      message.warning(t('pages.commission.batch.mixedWarn'));
       return;
     }
     const res: any = await createCommissionSettlement({ item_ids: selectedIds, notes: createNotes });
     if (res.success) {
-      message.success(`批次 ${res.batch_no} 已生成，请在「结算中」上传转账凭证`);
+      message.success(t('common.settlement.msg.batchCreated', { batchNo: res.batch_no }));
       setCreateOpen(false);
       setCreateNotes('');
       loadRows();
       setTab('in_progress');
     } else {
-      message.error(res.errorMessage || '生成失败');
+      message.error(res.errorMessage || t('common.settlement.msg.createFailed'));
     }
   };
 
   const handleVoid = async (batchId: number) => {
     const res: any = await voidCommissionSettlement(batchId);
     if (res.success) {
-      message.success('批次已撤销，相关明细回到待结算');
+      message.success(t('common.settlement.msg.batchVoidedToPool'));
       loadBatches('pending_proof');
     } else {
-      message.error(res.errorMessage || '撤销失败');
+      message.error(res.errorMessage || t('common.settlement.msg.voidFailed'));
     }
   };
 
@@ -215,28 +214,28 @@ const Commission: React.FC = () => {
       notes: adjNotes,
     });
     if (res.success) {
-      message.success('已调整');
+      message.success(t('pages.commission.adjust.success'));
       setAdjustOpen(false);
       loadRows();
     } else {
-      message.error(res.errorMessage || '调整失败');
+      message.error(res.errorMessage || t('pages.commission.adjust.failed'));
     }
   };
 
   // ---- 待结算 列 ----
   const pendingColumns: ProColumns<CommissionRow>[] = [
-    { title: '商机', dataIndex: 'opp_name', ellipsis: true, width: 200 },
-    { title: '客户', dataIndex: 'customer_name', ellipsis: true, width: 130 },
-    { title: '销售', dataIndex: 'owner', width: 90 },
+    { title: t('pages.commission.pending.col.opp'), dataIndex: 'opp_name', ellipsis: true, width: 200 },
+    { title: t('pages.commission.pending.col.customer'), dataIndex: 'customer_name', ellipsis: true, width: 130 },
+    { title: t('pages.commission.pending.col.sales'), dataIndex: 'owner', width: 90 },
     {
-      title: '收入',
+      title: t('pages.commission.pending.col.revenue'),
       dataIndex: 'revenue',
       width: 120,
       align: 'right',
       render: (_, r) => fmt(r.currency, r.revenue),
     },
     {
-      title: '毛利',
+      title: t('pages.commission.pending.col.grossProfit'),
       dataIndex: 'gross_profit',
       width: 130,
       align: 'right',
@@ -246,80 +245,80 @@ const Commission: React.FC = () => {
         </Text>
       ),
     },
-    { title: '比例', dataIndex: 'commission_rate', width: 70, align: 'right', render: (_, r) => `${r.commission_rate}%` },
+    { title: t('pages.commission.pending.col.rate'), dataIndex: 'commission_rate', width: 70, align: 'right', render: (_, r) => `${r.commission_rate}%` },
     {
-      title: '应付提成',
+      title: t('pages.commission.pending.col.commission'),
       dataIndex: 'commission',
       width: 140,
       align: 'right',
       render: (_, r) => <Text strong style={{ color: '#52c41a' }}>{fmt(r.currency, r.commission)}</Text>,
     },
-    { title: '锁定时间', dataIndex: 'locked_at', width: 140 },
+    { title: t('pages.commission.pending.col.lockedAt'), dataIndex: 'locked_at', width: 140 },
     {
-      title: '操作',
+      title: t('pages.commission.pending.col.op'),
       valueType: 'option',
       width: 90,
       fixed: 'right',
       render: (_, r) => [
-        <a key="adjust" onClick={() => openAdjust(r)}>调整</a>,
+        <a key="adjust" onClick={() => openAdjust(r)}>{t('pages.commission.pending.op.adjust')}</a>,
       ],
     },
   ];
 
   // ---- 批次 列（结算中/已结算共用）----
   const batchColumns: ProColumns<BatchRow>[] = [
-    { title: '批次号', dataIndex: 'batch_no', width: 150, render: (_, r) => <Text code>{r.batch_no}</Text> },
-    { title: '销售', dataIndex: 'owner_name', width: 110 },
-    { title: '笔数', dataIndex: 'item_count', width: 70, align: 'right' },
+    { title: t('common.settlement.col.batchNo'), dataIndex: 'batch_no', width: 150, render: (_, r) => <Text code>{r.batch_no}</Text> },
+    { title: t('pages.commission.batchCol.sales'), dataIndex: 'owner_name', width: 110 },
+    { title: t('common.settlement.col.itemCount'), dataIndex: 'item_count', width: 70, align: 'right' },
     {
-      title: '合计',
+      title: t('common.settlement.col.total'),
       dataIndex: 'total_amount',
       width: 160,
       align: 'right',
       render: (_, r) => <Text strong style={{ color: '#52c41a' }}>{fmt(r.currency, r.total_amount)}</Text>,
     },
-    { title: '备注', dataIndex: 'notes', ellipsis: true },
-    { title: '创建人', dataIndex: 'created_by_name', width: 100 },
-    { title: '创建时间', dataIndex: 'created_at', width: 140 },
+    { title: t('common.settlement.col.notes'), dataIndex: 'notes', ellipsis: true },
+    { title: t('common.settlement.col.createdBy'), dataIndex: 'created_by_name', width: 100 },
+    { title: t('common.settlement.col.createdAt'), dataIndex: 'created_at', width: 140 },
     ...(tab === 'settled'
       ? ([
           {
-            title: '凭证',
+            title: t('common.settlement.col.proof'),
             dataIndex: 'proof_files',
             width: 100,
-            render: (_: any, r: BatchRow) => `${(r.proof_files || []).length} 张`,
+            render: (_: any, r: BatchRow) => t('common.settlement.proofCount', { count: (r.proof_files || []).length }),
           },
-          { title: '结算时间', dataIndex: 'settled_at', width: 140 },
-          { title: '结算人', dataIndex: 'settled_by_name', width: 100 },
+          { title: t('common.settlement.col.settledAt'), dataIndex: 'settled_at', width: 140 },
+          { title: t('common.settlement.col.settledBy'), dataIndex: 'settled_by_name', width: 100 },
         ] as ProColumns<BatchRow>[])
       : []),
     {
-      title: '操作',
+      title: t('common.settlement.col.operation'),
       valueType: 'option',
       width: 220,
       fixed: 'right',
       render: (_, r) => {
         const actions: React.ReactNode[] = [
           <a key="detail" onClick={() => openDetail(r)}>
-            <EyeOutlined /> 明细
+            <EyeOutlined /> {t('common.settlement.action.detail')}
           </a>,
         ];
         if (r.status === 'pending_proof') {
           actions.push(
             <a key="upload" onClick={() => setUploadBatchId(r.id)}>
-              <UploadOutlined /> 上传凭证
+              <UploadOutlined /> {t('common.settlement.action.uploadProof')}
             </a>,
           );
           actions.push(
             <Popconfirm
               key="void"
-              title="撤销此批次？"
-              description="撤销后所选提成明细将回到「待结算」池"
+              title={t('common.settlement.voidConfirm.title')}
+              description={t('common.settlement.voidConfirm.description')}
               onConfirm={() => handleVoid(r.id)}
-              okText="确认撤销"
-              cancelText="取消"
+              okText={t('common.settlement.action.voidConfirm')}
+              cancelText={t('common.settlement.action.cancel')}
             >
-              <a style={{ color: '#ff4d4f' }}>撤销</a>
+              <a style={{ color: '#ff4d4f' }}>{t('common.settlement.action.void')}</a>
             </Popconfirm>,
           );
         }
@@ -334,9 +333,9 @@ const Commission: React.FC = () => {
         activeKey={tab}
         onChange={(k) => setTab(k as any)}
         items={[
-          { key: 'pending', label: <span><ClockCircleOutlined /> 待结算</span> },
-          { key: 'in_progress', label: <span><DollarOutlined /> 结算中</span> },
-          { key: 'settled', label: <span><CheckCircleOutlined /> 已结算</span> },
+          { key: 'pending', label: <span><ClockCircleOutlined /> {t('common.settlement.tab.pending')}</span> },
+          { key: 'in_progress', label: <span><DollarOutlined /> {t('common.settlement.tab.inProgress')}</span> },
+          { key: 'settled', label: <span><CheckCircleOutlined /> {t('common.settlement.tab.settled')}</span> },
         ]}
       />
 
@@ -356,27 +355,27 @@ const Commission: React.FC = () => {
               }}
             >
               <div>
-                已选 <Text strong>{selectedSummary.count}</Text> 条 ·
-                销售：<Text strong>{selectedSummary.owner || '混合 ⚠️'}</Text> ·
-                币种：<Text strong>{selectedSummary.currency || '混合 ⚠️'}</Text> ·
-                合计：<Text strong style={{ color: '#52c41a' }}>
-                  {selectedSummary.currency ? fmt(selectedSummary.currency, selectedSummary.total) : '-'}
-                </Text>
+                {t('pages.commission.selected.summary', {
+                  count: selectedSummary.count,
+                  owner: selectedSummary.owner || t('pages.commission.selected.mixed'),
+                  currency: selectedSummary.currency || t('pages.commission.selected.mixed'),
+                  total: selectedSummary.currency ? fmt(selectedSummary.currency, selectedSummary.total) : '-',
+                })}
               </div>
               <Space>
-                <Button onClick={() => setSelectedIds([])}>清空</Button>
+                <Button onClick={() => setSelectedIds([])}>{t('common.settlement.action.clear')}</Button>
                 <Button
                   type="primary"
                   disabled={selectedSummary.mixed}
                   onClick={() => setCreateOpen(true)}
                 >
-                  生成结算单
+                  {t('common.settlement.action.createBatch')}
                 </Button>
               </Space>
             </div>
           )}
           <ProTable<CommissionRow>
-            headerTitle="待结算提成"
+            headerTitle={t('pages.commission.pendingHeader')}
             search={false}
             columns={pendingColumns}
             dataSource={rows}
@@ -388,7 +387,7 @@ const Commission: React.FC = () => {
             }}
             pagination={{ pageSize: 20 }}
             scroll={{ x: 1200 }}
-            toolBarRender={() => [<Button key="refresh" onClick={loadRows}>刷新</Button>]}
+            toolBarRender={() => [<Button key="refresh" onClick={loadRows}>{t('common.settlement.action.refresh')}</Button>]}
             options={false}
           />
         </>
@@ -396,7 +395,7 @@ const Commission: React.FC = () => {
 
       {tab !== 'pending' && (
         <ProTable<BatchRow>
-          headerTitle={tab === 'in_progress' ? '结算中批次' : '已结算批次'}
+          headerTitle={tab === 'in_progress' ? t('common.settlement.batch.inProgressTitle') : t('common.settlement.batch.settledTitle')}
           search={false}
           columns={batchColumns}
           dataSource={batches}
@@ -406,7 +405,7 @@ const Commission: React.FC = () => {
           scroll={{ x: 1400 }}
           toolBarRender={() => [
             <Button key="refresh" onClick={() => loadBatches(tab === 'in_progress' ? 'pending_proof' : 'settled')}>
-              刷新
+              {t('common.settlement.action.refresh')}
             </Button>,
           ]}
           options={false}
@@ -415,18 +414,19 @@ const Commission: React.FC = () => {
 
       {/* 生成结算单 Modal */}
       <Modal
-        title="生成结算单"
+        title={t('pages.commission.create.title')}
         open={createOpen}
         onCancel={() => setCreateOpen(false)}
         onOk={handleCreate}
-        okText="确认生成"
+        okText={t('common.settlement.action.confirmCreate')}
+        cancelText={t('common.settlement.action.cancel')}
         destroyOnClose
       >
         <Descriptions column={1} bordered size="small" style={{ marginBottom: 12 }}>
-          <Descriptions.Item label="销售">{selectedSummary.owner}</Descriptions.Item>
-          <Descriptions.Item label="币种">{selectedSummary.currency}</Descriptions.Item>
-          <Descriptions.Item label="笔数">{selectedSummary.count}</Descriptions.Item>
-          <Descriptions.Item label="合计">
+          <Descriptions.Item label={t('pages.commission.create.labelOwner')}>{selectedSummary.owner}</Descriptions.Item>
+          <Descriptions.Item label={t('pages.commission.create.labelCurrency')}>{selectedSummary.currency}</Descriptions.Item>
+          <Descriptions.Item label={t('pages.commission.create.labelCount')}>{selectedSummary.count}</Descriptions.Item>
+          <Descriptions.Item label={t('pages.commission.create.labelTotal')}>
             <Text strong style={{ color: '#52c41a' }}>
               {selectedSummary.currency ? fmt(selectedSummary.currency, selectedSummary.total) : '-'}
             </Text>
@@ -434,7 +434,7 @@ const Commission: React.FC = () => {
         </Descriptions>
         <Input.TextArea
           rows={3}
-          placeholder="备注（可选，如转账批次备注、银行信息等）"
+          placeholder={t('common.settlement.notesOptionalLong')}
           value={createNotes}
           onChange={(e) => setCreateNotes(e.target.value)}
         />
@@ -442,14 +442,14 @@ const Commission: React.FC = () => {
 
       {/* 上传凭证 Modal */}
       <Modal
-        title="上传转账凭证"
+        title={t('common.settlement.upload.title')}
         open={uploadBatchId !== null}
         onCancel={() => setUploadBatchId(null)}
         footer={null}
         destroyOnClose
       >
         <p style={{ color: '#888', marginBottom: 12 }}>
-          上传转账截图/银行回单后，批次自动标记为「已结算」
+          {t('common.settlement.upload.hint')}
         </p>
         <Upload.Dragger
           name="files"
@@ -460,27 +460,27 @@ const Commission: React.FC = () => {
             const { status, response } = info.file;
             if (status === 'done') {
               if (response?.success) {
-                message.success('凭证已上传，批次已结算');
+                message.success(t('common.settlement.upload.successMsg'));
                 setUploadBatchId(null);
                 loadBatches('pending_proof');
                 setTab('settled');
               } else {
-                message.error(response?.errorMessage || '上传失败');
+                message.error(response?.errorMessage || t('common.settlement.upload.failedMsg'));
               }
             } else if (status === 'error') {
-              message.error('上传失败');
+              message.error(t('common.settlement.upload.failedMsg'));
             }
           }}
         >
           <p className="ant-upload-drag-icon"><UploadOutlined /></p>
-          <p className="ant-upload-text">点击或拖拽文件到此处</p>
-          <p className="ant-upload-hint">支持多张图片/PDF（一次传多张也可以）</p>
+          <p className="ant-upload-text">{t('common.settlement.upload.dragText')}</p>
+          <p className="ant-upload-hint">{t('common.settlement.upload.supportPdfMulti')}</p>
         </Upload.Dragger>
       </Modal>
 
       {/* 批次明细 Drawer */}
       <Drawer
-        title={detailBatch ? `批次明细 · ${detailBatch.batch_no}` : '批次明细'}
+        title={detailBatch ? t('common.settlement.detail.title', { batchNo: detailBatch.batch_no }) : t('common.settlement.detail.defaultTitle')}
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
         width={880}
@@ -488,30 +488,32 @@ const Commission: React.FC = () => {
         {detailBatch && (
           <>
             <Descriptions column={2} bordered size="small" style={{ marginBottom: 16 }}>
-              <Descriptions.Item label="销售">{detailBatch.owner_name}</Descriptions.Item>
-              <Descriptions.Item label="状态">
+              <Descriptions.Item label={t('pages.commission.detail.salesLabel')}>{detailBatch.owner_name}</Descriptions.Item>
+              <Descriptions.Item label={t('common.settlement.col.status')}>
                 {detailBatch.status === 'pending_proof' ? (
-                  <Tag color="orange">结算中</Tag>
+                  <Tag color="orange">{t('common.settlement.status.inProgress')}</Tag>
                 ) : (
-                  <Tag color="green">已结算</Tag>
+                  <Tag color="green">{t('common.settlement.status.settled')}</Tag>
                 )}
               </Descriptions.Item>
-              <Descriptions.Item label="币种">{detailBatch.currency}</Descriptions.Item>
-              <Descriptions.Item label="合计">
+              <Descriptions.Item label={t('common.settlement.col.currency')}>{detailBatch.currency}</Descriptions.Item>
+              <Descriptions.Item label={t('common.settlement.col.total')}>
                 <Text strong style={{ color: '#52c41a' }}>
                   {fmt(detailBatch.currency, detailBatch.total_amount)}
                 </Text>
               </Descriptions.Item>
-              <Descriptions.Item label="创建">{detailBatch.created_at}（{detailBatch.created_by_name}）</Descriptions.Item>
-              <Descriptions.Item label="结算">
-                {detailBatch.settled_at ? `${detailBatch.settled_at}（${detailBatch.settled_by_name || '-'}）` : '-'}
+              <Descriptions.Item label={t('common.settlement.detail.createLabel')}>
+                {t('common.settlement.detail.creationCell', { time: detailBatch.created_at, name: detailBatch.created_by_name })}
               </Descriptions.Item>
-              <Descriptions.Item label="备注" span={2}>{detailBatch.notes || '-'}</Descriptions.Item>
+              <Descriptions.Item label={t('common.settlement.detail.settleLabel')}>
+                {detailBatch.settled_at ? t('common.settlement.detail.creationCell', { time: detailBatch.settled_at, name: detailBatch.settled_by_name || '-' }) : '-'}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('common.settlement.col.notes')} span={2}>{detailBatch.notes || '-'}</Descriptions.Item>
             </Descriptions>
 
             {detailBatch.proof_files && detailBatch.proof_files.length > 0 && (
               <div style={{ marginBottom: 16 }}>
-                <Text strong>转账凭证</Text>
+                <Text strong>{t('common.settlement.detail.proofList')}</Text>
                 <div style={{ marginTop: 8 }}>
                   <Space wrap>
                     {detailBatch.proof_files.map((f) => (
@@ -524,24 +526,24 @@ const Commission: React.FC = () => {
               </div>
             )}
 
-            <Text strong>明细（{detailItems.length} 条）</Text>
+            <Text strong>{t('common.settlement.detail.itemsCount', { count: detailItems.length })}</Text>
             <ProTable<CommissionRow>
               search={false}
               options={false}
               pagination={false}
               columns={[
-                { title: '商机', dataIndex: 'opp_name', ellipsis: true },
-                { title: '客户', dataIndex: 'customer_name', width: 130 },
+                { title: t('pages.commission.detail.col.opp'), dataIndex: 'opp_name', ellipsis: true },
+                { title: t('pages.commission.detail.col.customer'), dataIndex: 'customer_name', width: 130 },
                 {
-                  title: '毛利',
+                  title: t('pages.commission.detail.col.grossProfit'),
                   dataIndex: 'gross_profit',
                   width: 130,
                   align: 'right',
                   render: (_, r) => fmt(r.currency, r.gross_profit),
                 },
-                { title: '比例', dataIndex: 'commission_rate', width: 70, render: (_, r) => `${r.commission_rate}%` },
+                { title: t('pages.commission.detail.col.rate'), dataIndex: 'commission_rate', width: 70, render: (_, r) => `${r.commission_rate}%` },
                 {
-                  title: '提成',
+                  title: t('pages.commission.detail.col.commission'),
                   dataIndex: 'commission',
                   width: 130,
                   align: 'right',
@@ -559,20 +561,22 @@ const Commission: React.FC = () => {
 
       {/* 调整 Modal */}
       <Modal
-        title={adjustRow ? `调整提成 · ${adjustRow.opp_name}` : '调整提成'}
+        title={adjustRow ? t('pages.commission.adjust.title', { opp: adjustRow.opp_name }) : t('pages.commission.adjust.defaultTitle')}
         open={adjustOpen}
         onCancel={() => setAdjustOpen(false)}
         onOk={handleAdjust}
+        okText={t('common.settlement.action.confirm')}
+        cancelText={t('common.settlement.action.cancel')}
         width={560}
         destroyOnClose
       >
         {adjustRow && (
           <Space direction="vertical" size={12} style={{ width: '100%' }}>
             <div style={{ color: '#888', fontSize: 12 }}>
-              收入 {fmt(adjustRow.currency, adjustRow.revenue)} · 供应商成本 {fmt(adjustRow.currency, adjustRow.vendor_cost)}
+              {t('pages.commission.adjust.revenueCost', { revenue: fmt(adjustRow.currency, adjustRow.revenue), cost: fmt(adjustRow.currency, adjustRow.vendor_cost) })}
             </div>
             <div>
-              <div style={{ marginBottom: 4 }}>渠道成本</div>
+              <div style={{ marginBottom: 4 }}>{t('pages.commission.adjust.channelCost')}</div>
               <InputNumber
                 style={{ width: '100%' }}
                 min={0}
@@ -582,7 +586,7 @@ const Commission: React.FC = () => {
               />
             </div>
             <div>
-              <div style={{ marginBottom: 4 }}>提成比例 (%)</div>
+              <div style={{ marginBottom: 4 }}>{t('pages.commission.adjust.rate')}</div>
               <InputNumber
                 style={{ width: '100%' }}
                 min={0}
@@ -594,7 +598,7 @@ const Commission: React.FC = () => {
             </div>
             <Input.TextArea
               rows={2}
-              placeholder="备注"
+              placeholder={t('pages.commission.adjust.notes')}
               value={adjNotes}
               onChange={(e) => setAdjNotes(e.target.value)}
             />

@@ -1,6 +1,7 @@
 import { getAnalytics } from '@/services/api';
 import type { ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
+import { useIntl } from '@umijs/max';
 import {
   Card,
   Col,
@@ -48,15 +49,17 @@ function delta(cur: number, prev: number): { pct: number | null; sign: 'up' | 'd
 }
 
 const DeltaTag: React.FC<{ label: string; cur: number; prev: number }> = ({ label, cur, prev }) => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
   const d = delta(cur, prev);
   if (d.sign === 'flat') {
-    return <Text style={{ color: '#999', fontSize: 12 }}>{label}：持平</Text>;
+    return <Text style={{ color: '#999', fontSize: 12 }}>{t('pages.analytics.delta.flat', { label })}</Text>;
   }
   const color = d.sign === 'up' ? '#52c41a' : '#ff4d4f';
   const Icon = d.sign === 'up' ? ArrowUpOutlined : ArrowDownOutlined;
   return (
     <Text style={{ color, fontSize: 12 }}>
-      {label}：<Icon /> {d.pct === null ? '新增' : `${Math.abs(d.pct).toFixed(1)}%`}
+      {label}：<Icon /> {d.pct === null ? t('pages.analytics.delta.new') : `${Math.abs(d.pct).toFixed(1)}%`}
     </Text>
   );
 };
@@ -78,6 +81,9 @@ const fmtIdr = (v: number) =>
   `IDR ${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
 
 const Analytics: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
+
   const [preset, setPreset] = useState<Preset>('this_week');
   const [range, setRange] = useState<[Dayjs, Dayjs]>(() => presetRange('this_week'));
   const [data, setData] = useState<any>(null);
@@ -117,12 +123,12 @@ const Analytics: React.FC = () => {
 
   const [trendMetric, setTrendMetric] = useState<'revenue' | 'new_opps_amount' | 'won_opps_amount' | 'new_opps_count' | 'won_opps_count' | 'completed_tasks'>('revenue');
   const trendMetrics = [
-    { label: '回款', value: 'revenue' },
-    { label: '新增商机金额', value: 'new_opps_amount' },
-    { label: '成交商机金额', value: 'won_opps_amount' },
-    { label: '新增商机数', value: 'new_opps_count' },
-    { label: '成交商机数', value: 'won_opps_count' },
-    { label: '完成任务', value: 'completed_tasks' },
+    { label: t('pages.analytics.trend.metric.revenue'), value: 'revenue' },
+    { label: t('pages.analytics.trend.metric.newOppsAmount'), value: 'new_opps_amount' },
+    { label: t('pages.analytics.trend.metric.wonOppsAmount'), value: 'won_opps_amount' },
+    { label: t('pages.analytics.trend.metric.newOppsCount'), value: 'new_opps_count' },
+    { label: t('pages.analytics.trend.metric.wonOppsCount'), value: 'won_opps_count' },
+    { label: t('pages.analytics.trend.metric.completedTasks'), value: 'completed_tasks' },
   ];
   const isAmountMetric = ['revenue', 'new_opps_amount', 'won_opps_amount'].includes(trendMetric);
 
@@ -134,27 +140,27 @@ const Analytics: React.FC = () => {
 
   // ==== 销售列 ====
   const salesColumns: ProColumns<any>[] = [
-    { title: '销售', dataIndex: 'name', width: 120, fixed: 'left' },
+    { title: t('pages.analytics.sales.col.name'), dataIndex: 'name', width: 120, fixed: 'left' },
     {
-      title: '团队',
+      title: t('pages.analytics.sales.col.team'),
       dataIndex: 'team_name',
       width: 130,
-      filters: teamOptions.map((t) => ({ text: t, value: t })),
+      filters: teamOptions.map((tn) => ({ text: tn, value: tn })),
       onFilter: (v, r) => r.team_name === v,
       render: (_, r) => r.team_name ? <Tag color="blue">{r.team_name}</Tag> : <Text type="secondary">-</Text>,
     },
     {
-      title: '角色',
+      title: t('pages.analytics.sales.col.role'),
       dataIndex: 'role',
       width: 100,
-      render: (_, r) => (r.role === 'sales_manager' ? <Tag color="purple">经理</Tag> : <Tag>销售</Tag>),
+      render: (_, r) => (r.role === 'sales_manager' ? <Tag color="purple">{t('pages.analytics.sales.role.manager')}</Tag> : <Tag>{t('pages.analytics.sales.role.sales')}</Tag>),
     },
     {
-      title: '新增商机',
+      title: t('pages.analytics.sales.col.newOpps'),
       children: [
-        { title: '数', dataIndex: 'new_opps_count', width: 70, align: 'right', sorter: (a, b) => a.new_opps_count - b.new_opps_count },
+        { title: t('pages.analytics.sales.col.count'), dataIndex: 'new_opps_count', width: 70, align: 'right', sorter: (a, b) => a.new_opps_count - b.new_opps_count },
         {
-          title: '金额',
+          title: t('pages.analytics.sales.col.amount'),
           dataIndex: 'new_opps_amount',
           width: 140,
           align: 'right',
@@ -164,11 +170,11 @@ const Analytics: React.FC = () => {
       ],
     },
     {
-      title: '成交商机',
+      title: t('pages.analytics.sales.col.wonOpps'),
       children: [
-        { title: '数', dataIndex: 'won_opps_count', width: 70, align: 'right', sorter: (a, b) => a.won_opps_count - b.won_opps_count },
+        { title: t('pages.analytics.sales.col.count'), dataIndex: 'won_opps_count', width: 70, align: 'right', sorter: (a, b) => a.won_opps_count - b.won_opps_count },
         {
-          title: '金额',
+          title: t('pages.analytics.sales.col.amount'),
           dataIndex: 'won_opps_amount',
           width: 140,
           align: 'right',
@@ -180,7 +186,7 @@ const Analytics: React.FC = () => {
       ],
     },
     {
-      title: '回款',
+      title: t('pages.analytics.sales.col.revenue'),
       dataIndex: 'revenue',
       width: 140,
       align: 'right',
@@ -191,8 +197,8 @@ const Analytics: React.FC = () => {
     },
     {
       title: (
-        <Tooltip title="应发 = 本期锁定的提成；已发 = 本期批次已结算打款">
-          提成（应发 / 已发）
+        <Tooltip title={t('pages.analytics.sales.col.commissionTooltip')}>
+          {t('pages.analytics.sales.col.commissionTitle')}
         </Tooltip>
       ),
       width: 220,
@@ -201,7 +207,7 @@ const Analytics: React.FC = () => {
         <div>
           <div>{fmtIdr(r.commission_locked)}</div>
           <div style={{ color: '#888', fontSize: 12 }}>
-            已发 {fmtIdr(r.commission_released)}
+            {t('pages.analytics.sales.col.commissionReleased', { amount: fmtIdr(r.commission_released) })}
           </div>
         </div>
       ),
@@ -209,20 +215,20 @@ const Analytics: React.FC = () => {
   ];
 
   const salesTeamColumns: ProColumns<any>[] = [
-    { title: '团队', dataIndex: 'team_name', width: 150 },
-    { title: '经理', dataIndex: 'manager_name', width: 120, render: (_, r) => r.manager_name || '-' },
-    { title: '成员数', dataIndex: 'members', width: 80, align: 'right' },
-    { title: '新增商机数', dataIndex: 'new_opps_count', width: 100, align: 'right' },
+    { title: t('pages.analytics.salesTeam.col.team'), dataIndex: 'team_name', width: 150 },
+    { title: t('pages.analytics.salesTeam.col.manager'), dataIndex: 'manager_name', width: 120, render: (_, r) => r.manager_name || '-' },
+    { title: t('pages.analytics.salesTeam.col.members'), dataIndex: 'members', width: 80, align: 'right' },
+    { title: t('pages.analytics.salesTeam.col.newOppsCount'), dataIndex: 'new_opps_count', width: 100, align: 'right' },
     {
-      title: '新增金额',
+      title: t('pages.analytics.salesTeam.col.newAmount'),
       dataIndex: 'new_opps_amount',
       width: 150,
       align: 'right',
       render: (_, r) => fmtIdr(r.new_opps_amount),
     },
-    { title: '成交数', dataIndex: 'won_opps_count', width: 80, align: 'right' },
+    { title: t('pages.analytics.salesTeam.col.wonCount'), dataIndex: 'won_opps_count', width: 80, align: 'right' },
     {
-      title: '成交金额',
+      title: t('pages.analytics.salesTeam.col.wonAmount'),
       dataIndex: 'won_opps_amount',
       width: 150,
       align: 'right',
@@ -231,14 +237,14 @@ const Analytics: React.FC = () => {
       ),
     },
     {
-      title: '回款',
+      title: t('pages.analytics.salesTeam.col.revenue'),
       dataIndex: 'revenue',
       width: 150,
       align: 'right',
       render: (_, r) => <Text strong style={{ color: '#1677ff' }}>{fmtIdr(r.revenue)}</Text>,
     },
     {
-      title: '提成合计（应发）',
+      title: t('pages.analytics.salesTeam.col.commissionLocked'),
       dataIndex: 'commission_locked',
       width: 150,
       align: 'right',
@@ -247,18 +253,26 @@ const Analytics: React.FC = () => {
   ];
 
   // ==== 执行列 ====
+  const execTeamLabels: Record<string, string> = {
+    '签证组': t('pages.analytics.exec.team.visa'),
+    '法务组': t('pages.analytics.exec.team.legal'),
+    '财税组': t('pages.analytics.exec.team.tax'),
+    '中台': t('pages.analytics.exec.team.middle'),
+  };
+  const renderExecTeam = (label: string) => execTeamLabels[label] || label;
+
   const execColumns: ProColumns<any>[] = [
-    { title: '执行人', dataIndex: 'name', width: 120, fixed: 'left' },
+    { title: t('pages.analytics.exec.col.name'), dataIndex: 'name', width: 120, fixed: 'left' },
     {
-      title: '组',
+      title: t('pages.analytics.exec.col.team'),
       dataIndex: 'team_label',
-      width: 100,
-      filters: ['签证组', '法务组', '财税组', '中台'].map((t) => ({ text: t, value: t })),
+      width: 110,
+      filters: ['签证组', '法务组', '财税组', '中台'].map((tn) => ({ text: renderExecTeam(tn), value: tn })),
       onFilter: (v, r) => r.team_label === v,
-      render: (_, r) => <Tag color="geekblue">{r.team_label}</Tag>,
+      render: (_, r) => <Tag color="geekblue">{renderExecTeam(r.team_label)}</Tag>,
     },
     {
-      title: '本期完成任务',
+      title: t('pages.analytics.exec.col.completed'),
       dataIndex: 'completed_count',
       width: 120,
       align: 'right',
@@ -268,7 +282,7 @@ const Analytics: React.FC = () => {
       ),
     },
     {
-      title: '在处理任务',
+      title: t('pages.analytics.exec.col.inProgress'),
       dataIndex: 'in_progress_count',
       width: 110,
       align: 'right',
@@ -281,8 +295,8 @@ const Analytics: React.FC = () => {
     },
     {
       title: (
-        <Tooltip title="本期完成的任务从分配到完成的平均天数">
-          平均交付天数
+        <Tooltip title={t('pages.analytics.exec.col.avgDaysTooltip')}>
+          {t('pages.analytics.exec.col.avgDaysTitle')}
         </Tooltip>
       ),
       dataIndex: 'avg_days',
@@ -290,7 +304,7 @@ const Analytics: React.FC = () => {
       align: 'right',
       render: (_, r) =>
         r.avg_days !== null && r.avg_days !== undefined ? (
-          `${r.avg_days.toFixed(1)} 天`
+          t('pages.analytics.exec.col.avgDaysValue', { days: r.avg_days.toFixed(1) })
         ) : (
           <Text type="secondary">-</Text>
         ),
@@ -298,8 +312,8 @@ const Analytics: React.FC = () => {
     },
     {
       title: (
-        <Tooltip title="应发 = 本期锁定的绩效；已发 = 本期批次已结算">
-          绩效（应发 / 已发）
+        <Tooltip title={t('pages.analytics.exec.col.commissionTooltip')}>
+          {t('pages.analytics.exec.col.commissionTitle')}
         </Tooltip>
       ),
       width: 220,
@@ -308,7 +322,7 @@ const Analytics: React.FC = () => {
         <div>
           <div>{fmtIdr(r.commission_locked)}</div>
           <div style={{ color: '#888', fontSize: 12 }}>
-            已发 {fmtIdr(r.commission_released)}
+            {t('pages.analytics.sales.col.commissionReleased', { amount: fmtIdr(r.commission_released) })}
           </div>
         </div>
       ),
@@ -316,19 +330,19 @@ const Analytics: React.FC = () => {
   ];
 
   const execTeamColumns: ProColumns<any>[] = [
-    { title: '组', dataIndex: 'team_label', width: 120, render: (_, r) => <Tag color="geekblue">{r.team_label}</Tag> },
-    { title: '成员数', dataIndex: 'members', width: 80, align: 'right' },
-    { title: '本期完成任务', dataIndex: 'completed_count', width: 120, align: 'right' },
-    { title: '在处理任务', dataIndex: 'in_progress_count', width: 110, align: 'right' },
+    { title: t('pages.analytics.exec.col.team'), dataIndex: 'team_label', width: 120, render: (_, r) => <Tag color="geekblue">{renderExecTeam(r.team_label)}</Tag> },
+    { title: t('pages.analytics.execTeam.col.members'), dataIndex: 'members', width: 80, align: 'right' },
+    { title: t('pages.analytics.execTeam.col.completed'), dataIndex: 'completed_count', width: 120, align: 'right' },
+    { title: t('pages.analytics.execTeam.col.inProgress'), dataIndex: 'in_progress_count', width: 110, align: 'right' },
     {
-      title: '应发绩效',
+      title: t('pages.analytics.execTeam.col.commissionLocked'),
       dataIndex: 'commission_locked',
       width: 140,
       align: 'right',
       render: (_, r) => fmtIdr(r.commission_locked),
     },
     {
-      title: '已发绩效',
+      title: t('pages.analytics.execTeam.col.commissionReleased'),
       dataIndex: 'commission_released',
       width: 140,
       align: 'right',
@@ -347,11 +361,11 @@ const Analytics: React.FC = () => {
             value={preset}
             onChange={(e) => setPreset(e.target.value)}
             options={[
-              { label: '本周', value: 'this_week' },
-              { label: '上周', value: 'last_week' },
-              { label: '本月', value: 'this_month' },
-              { label: '上月', value: 'last_month' },
-              { label: '自定义', value: 'custom' },
+              { label: t('pages.analytics.preset.thisWeek'), value: 'this_week' },
+              { label: t('pages.analytics.preset.lastWeek'), value: 'last_week' },
+              { label: t('pages.analytics.preset.thisMonth'), value: 'this_month' },
+              { label: t('pages.analytics.preset.lastMonth'), value: 'last_month' },
+              { label: t('pages.analytics.preset.custom'), value: 'custom' },
             ]}
           />
           <RangePicker
@@ -364,7 +378,7 @@ const Analytics: React.FC = () => {
             }}
           />
           <Text type="secondary">
-            区间：{range[0].format('YYYY-MM-DD')} ~ {range[1].format('YYYY-MM-DD')}
+            {t('pages.analytics.range.label', { start: range[0].format('YYYY-MM-DD'), end: range[1].format('YYYY-MM-DD') })}
           </Text>
         </Space>
       </Card>
@@ -373,95 +387,95 @@ const Analytics: React.FC = () => {
       <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
         <Col xs={12} sm={8} md={6}>
           <Card size="small" loading={loading}>
-            <Statistic title="新增商机" value={summary.new_opps_count || 0} suffix="个" />
+            <Statistic title={t('pages.analytics.stat.newOpps')} value={summary.new_opps_count || 0} suffix={t('pages.analytics.stat.suffixCount')} />
             <div style={{ marginTop: 4, color: '#888', fontSize: 12 }}>
               {fmtIdr(summary.new_opps_amount || 0)}
             </div>
             <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <DeltaTag label="环比" cur={summary.new_opps_count} prev={summaryPrev.new_opps_count} />
-              <DeltaTag label="同比" cur={summary.new_opps_count} prev={summaryYoy.new_opps_count} />
+              <DeltaTag label={t('pages.analytics.label.qoq')} cur={summary.new_opps_count} prev={summaryPrev.new_opps_count} />
+              <DeltaTag label={t('pages.analytics.label.yoy')} cur={summary.new_opps_count} prev={summaryYoy.new_opps_count} />
             </div>
           </Card>
         </Col>
         <Col xs={12} sm={8} md={6}>
           <Card size="small" loading={loading}>
             <Statistic
-              title="成交商机"
+              title={t('pages.analytics.stat.wonOpps')}
               value={summary.won_opps_count || 0}
-              suffix="个"
+              suffix={t('pages.analytics.stat.suffixCount')}
               valueStyle={{ color: '#52c41a' }}
             />
             <div style={{ marginTop: 4, color: '#888', fontSize: 12 }}>
               {fmtIdr(summary.won_opps_amount || 0)}
             </div>
             <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <DeltaTag label="环比" cur={summary.won_opps_amount} prev={summaryPrev.won_opps_amount} />
-              <DeltaTag label="同比" cur={summary.won_opps_amount} prev={summaryYoy.won_opps_amount} />
+              <DeltaTag label={t('pages.analytics.label.qoq')} cur={summary.won_opps_amount} prev={summaryPrev.won_opps_amount} />
+              <DeltaTag label={t('pages.analytics.label.yoy')} cur={summary.won_opps_amount} prev={summaryYoy.won_opps_amount} />
             </div>
           </Card>
         </Col>
         <Col xs={12} sm={8} md={6}>
           <Card size="small" loading={loading}>
             <Statistic
-              title="回款"
+              title={t('pages.analytics.stat.revenue')}
               value={summary.revenue || 0}
               prefix="IDR"
               precision={0}
               valueStyle={{ color: '#1677ff' }}
             />
             <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <DeltaTag label="环比" cur={summary.revenue} prev={summaryPrev.revenue} />
-              <DeltaTag label="同比" cur={summary.revenue} prev={summaryYoy.revenue} />
+              <DeltaTag label={t('pages.analytics.label.qoq')} cur={summary.revenue} prev={summaryPrev.revenue} />
+              <DeltaTag label={t('pages.analytics.label.yoy')} cur={summary.revenue} prev={summaryYoy.revenue} />
             </div>
           </Card>
         </Col>
         <Col xs={12} sm={8} md={6}>
           <Card size="small" loading={loading}>
             <Statistic
-              title="完成任务"
+              title={t('pages.analytics.stat.completedTasks')}
               value={summary.completed_tasks || 0}
-              suffix="个"
+              suffix={t('pages.analytics.stat.suffixCount')}
             />
             <div style={{ marginTop: 4, color: '#888', fontSize: 12 }}>
-              在处理 {summary.in_progress_tasks || 0}
+              {t('pages.analytics.stat.inProgressTasks', { count: summary.in_progress_tasks || 0 })}
             </div>
             <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <DeltaTag label="环比" cur={summary.completed_tasks} prev={summaryPrev.completed_tasks} />
-              <DeltaTag label="同比" cur={summary.completed_tasks} prev={summaryYoy.completed_tasks} />
+              <DeltaTag label={t('pages.analytics.label.qoq')} cur={summary.completed_tasks} prev={summaryPrev.completed_tasks} />
+              <DeltaTag label={t('pages.analytics.label.yoy')} cur={summary.completed_tasks} prev={summaryYoy.completed_tasks} />
             </div>
           </Card>
         </Col>
         <Col xs={12} sm={8} md={6}>
           <Card size="small" loading={loading}>
             <Statistic
-              title="销售提成（应发）"
+              title={t('pages.analytics.stat.salesCommissionLocked')}
               value={summary.sales_commission_locked || 0}
               prefix="IDR"
               precision={0}
             />
             <div style={{ marginTop: 4, color: '#888', fontSize: 12 }}>
-              已发 {fmtIdr(summary.sales_commission_released || 0)}
+              {t('pages.analytics.stat.released', { amount: fmtIdr(summary.sales_commission_released || 0) })}
             </div>
             <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <DeltaTag label="环比" cur={summary.sales_commission_locked} prev={summaryPrev.sales_commission_locked} />
-              <DeltaTag label="同比" cur={summary.sales_commission_locked} prev={summaryYoy.sales_commission_locked} />
+              <DeltaTag label={t('pages.analytics.label.qoq')} cur={summary.sales_commission_locked} prev={summaryPrev.sales_commission_locked} />
+              <DeltaTag label={t('pages.analytics.label.yoy')} cur={summary.sales_commission_locked} prev={summaryYoy.sales_commission_locked} />
             </div>
           </Card>
         </Col>
         <Col xs={12} sm={8} md={6}>
           <Card size="small" loading={loading}>
             <Statistic
-              title="执行绩效（应发）"
+              title={t('pages.analytics.stat.executorCommissionLocked')}
               value={summary.executor_commission_locked || 0}
               prefix="IDR"
               precision={0}
             />
             <div style={{ marginTop: 4, color: '#888', fontSize: 12 }}>
-              已发 {fmtIdr(summary.executor_commission_released || 0)}
+              {t('pages.analytics.stat.released', { amount: fmtIdr(summary.executor_commission_released || 0) })}
             </div>
             <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <DeltaTag label="环比" cur={summary.executor_commission_locked} prev={summaryPrev.executor_commission_locked} />
-              <DeltaTag label="同比" cur={summary.executor_commission_locked} prev={summaryYoy.executor_commission_locked} />
+              <DeltaTag label={t('pages.analytics.label.qoq')} cur={summary.executor_commission_locked} prev={summaryPrev.executor_commission_locked} />
+              <DeltaTag label={t('pages.analytics.label.yoy')} cur={summary.executor_commission_locked} prev={summaryYoy.executor_commission_locked} />
             </div>
           </Card>
         </Col>
@@ -471,7 +485,7 @@ const Analytics: React.FC = () => {
       <Card
         size="small"
         style={{ marginBottom: 16 }}
-        title="日度趋势"
+        title={t('pages.analytics.trend.title')}
         extra={
           <Segmented
             size="small"
@@ -482,7 +496,7 @@ const Analytics: React.FC = () => {
         }
       >
         {trend.length === 0 ? (
-          <div style={{ padding: 40, textAlign: 'center', color: '#999' }}>暂无数据</div>
+          <div style={{ padding: 40, textAlign: 'center', color: '#999' }}>{t('pages.analytics.trend.empty')}</div>
         ) : (
           <div style={{ width: '100%', height: 280 }}>
             <ResponsiveContainer>
@@ -516,7 +530,12 @@ const Analytics: React.FC = () => {
           </div>
         )}
         <div style={{ marginTop: 8, fontSize: 12, color: '#888' }}>
-          对比区间 · 环比 {data?.prev_range?.start}~{data?.prev_range?.end} · 同比 {data?.yoy_range?.start}~{data?.yoy_range?.end}
+          {t('pages.analytics.trend.compare', {
+            qoqStart: data?.prev_range?.start,
+            qoqEnd: data?.prev_range?.end,
+            yoqStart: data?.yoy_range?.start,
+            yoqEnd: data?.yoy_range?.end,
+          })}
         </div>
       </Card>
 
@@ -533,15 +552,15 @@ const Analytics: React.FC = () => {
         activeKey={tab}
         onChange={(k) => setTab(k as any)}
         items={[
-          { key: 'sales', label: '销售' },
-          { key: 'executor', label: '执行' },
+          { key: 'sales', label: t('pages.analytics.tab.sales') },
+          { key: 'executor', label: t('pages.analytics.tab.executor') },
         ]}
       />
 
       {tab === 'sales' ? (
         <>
           <div style={{ margin: '8px 0 6px 0' }}>
-            <Text strong>按团队汇总</Text>
+            <Text strong>{t('pages.analytics.section.byTeam')}</Text>
           </div>
           <ProTable
             search={false}
@@ -556,7 +575,7 @@ const Analytics: React.FC = () => {
             scroll={{ x: 1200 }}
           />
           <div style={{ margin: '8px 0 6px 0' }}>
-            <Text strong>按个人排行</Text>
+            <Text strong>{t('pages.analytics.section.byPerson')}</Text>
           </div>
           <ProTable
             search={false}
@@ -573,7 +592,7 @@ const Analytics: React.FC = () => {
       ) : (
         <>
           <div style={{ margin: '8px 0 6px 0' }}>
-            <Text strong>按组汇总</Text>
+            <Text strong>{t('pages.analytics.section.byGroup')}</Text>
           </div>
           <ProTable
             search={false}
@@ -588,7 +607,7 @@ const Analytics: React.FC = () => {
             scroll={{ x: 900 }}
           />
           <div style={{ margin: '8px 0 6px 0' }}>
-            <Text strong>按个人排行</Text>
+            <Text strong>{t('pages.analytics.section.byPerson')}</Text>
           </div>
           <ProTable
             search={false}

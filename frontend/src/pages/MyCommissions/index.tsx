@@ -7,7 +7,7 @@ import {
   getExecutorCommissionSettlementDetail,
 } from '@/services/api';
 import { API_BASE_URL } from '@/services/config';
-import { useModel } from '@umijs/max';
+import { useIntl, useModel } from '@umijs/max';
 import type { ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
 import {
@@ -58,6 +58,9 @@ interface AnyRow {
 const SettlementPanel: React.FC<{
   kind: 'sales' | 'executor';
 }> = ({ kind }) => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
+
   const [sub, setSub] = useState<'pending' | 'in_progress' | 'settled'>('pending');
 
   const [items, setItems] = useState<AnyRow[]>([]);
@@ -136,21 +139,27 @@ const SettlementPanel: React.FC<{
     return out;
   }, [sub, items, batches]);
 
+  const totalsTitle = (ccy: string) => {
+    if (sub === 'pending') return t('pages.myCommissions.totals.pending', { currency: ccy });
+    if (sub === 'in_progress') return t('pages.myCommissions.totals.inProgress', { currency: ccy });
+    return t('pages.myCommissions.totals.settled', { currency: ccy });
+  };
+
   // ---- 列 ----
   const pendingColumns: ProColumns<AnyRow>[] =
     kind === 'sales'
       ? [
-          { title: '商机', dataIndex: 'opp_name', ellipsis: true, width: 200 },
-          { title: '客户', dataIndex: 'customer_name', ellipsis: true, width: 130 },
+          { title: t('pages.myCommissions.sales.col.opp'), dataIndex: 'opp_name', ellipsis: true, width: 200 },
+          { title: t('pages.myCommissions.sales.col.customer'), dataIndex: 'customer_name', ellipsis: true, width: 130 },
           {
-            title: '收入',
+            title: t('pages.myCommissions.sales.col.revenue'),
             dataIndex: 'revenue',
             width: 120,
             align: 'right',
             render: (_, r) => fmt(r.currency, r.revenue),
           },
           {
-            title: '毛利',
+            title: t('pages.myCommissions.sales.col.grossProfit'),
             dataIndex: 'gross_profit',
             width: 130,
             align: 'right',
@@ -159,14 +168,14 @@ const SettlementPanel: React.FC<{
             ),
           },
           {
-            title: '比例',
+            title: t('pages.myCommissions.sales.col.rate'),
             dataIndex: 'commission_rate',
             width: 70,
             align: 'right',
             render: (_, r) => `${r.commission_rate}%`,
           },
           {
-            title: '应发提成',
+            title: t('pages.myCommissions.sales.col.commission'),
             dataIndex: 'commission',
             width: 140,
             align: 'right',
@@ -176,13 +185,13 @@ const SettlementPanel: React.FC<{
               </Text>
             ),
           },
-          { title: '锁定时间', dataIndex: 'locked_at', width: 140 },
+          { title: t('pages.myCommissions.sales.col.lockedAt'), dataIndex: 'locked_at', width: 140 },
         ]
       : [
-          { title: '商机', dataIndex: 'opp_name', ellipsis: true, width: 200 },
-          { title: '服务项目', dataIndex: 'service_name', ellipsis: true, width: 180 },
+          { title: t('pages.myCommissions.exec.col.opp'), dataIndex: 'opp_name', ellipsis: true, width: 200 },
+          { title: t('pages.myCommissions.exec.col.service'), dataIndex: 'service_name', ellipsis: true, width: 180 },
           {
-            title: '毛利分摊',
+            title: t('pages.myCommissions.exec.col.grossShare'),
             dataIndex: 'gross_profit_share',
             width: 140,
             align: 'right',
@@ -191,14 +200,14 @@ const SettlementPanel: React.FC<{
             ),
           },
           {
-            title: '比例',
+            title: t('pages.myCommissions.exec.col.rate'),
             dataIndex: 'commission_rate',
             width: 70,
             align: 'right',
             render: (_, r) => `${r.commission_rate}%`,
           },
           {
-            title: '应发提成',
+            title: t('pages.myCommissions.exec.col.commission'),
             dataIndex: 'commission',
             width: 140,
             align: 'right',
@@ -208,19 +217,19 @@ const SettlementPanel: React.FC<{
               </Text>
             ),
           },
-          { title: '锁定时间', dataIndex: 'locked_at', width: 140 },
+          { title: t('pages.myCommissions.exec.col.lockedAt'), dataIndex: 'locked_at', width: 140 },
         ];
 
   const batchColumns: ProColumns<AnyRow>[] = [
     {
-      title: '批次号',
+      title: t('common.settlement.col.batchNo'),
       dataIndex: 'batch_no',
       width: 150,
       render: (_, r) => <Text code>{r.batch_no || `#${r.id}`}</Text>,
     },
-    { title: '笔数', dataIndex: 'item_count', width: 70, align: 'right' },
+    { title: t('common.settlement.col.itemCount'), dataIndex: 'item_count', width: 70, align: 'right' },
     {
-      title: '合计',
+      title: t('common.settlement.col.total'),
       dataIndex: 'total_amount',
       width: 160,
       align: 'right',
@@ -231,46 +240,46 @@ const SettlementPanel: React.FC<{
       ),
     },
     {
-      title: '状态',
+      title: t('common.settlement.col.status'),
       dataIndex: 'status',
-      width: 90,
+      width: 110,
       render: (_, r) =>
         r.status === 'pending_proof' ? (
-          <Tag color="orange">结算中</Tag>
+          <Tag color="orange">{t('common.settlement.status.inProgress')}</Tag>
         ) : (
-          <Tag color="green">已结算</Tag>
+          <Tag color="green">{t('common.settlement.status.settled')}</Tag>
         ),
     },
-    { title: '备注', dataIndex: 'notes', ellipsis: true },
-    { title: '创建时间', dataIndex: 'created_at', width: 140 },
+    { title: t('common.settlement.col.notes'), dataIndex: 'notes', ellipsis: true },
+    { title: t('common.settlement.col.createdAt'), dataIndex: 'created_at', width: 140 },
     ...(sub === 'settled'
       ? ([
           {
-            title: '凭证',
+            title: t('common.settlement.col.proof'),
             dataIndex: 'proof_files',
             width: 80,
-            render: (_: any, r: any) => `${(r.proof_files || []).length} 张`,
+            render: (_: any, r: any) => t('common.settlement.proofCount', { count: (r.proof_files || []).length }),
           },
-          { title: '结算时间', dataIndex: 'settled_at', width: 140 },
+          { title: t('common.settlement.col.settledAt'), dataIndex: 'settled_at', width: 140 },
         ] as ProColumns<AnyRow>[])
       : []),
     {
-      title: '操作',
+      title: t('common.settlement.col.operation'),
       valueType: 'option',
       width: 110,
       fixed: 'right',
       render: (_, r) => [
         <a key="detail" onClick={() => openDetail(r)}>
-          <EyeOutlined /> 明细
+          <EyeOutlined /> {t('common.settlement.action.detail')}
         </a>,
       ],
     },
   ];
 
   const subTabs = [
-    { key: 'pending', label: <span><ClockCircleOutlined /> 待结算</span> },
-    { key: 'in_progress', label: <span><DollarOutlined /> 结算中</span> },
-    { key: 'settled', label: <span><CheckCircleOutlined /> 已结算</span> },
+    { key: 'pending', label: <span><ClockCircleOutlined /> {t('common.settlement.tab.pending')}</span> },
+    { key: 'in_progress', label: <span><DollarOutlined /> {t('common.settlement.tab.inProgress')}</span> },
+    { key: 'settled', label: <span><CheckCircleOutlined /> {t('common.settlement.tab.settled')}</span> },
   ];
 
   return (
@@ -282,7 +291,7 @@ const SettlementPanel: React.FC<{
             <Col key={ccy}>
               <Card size="small" style={{ minWidth: 180 }}>
                 <Statistic
-                  title={`${sub === 'pending' ? '待结算' : sub === 'in_progress' ? '结算中' : '已结算'} 合计 (${ccy})`}
+                  title={totalsTitle(ccy)}
                   value={v}
                   precision={2}
                   valueStyle={{ color: '#52c41a' }}
@@ -293,7 +302,7 @@ const SettlementPanel: React.FC<{
         ) : (
           <Col>
             <Card size="small" style={{ minWidth: 180 }}>
-              <Statistic title="合计" value={0} valueStyle={{ color: '#ccc' }} />
+              <Statistic title={t('pages.myCommissions.totals.zero')} value={0} valueStyle={{ color: '#ccc' }} />
             </Card>
           </Col>
         )}
@@ -303,7 +312,7 @@ const SettlementPanel: React.FC<{
 
       {sub === 'pending' ? (
         items.length === 0 && !loading ? (
-          <Empty description="暂无待结算记录" style={{ padding: 40 }} />
+          <Empty description={t('pages.myCommissions.empty.pending')} style={{ padding: 40 }} />
         ) : (
           <ProTable<AnyRow>
             search={false}
@@ -314,12 +323,12 @@ const SettlementPanel: React.FC<{
             rowKey="id"
             pagination={{ pageSize: 20 }}
             scroll={{ x: 1200 }}
-            toolBarRender={() => [<Button key="refresh" onClick={loadItems}>刷新</Button>]}
+            toolBarRender={() => [<Button key="refresh" onClick={loadItems}>{t('common.settlement.action.refresh')}</Button>]}
           />
         )
       ) : batches.length === 0 && !loading ? (
         <Empty
-          description={sub === 'in_progress' ? '暂无结算中批次' : '暂无已结算批次'}
+          description={sub === 'in_progress' ? t('pages.myCommissions.empty.inProgress') : t('pages.myCommissions.empty.settled')}
           style={{ padding: 40 }}
         />
       ) : (
@@ -337,14 +346,14 @@ const SettlementPanel: React.FC<{
               key="refresh"
               onClick={() => loadBatches(sub === 'in_progress' ? 'pending_proof' : 'settled')}
             >
-              刷新
+              {t('common.settlement.action.refresh')}
             </Button>,
           ]}
         />
       )}
 
       <Drawer
-        title={detailBatch ? `批次明细 · ${detailBatch.batch_no || '#' + detailBatch.id}` : '批次明细'}
+        title={detailBatch ? t('common.settlement.detail.title', { batchNo: detailBatch.batch_no || '#' + detailBatch.id }) : t('common.settlement.detail.defaultTitle')}
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
         width={880}
@@ -352,32 +361,32 @@ const SettlementPanel: React.FC<{
         {detailBatch && (
           <>
             <Descriptions column={2} bordered size="small" style={{ marginBottom: 16 }}>
-              <Descriptions.Item label="状态">
+              <Descriptions.Item label={t('common.settlement.col.status')}>
                 {detailBatch.status === 'pending_proof' ? (
-                  <Tag color="orange">结算中</Tag>
+                  <Tag color="orange">{t('common.settlement.status.inProgress')}</Tag>
                 ) : (
-                  <Tag color="green">已结算</Tag>
+                  <Tag color="green">{t('common.settlement.status.settled')}</Tag>
                 )}
               </Descriptions.Item>
-              <Descriptions.Item label="币种">{detailBatch.currency}</Descriptions.Item>
-              <Descriptions.Item label="合计">
+              <Descriptions.Item label={t('common.settlement.col.currency')}>{detailBatch.currency}</Descriptions.Item>
+              <Descriptions.Item label={t('common.settlement.col.total')}>
                 <Text strong style={{ color: '#52c41a' }}>
                   {fmt(detailBatch.currency, detailBatch.total_amount)}
                 </Text>
               </Descriptions.Item>
-              <Descriptions.Item label="笔数">{detailBatch.item_count}</Descriptions.Item>
-              <Descriptions.Item label="创建">{detailBatch.created_at}</Descriptions.Item>
-              <Descriptions.Item label="结算">
+              <Descriptions.Item label={t('common.settlement.col.itemCount')}>{detailBatch.item_count}</Descriptions.Item>
+              <Descriptions.Item label={t('common.settlement.detail.createLabel')}>{detailBatch.created_at}</Descriptions.Item>
+              <Descriptions.Item label={t('common.settlement.detail.settleLabel')}>
                 {detailBatch.settled_at || '-'}
               </Descriptions.Item>
-              <Descriptions.Item label="备注" span={2}>
+              <Descriptions.Item label={t('common.settlement.col.notes')} span={2}>
                 {detailBatch.notes || '-'}
               </Descriptions.Item>
             </Descriptions>
 
             {detailBatch.proof_files && detailBatch.proof_files.length > 0 && (
               <div style={{ marginBottom: 16 }}>
-                <Text strong>转账凭证</Text>
+                <Text strong>{t('common.settlement.detail.proofList')}</Text>
                 <div style={{ marginTop: 8 }}>
                   <Space wrap>
                     {detailBatch.proof_files.map((f: any) => (
@@ -390,7 +399,7 @@ const SettlementPanel: React.FC<{
               </div>
             )}
 
-            <Text strong>明细（{detailItems.length} 条）</Text>
+            <Text strong>{t('common.settlement.detail.itemsCount', { count: detailItems.length })}</Text>
             <ProTable<AnyRow>
               search={false}
               options={false}
@@ -398,23 +407,23 @@ const SettlementPanel: React.FC<{
               columns={
                 kind === 'sales'
                   ? [
-                      { title: '商机', dataIndex: 'opp_name', ellipsis: true },
-                      { title: '客户', dataIndex: 'customer_name', width: 130 },
+                      { title: t('pages.myCommissions.detail.col.opp'), dataIndex: 'opp_name', ellipsis: true },
+                      { title: t('pages.myCommissions.detail.col.customer'), dataIndex: 'customer_name', width: 130 },
                       {
-                        title: '毛利',
+                        title: t('pages.myCommissions.detail.col.grossProfit'),
                         dataIndex: 'gross_profit',
                         width: 130,
                         align: 'right',
                         render: (_, r) => fmt(r.currency, r.gross_profit),
                       },
                       {
-                        title: '比例',
+                        title: t('pages.myCommissions.detail.col.rate'),
                         dataIndex: 'commission_rate',
                         width: 70,
                         render: (_, r) => `${r.commission_rate}%`,
                       },
                       {
-                        title: '提成',
+                        title: t('pages.myCommissions.detail.col.commission'),
                         dataIndex: 'commission',
                         width: 130,
                         align: 'right',
@@ -426,23 +435,23 @@ const SettlementPanel: React.FC<{
                       },
                     ]
                   : [
-                      { title: '商机', dataIndex: 'opp_name', ellipsis: true },
-                      { title: '服务', dataIndex: 'service_name', ellipsis: true, width: 180 },
+                      { title: t('pages.myCommissions.detail.col.opp'), dataIndex: 'opp_name', ellipsis: true },
+                      { title: t('pages.myCommissions.detail.col.service'), dataIndex: 'service_name', ellipsis: true, width: 180 },
                       {
-                        title: '毛利分摊',
+                        title: t('pages.myCommissions.detail.col.grossShare'),
                         dataIndex: 'gross_profit_share',
                         width: 140,
                         align: 'right',
                         render: (_, r) => fmt(r.currency, r.gross_profit_share),
                       },
                       {
-                        title: '比例',
+                        title: t('pages.myCommissions.detail.col.rate'),
                         dataIndex: 'commission_rate',
                         width: 70,
                         render: (_, r) => `${r.commission_rate}%`,
                       },
                       {
-                        title: '提成',
+                        title: t('pages.myCommissions.detail.col.commission'),
                         dataIndex: 'commission',
                         width: 130,
                         align: 'right',
@@ -467,6 +476,9 @@ const SettlementPanel: React.FC<{
 };
 
 const MyCommissions: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
+
   const { initialState } = useModel('@@initialState');
   const currentUser = (initialState as any)?.currentUser;
   const role = currentUser?.role || '';
@@ -480,15 +492,15 @@ const MyCommissions: React.FC = () => {
     <div>
       <div style={{ marginBottom: 16 }}>
         <Text type="secondary">
-          这里展示你名下的提成 / 绩效结算记录，财务生成结算批次后你可在这里查看进度和转账凭证。
+          {t('pages.myCommissions.intro')}
         </Text>
       </div>
       <Tabs
         activeKey={tab}
         onChange={(k) => setTab(k as any)}
         items={[
-          { key: 'sales', label: <span><WalletOutlined /> 销售提成</span> },
-          { key: 'executor', label: <span><ToolOutlined /> 执行提成</span> },
+          { key: 'sales', label: <span><WalletOutlined /> {t('pages.myCommissions.tab.sales')}</span> },
+          { key: 'executor', label: <span><ToolOutlined /> {t('pages.myCommissions.tab.executor')}</span> },
         ]}
       />
       {tab === 'sales' ? <SettlementPanel kind="sales" /> : <SettlementPanel kind="executor" />}
