@@ -289,6 +289,36 @@ export async function adjustCommission(data: {
   return request('', { method: 'POST', params: { action: 'adjustCommission' }, data });
 }
 
+// 销售提成：批次化结算
+export async function createCommissionSettlement(data: { item_ids: number[]; notes?: string }) {
+  return request<{
+    success: boolean;
+    batch_id?: number;
+    batch_no?: string;
+    total?: number;
+    count?: number;
+    errorMessage?: string;
+  }>('', { method: 'POST', params: { action: 'createCommissionSettlement' }, data });
+}
+export async function voidCommissionSettlement(batch_id: number) {
+  return request<{ success: boolean; errorMessage?: string }>('', {
+    method: 'POST',
+    params: { action: 'voidCommissionSettlement' },
+    data: { batch_id },
+  });
+}
+export async function getCommissionSettlements(params?: {
+  status?: 'pending_proof' | 'settled' | 'all';
+  owner_name?: string;
+}) {
+  return request('', { params: { action: 'getCommissionSettlements', ...(params || {}) } });
+}
+export async function getCommissionSettlementDetail(batch_id: number) {
+  return request('', {
+    params: { action: 'getCommissionSettlementDetail', batch_id },
+  });
+}
+
 // 内部财务：执行人员绩效提成
 export async function getExecutorCommissions(params?: {
   status?: 'pending_release' | 'released' | 'all';
