@@ -23,10 +23,11 @@ const loadPdfjs = async () => {
   if (!pdfjsPromise) {
     pdfjsPromise = (async () => {
       // @ts-ignore
-      const pdfjs: any = await import('pdfjs-dist/build/pdf');
-      // @ts-ignore
-      const worker: any = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
-      pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+      const pdfjs: any = await import('pdfjs-dist/build/pdf.mjs');
+      // Worker 走 CDN（unpkg），避免 webpack/vite 打包 worker 的差异
+      const version = pdfjs.version || '4.0.379';
+      pdfjs.GlobalWorkerOptions.workerSrc =
+        `https://unpkg.com/pdfjs-dist@${version}/build/pdf.worker.min.mjs`;
       return pdfjs;
     })();
   }
