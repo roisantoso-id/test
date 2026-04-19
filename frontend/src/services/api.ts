@@ -85,6 +85,26 @@ export async function getCustomerPortal(id: number) {
   return request('', { params: { action: 'getCustomerPortal', id } });
 }
 
+// Vendor Portal (admin side)
+export async function generateVendorPortal(task_id: number, regenerate?: boolean) {
+  return request('', { method: 'POST', params: { action: 'generateVendorPortal' }, data: { task_id, regenerate: !!regenerate } });
+}
+export async function getVendorPortal(task_id: number) {
+  return request('', { params: { action: 'getVendorPortal', task_id } });
+}
+export async function updateVendorInstructions(task_id: number, instructions: string) {
+  return request('', { method: 'POST', params: { action: 'updateVendorInstructions' }, data: { task_id, instructions } });
+}
+export async function listVendorUploads(task_id: number) {
+  return request('', { params: { action: 'listVendorUploads', task_id } });
+}
+export async function approveVendorUpload(id: number, notes?: string) {
+  return request('', { method: 'POST', params: { action: 'approveVendorUpload' }, data: { id, notes } });
+}
+export async function rejectVendorUpload(id: number, reason: string) {
+  return request('', { method: 'POST', params: { action: 'rejectVendorUpload' }, data: { id, reason } });
+}
+
 export async function getDashboardStats() {
   return request<{ success: boolean; data: any }>('', {
     params: { action: 'getDashboard' },

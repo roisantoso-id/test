@@ -39,6 +39,11 @@ export default defineConfig({
       component: './CustomerPortal',
     },
     {
+      path: '/supplier-portal',
+      layout: false,
+      component: './SupplierPortal',
+    },
+    {
       path: '/',
       redirect: '/dashboard',
     },

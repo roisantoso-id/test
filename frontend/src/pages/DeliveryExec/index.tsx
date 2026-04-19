@@ -14,6 +14,7 @@ import {
 } from '@/services/api';
 import { useModel, useIntl } from '@umijs/max';
 import { API_BASE_URL } from '@/services/config';
+import { generateVendorPortal, getVendorPortal, updateVendorInstructions, listVendorUploads, approveVendorUpload, rejectVendorUpload } from '@/services/api';
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
 import {
   Card,
@@ -1115,6 +1116,8 @@ const DeliveryExec: React.FC = () => {
               })()}
             </div>
 
+            <VendorPortalPanel taskId={detail.data.id} onDelta={reloadDetail} />
+
             <Typography.Title level={5} style={{ marginTop: 24 }}>{intl.formatMessage({ id: 'pages.deliveryExec.dailyReport' })}</Typography.Title>
             <DailyReports
               taskId={detail.data.id}
@@ -1329,6 +1332,169 @@ const StepEditor: React.FC<{ step: any; onSave: (status: string, notes: string) 
         </Button>
       </div>
     </div>
+  );
+};
+
+const VendorPortalPanel: React.FC<{ taskId: number; onDelta?: () => void }> = ({ taskId, onDelta }) => {
+  const [token, setToken] = useState('');
+  const [password, setPassword] = useState('');
+  const [enabled, setEnabled] = useState(false);
+  const [uploads, setUploads] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [instructions, setInstructions] = useState('');
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [rejectId, setRejectId] = useState<number | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const r: any = await getVendorPortal(taskId);
+      if (r?.success) {
+        setToken(r.token || '');
+        setPassword(r.password || '');
+        setEnabled(!!r.enabled);
+      }
+      const ru: any = await listVendorUploads(taskId);
+      if (ru?.success) setUploads(ru.data || []);
+      // 再拉一次任务详情拿 vendor_instructions
+      const r2 = await fetch(`${API_BASE_URL}?action=getDeliveryTaskDetail&id=${taskId}`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+      }).then((x) => x.json());
+      if (r2?.success) setInstructions(r2.data?.vendor_instructions || '');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(); /* eslint-disable-next-line */ }, [taskId]);
+
+  const generate = async (regenerate = false) => {
+    const r: any = await generateVendorPortal(taskId, regenerate);
+    if (r?.success) {
+      setToken(r.token);
+      setPassword(r.password);
+      setEnabled(true);
+      message.success(regenerate ? '已重新生成' : '已生成供应商链接');
+    }
+  };
+
+  const portalUrl = token ? `${window.location.origin}/supplier-portal?token=${token}` : '';
+
+  const saveInstructions = async () => {
+    await updateVendorInstructions(taskId, instructions);
+    message.success('办理说明已保存');
+  };
+
+  const doApprove = async (id: number) => {
+    const r: any = await approveVendorUpload(id);
+    if (r?.success) { message.success('已采纳'); load(); onDelta && onDelta(); }
+    else message.error(r?.errorMessage || '操作失败');
+  };
+
+  const doReject = async () => {
+    if (!rejectId || !rejectReason.trim()) { message.warning('请填写驳回原因'); return; }
+    const r: any = await rejectVendorUpload(rejectId, rejectReason.trim());
+    if (r?.success) { message.success('已驳回'); setRejectOpen(false); setRejectId(null); setRejectReason(''); load(); }
+    else message.error(r?.errorMessage || '操作失败');
+  };
+
+  const pending = uploads.filter((u) => u.status === 'pending');
+
+  return (
+    <>
+      <Typography.Title level={5} style={{ marginTop: 24 }}>供应商门户（外包协作）</Typography.Title>
+      <Card size="small" bordered style={{ background: '#fafbff' }}>
+        {!token ? (
+          <div>
+            <div style={{ color: '#666', marginBottom: 8 }}>
+              没外包时不用动。如果需要把办理交给外部供应商，可以生成一个专属链接发给对方，对方可下载客户资料、上传办理结果。
+            </div>
+            <Button type="primary" onClick={() => generate(false)} loading={loading}>生成供应商链接</Button>
+          </div>
+        ) : (
+          <div>
+            <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 8 }}>
+              <span style={{ fontSize: 12, color: '#999' }}>链接：</span>
+              <Input value={portalUrl} readOnly style={{ flex: 1, fontFamily: 'monospace' }} />
+              <Button onClick={() => { navigator.clipboard.writeText(portalUrl); message.success('已复制链接'); }}>复制链接</Button>
+            </div>
+            <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 8 }}>
+              <span style={{ fontSize: 12, color: '#999' }}>密码：</span>
+              <Input value={password} readOnly style={{ width: 180, fontFamily: 'monospace' }} />
+              <Button onClick={() => { navigator.clipboard.writeText(password); message.success('已复制密码'); }}>复制密码</Button>
+              <Button danger onClick={() => generate(true)}>重新生成（失效旧链接）</Button>
+            </div>
+            <div style={{ marginTop: 12 }}>
+              <div style={{ fontSize: 12, color: '#999', marginBottom: 4 }}>办理说明（供应商可见）</div>
+              <Input.TextArea
+                rows={3}
+                value={instructions}
+                onChange={(e) => setInstructions(e.target.value)}
+                placeholder="例：这单加急、走雅加达窗口 B、请供应商 3 天内出 ITK"
+              />
+              <Button size="small" style={{ marginTop: 6 }} onClick={saveInstructions}>保存说明</Button>
+            </div>
+            <Divider style={{ margin: '12px 0' }} />
+            <div>
+              <div style={{ fontSize: 12, color: '#666', marginBottom: 8 }}>
+                供应商已上传：{uploads.length} 条，其中 <b style={{ color: pending.length ? '#fa8c16' : '#52c41a' }}>{pending.length} 条待审核</b>
+              </div>
+              {uploads.length === 0 ? (
+                <Empty description="尚无上传" />
+              ) : (
+                <List
+                  size="small"
+                  dataSource={uploads}
+                  renderItem={(u: any) => (
+                    <List.Item
+                      actions={
+                        u.status === 'pending' ? [
+                          <a key="ok" onClick={() => doApprove(u.id)}>采纳</a>,
+                          <a key="no" style={{ color: '#ff4d4f' }} onClick={() => { setRejectId(u.id); setRejectOpen(true); }}>驳回</a>,
+                          <a key="dl" href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(u.file_path)}`} target="_blank" rel="noreferrer">下载</a>,
+                        ] : [
+                          <a key="dl" href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(u.file_path)}`} target="_blank" rel="noreferrer">下载</a>,
+                        ]
+                      }
+                    >
+                      <List.Item.Meta
+                        title={
+                          <Space size={6} wrap>
+                            <Tag color={u.status === 'pending' ? 'orange' : u.status === 'approved' ? 'green' : 'red'}>
+                              {u.status === 'pending' ? '待审核' : u.status === 'approved' ? '已采纳' : '已驳回'}
+                            </Tag>
+                            {u.doc_name ? <Tag>{u.doc_name}</Tag> : null}
+                            <span>{u.file_name}</span>
+                          </Space>
+                        }
+                        description={
+                          <span style={{ fontSize: 12, color: '#999' }}>
+                            {u.uploaded_at}
+                            {u.uploader_note ? ` · 备注：${u.uploader_note}` : ''}
+                            {u.status === 'rejected' && u.review_notes ? `（驳回：${u.review_notes}）` : ''}
+                          </span>
+                        }
+                      />
+                    </List.Item>
+                  )}
+                />
+              )}
+            </div>
+          </div>
+        )}
+      </Card>
+
+      <Modal
+        title="驳回原因"
+        open={rejectOpen}
+        onOk={doReject}
+        onCancel={() => { setRejectOpen(false); setRejectReason(''); }}
+        okText="确认驳回"
+      >
+        <Input.TextArea rows={3} value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="例：文件不清晰 / 缺少页数" />
+      </Modal>
+    </>
   );
 };
 

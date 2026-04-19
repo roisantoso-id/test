@@ -110,6 +110,27 @@ class Database {
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN period_start DATE"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN scheduled_activate_at DATE"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN daily_reports TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        // 供应商门户
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN vendor_portal_token TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN vendor_portal_password TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN vendor_portal_enabled INTEGER DEFAULT 0"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN vendor_instructions TEXT DEFAULT ''"); } catch (PDOException $e) {}
+
+        // 供应商门户：待审核上传
+        $pdo->exec("CREATE TABLE IF NOT EXISTS vendor_portal_uploads (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            task_id INTEGER NOT NULL,
+            doc_name TEXT DEFAULT '',
+            file_name TEXT NOT NULL,
+            file_path TEXT NOT NULL,
+            file_size INTEGER DEFAULT 0,
+            uploader_note TEXT DEFAULT '',
+            status TEXT DEFAULT 'pending',
+            uploaded_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            reviewed_by INTEGER DEFAULT 0,
+            reviewed_at DATETIME,
+            review_notes TEXT DEFAULT ''
+        )");
 
         // Customers
         $pdo->exec("CREATE TABLE IF NOT EXISTS customers (

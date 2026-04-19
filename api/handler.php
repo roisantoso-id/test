@@ -185,6 +185,8 @@ function getOperationLogSkipActions() {
         'serveFile',
         // customer portal (外部)
         'portalInfo', 'portalUpload', 'portalSubmitText',
+        // vendor portal (外部)
+        'vendorPortalInfo', 'vendorPortalUpload',
         // 通知拉取（高频、非审计价值）
         'getNotifications', 'getUnreadNotificationCount',
         // 各模块的 GET 查询
@@ -425,7 +427,7 @@ function getCurrentUserRole($pdo) {
 // ==================== AUTH CHECK ====================
 
 // Public endpoints
-$publicActions = ['login', 'serveFile', 'portalInfo', 'portalUpload', 'portalSubmitText'];
+$publicActions = ['login', 'serveFile', 'portalInfo', 'portalUpload', 'portalSubmitText', 'vendorPortalInfo', 'vendorPortalUpload'];
 
 if (!in_array($action, $publicActions)) {
     $userId = verifyToken();
@@ -778,6 +780,31 @@ try {
             break;
         case 'portalSubmitText':
             handlePortalSubmitText($pdo, $input);
+            break;
+        // --- Vendor Portal (public, no auth except the token+password) ---
+        case 'vendorPortalInfo':
+            handleVendorPortalInfo($pdo);
+            break;
+        case 'vendorPortalUpload':
+            handleVendorPortalUpload($pdo);
+            break;
+        case 'generateVendorPortal':
+            handleGenerateVendorPortal($pdo, $input);
+            break;
+        case 'getVendorPortal':
+            handleGetVendorPortal($pdo, $input);
+            break;
+        case 'listVendorUploads':
+            handleListVendorUploads($pdo);
+            break;
+        case 'approveVendorUpload':
+            handleApproveVendorUpload($pdo, $input);
+            break;
+        case 'rejectVendorUpload':
+            handleRejectVendorUpload($pdo, $input);
+            break;
+        case 'updateVendorInstructions':
+            handleUpdateVendorInstructions($pdo, $input);
             break;
         case 'deleteProduct':
             handleDeleteProduct($pdo, $input);
@@ -3927,6 +3954,219 @@ function handlePortalSubmitText($pdo, $input) {
             'opportunity', (int)$opp['id']);
     }
     jsonResponse(['success' => true, 'id' => $docId]);
+}
+
+// ==================== VENDOR PORTAL ====================
+
+function vendorPortalAuth($pdo): array {
+    $token = $_GET['token'] ?? $_POST['token'] ?? '';
+    $password = $_GET['password'] ?? $_POST['password'] ?? '';
+    if (!$token || !$password) {
+        $raw = file_get_contents('php://input');
+        if ($raw) {
+            $j = json_decode($raw, true);
+            if (is_array($j)) {
+                $token = $token ?: ($j['token'] ?? '');
+                $password = $password ?: ($j['password'] ?? '');
+            }
+        }
+    }
+    if (!$token || !$password) {
+        jsonResponse(['success' => false, 'errorMessage' => '链接或密码不正确'], 401);
+    }
+    $stmt = $pdo->prepare("SELECT * FROM delivery_tasks WHERE vendor_portal_token = ? AND vendor_portal_enabled = 1 LIMIT 1");
+    $stmt->execute([$token]);
+    $task = $stmt->fetch();
+    if (!$task || $task['vendor_portal_password'] !== $password) {
+        jsonResponse(['success' => false, 'errorMessage' => '链接或密码不正确'], 401);
+    }
+    return $task;
+}
+
+function handleGenerateVendorPortal($pdo, $input) {
+    verifyToken();
+    $taskId = (int)($input['task_id'] ?? $input['id'] ?? 0);
+    $regenerate = !empty($input['regenerate']);
+    if (!$taskId) jsonResponse(['success' => false, 'errorMessage' => 'task_id required'], 400);
+
+    $stmt = $pdo->prepare("SELECT vendor_portal_token, vendor_portal_password FROM delivery_tasks WHERE id = ?");
+    $stmt->execute([$taskId]);
+    $row = $stmt->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
+
+    $token = $row['vendor_portal_token'];
+    $password = $row['vendor_portal_password'];
+    if (!$token || !$password || $regenerate) {
+        $token = portalRandomToken(24);
+        $password = portalRandomPassword();
+    }
+    $upd = $pdo->prepare("UPDATE delivery_tasks SET vendor_portal_token=?, vendor_portal_password=?, vendor_portal_enabled=1, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $upd->execute([$token, $password, $taskId]);
+
+    jsonResponse(['success' => true, 'token' => $token, 'password' => $password, 'enabled' => 1]);
+}
+
+function handleGetVendorPortal($pdo, $input) {
+    verifyToken();
+    $taskId = (int)($_GET['task_id'] ?? $input['task_id'] ?? 0);
+    if (!$taskId) jsonResponse(['success' => false, 'errorMessage' => 'task_id required'], 400);
+    $stmt = $pdo->prepare("SELECT vendor_portal_token, vendor_portal_password, vendor_portal_enabled FROM delivery_tasks WHERE id = ?");
+    $stmt->execute([$taskId]);
+    $row = $stmt->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
+    jsonResponse([
+        'success' => true,
+        'token' => $row['vendor_portal_token'] ?: '',
+        'password' => $row['vendor_portal_password'] ?: '',
+        'enabled' => (int)($row['vendor_portal_enabled'] ?? 0),
+    ]);
+}
+
+function handleUpdateVendorInstructions($pdo, $input) {
+    verifyToken();
+    $taskId = (int)($input['task_id'] ?? $input['id'] ?? 0);
+    $instructions = (string)($input['instructions'] ?? '');
+    if (!$taskId) jsonResponse(['success' => false, 'errorMessage' => 'task_id required'], 400);
+    $pdo->prepare("UPDATE delivery_tasks SET vendor_instructions=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+        ->execute([$instructions, $taskId]);
+    jsonResponse(['success' => true]);
+}
+
+function handleVendorPortalInfo($pdo) {
+    $task = vendorPortalAuth($pdo);
+
+    // 客户资料（供应商只读下载）
+    $d = $pdo->prepare("SELECT id, doc_name, doc_type, file_path, file_name, text_value FROM opportunity_documents WHERE opportunity_id=? AND product_id=? ORDER BY id");
+    $d->execute([$task['opportunity_id'], $task['product_id']]);
+    $customerDocs = $d->fetchAll();
+
+    // 产品信息
+    $p = $pdo->prepare("SELECT name_zh, name_id, code, delivery_documents FROM products WHERE id=?");
+    $p->execute([$task['product_id']]);
+    $prod = $p->fetch() ?: [];
+
+    // 已上传（该供应商看自己上传的记录）
+    $u = $pdo->prepare("SELECT id, doc_name, file_name, file_path, file_size, uploader_note, status, uploaded_at, review_notes FROM vendor_portal_uploads WHERE task_id=? ORDER BY id DESC");
+    $u->execute([$task['id']]);
+    $uploads = $u->fetchAll();
+
+    jsonResponse([
+        'success' => true,
+        'task' => [
+            'id' => $task['id'],
+            'service_name' => $task['service_name'],
+            'service_code' => $task['service_code'] ?? '',
+            'status' => $task['status'],
+            'vendor_instructions' => $task['vendor_instructions'] ?? '',
+            'customer_name' => $task['customer_name'] ?? '',
+            'opportunity_name' => $task['opportunity_name'] ?? '',
+        ],
+        'product' => [
+            'code' => $prod['code'] ?? '',
+            'name_zh' => $prod['name_zh'] ?? '',
+            'name_id' => $prod['name_id'] ?? '',
+            'delivery_documents' => $prod['delivery_documents'] ?? '',
+        ],
+        'customer_docs' => $customerDocs,
+        'uploads' => $uploads,
+    ]);
+}
+
+function handleVendorPortalUpload($pdo) {
+    $task = vendorPortalAuth($pdo);
+    if (empty($_FILES['file'])) jsonResponse(['success' => false, 'errorMessage' => 'No file'], 400);
+    $file = $_FILES['file'];
+    if ($file['error'] !== UPLOAD_ERR_OK) jsonResponse(['success' => false, 'errorMessage' => 'Upload error'], 400);
+    $maxSize = 30 * 1024 * 1024;
+    if ($file['size'] > $maxSize) jsonResponse(['success' => false, 'errorMessage' => '文件超过 30MB'], 400);
+    $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+    $allowed = ['jpg','jpeg','png','gif','webp','pdf','doc','docx','xls','xlsx','zip','rar','heic'];
+    if (!in_array($ext, $allowed, true)) jsonResponse(['success' => false, 'errorMessage' => '不支持的文件类型'], 400);
+
+    $docName = trim((string)($_POST['doc_name'] ?? ''));
+    $note = trim((string)($_POST['uploader_note'] ?? ''));
+
+    require_once __DIR__ . '/../includes/oss.php';
+    try {
+        $up = uploadAttachment($pdo, $file['tmp_name'], basename($file['name']), 'vendor_pending', (string)(int)$task['id']);
+        $path = $up['path'];
+    } catch (Exception $e) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Failed to save: ' . $e->getMessage()], 500);
+    }
+
+    $ins = $pdo->prepare("INSERT INTO vendor_portal_uploads (task_id, doc_name, file_name, file_path, file_size, uploader_note, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')");
+    $ins->execute([(int)$task['id'], $docName, basename($file['name']), $path, (int)$file['size'], $note]);
+    $uploadId = (int)$pdo->lastInsertId();
+
+    // 通知执行人和管理员
+    try {
+        $assigned = (int)($task['assigned_to'] ?? 0);
+        if ($assigned) {
+            createNotification($pdo, $assigned, 'vendor_portal_upload',
+                "供应商上传待审核：{$task['service_name']}",
+                "供应商通过专属链接上传了一份文件「" . basename($file['name']) . "」，请在任务详情里审核。",
+                '/delivery-exec?taskId=' . (int)$task['id'],
+                'delivery_task', (int)$task['id']);
+        }
+    } catch (Exception $e) { error_log('vendor upload notify failed: ' . $e->getMessage()); }
+
+    jsonResponse(['success' => true, 'id' => $uploadId]);
+}
+
+function handleListVendorUploads($pdo) {
+    verifyToken();
+    $taskId = (int)($_GET['task_id'] ?? 0);
+    if (!$taskId) jsonResponse(['success' => false, 'errorMessage' => 'task_id required'], 400);
+    $stmt = $pdo->prepare("SELECT vpu.*, u.name as reviewer_name FROM vendor_portal_uploads vpu LEFT JOIN users u ON vpu.reviewed_by=u.id WHERE vpu.task_id=? ORDER BY vpu.id DESC");
+    $stmt->execute([$taskId]);
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+}
+
+function handleApproveVendorUpload($pdo, $input) {
+    $userId = verifyToken();
+    $id = (int)($input['id'] ?? 0);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $sel = $pdo->prepare("SELECT * FROM vendor_portal_uploads WHERE id=?");
+    $sel->execute([$id]);
+    $u = $sel->fetch();
+    if (!$u) jsonResponse(['success' => false, 'errorMessage' => 'Upload not found'], 404);
+    if ($u['status'] !== 'pending') jsonResponse(['success' => false, 'errorMessage' => '该上传已处理'], 400);
+
+    // 把该文件追加到 delivery_tasks.delivery_files，tag = doc_name
+    $t = $pdo->prepare("SELECT delivery_files FROM delivery_tasks WHERE id=?");
+    $t->execute([$u['task_id']]);
+    $task = $t->fetch();
+    if (!$task) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
+
+    $list = json_decode($task['delivery_files'] ?: '[]', true) ?: [];
+    $list[] = [
+        'id' => uniqid('df_'),
+        'name' => $u['file_name'],
+        'path' => $u['file_path'],
+        'size' => (int)$u['file_size'],
+        'tag' => (string)($u['doc_name'] ?? ''),
+        'uploaded_at' => date('Y-m-d H:i:s'),
+        'uploaded_by' => $userId,
+        'source' => 'vendor_portal',
+        'vendor_upload_id' => (int)$u['id'],
+    ];
+    $pdo->prepare("UPDATE delivery_tasks SET delivery_files=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+        ->execute([json_encode($list, JSON_UNESCAPED_UNICODE), $u['task_id']]);
+
+    $pdo->prepare("UPDATE vendor_portal_uploads SET status='approved', reviewed_by=?, reviewed_at=CURRENT_TIMESTAMP, review_notes=? WHERE id=?")
+        ->execute([$userId, (string)($input['notes'] ?? ''), $id]);
+
+    jsonResponse(['success' => true]);
+}
+
+function handleRejectVendorUpload($pdo, $input) {
+    $userId = verifyToken();
+    $id = (int)($input['id'] ?? 0);
+    $reason = trim((string)($input['reason'] ?? ''));
+    if (!$id || !$reason) jsonResponse(['success' => false, 'errorMessage' => 'id and reason required'], 400);
+    $pdo->prepare("UPDATE vendor_portal_uploads SET status='rejected', reviewed_by=?, reviewed_at=CURRENT_TIMESTAMP, review_notes=? WHERE id=?")
+        ->execute([$userId, $reason, $id]);
+    jsonResponse(['success' => true]);
 }
 
 // ==================== OPPORTUNITY STAGE ====================
