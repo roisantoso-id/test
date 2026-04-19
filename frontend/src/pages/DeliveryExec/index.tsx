@@ -40,6 +40,7 @@ import {
   Statistic,
   Timeline,
   Progress,
+  Alert,
 } from 'antd';
 import {
   UploadOutlined,
@@ -616,6 +617,36 @@ const DeliveryExec: React.FC = () => {
       >
         {detail?.data && (
           <>
+            {(() => {
+              const sn: string = detail.data.service_name || '';
+              const isNewVisa = /^\[新办\]/.test(sn) && /(EVISA|ITK|ITAS|签|VISA)/i.test(sn);
+              if (!isNewVisa) return null;
+              const sysMail: string = detail?.system_mail_username || '';
+              return (
+                <Alert
+                  type="error"
+                  showIcon
+                  style={{ marginBottom: 12 }}
+                  message={
+                    <span style={{ color: '#d4380d', fontWeight: 600 }}>
+                      {intl.formatMessage({ id: 'pages.deliveryExec.visaMailTip' })}
+                    </span>
+                  }
+                  description={
+                    <span style={{ color: '#d4380d' }}>
+                      {sysMail ? (
+                        <>
+                          {intl.formatMessage({ id: 'pages.deliveryExec.visaMailTipDesc' })}
+                          <b style={{ marginLeft: 6 }}>{sysMail}</b>
+                        </>
+                      ) : (
+                        intl.formatMessage({ id: 'pages.deliveryExec.visaMailTipNotConfigured' })
+                      )}
+                    </span>
+                  }
+                />
+              );
+            })()}
             <Descriptions column={2} size="small" bordered>
               <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelOpp' })}>{detail.data.opportunity_name}</Descriptions.Item>
               <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelOwner' })}>{detail.data.opp_owner || '-'}</Descriptions.Item>

@@ -7832,6 +7832,14 @@ function handleGetDeliveryTaskDetail($pdo) {
     $q->execute([$task['opportunity_id'], $task['product_id']]);
     $quoteItem = $q->fetch() ?: null;
 
+    // 系统邮箱（只读 username，不吐密码）给执行人员在签证类任务里参考使用
+    $mailUser = '';
+    try {
+        $s = $pdo->prepare("SELECT setting_value FROM system_settings WHERE setting_key='mail.username'");
+        $s->execute();
+        $mailUser = (string)($s->fetchColumn() ?: '');
+    } catch (PDOException $e) {}
+
     jsonResponse([
         'success' => true,
         'data' => $task,
@@ -7839,6 +7847,7 @@ function handleGetDeliveryTaskDetail($pdo) {
         'quotation_item' => $quoteItem,
         'required_customer_documents' => $prod['required_documents'] ?? '',
         'required_delivery_documents' => $prod['delivery_documents'] ?? ($task['required_delivery_documents'] ?? ''),
+        'system_mail_username' => $mailUser,
     ]);
 }
 
