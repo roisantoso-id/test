@@ -3525,6 +3525,14 @@ function handleGetProducts($pdo) {
         $where .= " AND type = ?";
         $params[] = $_GET['type'];
     }
+    if (!empty($_GET['subcategory'])) {
+        $where .= " AND subcategory = ?";
+        $params[] = $_GET['subcategory'];
+    }
+    if (!empty($_GET['status'])) {
+        $where .= " AND status = ?";
+        $params[] = $_GET['status'];
+    }
 
     // Count total
     $countStmt = $pdo->prepare("SELECT COUNT(*) FROM products $where");

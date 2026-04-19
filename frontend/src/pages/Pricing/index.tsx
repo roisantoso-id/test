@@ -5,7 +5,7 @@ import { useIntl } from '@umijs/max';
 import { Button, message, Tag, Popconfirm, Upload, Space, Modal, Input, Divider, Select, Form, Typography } from 'antd';
 const { Text } = Typography;
 import { PlusOutlined, DownloadOutlined, UploadOutlined, OrderedListOutlined, DeleteOutlined, ArrowUpOutlined, ArrowDownOutlined, SettingOutlined } from '@ant-design/icons';
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 
 const fmtPrice = (v: number) => v ? `Rp ${v.toLocaleString()}` : '-';
 const fmtCny = (v: number) => v ? `¥ ${v.toLocaleString()}` : '-';
@@ -193,13 +193,50 @@ const Pricing: React.FC = () => {
     }
   };
 
+  // 所有子类选项（按当前已加载的 products 动态去重），用于搜索下拉
+  const [allProducts, setAllProducts] = useState<API.Product[]>([]);
+  const subcategoryOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const list: { label: string; value: string; category?: string }[] = [];
+    allProducts.forEach((p) => {
+      const s = (p as any).subcategory?.trim();
+      if (s && !seen.has(s)) {
+        seen.add(s);
+        list.push({ label: s, value: s, category: (p as any).category });
+      }
+    });
+    return list.sort((a, b) => a.label.localeCompare(b.label, 'zh'));
+  }, [allProducts]);
+
   const columns: ProColumns<API.Product>[] = [
     { title: '编号', dataIndex: 'code', width: 80, fixed: 'left' },
     { title: '服务项目', dataIndex: 'name_zh', ellipsis: true, width: 220, fixed: 'left' },
     { title: '印尼语(简)', dataIndex: 'name_id', ellipsis: true, width: 180, search: false },
-    { title: '分类', dataIndex: 'category', width: 90,
-      valueEnum: Object.fromEntries(CATEGORY_OPTIONS.map(o => [o.value, { text: o.label }])) },
-    { title: '子类', dataIndex: 'subcategory', width: 160, ellipsis: true, search: false },
+    {
+      title: '分类', dataIndex: 'category', width: 90,
+      valueEnum: Object.fromEntries(CATEGORY_OPTIONS.map(o => [o.value, { text: o.label }])),
+    },
+    {
+      title: '子类',
+      dataIndex: 'subcategory',
+      width: 160,
+      ellipsis: true,
+      renderFormItem: (_, { defaultRender, ...rest }, form) => {
+        const cat = form.getFieldValue('category');
+        const opts = cat ? subcategoryOptions.filter((o) => o.category === cat) : subcategoryOptions;
+        return (
+          <Select
+            allowClear
+            showSearch
+            placeholder="选择或搜索子类"
+            options={opts}
+            filterOption={(input, option) =>
+              (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+            }
+          />
+        );
+      },
+    },
     { title: '交付时效', dataIndex: 'delivery_time', width: 110, ellipsis: true, search: false },
     { title: '成本(IDR)', dataIndex: 'cost_price', search: false, width: 110, render: (_, r) => fmtPrice((r as any).cost_price) },
     { title: '渠道价(IDR)', dataIndex: 'channel_price_idr', search: false, width: 120, render: (_, r) => fmtPrice((r as any).channel_price_idr) },
@@ -331,6 +368,12 @@ const Pricing: React.FC = () => {
         scroll={{ x: 1600 }}
         request={async (params) => {
           const res = await getProducts(params);
+          // 同时缓存全量供子类搜索下拉用（首次无过滤的返回即全量）
+          if (!params || (!params.category && !params.subcategory && !params.name)) {
+            setAllProducts(res.data || []);
+          } else if ((res.data || []).length > allProducts.length) {
+            setAllProducts(res.data || []);
+          }
           return { data: res.data, total: res.total, success: res.success };
         }}
         pagination={{ defaultPageSize: 20 }}
