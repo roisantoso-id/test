@@ -57,7 +57,7 @@ if (!copy($dbPath, $backup)) {
 }
 echo "✅ 已备份 DB → $backup\n";
 
-$pdo = getDBConnection();
+$pdo = Database::getInstance()->getConnection();
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
 // -------------------- 2. 收集 OSS key --------------------
