@@ -6644,33 +6644,36 @@ function handleGetDeliveryTasks($pdo) {
     $keyword = $_GET['keyword'] ?? '';
     $opportunity_id = $_GET['opportunity_id'] ?? '';
 
-    $sql = "SELECT * FROM delivery_tasks WHERE 1=1";
+    $sql = "SELECT dt.*, p.name_id as product_name_id
+            FROM delivery_tasks dt
+            LEFT JOIN products p ON dt.product_id = p.id
+            WHERE 1=1";
     $params = [];
 
     if ($opportunity_id) {
-        $sql .= " AND opportunity_id = ?";
+        $sql .= " AND dt.opportunity_id = ?";
         $params[] = $opportunity_id;
     }
     if ($status) {
-        $sql .= " AND status = ?";
+        $sql .= " AND dt.status = ?";
         $params[] = $status;
     }
     if ($assigned_team) {
-        $sql .= " AND assigned_team = ?";
+        $sql .= " AND dt.assigned_team = ?";
         $params[] = $assigned_team;
     }
     if ($assigned_to) {
-        $sql .= " AND assigned_to = ?";
+        $sql .= " AND dt.assigned_to = ?";
         $params[] = $assigned_to;
     }
     if ($keyword) {
-        $sql .= " AND (service_name LIKE ? OR opportunity_name LIKE ? OR customer_name LIKE ?)";
+        $sql .= " AND (dt.service_name LIKE ? OR dt.opportunity_name LIKE ? OR dt.customer_name LIKE ?)";
         $params[] = "%$keyword%";
         $params[] = "%$keyword%";
         $params[] = "%$keyword%";
     }
 
-    $sql .= " ORDER BY CASE status WHEN 'pending' THEN 1 WHEN 'assigned' THEN 2 WHEN 'in_progress' THEN 3 WHEN 'completed' THEN 4 END, created_at DESC";
+    $sql .= " ORDER BY CASE dt.status WHEN 'pending' THEN 1 WHEN 'assigned' THEN 2 WHEN 'in_progress' THEN 3 WHEN 'completed' THEN 4 END, dt.created_at DESC";
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
@@ -7259,6 +7262,7 @@ function handleGetDispatchTasks($pdo) {
                    p.delivery_time as product_delivery_time,
                    p.category as product_category,
                    p.subcategory as product_subcategory,
+                   p.name_id as product_name_id,
                    c.group_name as customer_group_name,
                    c.short_name as customer_short_name
             FROM delivery_tasks dt
@@ -7283,7 +7287,7 @@ function handleGetMyDeliveryTasks($pdo) {
     $rStmt->execute([$userId]);
     $role = $rStmt->fetchColumn() ?: '';
     $isPrivileged = in_array($role, ['admin', 'dispatcher'], true);
-    $baseSelect = "SELECT dt.*, u.name as assigned_user_name, c.group_name as customer_group_name FROM delivery_tasks dt LEFT JOIN users u ON dt.assigned_to=u.id LEFT JOIN opportunities o ON dt.opportunity_id=o.id LEFT JOIN customers c ON o.customer_id=c.id";
+    $baseSelect = "SELECT dt.*, u.name as assigned_user_name, p.name_id as product_name_id, c.group_name as customer_group_name FROM delivery_tasks dt LEFT JOIN users u ON dt.assigned_to=u.id LEFT JOIN products p ON dt.product_id=p.id LEFT JOIN opportunities o ON dt.opportunity_id=o.id LEFT JOIN customers c ON o.customer_id=c.id";
     if ($isPrivileged) {
         $sql = $baseSelect . " WHERE 1=1";
         $params = [];
@@ -7795,10 +7799,12 @@ function handleGetDeliveryTaskDetail($pdo) {
     $id = (int)($_GET['id'] ?? 0);
     if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
     $stmt = $pdo->prepare("SELECT dt.*, u.name as assigned_user_name, o.requirement as opp_requirement, o.owner as opp_owner,
+        p.name_id as product_name_id,
         c.name as cust_name, c.short_name as cust_short_name, c.group_id as cust_group_id, c.group_name as customer_group_name,
         c.phone as cust_phone, c.wechat as cust_wechat, c.email as cust_email, c.address as cust_address, c.notes as cust_notes
         FROM delivery_tasks dt
         LEFT JOIN users u ON dt.assigned_to=u.id
+        LEFT JOIN products p ON dt.product_id=p.id
         LEFT JOIN opportunities o ON dt.opportunity_id=o.id
         LEFT JOIN customers c ON o.customer_id=c.id
         WHERE dt.id = ?");

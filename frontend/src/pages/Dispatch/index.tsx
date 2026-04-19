@@ -261,7 +261,14 @@ const Dispatch: React.FC = () => {
       onCell: nowrapCell,
       render: (_, r: any) => (
         <Tooltip title={r.service_name} placement="topLeft">
-          <span>{r.service_name}</span>
+          <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.3, minWidth: 0 }}>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.service_name}</span>
+            {r.product_name_id ? (
+              <span style={{ fontSize: 11, color: '#999', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {r.product_name_id}
+              </span>
+            ) : null}
+          </div>
         </Tooltip>
       ),
     },

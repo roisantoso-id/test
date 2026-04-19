@@ -488,6 +488,11 @@ const DeliveryExec: React.FC = () => {
                                 <Tag color={p.color} style={{ marginInlineEnd: 0, flexShrink: 0 }}>{priorityLabel}</Tag>
                               ) : null}
                             </div>
+                            {t.product_name_id ? (
+                              <div style={{ color: '#999', fontSize: 11, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {t.product_name_id}
+                              </div>
+                            ) : null}
                             <div style={{ color: '#666', fontSize: 12, marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                               {t.customer_group_name || t.customer_name}
                             </div>
@@ -518,6 +523,9 @@ const DeliveryExec: React.FC = () => {
                       <Space size={6} wrap>
                         <Tag color="blue" style={{ marginInlineEnd: 0 }}>{r.date}</Tag>
                         <a onClick={() => openDetail(r.task.id)}>{r.task.service_name}</a>
+                        {r.task.product_name_id ? (
+                          <span style={{ color: '#999', fontSize: 11 }}>{r.task.product_name_id}</span>
+                        ) : null}
                         <span style={{ color: '#666' }}>· {r.task.customer_group_name || r.task.customer_name}</span>
                         <span style={{ color: '#999', fontSize: 12 }}>· {r.author_name || '-'}</span>
                       </Space>
@@ -630,7 +638,14 @@ const DeliveryExec: React.FC = () => {
               <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelExecutor' })}>
                 {detail.data.assigned_user_name || detail.data.assigned_to_name || '-'}
               </Descriptions.Item>
-              <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelService' })}>{detail.data.service_name}</Descriptions.Item>
+              <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelService' })}>
+                {detail.data.service_name}
+                {detail.data.product_name_id ? (
+                  <span style={{ color: '#999', fontSize: 12, marginLeft: 8 }}>
+                    {detail.data.product_name_id}
+                  </span>
+                ) : null}
+              </Descriptions.Item>
               <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelDueDate' })}>{detail.data.due_date || '-'}</Descriptions.Item>
               <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelStatus' })}>
                 <Badge
