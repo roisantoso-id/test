@@ -55,6 +55,34 @@ const mapCategory = (cat: string) => {
   return m[cat] || cat || '';
 };
 
+// 子类下拉：随搜索表单里 category 响应式过滤，使用 Form.useWatch 订阅 category 变化
+type SubOption = { label: string; value: string; category?: string };
+const SubcategorySelect: React.FC<{
+  options: SubOption[];
+  value?: string;
+  onChange?: (v: string | undefined) => void;
+}> = ({ options, value, onChange }) => {
+  const form = Form.useFormInstance();
+  const category = Form.useWatch('category', form);
+  const filtered = useMemo(() => {
+    if (!category) return options;
+    return options.filter((o) => o.category === category);
+  }, [category, options]);
+  return (
+    <Select
+      allowClear
+      showSearch
+      placeholder={category ? `${category} 下的子类` : '选择或搜索子类'}
+      options={filtered}
+      value={value}
+      onChange={onChange}
+      filterOption={(input, option) =>
+        (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+      }
+    />
+  );
+};
+
 const Pricing: React.FC = () => {
   const intl = useIntl();
   const actionRef = useRef<ActionType>();
@@ -229,21 +257,7 @@ const Pricing: React.FC = () => {
       dataIndex: 'subcategory',
       width: 160,
       ellipsis: true,
-      renderFormItem: (_, { defaultRender, ...rest }, form) => {
-        const cat = form.getFieldValue('category');
-        const opts = cat ? subcategoryOptions.filter((o) => o.category === cat) : subcategoryOptions;
-        return (
-          <Select
-            allowClear
-            showSearch
-            placeholder="选择或搜索子类"
-            options={opts}
-            filterOption={(input, option) =>
-              (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-            }
-          />
-        );
-      },
+      renderFormItem: () => <SubcategorySelect options={subcategoryOptions} />,
     },
     { title: '交付时效', dataIndex: 'delivery_time', width: 110, ellipsis: true, search: false },
     { title: '成本(IDR)', dataIndex: 'cost_price', search: false, width: 110, render: (_, r) => fmtPrice((r as any).cost_price) },
