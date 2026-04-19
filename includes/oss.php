@@ -166,35 +166,30 @@ function ossStreamToClient($pdo, string $ossPath, ?string $downloadFilename = nu
         return;
     }
     try {
-        // 代理模式：后端从 OSS 拉对象内容，流式输出给浏览器
-        // 好处：浏览器看到的是我们域名的响应，无 CORS / 302 / Authorization 泄漏问题
-        // 同时 bucket 可保持私有读，签名只发生在服务端
-        $content = $client->getObject($bucket, $key);
-        // MIME 根据 key 后缀推断
+        // 签名 URL + 302：浏览器直连 OSS，避免流量过 PHP 服务器造成慢加载
+        // 隐私：bucket 保持私有读，签名服务端生成，5 分钟有效
         $ext = strtolower(pathinfo($key, PATHINFO_EXTENSION));
         $mimeMap = [
             'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg',
             'gif' => 'image/gif', 'webp' => 'image/webp', 'bmp' => 'image/bmp',
-            'heic' => 'image/heic',
-            'pdf' => 'application/pdf',
+            'heic' => 'image/heic', 'pdf' => 'application/pdf',
             'doc' => 'application/msword',
             'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
             'xls' => 'application/vnd.ms-excel',
             'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'zip' => 'application/zip',
-            'rar' => 'application/x-rar-compressed',
         ];
         $mime = $mimeMap[$ext] ?? 'application/octet-stream';
-        header('Content-Type: ' . $mime);
-        header('Content-Length: ' . strlen($content));
-        header('Cache-Control: private, max-age=600');
-        if ($downloadFilename) {
-            header('Content-Disposition: attachment; filename="' . rawurlencode($downloadFilename) . '"');
-        } else {
-            // 默认 inline，便于浏览器直接预览
-            header('Content-Disposition: inline');
-        }
-        echo $content;
+        $safeName = rawurlencode($downloadFilename ?: basename($key));
+        $dispo = ($downloadFilename ? 'attachment' : 'inline') . "; filename=\"$safeName\"";
+        // 通过 response-* 让 OSS 在响应里强制指定 Content-Type / Content-Disposition，
+        // 便于浏览器 inline 预览 PDF/图片；这些参数是签名的一部分，
+        // 由 SDK generateQueryString 读取并参与签名计算
+        $options = [
+            'response-content-type' => $mime,
+            'response-content-disposition' => $dispo,
+        ];
+        $signed = $client->signUrl($bucket, $key, 600, OssClient::OSS_HTTP_GET, $options);
+        header('Location: ' . $signed, true, 302);
     } catch (OssException $e) {
         error_log('ossStreamToClient failed for ' . $ossPath . ': ' . $e->getMessage());
         http_response_code(500);
