@@ -648,6 +648,9 @@ class Database {
         try { $pdo->exec("ALTER TABLE channels ADD COLUMN commission_ratio REAL DEFAULT 0"); } catch (PDOException $e) {}
         // 客户：channel_id = 关联渠道（新客户起启用）
         try { $pdo->exec("ALTER TABLE customers ADD COLUMN channel_id INTEGER DEFAULT 0"); } catch (PDOException $e) {}
+        // 客户：passport_number = 护照号（ITK/ITAS 自动关联键，新客户起启用）
+        try { $pdo->exec("ALTER TABLE customers ADD COLUMN passport_number TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_customers_passport ON customers(passport_number)"); } catch (PDOException $e) {}
 
         // 渠道应付佣金明细（一商机一条，商机完成/结清时生成）
         $pdo->exec("CREATE TABLE IF NOT EXISTS channel_commissions (

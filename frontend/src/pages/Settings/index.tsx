@@ -1559,6 +1559,116 @@ const OssSettingsTab: React.FC = () => {
   );
 };
 
+// ==================== 邮件同步（IMAP）配置 ====================
+const MailSettingsTab: React.FC = () => {
+  const [loading, setLoading] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [form] = Form.useForm();
+  const [hasPassword, setHasPassword] = useState(false);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const res: any = await request('', { params: { action: 'getMailSettings' } });
+      if (res.success && res.data) {
+        form.setFieldsValue({
+          enabled: res.data.enabled,
+          imap_host: res.data.imap_host || 'imap.gmail.com',
+          imap_port: res.data.imap_port || 993,
+          imap_ssl: res.data.imap_ssl !== false,
+          username: res.data.username || '',
+          password: '',
+          folder: res.data.folder || 'INBOX',
+          sender_filter: res.data.sender_filter || '',
+          auto_sync_enabled: res.data.auto_sync_enabled || false,
+        });
+        setHasPassword(!!res.data.has_password);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const save = async () => {
+    const v = await form.validateFields();
+    const res: any = await request('', { method: 'POST', params: { action: 'saveMailSettings' }, data: v });
+    if (res.success) {
+      message.success('已保存');
+      load();
+    } else {
+      message.error(res.errorMessage || '保存失败');
+    }
+  };
+
+  const test = async () => {
+    setTesting(true);
+    try {
+      const res: any = await request('', { params: { action: 'testMailConnection' } });
+      if (res.success) {
+        message.success(res.message || 'IMAP 连接成功');
+      } else {
+        message.error(res.message || '连接失败');
+      }
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  return (
+    <div style={{ maxWidth: 720 }}>
+      <Typography.Paragraph type="secondary">
+        配置 IMAP 邮箱，用于自动收取移民局 eVISA / ITK/ITAS 邮件并按护照号自动归档到对应商机/任务。
+        推荐使用 Gmail 专用账号（<code>imap.gmail.com:993/ssl</code>），
+        登录密码用 <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">应用专用密码</a>
+        （不能用 Google 账号原密码）。密码以 AES-256 加密存于 DB。
+      </Typography.Paragraph>
+      <Form form={form} layout="vertical" disabled={loading}>
+        <Form.Item name="enabled" label="启用邮件同步" valuePropName="checked">
+          <Checkbox>启用后可从后台拉取邮件</Checkbox>
+        </Form.Item>
+        <Form.Item name="imap_host" label="IMAP 主机" rules={[{ required: true }]}>
+          <Input placeholder="imap.gmail.com" />
+        </Form.Item>
+        <Form.Item name="imap_port" label="端口" rules={[{ required: true }]}>
+          <InputNumber style={{ width: '100%' }} min={1} max={65535} />
+        </Form.Item>
+        <Form.Item name="imap_ssl" label="使用 SSL" valuePropName="checked">
+          <Checkbox>SSL / TLS（Gmail 必须勾选）</Checkbox>
+        </Form.Item>
+        <Form.Item name="username" label="邮箱地址" rules={[{ required: true }]}>
+          <Input placeholder="bantuvisa.imm@gmail.com" />
+        </Form.Item>
+        <Form.Item
+          name="password"
+          label={hasPassword ? '密码（已保存，留空不修改）' : '密码（建议使用 App Password）'}
+          rules={hasPassword ? [] : [{ required: true }]}
+        >
+          <Input.Password autoComplete="new-password" placeholder={hasPassword ? '已保存（不回显）' : ''} />
+        </Form.Item>
+        <Form.Item name="folder" label="文件夹" extra="默认 INBOX；也可填具体标签/文件夹名，如 Visa">
+          <Input placeholder="INBOX" />
+        </Form.Item>
+        <Form.Item
+          name="sender_filter"
+          label="发件人过滤（可选）"
+          extra="只处理来自此发件人的邮件，可多个用 , 分隔。如 noreply@imigrasi.go.id"
+        >
+          <Input placeholder="noreply@imigrasi.go.id" />
+        </Form.Item>
+        <Form.Item name="auto_sync_enabled" label="定时自动同步" valuePropName="checked">
+          <Checkbox>启用后每 10 分钟自动拉取新邮件（需服务器配置 cron）</Checkbox>
+        </Form.Item>
+        <Space>
+          <Button type="primary" onClick={save} loading={loading}>保存</Button>
+          <Button onClick={test} loading={testing}>测试连接</Button>
+        </Space>
+      </Form>
+    </div>
+  );
+};
+
 // ==================== 主页面 ====================
 const Settings: React.FC = () => {
   const intl = useIntl();
@@ -1576,6 +1686,7 @@ const Settings: React.FC = () => {
           { key: 'payment', label: <span><AccountBookOutlined /> {t('pages.settings.tab.payment')}</span>, children: <PaymentAccountTab /> },
           { key: 'source', label: <span><ShopOutlined /> {t('pages.settings.tab.source')}</span>, children: <CustomerSourceTab /> },
           { key: 'oss', label: <span><SafetyOutlined /> OSS 存储</span>, children: <OssSettingsTab /> },
+          { key: 'mail', label: <span><BellOutlined /> 邮件同步</span>, children: <MailSettingsTab /> },
           { key: 'logs', label: <span><FileTextOutlined /> {t('pages.settings.tab.logs')}</span>, children: <SystemLogsTab /> },
         ]}
       />

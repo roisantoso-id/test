@@ -166,6 +166,7 @@ function getActionLogMap() {
         'uploadVendorSettlementProof' => ['上传供应商结算凭证', 'vendor_settlement'],
         'voidVendorSettlement' => ['撤销供应商结算批次', 'vendor_settlement'],
         'saveOssSettings' => ['修改 OSS 存储配置', 'oss_settings'],
+        'saveMailSettings' => ['修改邮件同步配置', 'mail_settings'],
         'createChannelSettlement' => ['创建渠道结算批次', 'channel_settlement'],
         'uploadChannelSettlementProof' => ['上传渠道结算凭证', 'channel_settlement'],
         'voidChannelSettlement' => ['撤销渠道结算批次', 'channel_settlement'],
@@ -203,6 +204,7 @@ function getOperationLogSkipActions() {
         'getChannelCommissions', 'getChannelSettlements', 'getChannelSettlementDetail',
         'getAnalytics',
         'getOssSettings', 'testOssConnection',
+        'getMailSettings', 'testMailConnection',
         'getCustomerLibrary',
         'getInvoiceRequests',
         'getWecomUsers',
@@ -518,6 +520,17 @@ try {
             break;
         case 'testOssConnection':
             handleTestOssConnection($pdo);
+            break;
+
+        // --- 邮件同步配置 (IMAP) ---
+        case 'getMailSettings':
+            handleGetMailSettings($pdo);
+            break;
+        case 'saveMailSettings':
+            handleSaveMailSettings($pdo, $input);
+            break;
+        case 'testMailConnection':
+            handleTestMailConnection($pdo);
             break;
 
         // --- Customers ---
@@ -1969,6 +1982,99 @@ function handleSaveOssSettings($pdo, $input) {
     jsonResponse(['success' => true]);
 }
 
+// ==================== MAIL (IMAP) SETTINGS ====================
+// 用于统一拉取移民局 eVISA / ITK/ITAS 邮件，抽附件识别护照号自动归档
+function handleGetMailSettings($pdo) {
+    $userId = verifyToken();
+    if (!isUserAdmin($pdo, $userId)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员可查看'], 403);
+    }
+    require_once __DIR__ . '/../includes/oss.php'; // 复用 decryptSecret
+    $stmt = $pdo->query("SELECT setting_key, setting_value FROM system_settings WHERE setting_key LIKE 'mail.%'");
+    $rows = $stmt->fetchAll();
+    $map = [];
+    foreach ($rows as $r) $map[$r['setting_key']] = (string)$r['setting_value'];
+    jsonResponse(['success' => true, 'data' => [
+        'enabled' => !empty($map['mail.enabled']) && $map['mail.enabled'] === '1',
+        'imap_host' => $map['mail.imap_host'] ?? 'imap.gmail.com',
+        'imap_port' => (int)($map['mail.imap_port'] ?? 993),
+        'imap_ssl' => !empty($map['mail.imap_ssl']) ? $map['mail.imap_ssl'] === '1' : true,
+        'username' => $map['mail.username'] ?? '',
+        'has_password' => !empty($map['mail.password']),
+        'folder' => $map['mail.folder'] ?? 'INBOX',
+        'sender_filter' => $map['mail.sender_filter'] ?? '',
+        'auto_sync_enabled' => !empty($map['mail.auto_sync_enabled']) && $map['mail.auto_sync_enabled'] === '1',
+    ]]);
+}
+
+function handleSaveMailSettings($pdo, $input) {
+    $userId = verifyToken();
+    if (!isUserAdmin($pdo, $userId)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员可修改'], 403);
+    }
+    require_once __DIR__ . '/../includes/oss.php';
+    $enabled = !empty($input['enabled']) ? '1' : '0';
+    $host = trim((string)($input['imap_host'] ?? ''));
+    $port = (int)($input['imap_port'] ?? 993);
+    $ssl = !empty($input['imap_ssl']) ? '1' : '0';
+    $user = trim((string)($input['username'] ?? ''));
+    $pass = (string)($input['password'] ?? '');
+    $folder = trim((string)($input['folder'] ?? 'INBOX'));
+    $senderFilter = trim((string)($input['sender_filter'] ?? ''));
+    $autoSync = !empty($input['auto_sync_enabled']) ? '1' : '0';
+
+    $kv = [
+        'mail.enabled' => $enabled,
+        'mail.imap_host' => $host,
+        'mail.imap_port' => (string)$port,
+        'mail.imap_ssl' => $ssl,
+        'mail.username' => $user,
+        'mail.folder' => $folder ?: 'INBOX',
+        'mail.sender_filter' => $senderFilter,
+        'mail.auto_sync_enabled' => $autoSync,
+    ];
+    if ($pass !== '') {
+        $kv['mail.password'] = encryptSecret($pass);
+    }
+    $up = $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?)
+                         ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value, updated_at=CURRENT_TIMESTAMP");
+    foreach ($kv as $k => $v) $up->execute([$k, $v]);
+    jsonResponse(['success' => true]);
+}
+
+function handleTestMailConnection($pdo) {
+    $userId = verifyToken();
+    if (!isUserAdmin($pdo, $userId)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员可测试'], 403);
+    }
+    if (!function_exists('imap_open')) {
+        jsonResponse(['success' => false, 'message' => '服务器未安装 php-imap 扩展，需 apt install php8.2-imap 或 yum install php-imap 并重启 PHP-FPM']);
+    }
+    require_once __DIR__ . '/../includes/oss.php';
+    $stmt = $pdo->query("SELECT setting_key, setting_value FROM system_settings WHERE setting_key LIKE 'mail.%'");
+    $rows = $stmt->fetchAll();
+    $map = [];
+    foreach ($rows as $r) $map[$r['setting_key']] = (string)$r['setting_value'];
+    $host = $map['mail.imap_host'] ?? '';
+    $port = (int)($map['mail.imap_port'] ?? 993);
+    $ssl = !empty($map['mail.imap_ssl']) && $map['mail.imap_ssl'] === '1';
+    $user = $map['mail.username'] ?? '';
+    $pass = decryptSecret($map['mail.password'] ?? '');
+    $folder = $map['mail.folder'] ?? 'INBOX';
+    if (!$host || !$user || !$pass) {
+        jsonResponse(['success' => false, 'message' => '请先填写完整的 IMAP 主机、用户名、密码']);
+    }
+    $mbox = '{' . $host . ':' . $port . ($ssl ? '/imap/ssl' : '/imap') . '}' . $folder;
+    $conn = @imap_open($mbox, $user, $pass, 0, 1);
+    if (!$conn) {
+        $err = imap_last_error() ?: 'unknown';
+        jsonResponse(['success' => false, 'message' => 'IMAP 连接失败：' . $err]);
+    }
+    $count = imap_num_msg($conn);
+    imap_close($conn);
+    jsonResponse(['success' => true, 'message' => "连接成功，邮箱 $folder 共 $count 封邮件"]);
+}
+
 function handleTestOssConnection($pdo) {
     $userId = verifyToken();
     if (!isUserAdmin($pdo, $userId)) {
@@ -2101,7 +2207,7 @@ function handleCreateCustomer($pdo, $input) {
 
     $creatorName = getCurrentUserName($pdo);
 
-    $stmt = $pdo->prepare("INSERT INTO customers (name, short_name, contact_person, email, phone, wechat, type, industry, country, address, level, group_id, group_name, source, source_detail, notes, created_by, created_by_name, channel_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt = $pdo->prepare("INSERT INTO customers (name, short_name, contact_person, email, phone, wechat, type, industry, country, address, level, group_id, group_name, source, source_detail, notes, created_by, created_by_name, channel_id, passport_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     $stmt->execute([
         $name,
         $shortName,
@@ -2122,6 +2228,7 @@ function handleCreateCustomer($pdo, $input) {
         (int)($userId ?: 0),
         $creatorName ?: '',
         (int)($input['channel_id'] ?? 0),
+        trim((string)($input['passport_number'] ?? '')),
     ]);
 
     $id = (int)$pdo->lastInsertId();
@@ -2218,7 +2325,7 @@ function handleUpdateCustomer($pdo, $input) {
         }
     }
 
-    $stmt = $pdo->prepare("UPDATE customers SET name=?, short_name=?, contact_person=?, email=?, phone=?, wechat=?, type=?, industry=?, country=?, address=?, level=?, group_id=?, group_name=?, source=?, source_detail=?, notes=?, channel_id=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt = $pdo->prepare("UPDATE customers SET name=?, short_name=?, contact_person=?, email=?, phone=?, wechat=?, type=?, industry=?, country=?, address=?, level=?, group_id=?, group_name=?, source=?, source_detail=?, notes=?, channel_id=?, passport_number=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
     $stmt->execute([
         $input['name'] ?? '',
         $shortName,
@@ -2237,6 +2344,7 @@ function handleUpdateCustomer($pdo, $input) {
         $input['source_detail'] ?? '',
         $input['notes'] ?? '',
         (int)($input['channel_id'] ?? 0),
+        trim((string)($input['passport_number'] ?? '')),
         $id,
     ]);
     jsonResponse(['success' => true]);

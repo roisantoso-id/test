@@ -348,6 +348,12 @@ const Customers: React.FC = () => {
           options={channels.map((c) => ({ label: c.name, value: c.id }))}
           tooltip="客户由渠道介绍时选择；商机完成后会按渠道设置的佣金比例自动生成应付渠道佣金"
         />
+        <ProFormText
+          name="passport_number"
+          label="护照号"
+          placeholder="如 EA5329086"
+          tooltip="ITK/ITAS 邮件自动归档的关联键；留空则无法自动关联"
+        />
         <ProFormTextArea colProps={{ span: 24 }} name="notes" label={t('common.notes')} />
       </ModalForm>
       <ModalForm
