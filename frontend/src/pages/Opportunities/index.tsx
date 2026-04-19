@@ -1316,6 +1316,7 @@ const Opportunities: React.FC = () => {
                         <Radio.Group onChange={() => paymentForm.setFieldsValue({})}>
                           <Radio value="100%">{t('pages.opportunities.invoice.ratio.full')}</Radio>
                           <Radio value="70%">{t('pages.opportunities.invoice.ratio.70')}</Radio>
+                          <Radio value="50%">{t('pages.opportunities.invoice.ratio.50')}</Radio>
                         </Radio.Group>
                       </Form.Item>
                       <Form.Item name="amount" hidden><Input /></Form.Item>
@@ -1355,7 +1356,7 @@ const Opportunities: React.FC = () => {
                           const paymentCcy = selectedMethod?.startsWith('idr') ? 'IDR' : selectedMethod?.startsWith('rmb') ? 'CNY' : '';
                           const isCross = paymentCcy && paymentCcy !== quotationCurrency;
                           // Base amount in quotation currency
-                          const quotBase = ratio === '70%' ? totalAmount * 0.7 : totalAmount;
+                          const quotBase = ratio === '70%' ? totalAmount * 0.7 : ratio === '50%' ? totalAmount * 0.5 : totalAmount;
                           // Convert to payment currency if cross-currency
                           const baseAmount = isCross && exchangeRate > 0 ? Math.round(quotBase * exchangeRate) : quotBase;
                           const payCs = paymentCcy === 'IDR' ? 'Rp' : paymentCcy === 'CNY' ? '¥' : (quotationCurrency === 'CNY' ? '¥' : 'Rp');
@@ -1399,7 +1400,12 @@ const Opportunities: React.FC = () => {
                                   {t('pages.opportunities.invoice.amountHint.70', { sym: quotCs, base: totalAmount.toLocaleString(), cross: isCross && exchangeRate > 0 ? ` × ${exchangeRate}` : '' })}
                                 </Text>
                               )}
-                              {isCross && ratio && ratio !== '70%' && exchangeRate > 0 && (
+                              {ratio === '50%' && (
+                                <Text type="secondary" style={{ marginLeft: 8 }}>
+                                  {t('pages.opportunities.invoice.amountHint.50', { sym: quotCs, base: totalAmount.toLocaleString(), cross: isCross && exchangeRate > 0 ? ` × ${exchangeRate}` : '' })}
+                                </Text>
+                              )}
+                              {isCross && ratio && ratio !== '70%' && ratio !== '50%' && exchangeRate > 0 && (
                                 <Text type="secondary" style={{ marginLeft: 8 }}>
                                   {t('pages.opportunities.invoice.amountHint.fx', { sym: quotCs, base: quotBase.toLocaleString(), rate: exchangeRate })}
                                 </Text>
@@ -1931,11 +1937,23 @@ const Opportunities: React.FC = () => {
                     const isPendingFinal = status === 'pending_payment';
                     const isCompleted = status === 'completed';
                     const started = isDelivering || isPendingFinal || isCompleted;
+                    // 付款完成度：已确认付款比例之和
+                    const paidPercent = (payments || []).reduce((sum: number, p: any) => {
+                      if ((p.status || '') !== 'confirmed') return sum;
+                      const r = parseInt(String(p.payment_ratio || '100').replace(/[^0-9]/g, ''), 10) || 100;
+                      return sum + r;
+                    }, 0);
+                    const paymentDone = paidPercent >= 100;
                     return (
                       <div style={{ marginTop: 24, textAlign: 'center' }}>
                         {!started && !allDone && missing.length > 0 ? (
                           <div style={{ marginBottom: 12, color: '#ff4d4f', fontSize: 13 }}>
                             {t('pages.opportunities.docs.missingHint', { n: missing.length })}
+                          </div>
+                        ) : null}
+                        {!started && allDone && !paymentDone ? (
+                          <div style={{ marginBottom: 12, color: '#ff4d4f', fontSize: 13 }}>
+                            {t('pages.opportunities.docs.paymentIncompleteHint', { paid: paidPercent })}
                           </div>
                         ) : null}
                         {!started && totalReq === 0 ? (
@@ -1959,7 +1977,7 @@ const Opportunities: React.FC = () => {
                           <Button
                             type="primary"
                             size="large"
-                            disabled={!allDone}
+                            disabled={!allDone || !paymentDone}
                             onClick={async () => {
                               try {
                                 const res: any = await confirmStartDelivery(detailOpp?.id as number);

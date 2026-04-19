@@ -7155,10 +7155,29 @@ function handleConfirmStartDelivery($pdo, $input) {
     $oppId = (int)($input['opportunity_id'] ?? 0);
     if (!$oppId) jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id required'], 400);
 
-    // Gate: all docs submitted
+    // Gate 1: all docs submitted
     $check = allDocsSubmitted($pdo, $oppId);
     if (!$check['ok']) {
         jsonResponse(['success' => false, 'errorMessage' => '客户资料尚未全部提交', 'missing' => $check['missing']], 400);
+    }
+
+    // Gate 2: 付款已完成（已确认的付款比例合计 >= 100%）
+    $pays = $pdo->prepare("SELECT payment_ratio, status FROM opportunity_payments WHERE opportunity_id = ?");
+    $pays->execute([$oppId]);
+    $paidPercent = 0;
+    $hasAnyPayment = false;
+    foreach ($pays->fetchAll() as $p) {
+        $hasAnyPayment = true;
+        if (($p['status'] ?? '') !== 'confirmed') continue;
+        $r = (int)preg_replace('/[^0-9]/', '', (string)($p['payment_ratio'] ?? '100'));
+        if ($r <= 0) $r = 100;
+        $paidPercent += $r;
+    }
+    if (!$hasAnyPayment || $paidPercent < 100) {
+        jsonResponse([
+            'success' => false,
+            'errorMessage' => '付款尚未完成，无法开始交付（已确认 ' . $paidPercent . '%，需 100%）',
+        ], 400);
     }
 
     // Fetch opp + quotation items + products
