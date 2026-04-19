@@ -6,7 +6,7 @@ import { PassportUploadButton, PassportExampleButton, isPassportDoc } from '@/co
 import { ItkValidator, isItkDocument, validateItkFile } from '@/components/ItkValidator';
 import type { ItkVerdict } from '@/components/ItkValidator';
 
-interface RequiredDoc { name: string; type: 'file' | 'text' }
+interface RequiredDoc { name: string; type: 'file' | 'text'; source?: 'customer' | 'upstream' }
 interface PortalItem {
   product_id: number;
   service_name: string;
@@ -47,20 +47,28 @@ interface PortalInfo {
 const parseRequiredDocs = (raw: string): RequiredDoc[] => {
   const s = (raw || '').trim();
   if (!s) return [];
+  const normSource = (v: string): 'upstream' | 'customer' => {
+    const n = (v || '').toLowerCase().trim();
+    return (n === 'upstream' || n === '@upstream' || n === 'company_reg' || n === '@company') ? 'upstream' : 'customer';
+  };
   try {
     const parsed = JSON.parse(s);
     if (Array.isArray(parsed)) {
       return parsed
-        .map((d: any) => ({ name: String(d.name || ''), type: (d.type === 'text' ? 'text' : 'file') as 'file' | 'text' }))
+        .map((d: any) => ({
+          name: String(d.name || ''),
+          type: (d.type === 'text' ? 'text' : 'file') as 'file' | 'text',
+          source: normSource(String(d.source || '')),
+        }))
         .filter((d) => d.name);
     }
   } catch { /* ignore */ }
   return s.split(/\r?\n/).map((line) => {
-    const [n, t] = line.split('|').map((x) => (x || '').trim());
+    const [n, t, src] = line.split('|').map((x) => (x || '').trim());
     if (!n) return null;
     const norm = (t || '').toLowerCase();
     const type = (norm === 'text' || norm === '文本') ? 'text' : 'file';
-    return { name: n, type } as RequiredDoc;
+    return { name: n, type, source: normSource(src || '') } as RequiredDoc;
   }).filter(Boolean) as RequiredDoc[];
 };
 
@@ -258,11 +266,22 @@ const CustomerPortal: React.FC = () => {
                 {docs.map((doc) => {
                   const existing = findExisting(item.product_id, doc.name);
                   const submitted = existing?.status === 'submitted';
+                  const isUpstream = doc.source === 'upstream';
+                  // upstream 项已由公司注册自动补充时仍显示为已提交；否则显示「等待公司注册完成」
                   return (
-                    <div key={doc.name} style={{ padding: '12px 0', borderTop: '1px solid #f0f0f0' }}>
+                    <div
+                      key={doc.name}
+                      style={{
+                        padding: '12px 0',
+                        borderTop: '1px solid #f0f0f0',
+                        opacity: isUpstream && !submitted ? 0.72 : 1,
+                      }}
+                    >
                       <div style={{ display: 'flex', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
                         {submitted ? (
                           <CheckCircleOutlined style={{ color: '#52c41a' }} />
+                        ) : isUpstream ? (
+                          <ClockCircleOutlined style={{ color: '#bfbfbf' }} />
                         ) : (
                           <ClockCircleOutlined style={{ color: '#faad14' }} />
                         )}
@@ -270,6 +289,9 @@ const CustomerPortal: React.FC = () => {
                         <Tag color={doc.type === 'file' ? 'blue' : 'green'}>
                           {doc.type === 'file' ? '上传文件/图片' : '填写文本'}
                         </Tag>
+                        {isUpstream && !submitted && (
+                          <Tag color="default">等公司注册完成后自动补充</Tag>
+                        )}
                         {submitted && <Tag color="success">已提交</Tag>}
                         {doc.type === 'file' && isPassportDoc(doc.name) && (
                           <span style={{ marginLeft: 'auto' }}>
@@ -277,7 +299,11 @@ const CustomerPortal: React.FC = () => {
                           </span>
                         )}
                       </div>
-                      {doc.type === 'file' ? (
+                      {isUpstream && !submitted ? (
+                        <div style={{ color: '#888', fontSize: 13, padding: '4px 0' }}>
+                          该资料由「公司注册」办理完成后由我们自动补充，无需您上传。
+                        </div>
+                      ) : doc.type === 'file' ? (
                         <div>
                           {existing?.file_name && (
                             <div style={{ marginBottom: 6, color: '#555', fontSize: 13 }}>

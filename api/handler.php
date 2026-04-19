@@ -6923,7 +6923,12 @@ function parseRequiredDocsString($raw) {
             $name = trim((string)($d['name'] ?? ''));
             if (!$name) continue;
             $type = ($d['type'] ?? 'file') === 'text' ? 'text' : 'file';
-            $out[] = ['name' => $name, 'type' => $type];
+            $src = strtolower(trim((string)($d['source'] ?? '')));
+            $out[] = [
+                'name' => $name,
+                'type' => $type,
+                'source' => $src === 'upstream' ? 'upstream' : 'customer',
+            ];
         }
         return $out;
     }
@@ -6935,7 +6940,9 @@ function parseRequiredDocsString($raw) {
         if (!$name) continue;
         $t = strtolower(trim($parts[1] ?? ''));
         $type = ($t === 'text' || $t === '文本') ? 'text' : 'file';
-        $out[] = ['name' => $name, 'type' => $type];
+        $src = strtolower(trim($parts[2] ?? ''));
+        $source = ($src === 'upstream' || $src === '@upstream' || $src === 'company_reg' || $src === '@company') ? 'upstream' : 'customer';
+        $out[] = ['name' => $name, 'type' => $type, 'source' => $source];
     }
     return $out;
 }
@@ -6962,6 +6969,8 @@ function allDocsSubmitted($pdo, $opportunityId) {
         if (!$pid) continue;
         $required = parseRequiredDocsString($it['required_documents'] ?? '');
         foreach ($required as $r) {
+            // upstream 类：由公司注册等上游任务交付后自动补充，不要求客户上传
+            if (($r['source'] ?? 'customer') === 'upstream') continue;
             $found = false;
             foreach ($docs as $d) {
                 if ((int)$d['product_id'] !== $pid) continue;
@@ -6979,6 +6988,91 @@ function allDocsSubmitted($pdo, $opportunityId) {
         }
     }
     return ['ok' => empty($missing), 'missing' => $missing];
+}
+
+/**
+ * 公司注册任务完成时，把它的 delivery_files 回填为同商机其它任务
+ * (签证/工作签/投资签等) 产品 required_documents 中 source=upstream 的项目。
+ *
+ * 文件按 doc_name 与 delivery_files 里的 file name/tag 做 fuzzy 匹配。
+ * 无法唯一匹配时：按顺序依次分配（delivery_files 按 tag/uploaded_at 排序）。
+ * 命中后写入 opportunity_documents 作为 'submitted' 状态。
+ *
+ * @param int $oppId
+ * @param int $companyRegTaskId 公司注册任务 id（来源交付件）
+ */
+function autofillUpstreamDocsFromCompanyReg($pdo, int $oppId, int $companyRegTaskId): void {
+    $t = $pdo->prepare("SELECT delivery_files FROM delivery_tasks WHERE id=?");
+    $t->execute([$companyRegTaskId]);
+    $rawFiles = (string)($t->fetchColumn() ?: '[]');
+    $files = json_decode($rawFiles, true) ?: [];
+    if (empty($files)) return;
+
+    // 收集该商机除公司注册外的其它任务 + 产品信息
+    $tasks = $pdo->prepare("SELECT dt.id, dt.product_id, p.required_documents, p.name_zh, p.subcategory, p.category
+                            FROM delivery_tasks dt LEFT JOIN products p ON dt.product_id=p.id
+                            WHERE dt.opportunity_id=? AND dt.id != ? AND dt.status != 'completed'");
+    $tasks->execute([$oppId, $companyRegTaskId]);
+    $rows = $tasks->fetchAll();
+
+    // 已有文档（避免重复插入）
+    $ex = $pdo->prepare("SELECT product_id, doc_name FROM opportunity_documents WHERE opportunity_id=?");
+    $ex->execute([$oppId]);
+    $existing = [];
+    foreach ($ex->fetchAll() as $r) $existing[(int)$r['product_id'] . '|' . (string)$r['doc_name']] = true;
+
+    $ins = $pdo->prepare("INSERT INTO opportunity_documents
+        (opportunity_id, product_id, doc_name, doc_type, file_path, file_name, status)
+        VALUES (?, ?, ?, 'file', ?, ?, 'submitted')");
+
+    foreach ($rows as $t) {
+        $required = parseRequiredDocsString($t['required_documents'] ?? '');
+        // 只处理 upstream 项
+        $upstreamDocs = array_values(array_filter($required, fn($r) => ($r['source'] ?? '') === 'upstream'));
+        if (empty($upstreamDocs)) continue;
+        $pid = (int)$t['product_id'];
+        $unmatched = []; // 按顺序 fallback 分配
+        $fileQueue = $files; // copy
+
+        foreach ($upstreamDocs as $doc) {
+            $key = $pid . '|' . $doc['name'];
+            if (!empty($existing[$key])) continue;
+            // 先 fuzzy 匹配：docName 出现在文件 name / tag 里
+            $matchIdx = -1;
+            foreach ($fileQueue as $i => $f) {
+                $hay = strtolower(($f['name'] ?? '') . ' ' . ($f['tag'] ?? ''));
+                $needle = strtolower($doc['name']);
+                if ($hay !== '' && $needle !== '' && (strpos($hay, $needle) !== false
+                    || mb_strpos($hay, $needle) !== false
+                    // 取关键词（如 AKTA/SKT/NPWP/SK）
+                    || preg_match('/\b(' . preg_quote($needle, '/') . ')\b/i', $hay)
+                )) {
+                    $matchIdx = $i;
+                    break;
+                }
+            }
+            if ($matchIdx === -1) {
+                // 关键字简单匹配：docName 前 10 字符任意 token 出现在文件名
+                foreach ($fileQueue as $i => $f) {
+                    $fn = strtolower($f['name'] ?? '');
+                    if ($fn === '') continue;
+                    $tokens = preg_split('/[^A-Za-z0-9\p{Han}]+/u', mb_strtolower($doc['name']));
+                    foreach ($tokens as $tk) {
+                        if (mb_strlen($tk) >= 2 && strpos($fn, $tk) !== false) {
+                            $matchIdx = $i; break 2;
+                        }
+                    }
+                }
+            }
+            if ($matchIdx === -1) continue; // 这一项没找到，保留为待手动补
+            $f = $fileQueue[$matchIdx];
+            unset($fileQueue[$matchIdx]);
+            $fileQueue = array_values($fileQueue);
+
+            $ins->execute([$oppId, $pid, $doc['name'], $f['path'] ?? '', $f['name'] ?? $doc['name']]);
+            $existing[$key] = true;
+        }
+    }
 }
 
 function handleUpdateProductDeliverySteps($pdo, $input) {
@@ -7939,6 +8033,10 @@ function handleCompleteDeliveryTask($pdo, $input) {
                 $prodStmt->execute([(int)$row['product_id']]);
                 $prod = $prodStmt->fetch() ?: [];
                 if (isCompanyRegProduct($prod)) {
+                    // 自动把公司注册的 delivery_files 回填到同商机签证/其他任务所需的 upstream 资料
+                    try { autofillUpstreamDocsFromCompanyReg($pdo, (int)$row['opportunity_id'], (int)$row['id']); }
+                    catch (Exception $e) { error_log('autofill upstream failed: ' . $e->getMessage()); }
+
                     $rel = $pdo->prepare("SELECT id, service_name FROM delivery_tasks WHERE opportunity_id=? AND status='suspended'");
                     $rel->execute([$row['opportunity_id']]);
                     $releaseList = $rel->fetchAll();
