@@ -6,6 +6,7 @@ import {
   ignoreMailboxAttachment,
   getOpportunities,
 } from '@/services/api';
+import { Switch } from 'antd';
 import { API_BASE_URL } from '@/services/config';
 import { validateItkFile } from '@/components/ItkValidator';
 import {
@@ -83,12 +84,17 @@ const statusTag = (s: string) => {
   return <Tag color="default">待识别</Tag>;
 };
 
+const AUTO_ARCHIVE_KEY = 'mailbox_auto_archive';
+
 const Mailbox: React.FC = () => {
   const [tab, setTab] = useState<'pending' | 'done'>('pending');
   const [messages, setMessages] = useState<Msg[]>([]);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [autoParsing, setAutoParsing] = useState<Record<number, boolean>>({});
+  const [autoArchive, setAutoArchive] = useState<boolean>(
+    () => localStorage.getItem(AUTO_ARCHIVE_KEY) === '1',
+  );
 
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkAtt, setLinkAtt] = useState<Att | null>(null);
@@ -124,9 +130,9 @@ const Mailbox: React.FC = () => {
     }
   };
 
-  // 客户端识别单个附件（下载 PDF → ITK validator）
-  const parseAttachment = async (att: Att) => {
-    if (autoParsing[att.id]) return;
+  // 客户端识别单个附件（下载 PDF → ITK validator），如启用 autoArchive 且匹配到商机则自动归档
+  const parseAttachment = async (att: Att, silent = false): Promise<{ matched: boolean; archived: boolean }> => {
+    if (autoParsing[att.id]) return { matched: false, archived: false };
     setAutoParsing((m) => ({ ...m, [att.id]: true }));
     try {
       const resp = await fetch(fileUrl(att.file_path), {
@@ -146,14 +152,35 @@ const Mailbox: React.FC = () => {
         kind: verdict.fields.stayExpiry ? 'itk' : (att.kind || ''),
       };
       const r: any = await updateMailboxAttachment(payload);
-      if (r.success) {
-        message.success(
-          `识别成功${r.matched_customer_id ? '，已匹配到客户' : '，未找到护照号匹配的客户'}`,
-        );
-        load();
+      const matched = !!(r?.matched_customer_id && r?.matched_opportunity_id);
+      let archived = false;
+      // 自动归档：如果启用了 autoArchive 且匹配到具体商机
+      if (r?.success && matched && autoArchive) {
+        const link: any = await linkMailboxAttachment({
+          id: att.id,
+          opportunity_id: r.matched_opportunity_id,
+        });
+        if (link?.success) {
+          archived = true;
+        }
       }
+      if (!silent) {
+        if (archived) {
+          message.success('识别并自动归档成功');
+        } else if (matched) {
+          message.success('识别成功，已匹配到商机（可点「归档」确认）');
+        } else if (r?.success) {
+          message.success(
+            verdict.fields.passportNumber
+              ? '识别成功，但未找到护照号匹配的客户（请先在客户管理里填好护照号）'
+              : '识别成功，但未从 PDF 中提取到护照号',
+          );
+        }
+      }
+      return { matched, archived };
     } catch (e: any) {
-      message.error(e?.message || '识别失败');
+      if (!silent) message.error(e?.message || '识别失败');
+      return { matched: false, archived: false };
     } finally {
       setAutoParsing((m) => ({ ...m, [att.id]: false }));
     }
@@ -167,10 +194,37 @@ const Mailbox: React.FC = () => {
       message.info('当前没有待识别的附件');
       return;
     }
-    message.info(`开始识别 ${todo.length} 个附件...`);
+    message.info(`开始识别 ${todo.length} 个附件${autoArchive ? '（识别后自动归档已启用）' : ''}...`);
+    let archived = 0;
+    let matched = 0;
     for (const a of todo) {
       // eslint-disable-next-line no-await-in-loop
-      await parseAttachment(a);
+      const r = await parseAttachment(a, true);
+      if (r.archived) archived++;
+      else if (r.matched) matched++;
+    }
+    await load();
+    message.success(
+      `完成：${archived} 个自动归档 · ${matched} 个匹配到商机待确认 · ${todo.length - archived - matched} 个未匹配`,
+    );
+  };
+
+  // 一键：同步 + 识别 +（如启用）归档
+  const syncAndProcess = async () => {
+    setSyncing(true);
+    try {
+      const res: any = await syncMailbox();
+      if (!res.success) {
+        message.error(res.errorMessage || '同步失败');
+        return;
+      }
+      const s = res.summary || {};
+      message.success(`同步完成：新入库 ${s.new ?? 0} 封邮件 / ${s.attachments ?? 0} 个附件`);
+      await load();
+      // 拉取后立刻处理
+      setTimeout(() => parseAll(), 100);
+    } finally {
+      setSyncing(false);
     }
   };
 
@@ -223,11 +277,25 @@ const Mailbox: React.FC = () => {
       }
       extra={
         <Space>
-          <Button icon={<SyncOutlined spin={syncing} />} onClick={handleSync} loading={syncing}>
-            同步邮件
+          <span>
+            <Switch
+              checked={autoArchive}
+              onChange={(v) => {
+                setAutoArchive(v);
+                localStorage.setItem(AUTO_ARCHIVE_KEY, v ? '1' : '0');
+              }}
+              size="small"
+            />{' '}
+            <span style={{ fontSize: 12 }}>识别后自动归档</span>
+          </span>
+          <Button type="primary" icon={<SyncOutlined spin={syncing} />} onClick={syncAndProcess} loading={syncing}>
+            一键同步+归档
+          </Button>
+          <Button icon={<SyncOutlined />} onClick={handleSync} loading={syncing}>
+            仅同步
           </Button>
           <Button icon={<FileTextOutlined />} onClick={parseAll}>
-            识别所有待处理附件
+            识别待处理附件
           </Button>
         </Space>
       }
