@@ -1937,13 +1937,10 @@ const Opportunities: React.FC = () => {
                     const isPendingFinal = status === 'pending_payment';
                     const isCompleted = status === 'completed';
                     const started = isDelivering || isPendingFinal || isCompleted;
-                    // 付款完成度：已确认付款比例之和
-                    const paidPercent = (payments || []).reduce((sum: number, p: any) => {
-                      if ((p.status || '') !== 'confirmed') return sum;
-                      const r = parseInt(String(p.payment_ratio || '100').replace(/[^0-9]/g, ''), 10) || 100;
-                      return sum + r;
-                    }, 0);
-                    const paymentDone = paidPercent >= 100;
+                    // 付款门控：至少有 1 笔付款 且 所有付款均已确认
+                    const paymentsList = payments || [];
+                    const pendingPayments = paymentsList.filter((p: any) => (p.status || '') !== 'confirmed').length;
+                    const paymentDone = paymentsList.length > 0 && pendingPayments === 0;
                     return (
                       <div style={{ marginTop: 24, textAlign: 'center' }}>
                         {!started && !allDone && missing.length > 0 ? (
@@ -1953,7 +1950,9 @@ const Opportunities: React.FC = () => {
                         ) : null}
                         {!started && allDone && !paymentDone ? (
                           <div style={{ marginBottom: 12, color: '#ff4d4f', fontSize: 13 }}>
-                            {t('pages.opportunities.docs.paymentIncompleteHint', { paid: paidPercent })}
+                            {paymentsList.length === 0
+                              ? t('pages.opportunities.docs.paymentNoneHint')
+                              : t('pages.opportunities.docs.paymentPendingHint', { n: pendingPayments })}
                           </div>
                         ) : null}
                         {!started && totalReq === 0 ? (

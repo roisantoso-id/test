@@ -7161,22 +7161,27 @@ function handleConfirmStartDelivery($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => '客户资料尚未全部提交', 'missing' => $check['missing']], 400);
     }
 
-    // Gate 2: 付款已完成（已确认的付款比例合计 >= 100%）
-    $pays = $pdo->prepare("SELECT payment_ratio, status FROM opportunity_payments WHERE opportunity_id = ?");
+    // Gate 2: 付款已完成
+    //   规则：至少创建 1 笔付款记录 且 所有付款记录均为 confirmed
+    //   场景：支持"首款 50% 启动交付 / 尾款交付后结清"，由用户自行决定创建几笔发票
+    $pays = $pdo->prepare("SELECT status FROM opportunity_payments WHERE opportunity_id = ?");
     $pays->execute([$oppId]);
-    $paidPercent = 0;
-    $hasAnyPayment = false;
-    foreach ($pays->fetchAll() as $p) {
-        $hasAnyPayment = true;
-        if (($p['status'] ?? '') !== 'confirmed') continue;
-        $r = (int)preg_replace('/[^0-9]/', '', (string)($p['payment_ratio'] ?? '100'));
-        if ($r <= 0) $r = 100;
-        $paidPercent += $r;
+    $rows = $pays->fetchAll();
+    $hasAnyPayment = count($rows) > 0;
+    $pendingCount = 0;
+    foreach ($rows as $p) {
+        if (($p['status'] ?? '') !== 'confirmed') $pendingCount++;
     }
-    if (!$hasAnyPayment || $paidPercent < 100) {
+    if (!$hasAnyPayment) {
         jsonResponse([
             'success' => false,
-            'errorMessage' => '付款尚未完成，无法开始交付（已确认 ' . $paidPercent . '%，需 100%）',
+            'errorMessage' => '尚未创建收款记录，无法开始交付',
+        ], 400);
+    }
+    if ($pendingCount > 0) {
+        jsonResponse([
+            'success' => false,
+            'errorMessage' => '尚有 ' . $pendingCount . ' 笔收款未确认，无法开始交付',
         ], 400);
     }
 

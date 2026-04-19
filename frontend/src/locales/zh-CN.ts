@@ -1389,6 +1389,8 @@ export default {
   'pages.opportunities.docs.completed': '已完成: {done} / {total}',
   'pages.opportunities.docs.missingHint': '尚有 {n} 项客户资料未提交，无法开始交付',
   'pages.opportunities.docs.paymentIncompleteHint': '付款尚未完成（已确认 {paid}% / 需 100%），无法开始交付',
+  'pages.opportunities.docs.paymentNoneHint': '尚未创建收款记录，无法开始交付',
+  'pages.opportunities.docs.paymentPendingHint': '尚有 {n} 笔收款未确认，无法开始交付',
   'pages.opportunities.docs.configureHint': '请先为服务项目配置所需资料',
   'pages.opportunities.docs.btn.delivering': '交付中',
   'pages.opportunities.docs.btn.pendingFinal': '待收尾款',

@@ -1389,6 +1389,8 @@ export default {
   'pages.opportunities.docs.completed': 'Selesai: {done} / {total}',
   'pages.opportunities.docs.missingHint': '{n} dokumen wajib belum dikirim, tidak dapat memulai pengiriman',
   'pages.opportunities.docs.paymentIncompleteHint': 'Pembayaran belum lunas ({paid}% terkonfirmasi / 100% diperlukan), tidak dapat memulai pengiriman',
+  'pages.opportunities.docs.paymentNoneHint': 'Belum ada catatan pembayaran, tidak dapat memulai pengiriman',
+  'pages.opportunities.docs.paymentPendingHint': '{n} pembayaran belum terkonfirmasi, tidak dapat memulai pengiriman',
   'pages.opportunities.docs.configureHint': 'Silakan atur dokumen wajib untuk item layanan terlebih dahulu',
   'pages.opportunities.docs.btn.delivering': 'Pengiriman',
   'pages.opportunities.docs.btn.pendingFinal': 'Menunggu Pelunasan',

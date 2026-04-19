@@ -1389,6 +1389,8 @@ export default {
   'pages.opportunities.docs.completed': 'Completed: {done} / {total}',
   'pages.opportunities.docs.missingHint': '{n} required documents not yet submitted, cannot start delivery',
   'pages.opportunities.docs.paymentIncompleteHint': 'Payment incomplete ({paid}% confirmed / 100% required), cannot start delivery',
+  'pages.opportunities.docs.paymentNoneHint': 'No payment record created yet, cannot start delivery',
+  'pages.opportunities.docs.paymentPendingHint': '{n} payment(s) not yet confirmed, cannot start delivery',
   'pages.opportunities.docs.configureHint': 'Please configure required documents for service items first',
   'pages.opportunities.docs.btn.delivering': 'Delivering',
   'pages.opportunities.docs.btn.pendingFinal': 'Pending Final Payment',
