@@ -1615,28 +1615,31 @@ const Opportunities: React.FC = () => {
                     }
 
                     return serviceProducts.map(({ item, product }) => {
-                      let requiredDocs: { name: string; type: string }[] = [];
+                      let requiredDocs: { name: string; type: string; source?: 'customer' | 'upstream' }[] = [];
+                      const normSource = (v: string): 'customer' | 'upstream' => {
+                        const n = (v || '').toLowerCase().trim();
+                        return (n === 'upstream' || n === '@upstream' || n === 'company_reg' || n === '@company') ? 'upstream' : 'customer';
+                      };
                       const raw = (product.required_documents || '').trim();
                       if (raw) {
-                        // Try JSON first
                         try {
                           const parsed = JSON.parse(raw);
                           if (Array.isArray(parsed)) {
                             requiredDocs = parsed.map((d: any) => ({
                               name: String(d.name || ''),
                               type: d.type === 'text' ? 'text' : 'file',
+                              source: normSource(String(d.source || '')),
                             })).filter((d) => d.name);
                           }
                         } catch {
-                          // Fallback: parse "name|type" per line (Excel format)
+                          // Fallback: parse "name|type|source" per line
                           requiredDocs = raw.split(/\r?\n/).map((line) => {
-                            const [n, t] = line.split('|').map((s) => (s || '').trim());
+                            const [n, t, src] = line.split('|').map((s) => (s || '').trim());
                             if (!n) return null;
-                            // picture/file/image -> upload, else text
                             const norm = (t || '').toLowerCase();
                             const type = (norm === 'text' || norm === '文本') ? 'text' : 'file';
-                            return { name: n, type };
-                          }).filter(Boolean) as { name: string; type: string }[];
+                            return { name: n, type, source: normSource(src || '') };
+                          }).filter(Boolean) as { name: string; type: string; source?: 'customer' | 'upstream' }[];
                         }
                       }
 
@@ -1659,9 +1662,11 @@ const Opportunities: React.FC = () => {
                                   (d) => d.doc_name === doc.name && d.product_id === product.id,
                                 );
                                 const isSubmitted = existing?.status === 'submitted';
+                                const isUpstream = doc.source === 'upstream';
 
                                 return (
                                   <List.Item
+                                    style={{ opacity: isUpstream && !isSubmitted ? 0.75 : 1 }}
                                     actions={
                                       existing
                                         ? [
@@ -1691,16 +1696,21 @@ const Opportunities: React.FC = () => {
                                     }
                                   >
                                     <div style={{ width: '100%' }}>
-                                      <div style={{ display: 'flex', alignItems: 'center', marginBottom: 8 }}>
+                                      <div style={{ display: 'flex', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 4 }}>
                                         {isSubmitted ? (
                                           <CheckCircleOutlined style={{ color: '#52c41a', marginRight: 8 }} />
+                                        ) : isUpstream ? (
+                                          <ClockCircleOutlined style={{ color: '#bfbfbf', marginRight: 8 }} />
                                         ) : (
                                           <ClockCircleOutlined style={{ color: '#faad14', marginRight: 8 }} />
                                         )}
                                         <Text strong>{doc.name}</Text>
-                                        <Tag style={{ marginLeft: 8 }} color={doc.type === 'file' ? 'blue' : 'green'}>
+                                        <Tag color={doc.type === 'file' ? 'blue' : 'green'}>
                                           {doc.type === 'file' ? t('pages.opportunities.docs.uploadFile') : t('pages.opportunities.docs.fillText')}
                                         </Tag>
+                                        {isUpstream && !isSubmitted && (
+                                          <Tag color="default">公司注册完成后自动补充</Tag>
+                                        )}
                                         {isSubmitted && <Tag color="success">{t('pages.opportunities.docs.submitted')}</Tag>}
                                         {doc.type === 'file' && isPassportDoc(doc.name) && (
                                           <span style={{ marginLeft: 'auto' }}>
@@ -1708,7 +1718,11 @@ const Opportunities: React.FC = () => {
                                           </span>
                                         )}
                                       </div>
-                                      {doc.type === 'file' ? (
+                                      {isUpstream && !existing ? (
+                                        <Text type="secondary" style={{ fontSize: 12 }}>
+                                          该资料由公司注册任务完成后由系统自动补充，无需此处上传。
+                                        </Text>
+                                      ) : doc.type === 'file' ? (
                                         existing && existing.file_name ? (
                                           <div>
                                             <FileTextOutlined style={{ marginRight: 4 }} />
@@ -1850,13 +1864,24 @@ const Opportunities: React.FC = () => {
                               }}
                             />
                           )}
-                          {requiredDocs.length > 0 && (
-                            <div style={{ marginTop: 12, textAlign: 'right' }}>
-                              <Text type="secondary">
-                                {t('pages.opportunities.docs.completed', { done: productDocs.filter((d) => d.status === 'submitted').length, total: requiredDocs.length })}
-                              </Text>
-                            </div>
-                          )}
+                          {requiredDocs.length > 0 && (() => {
+                            const customerDocs = requiredDocs.filter((d) => d.source !== 'upstream');
+                            const upstreamDocs = requiredDocs.filter((d) => d.source === 'upstream');
+                            const doneCustomer = customerDocs.filter((r) =>
+                              productDocs.some((d) => d.doc_name === r.name && d.status === 'submitted'),
+                            ).length;
+                            const doneUpstream = upstreamDocs.filter((r) =>
+                              productDocs.some((d) => d.doc_name === r.name && d.status === 'submitted'),
+                            ).length;
+                            return (
+                              <div style={{ marginTop: 12, textAlign: 'right' }}>
+                                <Text type="secondary">
+                                  客户资料 {doneCustomer}/{customerDocs.length} 已提交
+                                  {upstreamDocs.length > 0 ? ` · 公司注册产出 ${doneUpstream}/${upstreamDocs.length}` : ''}
+                                </Text>
+                              </div>
+                            );
+                          })()}
                         </Card>
                       );
                     });
