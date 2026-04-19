@@ -1524,8 +1524,20 @@ const OssSettingsTab: React.FC = () => {
         <Form.Item name="enabled" label="启用 OSS" valuePropName="checked">
           <Checkbox>启用后新附件直传 OSS</Checkbox>
         </Form.Item>
-        <Form.Item name="endpoint" label="Endpoint" rules={[{ required: true }]}>
-          <Input placeholder="https://oss-ap-southeast-5.aliyuncs.com" />
+        <Form.Item
+          name="endpoint"
+          label="Endpoint（服务器→OSS，推荐用内网 -internal 免流量）"
+          rules={[{ required: true }]}
+          extra="如果 ECS 和 OSS 同区域，可填 oss-xxx-internal.aliyuncs.com"
+        >
+          <Input placeholder="https://oss-ap-southeast-5-internal.aliyuncs.com" />
+        </Form.Item>
+        <Form.Item
+          name="public_endpoint"
+          label="公网 Endpoint（签给浏览器访问，留空则从上面自动去掉 -internal）"
+          extra="仅当你希望手动指定（比如 CDN 加速域名）时填；否则留空"
+        >
+          <Input placeholder="https://oss-ap-southeast-5.aliyuncs.com（自动推导）" />
         </Form.Item>
         <Form.Item name="region" label="Region" extra="如 oss-ap-southeast-5（雅加达）">
           <Input placeholder="oss-ap-southeast-5" />

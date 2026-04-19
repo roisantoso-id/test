@@ -1961,6 +1961,7 @@ function handleGetOssSettings($pdo) {
     jsonResponse(['success' => true, 'data' => [
         'enabled' => !empty($map['oss.enabled']) && $map['oss.enabled'] === '1',
         'endpoint' => $map['oss.endpoint'] ?? '',
+        'public_endpoint' => $map['oss.public_endpoint'] ?? '',
         'region' => $map['oss.region'] ?? '',
         'bucket' => $map['oss.bucket'] ?? '',
         'access_key_id' => $map['oss.access_key_id'] ?? '',
@@ -1977,6 +1978,7 @@ function handleSaveOssSettings($pdo, $input) {
     require_once __DIR__ . '/../includes/oss.php';
     $enabled = !empty($input['enabled']) ? '1' : '0';
     $endpoint = trim((string)($input['endpoint'] ?? ''));
+    $publicEndpoint = trim((string)($input['public_endpoint'] ?? ''));
     $region = trim((string)($input['region'] ?? ''));
     $bucket = trim((string)($input['bucket'] ?? ''));
     $keyId = trim((string)($input['access_key_id'] ?? ''));
@@ -1986,6 +1988,7 @@ function handleSaveOssSettings($pdo, $input) {
     $kv = [
         'oss.enabled' => $enabled,
         'oss.endpoint' => $endpoint,
+        'oss.public_endpoint' => $publicEndpoint,
         'oss.region' => $region,
         'oss.bucket' => $bucket,
         'oss.access_key_id' => $keyId,

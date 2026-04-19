@@ -80,6 +80,7 @@ function ossGetConfig($pdo): ?array {
         $cached = [
             'enabled' => true,
             'endpoint' => $endpoint,
+            'public_endpoint' => $map['oss.public_endpoint'] ?? '',
             'region' => $map['oss.region'] ?? '',
             'bucket' => $bucket,
             'access_key_id' => $keyId,
@@ -113,6 +114,29 @@ function ossClient($pdo): ?OssClient {
         return new OssClient($c['access_key_id'], $c['access_key_secret'], $c['endpoint']);
     } catch (OssException $e) {
         error_log('ossClient init failed: ' . $e->getMessage());
+        return null;
+    }
+}
+
+// 把内网 endpoint 映射为公网 endpoint（用于给浏览器签名的 URL）
+// 规则：去掉 "-internal" 子串；如果有 mail.oss_public_endpoint 覆盖优先用
+function ossPublicEndpoint(array $c): string {
+    // 优先从 config 里读 explicit override
+    $override = trim((string)($c['public_endpoint'] ?? ''));
+    if ($override !== '') return $override;
+    // 自动推导：把 -internal 去掉
+    $ep = $c['endpoint'];
+    return str_replace('-internal.aliyuncs.com', '.aliyuncs.com', $ep);
+}
+
+// 专门给浏览器签名用的 client（使用公网 endpoint）
+function ossPublicClient($pdo): ?OssClient {
+    $c = ossGetConfig($pdo);
+    if (!$c) return null;
+    try {
+        return new OssClient($c['access_key_id'], $c['access_key_secret'], ossPublicEndpoint($c));
+    } catch (OssException $e) {
+        error_log('ossPublicClient init failed: ' . $e->getMessage());
         return null;
     }
 }
@@ -159,7 +183,8 @@ function ossStreamToClient($pdo, string $ossPath, ?string $downloadFilename = nu
         echo 'Invalid OSS path';
         return;
     }
-    $client = ossClient($pdo);
+    // 用公网 endpoint 的 client 给浏览器签（上传时用内网 client 走免费内网流量）
+    $client = ossPublicClient($pdo);
     if (!$client) {
         http_response_code(500);
         echo 'OSS client unavailable';
