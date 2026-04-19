@@ -14,6 +14,7 @@ import {
 } from '@/services/api';
 import { useModel, useIntl } from '@umijs/max';
 import { API_BASE_URL } from '@/services/config';
+import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
 import {
   Card,
   Tag,
@@ -783,6 +784,33 @@ const DeliveryExec: React.FC = () => {
                               showUploadList={false}
                               disabled={readOnly}
                               multiple
+                              beforeUpload={async (file) => {
+                                // 交付件里常见的 ITK/ITAS：上传前本地识别有效期
+                                if (isItkDocument(s?.title || '', file.name)) {
+                                  try {
+                                    const v = await validateItkFile(file);
+                                    const color =
+                                      v.level === 'ok' ? '#52c41a' :
+                                      v.level === 'warn' ? '#faad14' :
+                                      v.level === 'danger' || v.level === 'expired' ? '#ff4d4f' : '#999';
+                                    Modal.info({
+                                      title: 'ITK/ITAS 识别结果',
+                                      content: (
+                                        <div>
+                                          <p style={{ color, fontWeight: 600 }}>{v.summary}</p>
+                                          {v.fields.stayExpiry ? (
+                                            <p style={{ fontSize: 12, color: '#888' }}>
+                                              到期日：{v.fields.stayExpiry.toISOString().slice(0, 10)}
+                                              {v.fields.permitNumber ? ` · Permit ${v.fields.permitNumber}` : ''}
+                                            </p>
+                                          ) : null}
+                                        </div>
+                                      ),
+                                    });
+                                  } catch {}
+                                }
+                                return true;
+                              }}
                               style={{
                                 padding: '4px 14px',
                                 background: '#ffffff',

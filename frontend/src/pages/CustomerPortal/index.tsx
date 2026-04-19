@@ -3,6 +3,8 @@ import { Button, Input, message, Upload, Tag, Spin, Divider, Card, Tabs, Empty }
 import { UploadOutlined, CheckCircleOutlined, ClockCircleOutlined, FileTextOutlined, LockOutlined, SafetyOutlined, DownloadOutlined, InboxOutlined } from '@ant-design/icons';
 import { API_BASE_URL } from '@/services/config';
 import { PassportUploadButton, PassportExampleButton, isPassportDoc } from '@/components/PassportValidator';
+import { ItkValidator, isItkDocument, validateItkFile } from '@/components/ItkValidator';
+import type { ItkVerdict } from '@/components/ItkValidator';
 
 interface RequiredDoc { name: string; type: 'file' | 'text' }
 interface PortalItem {
@@ -72,6 +74,7 @@ const CustomerPortal: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [info, setInfo] = useState<PortalInfo | null>(null);
   const [textInputs, setTextInputs] = useState<Record<string, string>>({}); // key = `${pid}|${name}`
+  const [itkVerdicts, setItkVerdicts] = useState<Record<string, ItkVerdict>>({}); // key = `${pid}|${name}` → 最近一次上传的识别结果
 
   const callApi = async (action: string, extra: Record<string, any> = {}) => {
     const params = new URLSearchParams({ action, token, password });
@@ -305,40 +308,82 @@ const CustomerPortal: React.FC = () => {
                               {submitted ? '重新上传护照' : '选择护照图片上传'}
                             </PassportUploadButton>
                           ) : (
-                            <Upload
-                              name="file"
-                              showUploadList={false}
-                              customRequest={async ({ file, onSuccess, onError }) => {
-                                try {
-                                  const fd = new FormData();
-                                  fd.append('file', file as Blob);
-                                  fd.append('token', token);
-                                  fd.append('password', password);
-                                  fd.append('product_id', String(item.product_id));
-                                  fd.append('doc_name', doc.name);
-                                  const res = await fetch(`${API_BASE_URL}?action=portalUpload`, {
-                                    method: 'POST',
-                                    body: fd,
-                                  });
-                                  const data = await res.json();
-                                  if (data.success) {
-                                    message.success('上传成功');
-                                    onSuccess?.(data, file as any);
-                                    loadInfo();
-                                  } else {
-                                    message.error(data.errorMessage || '上传失败');
-                                    onError?.(new Error(data.errorMessage || 'failed'));
+                            <>
+                              <Upload
+                                name="file"
+                                showUploadList={false}
+                                accept={isItkDocument(doc.name, '') ? 'image/*,application/pdf' : undefined}
+                                customRequest={async ({ file, onSuccess, onError }) => {
+                                  try {
+                                    // ITK/ITAS 类：上传前本地识别有效期，存到 verdicts 供上方 Alert 显示
+                                    const key = docKey(item.product_id, doc.name);
+                                    if (isItkDocument(doc.name, (file as any)?.name)) {
+                                      try {
+                                        const v = await validateItkFile(file as File);
+                                        setItkVerdicts((m) => ({ ...m, [key]: v }));
+                                        if (v.level === 'expired') {
+                                          message.warning('该 ITK/ITAS 已过期，请确认是否继续上传');
+                                        } else if (v.level === 'danger') {
+                                          message.warning(v.summary);
+                                        }
+                                      } catch {}
+                                    }
+                                    const fd = new FormData();
+                                    fd.append('file', file as Blob);
+                                    fd.append('token', token);
+                                    fd.append('password', password);
+                                    fd.append('product_id', String(item.product_id));
+                                    fd.append('doc_name', doc.name);
+                                    const res = await fetch(`${API_BASE_URL}?action=portalUpload`, {
+                                      method: 'POST',
+                                      body: fd,
+                                    });
+                                    const data = await res.json();
+                                    if (data.success) {
+                                      message.success('上传成功');
+                                      onSuccess?.(data, file as any);
+                                      loadInfo();
+                                    } else {
+                                      message.error(data.errorMessage || '上传失败');
+                                      onError?.(new Error(data.errorMessage || 'failed'));
+                                    }
+                                  } catch (e: any) {
+                                    message.error(e?.message || '上传失败');
+                                    onError?.(e);
                                   }
-                                } catch (e: any) {
-                                  message.error(e?.message || '上传失败');
-                                  onError?.(e);
-                                }
-                              }}
-                            >
-                              <Button icon={<UploadOutlined />} type={submitted ? 'default' : 'primary'}>
-                                {submitted ? '重新上传' : '选择文件上传'}
-                              </Button>
-                            </Upload>
+                                }}
+                              >
+                                <Button icon={<UploadOutlined />} type={submitted ? 'default' : 'primary'}>
+                                  {submitted ? '重新上传' : '选择文件上传'}
+                                </Button>
+                              </Upload>
+                              {isItkDocument(doc.name, existing?.file_name) && itkVerdicts[docKey(item.product_id, doc.name)] ? (
+                                (() => {
+                                  const v = itkVerdicts[docKey(item.product_id, doc.name)];
+                                  const type = v.level === 'ok' ? 'success' :
+                                    v.level === 'warn' ? 'warning' :
+                                    (v.level === 'danger' || v.level === 'expired') ? 'error' : 'info';
+                                  return (
+                                    <div style={{ marginTop: 8 }}>
+                                      <div
+                                        style={{
+                                          padding: 8,
+                                          border: '1px solid #d9d9d9',
+                                          borderRadius: 4,
+                                          fontSize: 12,
+                                          background:
+                                            type === 'success' ? '#f6ffed' :
+                                            type === 'warning' ? '#fffbe6' :
+                                            type === 'error' ? '#fff1f0' : '#e6f4ff',
+                                        }}
+                                      >
+                                        <strong>ITK/ITAS 识别：</strong>{v.summary}
+                                      </div>
+                                    </div>
+                                  );
+                                })()
+                              ) : null}
+                            </>
                           )}
                         </div>
                       ) : (

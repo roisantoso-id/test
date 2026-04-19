@@ -19,6 +19,7 @@ import {
 } from 'antd';
 import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined } from '@ant-design/icons';
 import { PassportUploadButton, PassportExampleButton, isPassportDoc } from '@/components/PassportValidator';
+import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 
 const { Dragger } = Upload;
@@ -1752,6 +1753,34 @@ const Opportunities: React.FC = () => {
                                             headers={{ Authorization: `Bearer ${localStorage.getItem('token') || ''}` }}
                                             data={{ opportunity_id: detailOpp?.id, file_type: 'document' }}
                                             showUploadList={false}
+                                            accept={isItkDocument(doc.name, '') ? 'image/*,application/pdf' : undefined}
+                                            beforeUpload={async (file) => {
+                                              // ITK/ITAS 类文档：上传前本地识别有效期并用 Modal 提示
+                                              if (isItkDocument(doc.name, file.name)) {
+                                                try {
+                                                  const v = await validateItkFile(file);
+                                                  const color =
+                                                    v.level === 'ok' ? '#52c41a' :
+                                                    v.level === 'warn' ? '#faad14' :
+                                                    v.level === 'danger' || v.level === 'expired' ? '#ff4d4f' : '#999';
+                                                  Modal.info({
+                                                    title: 'ITK/ITAS 识别结果',
+                                                    content: (
+                                                      <div>
+                                                        <p style={{ color, fontWeight: 600 }}>{v.summary}</p>
+                                                        {v.fields.stayExpiry ? (
+                                                          <p style={{ fontSize: 12, color: '#888' }}>
+                                                            到期日：{v.fields.stayExpiry.toISOString().slice(0, 10)}
+                                                            {v.fields.permitNumber ? ` · Permit ${v.fields.permitNumber}` : ''}
+                                                          </p>
+                                                        ) : null}
+                                                      </div>
+                                                    ),
+                                                  });
+                                                } catch {}
+                                              }
+                                              return true; // 继续上传
+                                            }}
                                             onChange={async (info) => {
                                               if (info.file.status === 'done' && info.file.response?.success) {
                                                 await saveOpportunityDocument({

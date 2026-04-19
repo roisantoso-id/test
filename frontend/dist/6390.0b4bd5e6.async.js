@@ -1,0 +1,1 @@
+"use strict";(self.webpackChunkbantu_crm=self.webpackChunkbantu_crm||[]).push([[6390],{96390:function(O,n,t){t.r(n),t.d(n,{default:function(){return c}});var a=t(67294),u=t(94272),E=t(85893);function c(){var s=(0,u.useOutletContext)();return(0,E.jsx)(u.Outlet,{context:s})}}}]);
