@@ -484,7 +484,12 @@ const DeliveryExec: React.FC = () => {
                           </Avatar>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                              <span style={{ fontSize: 14, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.service_name}</span>
+                              <span style={{ fontSize: 14, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {t.product_code ? (
+                                  <Tag color="blue" style={{ marginRight: 4, fontSize: 10, lineHeight: '16px', padding: '0 4px' }}>{t.product_code}</Tag>
+                                ) : null}
+                                {t.service_name}
+                              </span>
                               {t.priority && t.priority !== 'normal' ? (
                                 <Tag color={p.color} style={{ marginInlineEnd: 0, flexShrink: 0 }}>{priorityLabel}</Tag>
                               ) : null}
@@ -523,6 +528,9 @@ const DeliveryExec: React.FC = () => {
                     <>
                       <Space size={6} wrap>
                         <Tag color="blue" style={{ marginInlineEnd: 0 }}>{r.date}</Tag>
+                        {r.task.product_code ? (
+                          <Tag color="geekblue" style={{ marginInlineEnd: 0 }}>{r.task.product_code}</Tag>
+                        ) : null}
                         <a onClick={() => openDetail(r.task.id)}>{r.task.service_name}</a>
                         {r.task.product_name_id ? (
                           <span style={{ color: '#999', fontSize: 11 }}>{r.task.product_name_id}</span>
@@ -681,6 +689,9 @@ const DeliveryExec: React.FC = () => {
                 {detail.data.assigned_user_name || detail.data.assigned_to_name || '-'}
               </Descriptions.Item>
               <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelService' })}>
+                {detail.data.product_code ? (
+                  <Tag color="blue" style={{ marginRight: 6 }}>{detail.data.product_code}</Tag>
+                ) : null}
                 {detail.data.service_name}
                 {detail.data.product_name_id ? (
                   <span style={{ color: '#999', fontSize: 12, marginLeft: 8 }}>

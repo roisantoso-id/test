@@ -262,7 +262,12 @@ const Dispatch: React.FC = () => {
       render: (_, r: any) => (
         <Tooltip title={r.service_name} placement="topLeft">
           <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.3, minWidth: 0 }}>
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.service_name}</span>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {r.product_code ? (
+                <Tag color="blue" style={{ marginRight: 4, fontSize: 10, lineHeight: '16px', padding: '0 4px' }}>{r.product_code}</Tag>
+              ) : null}
+              {r.service_name}
+            </span>
             {r.product_name_id ? (
               <span style={{ fontSize: 11, color: '#999', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {r.product_name_id}
