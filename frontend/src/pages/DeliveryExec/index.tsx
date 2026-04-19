@@ -478,18 +478,20 @@ const DeliveryExec: React.FC = () => {
                         style={{ height: '100%' }}
                         bodyStyle={{ padding: 12 }}
                       >
-                        <Space align="start" style={{ width: '100%' }}>
-                          <Avatar style={{ background: avatarColor }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, width: '100%', minWidth: 0 }}>
+                          <Avatar style={{ background: avatarColor, flexShrink: 0 }}>
                             {(t.service_name || '').slice(0, 1)}
                           </Avatar>
                           <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                              <span style={{ fontSize: 14, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0, flex: 1 }}>
                                 {t.product_code ? (
-                                  <Tag color="blue" style={{ marginRight: 4, fontSize: 10, lineHeight: '16px', padding: '0 4px' }}>{t.product_code}</Tag>
+                                  <Tag color="blue" style={{ flexShrink: 0, fontSize: 10, lineHeight: '16px', padding: '0 4px', marginInlineEnd: 0 }}>{t.product_code}</Tag>
                                 ) : null}
-                                {t.service_name}
-                              </span>
+                                <span style={{ fontSize: 14, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }} title={t.service_name}>
+                                  {t.service_name}
+                                </span>
+                              </div>
                               {t.priority && t.priority !== 'normal' ? (
                                 <Tag color={p.color} style={{ marginInlineEnd: 0, flexShrink: 0 }}>{priorityLabel}</Tag>
                               ) : null}
@@ -503,7 +505,7 @@ const DeliveryExec: React.FC = () => {
                               {t.customer_group_name || t.customer_name}
                             </div>
                           </div>
-                        </Space>
+                        </div>
                         <Progress percent={percent} size="small" style={{ marginTop: 10, marginBottom: 4 }} />
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: '#999' }}>
                           <Badge status={s?.badge || 'default'} text={statusLabel} />
