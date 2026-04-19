@@ -366,6 +366,7 @@ const Pricing: React.FC = () => {
         rowKey="id"
         columns={columns}
         scroll={{ x: 1600 }}
+        search={{ labelWidth: 80, defaultCollapsed: false, span: 6 }}
         request={async (params) => {
           const res = await getProducts(params);
           // 同时缓存全量供子类搜索下拉用（首次无过滤的返回即全量）
