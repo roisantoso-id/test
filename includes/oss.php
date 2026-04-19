@@ -166,13 +166,43 @@ function ossStreamToClient($pdo, string $ossPath, ?string $downloadFilename = nu
         return;
     }
     try {
-        // 用签名 URL，有效 5 分钟，走 302 跳转让浏览器直连 OSS
-        // 注意：这种模式下 OSS 可以是私有 bucket，签名会授权临时访问
-        $signed = $client->signUrl($bucket, $key, 300, OssClient::OSS_HTTP_GET);
-        header('Location: ' . $signed, true, 302);
+        // 代理模式：后端从 OSS 拉对象内容，流式输出给浏览器
+        // 好处：浏览器看到的是我们域名的响应，无 CORS / 302 / Authorization 泄漏问题
+        // 同时 bucket 可保持私有读，签名只发生在服务端
+        $content = $client->getObject($bucket, $key);
+        // MIME 根据 key 后缀推断
+        $ext = strtolower(pathinfo($key, PATHINFO_EXTENSION));
+        $mimeMap = [
+            'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg',
+            'gif' => 'image/gif', 'webp' => 'image/webp', 'bmp' => 'image/bmp',
+            'heic' => 'image/heic',
+            'pdf' => 'application/pdf',
+            'doc' => 'application/msword',
+            'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'xls' => 'application/vnd.ms-excel',
+            'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'zip' => 'application/zip',
+            'rar' => 'application/x-rar-compressed',
+        ];
+        $mime = $mimeMap[$ext] ?? 'application/octet-stream';
+        header('Content-Type: ' . $mime);
+        header('Content-Length: ' . strlen($content));
+        header('Cache-Control: private, max-age=600');
+        if ($downloadFilename) {
+            header('Content-Disposition: attachment; filename="' . rawurlencode($downloadFilename) . '"');
+        } else {
+            // 默认 inline，便于浏览器直接预览
+            header('Content-Disposition: inline');
+        }
+        echo $content;
     } catch (OssException $e) {
+        error_log('ossStreamToClient failed for ' . $ossPath . ': ' . $e->getMessage());
         http_response_code(500);
         echo 'OSS fetch failed: ' . $e->getMessage();
+    } catch (Exception $e) {
+        error_log('ossStreamToClient error: ' . $e->getMessage());
+        http_response_code(500);
+        echo 'OSS error: ' . $e->getMessage();
     }
 }
 
