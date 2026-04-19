@@ -1,9 +1,12 @@
 <?php
 /**
- * IMAP 邮件同步 helper：从 Gmail 等 IMAP 服务器拉取移民局
- * eVISA / ITK/ITAS 邮件，抽 PDF 附件保存并入库。
+ * 纯 PHP socket 实现的 IMAP 客户端 + MIME 解析
  *
- * 依赖：PHP ext-imap（yum install php-imap 或 apt install php8.2-imap）
+ * 用途：从 Gmail / Outlook / 163 等 IMAP 服务器拉取移民局
+ * eVISA / ITK/ITAS 邮件，抽 PDF 附件保存入库。
+ *
+ * 不依赖 ext-imap（宝塔/RHEL 编译坑太多），使用 stream_socket_client
+ * 直连 TLS 端口，手写协议 + MIME 解析。
  */
 
 require_once __DIR__ . '/oss.php';
@@ -26,74 +29,299 @@ function mailsyncGetConfig($pdo): ?array {
     ];
 }
 
-function mailsyncOpen(array $cfg) {
-    if (!function_exists('imap_open')) return ['ok' => false, 'msg' => 'php-imap 扩展未安装'];
-    $host = '{' . $cfg['host'] . ':' . $cfg['port'] . ($cfg['ssl'] ? '/imap/ssl' : '/imap') . '}' . $cfg['folder'];
-    $conn = @imap_open($host, $cfg['user'], $cfg['pass']);
-    if (!$conn) return ['ok' => false, 'msg' => 'IMAP 连接失败：' . imap_last_error()];
-    return ['ok' => true, 'conn' => $conn];
+// =========================================================
+// 基础 IMAP 客户端（支持 TLS）
+// =========================================================
+class ImapClient {
+    private $sock;
+    private $tag = 0;
+    public $lastError = '';
+
+    public function connect(string $host, int $port, bool $ssl, int $timeout = 20): bool {
+        $errno = 0; $errstr = '';
+        $uri = ($ssl ? 'tls://' : 'tcp://') . $host . ':' . $port;
+        $ctx = stream_context_create([
+            'ssl' => [
+                'verify_peer' => true,
+                'verify_peer_name' => true,
+                'SNI_enabled' => true,
+            ],
+        ]);
+        $this->sock = @stream_socket_client($uri, $errno, $errstr, $timeout, STREAM_CLIENT_CONNECT, $ctx);
+        if (!$this->sock) {
+            $this->lastError = "connect fail: $errstr ($errno)";
+            return false;
+        }
+        stream_set_timeout($this->sock, $timeout);
+        // 读欢迎行：* OK Gimap ready for requests
+        $greet = fgets($this->sock, 4096);
+        if (!$greet || strpos($greet, '* OK') !== 0) {
+            $this->lastError = 'bad greeting: ' . trim((string)$greet);
+            return false;
+        }
+        return true;
+    }
+
+    public function close(): void {
+        if ($this->sock) {
+            @fwrite($this->sock, 'a999 LOGOUT' . "\r\n");
+            @fclose($this->sock);
+            $this->sock = null;
+        }
+    }
+
+    private function nextTag(): string {
+        return 'a' . str_pad((string)(++$this->tag), 4, '0', STR_PAD_LEFT);
+    }
+
+    // 发送带 tag 的命令并读完整响应；返回 ['ok', 'tag', 'lines' => [...], 'literals' => [...]]
+    // 每条响应行原始保留；遇到 {N} 字面量时读 N 字节原始数据作为 literal，并继续下一行
+    public function cmd(string $command): array {
+        $tag = $this->nextTag();
+        $line = $tag . ' ' . $command . "\r\n";
+        fwrite($this->sock, $line);
+        $lines = [];
+        $literals = [];
+        while (true) {
+            $l = fgets($this->sock, 32768);
+            if ($l === false) {
+                $this->lastError = 'read timeout';
+                return ['ok' => false, 'tag' => $tag, 'lines' => $lines, 'literals' => $literals];
+            }
+            $l = rtrim($l, "\r\n");
+            // 检测 {N}
+            if (preg_match('/\{(\d+)\}$/', $l, $m)) {
+                $size = (int)$m[1];
+                $buf = '';
+                while (strlen($buf) < $size) {
+                    $chunk = fread($this->sock, $size - strlen($buf));
+                    if ($chunk === false || $chunk === '') break;
+                    $buf .= $chunk;
+                }
+                $literals[] = $buf;
+                // 读掉本行后续：通常再读一行（右括号或续行）
+                $lines[] = $l; // 先存行头
+                continue;
+            }
+            $lines[] = $l;
+            // 终止条件：以 tag 开头的行
+            if (strpos($l, $tag . ' ') === 0) {
+                $ok = (strpos($l, $tag . ' OK') === 0);
+                if (!$ok) $this->lastError = $l;
+                return ['ok' => $ok, 'tag' => $tag, 'lines' => $lines, 'literals' => $literals];
+            }
+        }
+    }
+
+    public function login(string $user, string $pass): bool {
+        $u = addslashes($user);
+        $p = addslashes($pass);
+        $r = $this->cmd("LOGIN \"$u\" \"$p\"");
+        return $r['ok'];
+    }
+
+    public function select(string $folder): bool {
+        $r = $this->cmd('SELECT "' . addslashes($folder) . '"');
+        return $r['ok'];
+    }
+
+    /** 返回匹配的 UID 数组 */
+    public function uidSearch(string $criteria): array {
+        $r = $this->cmd('UID SEARCH ' . $criteria);
+        if (!$r['ok']) return [];
+        $uids = [];
+        foreach ($r['lines'] as $l) {
+            if (preg_match('/^\* SEARCH (.*)$/', $l, $m)) {
+                $parts = preg_split('/\s+/', trim($m[1]));
+                foreach ($parts as $p) if ($p !== '' && ctype_digit($p)) $uids[] = (int)$p;
+            }
+        }
+        return $uids;
+    }
+
+    /** 抓完整原文 RFC822 */
+    public function uidFetchRaw(int $uid): ?string {
+        $r = $this->cmd("UID FETCH $uid BODY.PEEK[]");
+        if (!$r['ok']) return null;
+        if (empty($r['literals'])) return null;
+        return $r['literals'][0];
+    }
 }
 
-// 按主题过滤：移民局邮件主题以 "Indonesia Immigration One Platform System" 开头
-function mailsyncSearchKeys(string $senderFilter = ''): string {
-    // Gmail IMAP 要求 imap_search，不支持丰富过滤；我们按主题
-    // 搜索语法：SUBJECT "xxx" 返回 UID；用 ALL 再在 PHP 层过滤主题
-    return 'ALL';
+// =========================================================
+// MIME 解析 — 抽 header + PDF 附件
+// =========================================================
+function parseMimeHeaders(string $raw): array {
+    $headers = [];
+    $lines = preg_split('/\r?\n/', $raw);
+    $cur = null;
+    foreach ($lines as $l) {
+        if ($l === '') break;
+        if (preg_match('/^\s+/', $l) && $cur !== null) {
+            // continuation
+            $headers[$cur][count($headers[$cur]) - 1] .= ' ' . trim($l);
+        } else if (preg_match('/^([A-Za-z0-9\-]+):\s*(.*)$/', $l, $m)) {
+            $cur = strtolower($m[1]);
+            if (!isset($headers[$cur])) $headers[$cur] = [];
+            $headers[$cur][] = $m[2];
+        }
+    }
+    $out = [];
+    foreach ($headers as $k => $vs) $out[$k] = $vs[0] ?? '';
+    return $out;
 }
 
-function mailsyncDetectKind(string $subject, string $pdfText = ''): string {
+function splitHeadersAndBody(string $raw): array {
+    // 查找 \r\n\r\n 或 \n\n
+    $idx = strpos($raw, "\r\n\r\n");
+    $gap = 4;
+    if ($idx === false) {
+        $idx = strpos($raw, "\n\n");
+        $gap = 2;
+    }
+    if ($idx === false) return [$raw, ''];
+    return [substr($raw, 0, $idx), substr($raw, $idx + $gap)];
+}
+
+function parseContentType(string $v): array {
+    // e.g. "multipart/mixed; boundary=\"===boundary===\""
+    $parts = preg_split('/;\s*/', $v);
+    $mime = strtolower(trim(array_shift($parts) ?: ''));
+    $params = [];
+    foreach ($parts as $p) {
+        if (preg_match('/([A-Za-z0-9_-]+)\s*=\s*"?([^";]+)"?/', $p, $m)) {
+            $params[strtolower($m[1])] = $m[2];
+        }
+    }
+    return [$mime, $params];
+}
+
+function decodeMimeHeader(string $s): string {
+    // 支持 =?UTF-8?B?..?= 和 =?UTF-8?Q?..?= 简单解码
+    if (strpos($s, '=?') === false) return $s;
+    $out = preg_replace_callback('/=\?([A-Za-z0-9\-_]+)\?([BbQq])\?([^?]+)\?=/', function ($m) {
+        $cs = $m[1]; $enc = strtoupper($m[2]); $txt = $m[3];
+        if ($enc === 'B') {
+            return base64_decode($txt);
+        } else {
+            $txt = str_replace('_', ' ', $txt);
+            return quoted_printable_decode($txt);
+        }
+    }, $s);
+    return (string)$out;
+}
+
+function decodeBody(string $body, string $encoding): string {
+    $enc = strtolower(trim($encoding));
+    if ($enc === 'base64') return base64_decode(preg_replace('/\s+/', '', $body));
+    if ($enc === 'quoted-printable') return quoted_printable_decode($body);
+    return $body;
+}
+
+/**
+ * 遍历 MIME：返回所有 PDF 附件 [{filename, data}]
+ * 并在外层解析 header 便于调用者取 subject/from/date
+ */
+function extractPdfAttachments(string $raw): array {
+    [$headerBlock, $body] = splitHeadersAndBody($raw);
+    $H = parseMimeHeaders($headerBlock);
+    [$mime, $params] = parseContentType($H['content-type'] ?? 'text/plain');
+
+    $collected = [];
+
+    $walk = function ($mime, $params, $body) use (&$walk, &$collected, $H) {
+        if (strpos($mime, 'multipart/') === 0) {
+            $boundary = $params['boundary'] ?? '';
+            if (!$boundary) return;
+            // 用 --boundary 拆
+            $parts = preg_split('/\r?\n--' . preg_quote($boundary, '/') . '(?:--)?\r?\n/', "\r\n" . $body);
+            // 跳过首尾空/epilogue
+            foreach ($parts as $p) {
+                if (trim($p) === '') continue;
+                [$ph, $pb] = splitHeadersAndBody($p);
+                $subH = parseMimeHeaders($ph);
+                [$sm, $sp] = parseContentType($subH['content-type'] ?? 'text/plain');
+                $walk($sm, $sp, $pb);
+            }
+            return;
+        }
+        // 叶子节点
+        // 看 Content-Disposition 是否有 filename
+        $disp = '';
+        $filename = '';
+        if (!empty($GLOBALS['__mime_local_H']['content-disposition'])) {
+            // not used; we only have $subH in inner scope
+        }
+    };
+
+    // 更直接的实现（递归 walkNode）
+    $walkNode = function ($mime, $params, $body, $headers) use (&$walkNode, &$collected) {
+        if (strpos($mime, 'multipart/') === 0) {
+            $boundary = $params['boundary'] ?? '';
+            if (!$boundary) return;
+            $parts = preg_split('/\r?\n--' . preg_quote($boundary, '/') . '(?:--)?\r?\n/', "\r\n" . $body);
+            foreach ($parts as $p) {
+                if (trim($p) === '') continue;
+                [$ph, $pb] = splitHeadersAndBody($p);
+                $subH = parseMimeHeaders($ph);
+                [$sm, $sp] = parseContentType($subH['content-type'] ?? 'text/plain');
+                $walkNode($sm, $sp, $pb, $subH);
+            }
+            return;
+        }
+        // 叶子
+        $filename = '';
+        if (!empty($headers['content-disposition'])) {
+            [, $dparams] = parseContentType($headers['content-disposition']);
+            if (!empty($dparams['filename'])) $filename = $dparams['filename'];
+            else if (!empty($dparams['filename*'])) $filename = $dparams['filename*'];
+        }
+        if (!$filename && !empty($params['name'])) $filename = $params['name'];
+        if (!$filename) return;
+        $filename = decodeMimeHeader($filename);
+        if (!preg_match('/\.pdf$/i', $filename)) return;
+
+        $encoding = $headers['content-transfer-encoding'] ?? '7bit';
+        $data = decodeBody($body, $encoding);
+        $collected[] = ['filename' => basename($filename), 'data' => $data];
+    };
+
+    $walkNode($mime, $params, $body, $H);
+    return $collected;
+}
+
+// =========================================================
+// 对外：测试连接 + 同步
+// =========================================================
+function mailsyncTest(array $cfg): array {
+    $c = new ImapClient();
+    if (!$c->connect($cfg['host'], $cfg['port'], $cfg['ssl'])) {
+        return ['ok' => false, 'msg' => 'IMAP 连接失败：' . $c->lastError];
+    }
+    if (!$c->login($cfg['user'], $cfg['pass'])) {
+        $err = $c->lastError;
+        $c->close();
+        return ['ok' => false, 'msg' => 'IMAP 登录失败：' . $err];
+    }
+    if (!$c->select($cfg['folder'])) {
+        $err = $c->lastError;
+        $c->close();
+        return ['ok' => false, 'msg' => 'SELECT 失败：' . $err];
+    }
+    $uids = $c->uidSearch('ALL');
+    $count = count($uids);
+    $c->close();
+    return ['ok' => true, 'msg' => "连接成功，$cfg[folder] 共 $count 封邮件"];
+}
+
+function mailsyncDetectKind(string $subject, string $bodyHintText = ''): string {
     $s = strtoupper($subject);
     if (strpos($s, 'EVISA') !== false || strpos($s, 'E-VISA') !== false) return 'evisa';
-    // ITK/ITAS 的主题没有 EVISA，且正文/PDF 提到 "Limited Stay Permit"
-    if (stripos($subject, 'Indonesia Immigration One Platform System') !== false) {
-        // 用 PDF 内容判定
-        if ($pdfText) {
-            if (preg_match('/STAY\s*PERMIT\s*EXPIRY/i', $pdfText)) return 'itk';
-            if (preg_match('/\bEVISA\b|Must be used before/i', $pdfText)) return 'evisa';
-        }
-        return 'itk'; // 无 EVISA 后缀默认 ITK
-    }
+    if (stripos($subject, 'Indonesia Immigration One Platform System') !== false) return 'itk';
     return 'other';
 }
 
-// 解析 MIME 附件（递归找 PDF）
-function mailsyncWalkParts($conn, int $uid, $structure, string $prefix = ''): array {
-    $atts = [];
-    if (!empty($structure->parts)) {
-        foreach ($structure->parts as $i => $part) {
-            $partNum = $prefix === '' ? (string)($i + 1) : $prefix . '.' . ($i + 1);
-            $atts = array_merge($atts, mailsyncWalkParts($conn, $uid, $part, $partNum));
-        }
-        return $atts;
-    }
-    // 叶子节点
-    $filename = '';
-    if (!empty($structure->dparameters)) {
-        foreach ($structure->dparameters as $p) {
-            if (strtolower($p->attribute) === 'filename') { $filename = $p->value; break; }
-        }
-    }
-    if (!$filename && !empty($structure->parameters)) {
-        foreach ($structure->parameters as $p) {
-            if (strtolower($p->attribute) === 'name') { $filename = $p->value; break; }
-        }
-    }
-    if (!$filename) return $atts;
-    // 仅处理 PDF
-    if (!preg_match('/\.pdf$/i', $filename)) return $atts;
-
-    // 获取二进制
-    $body = imap_fetchbody($conn, $uid, $prefix ?: '1', FT_UID);
-    // Transfer encoding
-    if (isset($structure->encoding)) {
-        if ($structure->encoding === 3) $body = base64_decode($body);
-        elseif ($structure->encoding === 4) $body = quoted_printable_decode($body);
-    }
-    $atts[] = ['filename' => $filename, 'data' => $body];
-    return $atts;
-}
-
-// 写本地临时文件并走 uploadAttachment（OSS/本地 fallback）
+// 临时文件保存 + 走 uploadAttachment（OSS 或本地）
 function mailsyncSaveAttachment($pdo, int $msgId, string $filename, string $binary): array {
     $tmp = tempnam(sys_get_temp_dir(), 'mbox_');
     file_put_contents($tmp, $binary);
@@ -102,66 +330,62 @@ function mailsyncSaveAttachment($pdo, int $msgId, string $filename, string $bina
     } finally {
         if (file_exists($tmp)) @unlink($tmp);
     }
-    return $up; // ['path', 'name']
+    return $up;
 }
 
-// 核心：同步邮件 — 返回 summary
 function mailsyncRun($pdo, int $maxMessages = 50): array {
     $cfg = mailsyncGetConfig($pdo);
     if (!$cfg) return ['ok' => false, 'msg' => '邮件同步未启用或配置不完整'];
-    $o = mailsyncOpen($cfg);
-    if (!$o['ok']) return ['ok' => false, 'msg' => $o['msg']];
-    $conn = $o['conn'];
 
-    $fetched = 0; $new = 0; $attCount = 0;
+    $c = new ImapClient();
+    if (!$c->connect($cfg['host'], $cfg['port'], $cfg['ssl'])) {
+        return ['ok' => false, 'msg' => 'IMAP 连接失败：' . $c->lastError];
+    }
     try {
-        // 搜索所有邮件，按 UID 倒序，只处理最近 N 封
-        $criteria = 'SUBJECT "Indonesia Immigration One Platform System"';
-        $uids = imap_search($conn, $criteria, SE_UID);
-        if (!$uids) $uids = [];
+        if (!$c->login($cfg['user'], $cfg['pass'])) {
+            return ['ok' => false, 'msg' => 'IMAP 登录失败：' . $c->lastError];
+        }
+        if (!$c->select($cfg['folder'])) {
+            return ['ok' => false, 'msg' => 'SELECT 失败：' . $c->lastError];
+        }
+        // 用 SUBJECT 过滤
+        $uids = $c->uidSearch('SUBJECT "Indonesia Immigration One Platform System"');
         rsort($uids);
         $uids = array_slice($uids, 0, $maxMessages);
 
-        // 发件人过滤（可选）
         $senderFilter = trim($cfg['sender_filter'] ?? '');
         $senderList = $senderFilter ? array_map('trim', explode(',', $senderFilter)) : [];
 
+        $fetched = 0; $new = 0; $attCount = 0;
         foreach ($uids as $uid) {
             $fetched++;
-            // 已入库则跳过（按 imap_uid 唯一）
-            $exists = $pdo->prepare("SELECT id FROM mailbox_messages WHERE imap_uid=?");
-            $exists->execute([(int)$uid]);
-            if ($exists->fetch()) continue;
+            // 已入库去重
+            $q = $pdo->prepare("SELECT id FROM mailbox_messages WHERE imap_uid=?");
+            $q->execute([(int)$uid]);
+            if ($q->fetch()) continue;
 
-            $headers = imap_rfc822_parse_headers(imap_fetchheader($conn, $uid, FT_UID));
-            $subject = '';
-            if (!empty($headers->subject)) {
-                $elements = imap_mime_header_decode($headers->subject);
-                foreach ($elements as $el) $subject .= $el->text;
-            }
-            $from = '';
-            if (!empty($headers->from[0])) {
-                $f = $headers->from[0];
-                $from = ($f->mailbox ?? '') . '@' . ($f->host ?? '');
-            }
+            $raw = $c->uidFetchRaw((int)$uid);
+            if (!$raw) continue;
+            [$headerBlock, $body] = splitHeadersAndBody($raw);
+            $H = parseMimeHeaders($headerBlock);
+            $subject = decodeMimeHeader($H['subject'] ?? '');
+            $from = decodeMimeHeader($H['from'] ?? '');
+            $date = !empty($H['date']) ? date('Y-m-d H:i:s', strtotime($H['date'])) : null;
+            $messageId = trim($H['message-id'] ?? '', " <>");
+
             if ($senderList) {
                 $ok = false;
                 foreach ($senderList as $s) if (stripos($from, $s) !== false) { $ok = true; break; }
                 if (!$ok) continue;
             }
-            $messageId = $headers->message_id ?? '';
-            $date = !empty($headers->date) ? date('Y-m-d H:i:s', strtotime($headers->date)) : null;
             $kind = mailsyncDetectKind($subject);
 
-            // 插消息
             $ins = $pdo->prepare("INSERT INTO mailbox_messages (imap_uid, message_id, subject, from_addr, received_at, kind) VALUES (?, ?, ?, ?, ?, ?)");
             $ins->execute([(int)$uid, $messageId, $subject, $from, $date, $kind]);
             $msgRowId = (int)$pdo->lastInsertId();
             $new++;
 
-            // 附件
-            $structure = imap_fetchstructure($conn, $uid, FT_UID);
-            $atts = mailsyncWalkParts($conn, $uid, $structure);
+            $atts = extractPdfAttachments($raw);
             foreach ($atts as $a) {
                 $saved = mailsyncSaveAttachment($pdo, $msgRowId, $a['filename'], $a['data']);
                 $pdo->prepare("INSERT INTO mailbox_attachments (message_id, filename, file_path, size, kind) VALUES (?, ?, ?, ?, ?)")
@@ -169,8 +393,8 @@ function mailsyncRun($pdo, int $maxMessages = 50): array {
                 $attCount++;
             }
         }
+        return ['ok' => true, 'fetched' => $fetched, 'new' => $new, 'attachments' => $attCount];
     } finally {
-        imap_close($conn);
+        $c->close();
     }
-    return ['ok' => true, 'fetched' => $fetched, 'new' => $new, 'attachments' => $attCount];
 }

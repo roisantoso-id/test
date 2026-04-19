@@ -2065,32 +2065,13 @@ function handleTestMailConnection($pdo) {
     if (!isUserAdmin($pdo, $userId)) {
         jsonResponse(['success' => false, 'errorMessage' => '仅管理员可测试'], 403);
     }
-    if (!function_exists('imap_open')) {
-        jsonResponse(['success' => false, 'message' => '服务器未安装 php-imap 扩展，需 apt install php8.2-imap 或 yum install php-imap 并重启 PHP-FPM']);
+    require_once __DIR__ . '/../includes/mailsync.php';
+    $cfg = mailsyncGetConfig($pdo);
+    if (!$cfg) {
+        jsonResponse(['success' => false, 'message' => '请先填写完整的 IMAP 主机 / 账号 / 密码']);
     }
-    require_once __DIR__ . '/../includes/oss.php';
-    $stmt = $pdo->query("SELECT setting_key, setting_value FROM system_settings WHERE setting_key LIKE 'mail.%'");
-    $rows = $stmt->fetchAll();
-    $map = [];
-    foreach ($rows as $r) $map[$r['setting_key']] = (string)$r['setting_value'];
-    $host = $map['mail.imap_host'] ?? '';
-    $port = (int)($map['mail.imap_port'] ?? 993);
-    $ssl = !empty($map['mail.imap_ssl']) && $map['mail.imap_ssl'] === '1';
-    $user = $map['mail.username'] ?? '';
-    $pass = decryptSecret($map['mail.password'] ?? '');
-    $folder = $map['mail.folder'] ?? 'INBOX';
-    if (!$host || !$user || !$pass) {
-        jsonResponse(['success' => false, 'message' => '请先填写完整的 IMAP 主机、用户名、密码']);
-    }
-    $mbox = '{' . $host . ':' . $port . ($ssl ? '/imap/ssl' : '/imap') . '}' . $folder;
-    $conn = @imap_open($mbox, $user, $pass, 0, 1);
-    if (!$conn) {
-        $err = imap_last_error() ?: 'unknown';
-        jsonResponse(['success' => false, 'message' => 'IMAP 连接失败：' . $err]);
-    }
-    $count = imap_num_msg($conn);
-    imap_close($conn);
-    jsonResponse(['success' => true, 'message' => "连接成功，邮箱 $folder 共 $count 封邮件"]);
+    $r = mailsyncTest($cfg);
+    jsonResponse(['success' => $r['ok'], 'message' => $r['msg']]);
 }
 
 // ==================== MAILBOX SYNC =========================
