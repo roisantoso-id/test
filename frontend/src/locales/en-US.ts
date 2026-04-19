@@ -23,6 +23,7 @@ export default {
   'menu.finance.channelSettlement': 'Channel Settlement',
   'menu.vendors': 'Vendors',
   'menu.myCommissions': 'My Settlements',
+  'menu.mailbox': 'Mailbox Inbox',
   'menu.settings': 'Settings',
 
   // Login

@@ -23,6 +23,7 @@ export default {
   'menu.finance.channelSettlement': 'Penyelesaian Saluran',
   'menu.vendors': 'Manajemen Pemasok',
   'menu.myCommissions': 'Penyelesaian Saya',
+  'menu.mailbox': 'Kotak Surat',
   'menu.settings': 'Pengaturan',
 
   // Login

@@ -423,6 +423,46 @@ export async function getAnalytics(params: { start: string; end: string }) {
   });
 }
 
+// 邮件收件箱
+export async function syncMailbox() {
+  return request<{ success: boolean; summary?: any; errorMessage?: string }>('', {
+    method: 'POST',
+    params: { action: 'syncMailbox' },
+  });
+}
+export async function getMailboxMessages(params?: { status?: 'pending' | 'done' | 'all' }) {
+  return request<{ success: boolean; data: any[] }>('', {
+    params: { action: 'getMailboxMessages', ...(params || {}) },
+  });
+}
+export async function updateMailboxAttachment(data: {
+  id: number;
+  passport_number?: string;
+  permit_number?: string;
+  stay_expiry?: string;
+  kind?: string;
+}) {
+  return request<{ success: boolean; matched_customer_id: number; matched_opportunity_id: number }>('', {
+    method: 'POST',
+    params: { action: 'updateMailboxAttachment' },
+    data,
+  });
+}
+export async function linkMailboxAttachment(data: { id: number; opportunity_id: number; file_type?: string }) {
+  return request<{ success: boolean; file_id?: number; errorMessage?: string }>('', {
+    method: 'POST',
+    params: { action: 'linkMailboxAttachment' },
+    data,
+  });
+}
+export async function ignoreMailboxAttachment(id: number) {
+  return request<{ success: boolean }>('', {
+    method: 'POST',
+    params: { action: 'ignoreMailboxAttachment' },
+    data: { id },
+  });
+}
+
 // 内部财务：发票申请
 export async function getInvoiceRequests(params?: { status?: 'pending' | 'issued' | 'all' }) {
   return request('', { params: { action: 'getInvoiceRequests', ...(params || {}) } });

@@ -167,6 +167,9 @@ function getActionLogMap() {
         'voidVendorSettlement' => ['撤销供应商结算批次', 'vendor_settlement'],
         'saveOssSettings' => ['修改 OSS 存储配置', 'oss_settings'],
         'saveMailSettings' => ['修改邮件同步配置', 'mail_settings'],
+        'syncMailbox' => ['手动同步邮箱', 'mailbox'],
+        'linkMailboxAttachment' => ['归档邮件附件到商机', 'mailbox'],
+        'ignoreMailboxAttachment' => ['忽略邮件附件', 'mailbox'],
         'createChannelSettlement' => ['创建渠道结算批次', 'channel_settlement'],
         'uploadChannelSettlementProof' => ['上传渠道结算凭证', 'channel_settlement'],
         'voidChannelSettlement' => ['撤销渠道结算批次', 'channel_settlement'],
@@ -204,7 +207,7 @@ function getOperationLogSkipActions() {
         'getChannelCommissions', 'getChannelSettlements', 'getChannelSettlementDetail',
         'getAnalytics',
         'getOssSettings', 'testOssConnection',
-        'getMailSettings', 'testMailConnection',
+        'getMailSettings', 'testMailConnection', 'getMailboxMessages',
         'getCustomerLibrary',
         'getInvoiceRequests',
         'getWecomUsers',
@@ -531,6 +534,21 @@ try {
             break;
         case 'testMailConnection':
             handleTestMailConnection($pdo);
+            break;
+        case 'syncMailbox':
+            handleSyncMailbox($pdo);
+            break;
+        case 'getMailboxMessages':
+            handleGetMailboxMessages($pdo);
+            break;
+        case 'updateMailboxAttachment':
+            handleUpdateMailboxAttachment($pdo, $input);
+            break;
+        case 'linkMailboxAttachment':
+            handleLinkMailboxAttachment($pdo, $input);
+            break;
+        case 'ignoreMailboxAttachment':
+            handleIgnoreMailboxAttachment($pdo, $input);
             break;
 
         // --- Customers ---
@@ -2073,6 +2091,151 @@ function handleTestMailConnection($pdo) {
     $count = imap_num_msg($conn);
     imap_close($conn);
     jsonResponse(['success' => true, 'message' => "连接成功，邮箱 $folder 共 $count 封邮件"]);
+}
+
+// ==================== MAILBOX SYNC =========================
+function handleSyncMailbox($pdo) {
+    $userId = verifyToken();
+    if (!isUserAdmin($pdo, $userId)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员可操作'], 403);
+    }
+    require_once __DIR__ . '/../includes/mailsync.php';
+    $r = mailsyncRun($pdo, 50);
+    if (!$r['ok']) jsonResponse(['success' => false, 'errorMessage' => $r['msg']], 500);
+    jsonResponse(['success' => true, 'summary' => [
+        'fetched' => $r['fetched'], 'new' => $r['new'], 'attachments' => $r['attachments'],
+    ]]);
+}
+
+function handleGetMailboxMessages($pdo) {
+    $userId = verifyToken();
+    if (!isUserAdmin($pdo, $userId)) {
+        jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    }
+    $status = $_GET['status'] ?? '';
+    $where = "1=1"; $args = [];
+    if ($status === 'pending') {
+        // pending = 至少还有一个附件未归档
+        $where = "EXISTS (SELECT 1 FROM mailbox_attachments a WHERE a.message_id=m.id AND a.status IN ('pending','recognized'))";
+    } elseif ($status === 'done') {
+        $where = "NOT EXISTS (SELECT 1 FROM mailbox_attachments a WHERE a.message_id=m.id AND a.status IN ('pending','recognized'))";
+    }
+    $msgs = $pdo->prepare("SELECT m.* FROM mailbox_messages m WHERE $where ORDER BY m.received_at DESC LIMIT 200");
+    $msgs->execute($args);
+    $rows = $msgs->fetchAll();
+    if (!$rows) jsonResponse(['success' => true, 'data' => []]);
+    $ids = array_map(fn($r) => (int)$r['id'], $rows);
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $attStmt = $pdo->prepare("SELECT a.*, c.name as customer_name, c.group_name as customer_group,
+                                    o.name as opp_name
+                              FROM mailbox_attachments a
+                              LEFT JOIN customers c ON a.matched_customer_id = c.id
+                              LEFT JOIN opportunities o ON a.matched_opportunity_id = o.id
+                              WHERE a.message_id IN ($ph)
+                              ORDER BY a.id");
+    $attStmt->execute($ids);
+    $attByMsg = [];
+    foreach ($attStmt->fetchAll() as $a) {
+        $attByMsg[(int)$a['message_id']][] = $a;
+    }
+    foreach ($rows as &$r) {
+        $r['attachments'] = $attByMsg[(int)$r['id']] ?? [];
+    }
+    unset($r);
+    jsonResponse(['success' => true, 'data' => $rows]);
+}
+
+// 前端客户端识别完 PDF 后，把 passport / expiry / kind 写回服务器
+function handleUpdateMailboxAttachment($pdo, $input) {
+    $userId = verifyToken();
+    if (!isUserAdmin($pdo, $userId)) {
+        jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    }
+    $id = (int)($input['id'] ?? 0);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $passport = trim((string)($input['passport_number'] ?? ''));
+    $permit = trim((string)($input['permit_number'] ?? ''));
+    $expiry = trim((string)($input['stay_expiry'] ?? ''));
+    $kind = trim((string)($input['kind'] ?? ''));
+
+    // 尝试按护照号匹配客户
+    $matchedCustomer = 0; $matchedOpp = 0;
+    if ($passport) {
+        $c = $pdo->prepare("SELECT id FROM customers WHERE passport_number=? AND passport_number != '' LIMIT 1");
+        $c->execute([$passport]);
+        $cid = (int)($c->fetchColumn() ?: 0);
+        $matchedCustomer = $cid;
+        if ($cid) {
+            // 找该客户最近一个活跃的签证商机
+            $o = $pdo->prepare("SELECT o.id FROM opportunities o
+                                WHERE o.customer_id=? AND o.status IN ('developing','delivering','pending_payment')
+                                ORDER BY o.updated_at DESC LIMIT 1");
+            $o->execute([$cid]);
+            $matchedOpp = (int)($o->fetchColumn() ?: 0);
+        }
+    }
+    $status = $matchedCustomer ? 'recognized' : 'pending';
+
+    $pdo->prepare("UPDATE mailbox_attachments
+                   SET passport_number=?, permit_number=?, stay_expiry=?, kind=?,
+                       matched_customer_id=?, matched_opportunity_id=?, status=?,
+                       updated_at=CURRENT_TIMESTAMP
+                   WHERE id=?")
+        ->execute([$passport, $permit, $expiry ?: null, $kind ?: '', $matchedCustomer, $matchedOpp, $status, $id]);
+
+    jsonResponse(['success' => true, 'matched_customer_id' => $matchedCustomer, 'matched_opportunity_id' => $matchedOpp]);
+}
+
+// 把附件归档到指定商机（作为 opportunity_files 的一条）
+function handleLinkMailboxAttachment($pdo, $input) {
+    $userId = verifyToken();
+    if (!isUserAdmin($pdo, $userId)) {
+        jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    }
+    $id = (int)($input['id'] ?? 0);
+    $oppId = (int)($input['opportunity_id'] ?? 0);
+    $fileType = (string)($input['file_type'] ?? 'document');
+    if (!$id || !$oppId) jsonResponse(['success' => false, 'errorMessage' => 'id and opportunity_id required'], 400);
+
+    $att = $pdo->prepare("SELECT * FROM mailbox_attachments WHERE id=?");
+    $att->execute([$id]);
+    $a = $att->fetch();
+    if (!$a) jsonResponse(['success' => false, 'errorMessage' => 'attachment not found'], 404);
+
+    $stmt = $pdo->prepare("INSERT INTO opportunity_files (opportunity_id, file_type, file_name, file_path, notes) VALUES (?, ?, ?, ?, ?)");
+    $stmt->execute([
+        $oppId,
+        $fileType,
+        $a['filename'],
+        $a['file_path'],
+        "邮件归档：" . ($a['kind'] ?: 'document') . ($a['passport_number'] ? ' · 护照 ' . $a['passport_number'] : ''),
+    ]);
+    $fileId = (int)$pdo->lastInsertId();
+
+    $pdo->prepare("UPDATE mailbox_attachments SET status='linked', matched_opportunity_id=?, linked_doc_id=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+        ->execute([$oppId, $fileId, $id]);
+
+    // 如果消息的所有附件都处理完了，标记 processed_at
+    $pending = $pdo->prepare("SELECT COUNT(*) FROM mailbox_attachments WHERE message_id=? AND status IN ('pending','recognized')");
+    $pending->execute([(int)$a['message_id']]);
+    if ((int)$pending->fetchColumn() === 0) {
+        $pdo->prepare("UPDATE mailbox_messages SET processed_at=CURRENT_TIMESTAMP WHERE id=?")
+            ->execute([(int)$a['message_id']]);
+    }
+
+    jsonResponse(['success' => true, 'file_id' => $fileId]);
+}
+
+function handleIgnoreMailboxAttachment($pdo, $input) {
+    $userId = verifyToken();
+    if (!isUserAdmin($pdo, $userId)) {
+        jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    }
+    $id = (int)($input['id'] ?? 0);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $pdo->prepare("UPDATE mailbox_attachments SET status='ignored', updated_at=CURRENT_TIMESTAMP WHERE id=?")
+        ->execute([$id]);
+    jsonResponse(['success' => true]);
 }
 
 function handleTestOssConnection($pdo) {

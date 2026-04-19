@@ -24,6 +24,7 @@ export default {
   'menu.finance.channelSettlement': '渠道结算管理',
   'menu.vendors': '供应商管理',
   'menu.myCommissions': '我的结算',
+  'menu.mailbox': '邮件收件箱',
 
   // Login
   'pages.login.title': '斑兔企服',

@@ -132,6 +132,13 @@ export default defineConfig({
       access: 'canAccessAnalytics',
     },
     {
+      name: 'mailbox',
+      icon: 'MailOutlined',
+      path: '/mailbox',
+      component: './Mailbox',
+      access: 'canAccessMailbox',
+    },
+    {
       name: 'myCommissions',
       icon: 'WalletOutlined',
       path: '/my-commissions',

@@ -44,5 +44,11 @@ export default function access(initialState: { currentUser?: API.CurrentUser } |
       modules.includes('analytics') ||
       currentUser?.role === 'sales_manager' ||
       currentUser?.role === 'finance_team',
+    // 邮件收件箱：admin / 中台 / 签证组
+    canAccessMailbox:
+      isAdmin ||
+      modules.includes('mailbox') ||
+      currentUser?.role === 'dispatcher' ||
+      currentUser?.role === 'visa_team',
   };
 }
