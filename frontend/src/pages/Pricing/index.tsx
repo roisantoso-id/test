@@ -5,7 +5,7 @@ import { useIntl } from '@umijs/max';
 import { Button, message, Tag, Popconfirm, Upload, Space, Modal, Input, Divider, Select, Form, Typography } from 'antd';
 const { Text } = Typography;
 import { PlusOutlined, DownloadOutlined, UploadOutlined, OrderedListOutlined, DeleteOutlined, ArrowUpOutlined, ArrowDownOutlined, SettingOutlined } from '@ant-design/icons';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 const fmtPrice = (v: number) => v ? `Rp ${v.toLocaleString()}` : '-';
 const fmtCny = (v: number) => v ? `¥ ${v.toLocaleString()}` : '-';
@@ -193,8 +193,16 @@ const Pricing: React.FC = () => {
     }
   };
 
-  // 所有子类选项（按当前已加载的 products 动态去重），用于搜索下拉
+  // 所有子类选项 — 组件挂载时单独拉全量一次，保证下拉覆盖所有子类
   const [allProducts, setAllProducts] = useState<API.Product[]>([]);
+  useEffect(() => {
+    (async () => {
+      try {
+        const res: any = await getProducts({ current: 1, pageSize: 999 } as any);
+        setAllProducts(res.data || []);
+      } catch {}
+    })();
+  }, []);
   const subcategoryOptions = useMemo(() => {
     const seen = new Set<string>();
     const list: { label: string; value: string; category?: string }[] = [];
@@ -369,12 +377,6 @@ const Pricing: React.FC = () => {
         search={{ labelWidth: 80, defaultCollapsed: false, span: 6 }}
         request={async (params) => {
           const res = await getProducts(params);
-          // 同时缓存全量供子类搜索下拉用（首次无过滤的返回即全量）
-          if (!params || (!params.category && !params.subcategory && !params.name)) {
-            setAllProducts(res.data || []);
-          } else if ((res.data || []).length > allProducts.length) {
-            setAllProducts(res.data || []);
-          }
           return { data: res.data, total: res.total, success: res.success };
         }}
         pagination={{ defaultPageSize: 20 }}
