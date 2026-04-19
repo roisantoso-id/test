@@ -1222,6 +1222,7 @@ export default {
   'pages.opportunities.modal.addTitle': 'New Opportunity',
   'pages.opportunities.form.name': 'Opportunity Name',
   'pages.opportunities.form.customer': 'Customer',
+  'pages.opportunities.form.customerRequired': 'Please select a customer',
   'pages.opportunities.form.contactPerson': 'Contact',
   'pages.opportunities.form.requirement': 'Requirement',
   'pages.opportunities.detail.title': 'Opportunity Detail',

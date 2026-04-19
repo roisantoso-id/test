@@ -2914,6 +2914,11 @@ function handleGetOpportunities($pdo) {
 }
 
 function handleCreateOpportunity($pdo, $input) {
+    // 必填校验：客户
+    $customerId = (int)($input['customer_id'] ?? 0);
+    if ($customerId <= 0) {
+        jsonResponse(['success' => false, 'errorMessage' => '请选择客户'], 400);
+    }
     // 确保 status_changed_at 列存在
     try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN status_changed_at DATETIME DEFAULT CURRENT_TIMESTAMP"); } catch (PDOException $e) {}
     // 默认公海/私海: 只有 admin 默认创建到公海（方便分配）；sales_manager / sales 都默认放到自己的私海

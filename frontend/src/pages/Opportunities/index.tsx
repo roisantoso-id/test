@@ -817,6 +817,7 @@ const Opportunities: React.FC = () => {
           name="customer_id"
           label={t('pages.opportunities.form.customer')}
           showSearch
+          rules={[{ required: true, message: t('pages.opportunities.form.customerRequired') }]}
           request={async () => {
             const res = await getCustomers({ pageSize: 999 });
             return (res.data || []).map((c: API.Customer) => ({

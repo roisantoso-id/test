@@ -1222,6 +1222,7 @@ export default {
   'pages.opportunities.modal.addTitle': 'Peluang Baru',
   'pages.opportunities.form.name': 'Nama Peluang',
   'pages.opportunities.form.customer': 'Klien',
+  'pages.opportunities.form.customerRequired': 'Silakan pilih klien',
   'pages.opportunities.form.contactPerson': 'Kontak',
   'pages.opportunities.form.requirement': 'Kebutuhan',
   'pages.opportunities.detail.title': 'Detail Peluang',

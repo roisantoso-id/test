@@ -1222,6 +1222,7 @@ export default {
   'pages.opportunities.modal.addTitle': '新增商机',
   'pages.opportunities.form.name': '商机名称',
   'pages.opportunities.form.customer': '客户',
+  'pages.opportunities.form.customerRequired': '请选择客户',
   'pages.opportunities.form.contactPerson': '联系人',
   'pages.opportunities.form.requirement': '需求描述',
   'pages.opportunities.detail.title': '商机详情',
