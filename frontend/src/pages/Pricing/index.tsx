@@ -383,10 +383,6 @@ const Pricing: React.FC = () => {
         toolBarRender={() => [
           <Space key="ops">
             <Button icon={<SettingOutlined />} onClick={openModeConfig}>{intl.formatMessage({ id: 'pricing.collectionMode' })}</Button>
-            <Button icon={<DownloadOutlined />} onClick={downloadTemplate}>{intl.formatMessage({ id: 'pricing.downloadTemplate' })}</Button>
-            <Upload accept=".xlsx,.xls" showUploadList={false} beforeUpload={handleExcelUpload}>
-              <Button icon={<UploadOutlined />} loading={importing}>Excel 导入</Button>
-            </Upload>
             <Popconfirm
               title="从服务器 seed 文件重建？"
               description="将清空 products 表并从 data/products_seed.json 导入 135 条服务（含规范化的交付步骤 JSON）"
