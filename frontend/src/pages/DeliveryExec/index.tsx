@@ -791,7 +791,9 @@ const DeliveryExec: React.FC = () => {
                   const readOnly =
                     _viewerReadOnly ||
                     detail.data.status === 'completed' || detail.data.status === 'awaiting_assignment';
-                  const stepFiles = files.filter((f: any) => f.tag === `step_${idx}`);
+                  const requiredDocs: string[] = Array.isArray(s?.required_docs) ? s.required_docs.filter((x: any) => x && String(x).trim()) : [];
+                  const stepTagSet = new Set([`step_${idx}`, ...requiredDocs]);
+                  const stepFiles = files.filter((f: any) => stepTagSet.has(f.tag));
                   const dotColor = pr.status === 'done' ? '#52c41a' : pr.status === 'doing' ? '#1677ff' : pr.status === 'blocked' ? '#ff4d4f' : '#bfbfbf';
                   return (
                     <div key={idx} style={{ display: 'flex', gap: 12, paddingBottom: 16 }}>
@@ -840,6 +842,81 @@ const DeliveryExec: React.FC = () => {
                           />
                         ) : pr.notes ? (
                           <div style={{ color: '#666', fontSize: 12 }}>{intl.formatMessage({ id: 'deliveryExec.notesLabel' }, { notes: pr.notes })}</div>
+                        ) : null}
+                        {requiredDocs.length > 0 ? (
+                          <div style={{ marginTop: 8, padding: 8, background: '#fff7e6', border: '1px solid #ffe7ba', borderRadius: 4 }}>
+                            <div style={{ fontSize: 12, color: '#d46b08', marginBottom: 6, fontWeight: 500 }}>
+                              {intl.formatMessage({ id: 'pages.deliveryExec.stepRequiredDocs' })}
+                            </div>
+                            {requiredDocs.map((docName: string) => {
+                              const uploaded = files.filter((f: any) => f.tag === docName);
+                              return (
+                                <div key={docName} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0' }}>
+                                  <Tag color={uploaded.length > 0 ? 'green' : 'default'} style={{ marginInlineEnd: 0, minWidth: 56, textAlign: 'center' }}>
+                                    {uploaded.length > 0
+                                      ? intl.formatMessage({ id: 'pages.deliveryExec.uploaded' })
+                                      : intl.formatMessage({ id: 'pages.deliveryExec.notUploaded' })}
+                                  </Tag>
+                                  <span style={{ flex: 1, fontSize: 13 }}>{docName}</span>
+                                  {!readOnly ? (
+                                    <Upload
+                                      name="file"
+                                      action={`${API_BASE_URL}?action=uploadDeliveryFile`}
+                                      headers={{ Authorization: `Bearer ${token}` }}
+                                      data={{ id: detail.data.id, tag: docName }}
+                                      showUploadList={false}
+                                      multiple={false}
+                                      beforeUpload={async (file) => {
+                                        if (isItkDocument(docName || s?.title || '', file.name)) {
+                                          try {
+                                            const v = await validateItkFile(file);
+                                            const color =
+                                              v.level === 'ok' ? '#52c41a' :
+                                              v.level === 'warn' ? '#faad14' :
+                                              v.level === 'danger' || v.level === 'expired' ? '#ff4d4f' : '#999';
+                                            Modal.info({
+                                              title: 'ITK/ITAS 识别结果',
+                                              content: (
+                                                <div>
+                                                  <p style={{ color, fontWeight: 600 }}>{v.summary}</p>
+                                                  {v.fields.stayExpiry ? (
+                                                    <p style={{ fontSize: 12, color: '#888' }}>
+                                                      到期日：{v.fields.stayExpiry.toISOString().slice(0, 10)}
+                                                      {v.fields.permitNumber ? ` · Permit ${v.fields.permitNumber}` : ''}
+                                                    </p>
+                                                  ) : null}
+                                                </div>
+                                              ),
+                                            });
+                                          } catch {}
+                                        }
+                                        return true;
+                                      }}
+                                      onChange={(info) => {
+                                        if (info.file.status === 'done') {
+                                          const res: any = info.file.response;
+                                          if (res?.success) {
+                                            message.success(intl.formatMessage({ id: 'deliveryExec.uploadSuccess' }, { name: info.file.name }));
+                                            reloadDetail();
+                                          } else {
+                                            message.error(res?.errorMessage || intl.formatMessage({ id: 'deliveryExec.uploadFailed' }));
+                                          }
+                                        } else if (info.file.status === 'error') {
+                                          message.error(intl.formatMessage({ id: 'deliveryExec.uploadFailedName' }, { name: info.file.name }));
+                                        }
+                                      }}
+                                    >
+                                      <Button size="small" icon={<UploadOutlined />}>
+                                        {uploaded.length > 0
+                                          ? intl.formatMessage({ id: 'pages.deliveryExec.reupload' })
+                                          : intl.formatMessage({ id: 'pages.deliveryExec.upload' })}
+                                      </Button>
+                                    </Upload>
+                                  ) : null}
+                                </div>
+                              );
+                            })}
+                          </div>
                         ) : null}
                         <div style={{ marginTop: 8, padding: 8, background: '#f7faff', borderRadius: 4 }}>
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>

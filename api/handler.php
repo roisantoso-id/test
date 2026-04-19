@@ -7933,11 +7933,45 @@ function handleUpdateDeliveryStep($pdo, $input) {
     $notes = $input['notes'] ?? '';
     if (!$id || $index < 0) jsonResponse(['success' => false, 'errorMessage' => 'id and index required'], 400);
 
-    $t = $pdo->prepare("SELECT step_progress, assigned_to, status as task_status FROM delivery_tasks WHERE id = ?");
+    $t = $pdo->prepare("SELECT step_progress, assigned_to, status as task_status, delivery_steps, delivery_files FROM delivery_tasks WHERE id = ?");
     $t->execute([$id]);
     $row = $t->fetch();
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
     if ((int)$row['assigned_to'] !== $userId && !isUserAdmin($pdo, $userId)) jsonResponse(['success' => false, 'errorMessage' => '只能更新自己的任务'], 403);
+
+    // 步骤完成校验：若该步骤定义了 required_docs，交付件中必须有同名 tag 的上传
+    if ($status === 'done') {
+        $stepsDef = json_decode($row['delivery_steps'] ?: '[]', true) ?: [];
+        $thisStep = $stepsDef[$index] ?? null;
+        if (is_array($thisStep)) {
+            $required = [];
+            if (!empty($thisStep['required_docs']) && is_array($thisStep['required_docs'])) {
+                foreach ($thisStep['required_docs'] as $d) {
+                    $d = trim((string)$d);
+                    if ($d !== '') $required[] = $d;
+                }
+            }
+            if (!empty($required)) {
+                $files = json_decode($row['delivery_files'] ?: '[]', true) ?: [];
+                $uploadedTags = [];
+                foreach ($files as $f) {
+                    $tag = trim((string)($f['tag'] ?? ''));
+                    if ($tag !== '') $uploadedTags[$tag] = true;
+                }
+                $missing = [];
+                foreach ($required as $d) {
+                    if (!isset($uploadedTags[$d])) $missing[] = $d;
+                }
+                if (!empty($missing)) {
+                    jsonResponse([
+                        'success' => false,
+                        'errorMessage' => '本步骤需先上传交付件：' . implode('、', $missing),
+                        'missing_docs' => $missing,
+                    ], 400);
+                }
+            }
+        }
+    }
 
     $progress = json_decode($row['step_progress'] ?: '[]', true) ?: [];
     // Get current user name

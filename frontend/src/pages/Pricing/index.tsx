@@ -91,7 +91,7 @@ const Pricing: React.FC = () => {
   const [importing, setImporting] = useState(false);
   const [stepsOpen, setStepsOpen] = useState(false);
   const [stepsRow, setStepsRow] = useState<any>(null);
-  const [stepsDraft, setStepsDraft] = useState<{ title: string; description: string }[]>([]);
+  const [stepsDraft, setStepsDraft] = useState<{ title: string; description: string; required_docs?: string[] }[]>([]);
   const [modeOpen, setModeOpen] = useState(false);
   const [modeMap, setModeMap] = useState<Record<string, string>>({});
   const [modeLoading, setModeLoading] = useState(false);
@@ -154,12 +154,17 @@ const Pricing: React.FC = () => {
   ];
 
   // 兼容解析 delivery_steps：JSON 数组、对象数组、或多行文本格式
-  const parseAnyStepsValue = (raw: any): Array<{ title: string; description: string }> => {
+  const parseAnyStepsValue = (raw: any): Array<{ title: string; description: string; required_docs?: string[] }> => {
     if (!raw) return [];
+    const pickDocs = (s: any): string[] => {
+      const rd = s?.required_docs;
+      if (Array.isArray(rd)) return rd.map((x) => String(x || '').trim()).filter(Boolean);
+      return [];
+    };
     // 已经是数组
     if (Array.isArray(raw)) {
       return raw
-        .map((s: any) => ({ title: String(s?.title || '').trim(), description: String(s?.description || '').trim() }))
+        .map((s: any) => ({ title: String(s?.title || '').trim(), description: String(s?.description || '').trim(), required_docs: pickDocs(s) }))
         .filter((s) => s.title);
     }
     if (typeof raw !== 'string') return [];
@@ -171,7 +176,7 @@ const Pricing: React.FC = () => {
         const arr = JSON.parse(text);
         if (Array.isArray(arr)) {
           return arr
-            .map((s: any) => ({ title: String(s?.title || '').trim(), description: String(s?.description || '').trim() }))
+            .map((s: any) => ({ title: String(s?.title || '').trim(), description: String(s?.description || '').trim(), required_docs: pickDocs(s) }))
             .filter((s) => s.title);
         }
       } catch {}
@@ -184,8 +189,8 @@ const Pricing: React.FC = () => {
       .map((line) => {
         const cleaned = line.replace(/^\d+[.、\s]*/, '').trim();
         const pipeIdx = cleaned.indexOf('|');
-        if (pipeIdx === -1) return { title: cleaned, description: '' };
-        return { title: cleaned.slice(0, pipeIdx).trim(), description: cleaned.slice(pipeIdx + 1).trim() };
+        if (pipeIdx === -1) return { title: cleaned, description: '', required_docs: [] };
+        return { title: cleaned.slice(0, pipeIdx).trim(), description: cleaned.slice(pipeIdx + 1).trim(), required_docs: [] };
       })
       .filter((s) => s.title);
     return parsed;
@@ -206,7 +211,13 @@ const Pricing: React.FC = () => {
   };
 
   const saveSteps = async () => {
-    const clean = stepsDraft.filter((s) => s.title.trim());
+    const clean = stepsDraft
+      .filter((s) => s.title.trim())
+      .map((s) => ({
+        title: s.title.trim(),
+        description: (s.description || '').trim(),
+        required_docs: Array.isArray(s.required_docs) ? s.required_docs.filter((x) => x && x.trim()) : [],
+      }));
     if (clean.length === 0) {
       message.warning('至少需要一个步骤');
       return;
@@ -603,6 +614,35 @@ itk|file`}
                 setStepsDraft(n);
               }}
             />
+            {(() => {
+              // 从当前编辑产品的 delivery_documents 拆分出可选的交付件名称
+              const docsRaw: string = String((stepsRow as any)?.delivery_documents || '');
+              const docOptions = docsRaw
+                .split(/\r?\n|,|，/)
+                .map((x) => x.trim())
+                .filter(Boolean)
+                .map((x) => ({ label: x, value: x }));
+              return (
+                <div style={{ marginTop: 8 }}>
+                  <div style={{ fontSize: 12, color: '#999', marginBottom: 4 }}>
+                    本步骤完成时需产出的交付件（留空则不强制）
+                  </div>
+                  <Select
+                    mode="multiple"
+                    allowClear
+                    value={s.required_docs || []}
+                    placeholder={docOptions.length ? '选择需要上传的交付件' : '该服务未配置交付件清单'}
+                    options={docOptions}
+                    style={{ width: '100%' }}
+                    onChange={(v) => {
+                      const n = [...stepsDraft];
+                      n[idx] = { ...n[idx], required_docs: v };
+                      setStepsDraft(n);
+                    }}
+                  />
+                </div>
+              );
+            })()}
           </div>
         ))}
         <Button
