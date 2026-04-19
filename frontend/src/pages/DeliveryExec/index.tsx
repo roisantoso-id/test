@@ -638,6 +638,17 @@ const DeliveryExec: React.FC = () => {
                         <>
                           {intl.formatMessage({ id: 'pages.deliveryExec.visaMailTipDesc' })}
                           <b style={{ marginLeft: 6 }}>{sysMail}</b>
+                          <Button
+                            size="small"
+                            type="link"
+                            style={{ marginLeft: 4, padding: '0 4px', color: '#d4380d' }}
+                            onClick={() => {
+                              navigator.clipboard.writeText(sysMail);
+                              message.success(intl.formatMessage({ id: 'pages.customers.msg.copied' }));
+                            }}
+                          >
+                            {intl.formatMessage({ id: 'pages.deliveryExec.copyMail' })}
+                          </Button>
                         </>
                       ) : (
                         intl.formatMessage({ id: 'pages.deliveryExec.visaMailTipNotConfigured' })

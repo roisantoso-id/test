@@ -1450,6 +1450,7 @@ export default {
   'pages.deliveryExec.visaMailTip': '重要：请使用系统邮箱接收移民局邮件',
   'pages.deliveryExec.visaMailTipDesc': '提交新办签证申请时，接收邮箱务必填写系统邮箱，以便系统自动抓取 eVISA / ITK / ITAS 等文件并归档：',
   'pages.deliveryExec.visaMailTipNotConfigured': '尚未配置系统邮箱，请联系管理员在 系统设置 → 邮件收件 里配置。',
+  'pages.deliveryExec.copyMail': '复制',
   'pages.deliveryExec.statusDistribution': '状态分布',
   'pages.deliveryExec.statPending': '待开始',
   'pages.deliveryExec.quickNav': '快速开始 / 便捷导航',

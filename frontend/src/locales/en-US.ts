@@ -1450,6 +1450,7 @@ export default {
   'pages.deliveryExec.visaMailTip': 'Important: use system mailbox as recipient for immigration emails',
   'pages.deliveryExec.visaMailTipDesc': 'When submitting new visa applications, set the receiving email to the system mailbox so eVISA / ITK / ITAS files are captured and archived automatically:',
   'pages.deliveryExec.visaMailTipNotConfigured': 'System mailbox is not configured. Ask admin to set it up in Settings → Mail.',
+  'pages.deliveryExec.copyMail': 'Copy',
   'pages.deliveryExec.statusDistribution': 'Status Distribution',
   'pages.deliveryExec.statPending': 'Pending',
   'pages.deliveryExec.quickNav': 'Quick Start / Navigation',

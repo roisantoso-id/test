@@ -1449,6 +1449,7 @@ export default {
   'pages.deliveryExec.visaMailTip': 'Penting: gunakan email sistem sebagai penerima email imigrasi',
   'pages.deliveryExec.visaMailTipDesc': 'Saat mengajukan visa baru, pastikan email penerima diisi dengan email sistem agar file eVISA / ITK / ITAS diambil dan diarsipkan otomatis:',
   'pages.deliveryExec.visaMailTipNotConfigured': 'Email sistem belum dikonfigurasi. Mohon minta admin mengaturnya di Pengaturan → Email.',
+  'pages.deliveryExec.copyMail': 'Salin',
   'pages.deliveryExec.noReports': 'Belum ada laporan',
   'pages.deliveryExec.statusDistribution': 'Distribusi Status',
   'pages.deliveryExec.statPending': 'Menunggu Mulai',
