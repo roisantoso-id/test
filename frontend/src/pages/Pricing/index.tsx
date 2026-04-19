@@ -397,29 +397,8 @@ const Pricing: React.FC = () => {
         toolBarRender={() => [
           <Space key="ops">
             <Button icon={<SettingOutlined />} onClick={openModeConfig}>{intl.formatMessage({ id: 'pricing.collectionMode' })}</Button>
-            <Popconfirm
-              title="从服务器 seed 文件重建？"
-              description="将清空 products 表并从 data/products_seed.json 导入 135 条服务（含规范化的交付步骤 JSON）"
-              okText="确认重建"
-              onConfirm={async () => {
-                setImporting(true);
-                try {
-                  const res: any = await seedProducts();
-                  if (res?.success) {
-                    message.success(`已重建 ${res.imported} 条`);
-                    actionRef.current?.reload();
-                  } else {
-                    message.error(res?.errorMessage || '重建失败');
-                  }
-                } catch (e: any) {
-                  message.error(e?.message || '重建失败');
-                } finally {
-                  setImporting(false);
-                }
-              }}
-            >
-              <Button loading={importing}>从 seed 重建</Button>
-            </Popconfirm>
+            {/* 「从 seed 重建」按钮已隐藏（运行时会清空 products 表，正式使用期间不应暴露）。
+                如需重建，通过服务器 CLI 直接调接口或恢复下面代码块。 */}
             <Button type="primary" icon={<PlusOutlined />}
               onClick={() => { setCurrentRow(undefined); setModalOpen(true); }}>
               新增
