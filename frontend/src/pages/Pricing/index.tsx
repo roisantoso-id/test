@@ -2,7 +2,8 @@ import { getProducts, saveProduct, importProducts, seedProducts, deleteProduct, 
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormDigit, ProFormTextArea } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
-import { Button, message, Tag, Popconfirm, Upload, Space, Modal, Input, Divider, Select } from 'antd';
+import { Button, message, Tag, Popconfirm, Upload, Space, Modal, Input, Divider, Select, Form, Typography } from 'antd';
+const { Text } = Typography;
 import { PlusOutlined, DownloadOutlined, UploadOutlined, OrderedListOutlined, DeleteOutlined, ArrowUpOutlined, ArrowDownOutlined, SettingOutlined } from '@ant-design/icons';
 import React, { useRef, useState } from 'react';
 
@@ -414,8 +415,67 @@ const Pricing: React.FC = () => {
           fieldProps={{ defaultValue: 1 }}
           tooltip="为否时，该产品对应的交付任务完成后不会分配执行绩效提成"
         />
-        <ProFormTextArea colProps={{ span: 24 }} name="required_documents" label="所需资料" />
-        <ProFormTextArea colProps={{ span: 24 }} name="delivery_documents" label="交付资料" />
+        <ProFormTextArea
+          colProps={{ span: 24 }}
+          name="required_documents"
+          label="所需资料（客户需提交）"
+          placeholder={`每行一条，格式：名称|类型（type = picture / file / text）
+如：
+护照首页照片|picture
+酒店地址|text`}
+          fieldProps={{ autoSize: { minRows: 3, maxRows: 8 } }}
+        />
+        <ProFormTextArea
+          colProps={{ span: 24 }}
+          name="delivery_documents"
+          label="交付资料（办理完成后交付给客户）"
+          placeholder={`每行一条，格式：名称|类型
+如：
+evisa|file
+itk|file`}
+          fieldProps={{ autoSize: { minRows: 2, maxRows: 6 } }}
+        />
+        {currentRow ? (
+          <div style={{ gridColumn: '1 / -1', marginBottom: 16 }}>
+            <div style={{ fontSize: 14, marginBottom: 6 }}>
+              当前交付步骤（只读预览）
+            </div>
+            <div
+              style={{
+                padding: '8px 12px',
+                background: '#fafafa',
+                border: '1px dashed #d9d9d9',
+                borderRadius: 4,
+                fontSize: 13,
+                maxHeight: 180,
+                overflow: 'auto',
+              }}
+            >
+              {(() => {
+                const raw = (currentRow as any)?.delivery_steps;
+                const steps = parseAnyStepsValue(raw);
+                if (steps.length === 0) {
+                  return <Text type="secondary">未配置步骤</Text>;
+                }
+                return (
+                  <ol style={{ margin: 0, paddingLeft: 20 }}>
+                    {steps.map((s, i) => (
+                      <li key={i} style={{ marginBottom: 4 }}>
+                        <Text strong>{s.title}</Text>
+                        {s.description ? (
+                          <Text type="secondary" style={{ marginLeft: 8 }}>· {s.description}</Text>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ol>
+                );
+              })()}
+            </div>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              要编辑步骤：关闭此弹窗，在列表行点「交付步骤」按钮。
+            </Text>
+          </div>
+        ) : null}
         <ProFormTextArea colProps={{ span: 24 }} name="description" label="备注" />
       </ModalForm>
 
