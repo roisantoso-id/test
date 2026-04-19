@@ -404,7 +404,6 @@ const Pricing: React.FC = () => {
         <ProFormDigit name="channel_price_cny" label="渠道价(CNY)" fieldProps={{ precision: 0 }} />
         <ProFormDigit name="price_idr" label="直客价(IDR)" fieldProps={{ precision: 0 }} />
         <ProFormDigit name="price_cny" label="直客价(CNY)" fieldProps={{ precision: 0 }} />
-        <ProFormDigit name="commission_rate" label="提成比例" fieldProps={{ precision: 4, step: 0.01 }} />
         <ProFormSelect
           name="has_executor_commission"
           label="是否计提执行绩效"
