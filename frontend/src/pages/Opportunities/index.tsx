@@ -577,10 +577,10 @@ const Opportunities: React.FC = () => {
           taxAmount = Math.round(dpp * 0.02);
           untaxedAmount = dpp; // DPP
         } else if (taxCfg.formula === 'customer_rmb') {
-          // 客户承担增值税1%: values.amount = 原价 (客户付原价)
-          const baseAmt = values.amount;
-          taxAmount = Math.round(baseAmt * 0.01);
-          untaxedAmount = baseAmt;
+          // 客户承担增值税1%: values.amount = 原价 × 1.01（客户付款），反推原价
+          const baseAmt = Math.round(values.amount / 1.01);
+          taxAmount = values.amount - baseAmt;
+          untaxedAmount = baseAmt; // 税前原价
           taxRate = 0.01;
         } else if (taxCfg.type === 'idr_company_tax') {
           // 斑兔承担PPh23: values.amount = 原价×0.98 → 原价 = amount/0.98
@@ -1375,10 +1375,10 @@ const Opportunities: React.FC = () => {
                               untaxedAmt = dpp; // DPP (含税基数)
                               totalWithTax = dpp - taxAmt; // 客户最终付款
                             } else if (taxCfg.formula === 'customer_rmb') {
-                              // 客户承担增值税1%: 客户付原价
+                              // 客户承担增值税1%: 客户付款 = 原价 + 1%
                               taxAmt = Math.round(baseAmount * 0.01);
                               untaxedAmt = baseAmount;
-                              totalWithTax = baseAmount;
+                              totalWithTax = baseAmount + taxAmt;
                             } else if (taxCfg.type === 'idr_company_tax') {
                               // 斑兔承担PPh23: 客户付原价×0.98
                               taxAmt = Math.round(baseAmount * 0.02);
