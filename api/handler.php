@@ -4635,6 +4635,119 @@ function handleGetOpportunityPayments($pdo) {
     jsonResponse(['success' => true, 'data' => $data]);
 }
 
+/**
+ * 交付全部完成后，自动生成尾款收款记录（含发票申请）。
+ * 幂等：若 payments 的 payment_ratio 合计已 >= 100% 则跳过。
+ * 以首笔收款为模板复制付款方式/税类/开票抬头/账户等。
+ */
+function maybeGenerateBalanceInvoice(PDO $pdo, int $oppId): void {
+    $ps = $pdo->prepare("SELECT * FROM opportunity_payments WHERE opportunity_id=? ORDER BY id ASC");
+    $ps->execute([$oppId]);
+    $payments = $ps->fetchAll();
+    if (empty($payments)) return; // 没有首款作模板，跳过
+
+    $sumRatio = 0;
+    foreach ($payments as $p) {
+        $r = (int)preg_replace('/[^0-9]/', '', (string)($p['payment_ratio'] ?? ''));
+        if ($r > 0 && $r <= 100) $sumRatio += $r;
+    }
+    if ($sumRatio >= 100) return; // 已全额计划，无需尾款
+    $remainingRatio = 100 - $sumRatio;
+
+    $oStmt = $pdo->prepare("SELECT id, name, total_amount, currency, owner FROM opportunities WHERE id=?");
+    $oStmt->execute([$oppId]);
+    $opp = $oStmt->fetch();
+    if (!$opp) return;
+    $total = (float)$opp['total_amount'];
+    if ($total <= 0) return;
+
+    $tpl = $payments[0];
+    $paymentMethod = (string)($tpl['payment_method'] ?? '');
+    $billingCompany = (string)($tpl['billing_company'] ?? '');
+    $taxType = (string)($tpl['tax_type'] ?? '');
+    $exchangeRate = (float)($tpl['exchange_rate'] ?? 0);
+    $quotationCurrency = (string)($tpl['quotation_currency'] ?? ($opp['currency'] ?? ''));
+
+    // 计算尾款金额（跟前端口径一致）
+    $baseQuot = $total * $remainingRatio / 100; // 报价币种下的原价 × 剩余比例
+    $baseAmount = $exchangeRate > 0
+        ? (float)round($baseQuot * $exchangeRate)
+        : (float)round($baseQuot);
+
+    $untaxedAmount = $baseAmount;
+    $taxAmount = 0;
+    $taxRate = 0;
+    $amount = $baseAmount; // 客户付款
+
+    if ($taxType === 'idr_customer_tax') {
+        // 客户承担 PPh23：DPP=base/0.98, tax=DPP*0.02, 客户付=DPP-tax
+        $dpp = (int)round($baseAmount / 0.98);
+        $taxAmount = (int)round($dpp * 0.02);
+        $untaxedAmount = $dpp;
+        $amount = $dpp - $taxAmount;
+        $taxRate = 0.02;
+    } elseif ($taxType === 'rmb_1pct') {
+        // 客户承担 1% 增值税：客户付 = 原价 × 1.01
+        $taxAmount = (int)round($baseAmount * 0.01);
+        $untaxedAmount = $baseAmount;
+        $amount = $baseAmount + $taxAmount;
+        $taxRate = 0.01;
+    } elseif ($taxType === 'idr_company_tax') {
+        // 斑兔承担 PPh23：客户付 = 原价 × 0.98
+        $taxAmount = (int)round($baseAmount * 0.02);
+        $untaxedAmount = $baseAmount;
+        $amount = $baseAmount - $taxAmount;
+        $taxRate = 0.02;
+    }
+
+    // 对公人民币 + 有抬头 → 自动开票申请
+    $invoiceStatus = ($paymentMethod === 'rmb_public' && $billingCompany !== '') ? 'pending' : '';
+
+    $ins = $pdo->prepare("INSERT INTO opportunity_payments
+        (opportunity_id, payment_method, payment_ratio, account_id, amount,
+         tax_type, tax_rate, tax_amount, untaxed_amount,
+         exchange_rate, quotation_currency,
+         receipt_customer_name, billing_company, billing_tax_number, billing_address, billing_phone, billing_bank_info,
+         status, notes, invoice_status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)");
+    $ins->execute([
+        $oppId, $paymentMethod, $remainingRatio . '%', $tpl['account_id'] ?? null, $amount,
+        $taxType, $taxRate, $taxAmount, $untaxedAmount,
+        $exchangeRate, $quotationCurrency,
+        $tpl['receipt_customer_name'] ?? '', $billingCompany,
+        $tpl['billing_tax_number'] ?? '', $tpl['billing_address'] ?? '',
+        $tpl['billing_phone'] ?? '', $tpl['billing_bank_info'] ?? '',
+        '系统自动生成：交付完成后尾款（' . $remainingRatio . '%）',
+        $invoiceStatus,
+    ]);
+    $newId = (int)$pdo->lastInsertId();
+
+    // 通知财务：有新的开票申请
+    if ($invoiceStatus === 'pending') {
+        try {
+            notifyByRoles($pdo, ['finance_team'], 'invoice_request_created',
+                "新发票申请（尾款）：{$opp['name']}",
+                "交付完成，系统自动生成尾款开票申请（{$quotationCurrency} " . number_format((float)$amount) . "），抬头：{$billingCompany}。请在「财务管理 → 发票申请」处理。",
+                '/finance/invoices', 'opportunity_payment', $newId);
+        } catch (Exception $e) { error_log('notify balance invoice_request_created failed: ' . $e->getMessage()); }
+    }
+
+    // 通知销售：尾款收款已生成
+    try {
+        $ownerUserId = findUserIdByName($pdo, (string)($opp['owner'] ?? ''));
+        if ($ownerUserId) {
+            $extra = $invoiceStatus === 'pending'
+                ? '发票申请已转财务开具，开票后下载发给客户催款。'
+                : '可在商机「收款」页生成收据发给客户催款。';
+            createNotification($pdo, $ownerUserId, 'balance_invoice_created',
+                "尾款发票已生成：{$opp['name']}",
+                "交付完成，系统已自动生成 {$remainingRatio}% 尾款（{$quotationCurrency} " . number_format((float)$amount) . "）。{$extra}",
+                '/opportunities?oppId=' . $oppId . '&tab=invoice',
+                'opportunity', $oppId);
+        }
+    } catch (Exception $e) { error_log('notify balance_invoice_created failed: ' . $e->getMessage()); }
+}
+
 function handleDeleteOpportunityPayment($pdo, $input) {
     $id = $input['id'] ?? 0;
     if (!$id) {
@@ -8399,8 +8512,13 @@ function handleCompleteDeliveryTask($pdo, $input) {
     $pend->execute([$row['opportunity_id']]);
     if ((int)$pend->fetchColumn() === 0) {
         $oppId = $row['opportunity_id'];
-        // Compute paid amount vs total
-        $paidStmt = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM opportunity_payments WHERE opportunity_id=?");
+
+        // 交付全部完成：自动生成尾款发票（若 ratio 合计不足 100%）
+        try { maybeGenerateBalanceInvoice($pdo, (int)$oppId); }
+        catch (Exception $e) { error_log('balance invoice gen failed: ' . $e->getMessage()); }
+
+        // Compute paid amount vs total (已确认付款才算"已收"，不含 pending 尾款)
+        $paidStmt = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM opportunity_payments WHERE opportunity_id=? AND status='confirmed'");
         $paidStmt->execute([$oppId]);
         $paid = (float)$paidStmt->fetchColumn();
         $totStmt = $pdo->prepare("SELECT total_amount FROM opportunities WHERE id=?");

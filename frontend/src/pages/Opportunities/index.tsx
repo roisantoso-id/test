@@ -1123,19 +1123,28 @@ const Opportunities: React.FC = () => {
                       />
                     </Card>
                   )}
-                  {payments.length > 0 && (() => {
-                    const latestPayment = payments[0];
-                    const p = latestPayment;
+                  {payments.length > 0 && payments.map((p: any) => {
                     const pCs = p.payment_method?.startsWith('idr') ? 'Rp' : '¥';
-                    const invFilesRaw: any = (p as any).invoice_files;
+                    const invFilesRaw: any = p.invoice_files;
                     let invFiles: any[] = [];
                     try {
                       if (typeof invFilesRaw === 'string') invFiles = JSON.parse(invFilesRaw || '[]') || [];
                       else if (Array.isArray(invFilesRaw)) invFiles = invFilesRaw;
                     } catch {}
                     const invStatus = (p as any).invoice_status;
+                    const isAutoBalance = typeof p.notes === 'string' && p.notes.includes('系统自动生成');
                     return (
-                    <Card title={t('pages.opportunities.invoice.receiptCard')} style={{ marginBottom: 16 }}>
+                    <Card
+                      key={p.id}
+                      title={
+                        <span>
+                          {t('pages.opportunities.invoice.receiptCard')}
+                          <Tag color={p.payment_ratio === '100%' ? 'green' : 'blue'} style={{ marginLeft: 8 }}>{p.payment_ratio || '100%'}</Tag>
+                          {isAutoBalance ? <Tag color="orange" style={{ marginLeft: 4 }}>尾款</Tag> : null}
+                        </span>
+                      }
+                      style={{ marginBottom: 16 }}
+                    >
                       <div>
                         <div style={{ marginBottom: 8, display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
                           <a onClick={() => { setReceiptPreviewData(p); setReceiptPreviewOpen(true); }}>{t('pages.opportunities.invoice.previewBtn')}</a>
@@ -1276,7 +1285,7 @@ const Opportunities: React.FC = () => {
                       </div>
                     </Card>
                     );
-                  })()}
+                  })}
                   <Card title={t('pages.opportunities.invoice.newReceiptCard')} style={{ marginBottom: 16 }}>
                     <Form form={paymentForm} layout="vertical"
                       initialValues={{ receipt_customer_name: (detailOpp as any)?.customer_full_name || detailOpp?.customer_name || '' }}
