@@ -1,4 +1,4 @@
-import { getInvoiceRequests, issueInvoice } from '@/services/api';
+import { getInvoiceRequests, issueInvoice, voidInvoice } from '@/services/api';
 import { API_BASE_URL } from '@/services/config';
 import type { ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
@@ -78,6 +78,18 @@ const Invoices: React.FC = () => {
 
   const [infoOpen, setInfoOpen] = useState(false);
   const [infoRow, setInfoRow] = useState<Row | null>(null);
+
+  const [voidOpen, setVoidOpen] = useState(false);
+  const [voidRow, setVoidRow] = useState<Row | null>(null);
+  const [voidReason, setVoidReason] = useState('');
+  const [voidKeep, setVoidKeep] = useState(false);
+
+  const openVoid = (r: Row) => {
+    setVoidRow(r);
+    setVoidReason('');
+    setVoidKeep(false);
+    setVoidOpen(true);
+  };
 
   const load = async () => {
     setLoading(true);
@@ -213,6 +225,9 @@ const Invoices: React.FC = () => {
           actions.push(
             <a key="view" onClick={() => openView(r)}>
               查看凭证
+            </a>,
+            <a key="void" style={{ color: '#ff4d4f' }} onClick={() => openVoid(r)}>
+              作废发票
             </a>,
           );
         }
@@ -506,6 +521,56 @@ const Invoices: React.FC = () => {
                 （税 {fmt(infoRow.quotation_currency || 'CNY', infoRow.tax_amount)} / 不含税{' '}
                 {fmt(infoRow.quotation_currency || 'CNY', infoRow.untaxed_amount)}）
               </span>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        title="作废发票"
+        open={voidOpen}
+        onCancel={() => setVoidOpen(false)}
+        okText="确认作废"
+        okButtonProps={{ danger: true }}
+        onOk={async () => {
+          if (!voidRow) return;
+          if (!voidReason.trim()) { message.warning('请填写作废原因'); return; }
+          try {
+            const res: any = await voidInvoice({ id: voidRow.id, reason: voidReason.trim(), keep_request: voidKeep });
+            if (res?.success) {
+              message.success('已作废');
+              setVoidOpen(false);
+              load();
+            } else {
+              message.error(res?.errorMessage || '作废失败');
+            }
+          } catch (e: any) {
+            message.error(e?.response?.data?.errorMessage || e?.message || '作废失败');
+          }
+        }}
+      >
+        {voidRow && (
+          <div>
+            <div style={{ marginBottom: 8, color: '#666', fontSize: 13 }}>
+              商机：<b>{(voidRow as any).opportunity_name || '-'}</b>　抬头：<b>{voidRow.billing_company || '-'}</b>
+            </div>
+            <div style={{ marginBottom: 12 }}>
+              <div style={{ fontSize: 12, color: '#999', marginBottom: 4 }}>作废原因（必填，会记录给销售看）</div>
+              <Input.TextArea rows={3} value={voidReason} onChange={(e) => setVoidReason(e.target.value)} placeholder="例：抬头信息错误，需要重新开票" />
+            </div>
+            <div>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={voidKeep}
+                  onChange={(e) => setVoidKeep(e.target.checked)}
+                  style={{ marginRight: 6 }}
+                />
+                保留开票申请（收据回到"待开票"状态，方便重开）
+              </label>
+              <div style={{ fontSize: 12, color: '#888', marginTop: 4 }}>
+                不勾：清空开票申请，销售可自行撤销该收据；勾选：收据继续处于待开票列表，等财务重新开具。
+              </div>
             </div>
           </div>
         )}

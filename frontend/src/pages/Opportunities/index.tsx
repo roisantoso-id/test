@@ -1211,6 +1211,37 @@ const Opportunities: React.FC = () => {
                           {invStatus === 'pending' && (
                             <Tag color="orange">{t('pages.opportunities.invoice.invoicePending')}</Tag>
                           )}
+                          {/* 撤销收据：仅当 status != confirmed 且 invoice_status != issued 才可删 */}
+                          {p.status !== 'confirmed' && invStatus !== 'issued' && (
+                            <Popconfirm
+                              title="撤销这张收据？"
+                              description={invStatus === 'pending'
+                                ? '会同时撤销对应的开票申请（系统会通知财务）。'
+                                : '该操作不可恢复。'}
+                              okText="确认撤销"
+                              okButtonProps={{ danger: true }}
+                              onConfirm={async () => {
+                                try {
+                                  const res: any = await deleteOpportunityPayment(p.id);
+                                  if (res?.success) {
+                                    message.success('已撤销');
+                                    loadTabData('invoice');
+                                  } else {
+                                    message.error(res?.errorMessage || '撤销失败');
+                                  }
+                                } catch (e: any) {
+                                  message.error(e?.response?.data?.errorMessage || e?.message || '撤销失败');
+                                }
+                              }}
+                            >
+                              <a style={{ color: '#ff4d4f' }}>撤销收据</a>
+                            </Popconfirm>
+                          )}
+                          {p.status !== 'confirmed' && invStatus === 'issued' && (
+                            <Tooltip title="已开票的收据不可直接撤销，请联系财务先作废发票">
+                              <span style={{ color: '#bfbfbf', cursor: 'not-allowed' }}>撤销收据</span>
+                            </Tooltip>
+                          )}
                         </div>
                         <Descriptions column={3} size="small" style={{ width: '100%' }}>
                           <Descriptions.Item label={t('pages.opportunities.invoice.paymentRatio')}>

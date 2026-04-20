@@ -490,6 +490,9 @@ export async function getInvoiceRequests(params?: { status?: 'pending' | 'issued
 export async function issueInvoice(data: { id: number; files: any[]; notes?: string }) {
   return request('', { method: 'POST', params: { action: 'issueInvoice' }, data });
 }
+export async function voidInvoice(data: { id: number; reason: string; keep_request?: boolean }) {
+  return request('', { method: 'POST', params: { action: 'voidInvoice' }, data });
+}
 
 // 商机跟进记录
 export async function getOpportunityFollowups(opportunity_id: number) {

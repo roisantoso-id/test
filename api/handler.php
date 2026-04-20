@@ -152,6 +152,7 @@ function getActionLogMap() {
         'adjustCommission' => ['调整提成快照', 'commission'],
         'releaseExecutorCommission' => ['发放执行提成', 'commission'],
         'issueInvoice' => ['开具发票', 'opportunity_payment'],
+        'voidInvoice' => ['作废发票', 'opportunity_payment'],
         'uploadInvoiceFile' => ['上传发票凭证', 'opportunity_payment'],
         'bulkImportWecomUsers' => ['从企微批量导入账户', 'user'],
         'recomputeSuspensions' => ['重算组合单挂起', 'delivery_task'],
@@ -1048,6 +1049,9 @@ try {
             break;
         case 'issueInvoice':
             handleIssueInvoice($pdo, $input);
+            break;
+        case 'voidInvoice':
+            handleVoidInvoice($pdo, $input);
             break;
         case 'uploadInvoiceFile':
             handleUploadInvoiceFile($pdo, $input);
@@ -4749,19 +4753,91 @@ function maybeGenerateBalanceInvoice(PDO $pdo, int $oppId): void {
 }
 
 function handleDeleteOpportunityPayment($pdo, $input) {
+    $userId = verifyToken();
     $id = $input['id'] ?? 0;
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'id is required'], 400);
     }
-    // 已确认的收款不允许删除，需先由财务撤销确认
-    $row = $pdo->prepare("SELECT status FROM opportunity_payments WHERE id=?");
+    // 需连带撤销开票申请、通知相关角色
+    $row = $pdo->prepare("SELECT op.id, op.status, op.invoice_status, op.billing_company, op.amount,
+                                 op.quotation_currency, op.opportunity_id, o.name as opp_name, o.owner
+                          FROM opportunity_payments op
+                          LEFT JOIN opportunities o ON o.id = op.opportunity_id
+                          WHERE op.id=?");
     $row->execute([$id]);
-    $status = $row->fetchColumn();
-    if ($status === 'confirmed') {
+    $r = $row->fetch();
+    if (!$r) jsonResponse(['success' => false, 'errorMessage' => '收款记录不存在'], 404);
+
+    // 已确认的收款（客户已付款）不允许销售删除，需先由财务撤销确认
+    if (($r['status'] ?? '') === 'confirmed') {
         jsonResponse(['success' => false, 'errorMessage' => '该收款已由财务确认，无法删除。如需修改请先让财务撤销确认'], 400);
     }
+    // 已开具发票的不允许直接删除，需先由财务作废发票
+    if (($r['invoice_status'] ?? '') === 'issued') {
+        jsonResponse(['success' => false, 'errorMessage' => '该收据已开具发票，请先由财务在「发票申请」处作废发票再删除'], 400);
+    }
+
+    // 删除前：如果存在 pending 开票申请，通知财务已撤销
+    $hadPendingInvoice = (($r['invoice_status'] ?? '') === 'pending');
+
     $stmt = $pdo->prepare("DELETE FROM opportunity_payments WHERE id = ?");
     $stmt->execute([$id]);
+
+    // 通知财务：开票申请已撤销
+    if ($hadPendingInvoice) {
+        try {
+            $ccy = (string)($r['quotation_currency'] ?? '');
+            $amt = number_format((float)($r['amount'] ?? 0));
+            $bc = (string)($r['billing_company'] ?? '');
+            notifyByRoles($pdo, ['finance_team'], 'invoice_request_cancelled',
+                "发票申请已撤销：{$r['opp_name']}",
+                "销售已撤销对应收据（{$ccy} {$amt}，抬头：{$bc}）。无需开票，请知悉。",
+                '/finance/invoices', 'opportunity', (int)$r['opportunity_id']);
+        } catch (Exception $e) { error_log('notify invoice_request_cancelled failed: ' . $e->getMessage()); }
+    }
+
+    jsonResponse(['success' => true]);
+}
+
+/**
+ * 财务作废已开发票：把 invoice_status 从 issued 回退到 pending（或清空），
+ * 清除 invoice_files，通知销售。
+ */
+function handleVoidInvoice($pdo, $input) {
+    ensureFinanceRole($pdo);
+    $id = (int)($input['id'] ?? 0);
+    $reason = trim((string)($input['reason'] ?? ''));
+    $keepRequest = !empty($input['keep_request']); // true: 回到待开票, false: 彻底取消开票申请
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    if ($reason === '') jsonResponse(['success' => false, 'errorMessage' => '请填写作废原因'], 400);
+
+    $row = $pdo->prepare("SELECT op.*, o.name as opp_name, o.owner FROM opportunity_payments op
+                          LEFT JOIN opportunities o ON o.id = op.opportunity_id WHERE op.id=?");
+    $row->execute([$id]);
+    $r = $row->fetch();
+    if (!$r) jsonResponse(['success' => false, 'errorMessage' => '记录不存在'], 404);
+    if (($r['invoice_status'] ?? '') !== 'issued') {
+        jsonResponse(['success' => false, 'errorMessage' => '该收据尚未开具发票，无需作废'], 400);
+    }
+
+    $newStatus = $keepRequest ? 'pending' : '';
+    $pdo->prepare("UPDATE opportunity_payments
+                   SET invoice_status=?, invoice_files='[]', invoice_notes=?, invoice_issued_at=NULL,
+                       invoice_issued_by=0, invoice_issued_by_name=''
+                   WHERE id=?")
+        ->execute([$newStatus, '【作废】' . $reason, $id]);
+
+    try {
+        $ownerUserId = findUserIdByName($pdo, (string)($r['owner'] ?? ''));
+        if ($ownerUserId) {
+            createNotification($pdo, $ownerUserId, 'invoice_voided',
+                "发票已作废：{$r['opp_name']}",
+                "财务已作废该收据的发票。原因：{$reason}" . ($keepRequest ? '（申请保留待重开）' : '（申请已一并取消）'),
+                '/opportunities?oppId=' . (int)$r['opportunity_id'] . '&tab=invoice',
+                'opportunity', (int)$r['opportunity_id']);
+        }
+    } catch (Exception $e) {}
+
     jsonResponse(['success' => true]);
 }
 
