@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - 'api/**'
+      - 'config/**'
+      - 'includes/**'
+      - 'scripts/**'
+      - 'data/products_seed.json'
       - '.github/workflows/deploy-api.yml'
   workflow_dispatch: # manual trigger
 
@@ -26,3 +30,47 @@ jobs:
           target: "/www/wwwroot/os.bantuqifu.com/api"
           strip_components: 1
           # DO NOT set rm: true here — would wipe the SQLite DB and upload dir
+
+      - name: Deploy config via SCP
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          password: ${{ secrets.SSH_PASSWORD }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          source: "config/*"
+          target: "/www/wwwroot/os.bantuqifu.com/config"
+          strip_components: 1
+
+      - name: Deploy includes via SCP
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          password: ${{ secrets.SSH_PASSWORD }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          source: "includes/*"
+          target: "/www/wwwroot/os.bantuqifu.com/includes"
+          strip_components: 1
+
+      - name: Deploy scripts via SCP
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          password: ${{ secrets.SSH_PASSWORD }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          source: "scripts/*"
+          target: "/www/wwwroot/os.bantuqifu.com/scripts"
+          strip_components: 1
+
+      - name: Deploy seed json via SCP
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          password: ${{ secrets.SSH_PASSWORD }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          source: "data/products_seed.json"
+          target: "/www/wwwroot/os.bantuqifu.com/data"
+          strip_components: 1
