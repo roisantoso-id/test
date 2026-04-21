@@ -1754,7 +1754,7 @@ function computeAnalyticsTrend($pdo, string $start, string $end): array {
         $col = $pdo->query("PRAGMA table_info(opportunity_payments)")->fetchAll();
         foreach ($col as $c) if ($c['name'] === 'confirmed_at') { $dateCol = 'confirmed_at'; break; }
     } catch (PDOException $e) {}
-    $c = $pdo->prepare("SELECT DATE($dateCol, '+7 hours') d, COALESCE(SUM(CASE WHEN currency='IDR' THEN amount ELSE 0 END),0) amt
+    $c = $pdo->prepare("SELECT DATE($dateCol, '+7 hours') d, COALESCE(SUM(CASE WHEN quotation_currency='IDR' THEN amount ELSE 0 END),0) amt
                         FROM opportunity_payments WHERE $dateCol BETWEEN ? AND ?
                           AND opportunity_id NOT IN ($exclOpp)
                         GROUP BY DATE($dateCol, '+7 hours')");
