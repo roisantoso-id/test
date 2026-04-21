@@ -1547,10 +1547,21 @@ function analyticsExcludedOppSubquery(): string {
             WHERE p.subcategory = '代缴'";
 }
 
+// 把本地日期（默认 JKT, UTC+7）转成 UTC 字符串，与 SQLite CURRENT_TIMESTAMP（UTC）直接比较
+function jktLocalToUtc(string $localDT): string {
+    try {
+        $d = new DateTime($localDT, new DateTimeZone('Asia/Jakarta'));
+        $d->setTimezone(new DateTimeZone('UTC'));
+        return $d->format('Y-m-d H:i:s');
+    } catch (Exception $e) {
+        return $localDT;
+    }
+}
+
 // 核心概要聚合（给定时间区间），返回 summary 结构；用于本期 / 环比 / 同比 三套
 function computeAnalyticsSummary($pdo, string $start, string $end): array {
-    $startFull = $start . ' 00:00:00';
-    $endPlus = $end . ' 23:59:59';
+    $startFull = jktLocalToUtc($start . ' 00:00:00');
+    $endPlus = jktLocalToUtc($end . ' 23:59:59');
 
     // 回款字段探测：confirmed_at 优先，无则 paid_at
     static $dateCol = null;
@@ -1628,8 +1639,8 @@ function computeAnalyticsSummary($pdo, string $start, string $end): array {
 
 // 日度趋势（按 DATE(...) 分组）：返回 [{date, new_opps_count, new_opps_amount, revenue, won_opps_count, completed_tasks}]
 function computeAnalyticsTrend($pdo, string $start, string $end): array {
-    $startFull = $start . ' 00:00:00';
-    $endPlus = $end . ' 23:59:59';
+    $startFull = jktLocalToUtc($start . ' 00:00:00');
+    $endPlus = jktLocalToUtc($end . ' 23:59:59');
 
     // 生成日期序列（SQLite 无 generate_series，用 PHP 先预填，再按 date 填数）
     $out = [];
@@ -1652,11 +1663,11 @@ function computeAnalyticsTrend($pdo, string $start, string $end): array {
     $exclOpp = analyticsExcludedOppSubquery();
 
     // 新增商机
-    $a = $pdo->prepare("SELECT DATE(created_at) d, COUNT(*) c,
+    $a = $pdo->prepare("SELECT DATE(created_at, '+7 hours') d, COUNT(*) c,
                                COALESCE(SUM(CASE WHEN currency='IDR' THEN total_amount ELSE 0 END),0) amt
                         FROM opportunities WHERE created_at BETWEEN ? AND ?
                           AND id NOT IN ($exclOpp)
-                        GROUP BY DATE(created_at)");
+                        GROUP BY DATE(created_at, '+7 hours')");
     $a->execute([$startFull, $endPlus]);
     foreach ($a->fetchAll() as $r) {
         if (isset($out[$r['d']])) {
@@ -1665,12 +1676,12 @@ function computeAnalyticsTrend($pdo, string $start, string $end): array {
         }
     }
     // 成交
-    $b = $pdo->prepare("SELECT DATE(status_changed_at) d, COUNT(*) c,
+    $b = $pdo->prepare("SELECT DATE(status_changed_at, '+7 hours') d, COUNT(*) c,
                                COALESCE(SUM(CASE WHEN currency='IDR' THEN total_amount ELSE 0 END),0) amt
                         FROM opportunities
                         WHERE status='completed' AND status_changed_at BETWEEN ? AND ?
                           AND id NOT IN ($exclOpp)
-                        GROUP BY DATE(status_changed_at)");
+                        GROUP BY DATE(status_changed_at, '+7 hours')");
     $b->execute([$startFull, $endPlus]);
     foreach ($b->fetchAll() as $r) {
         if (isset($out[$r['d']])) {
@@ -1684,19 +1695,19 @@ function computeAnalyticsTrend($pdo, string $start, string $end): array {
         $col = $pdo->query("PRAGMA table_info(opportunity_payments)")->fetchAll();
         foreach ($col as $c) if ($c['name'] === 'confirmed_at') { $dateCol = 'confirmed_at'; break; }
     } catch (PDOException $e) {}
-    $c = $pdo->prepare("SELECT DATE($dateCol) d, COALESCE(SUM(CASE WHEN currency='IDR' THEN amount ELSE 0 END),0) amt
+    $c = $pdo->prepare("SELECT DATE($dateCol, '+7 hours') d, COALESCE(SUM(CASE WHEN currency='IDR' THEN amount ELSE 0 END),0) amt
                         FROM opportunity_payments WHERE $dateCol BETWEEN ? AND ?
                           AND opportunity_id NOT IN ($exclOpp)
-                        GROUP BY DATE($dateCol)");
+                        GROUP BY DATE($dateCol, '+7 hours')");
     $c->execute([$startFull, $endPlus]);
     foreach ($c->fetchAll() as $r) {
         if (isset($out[$r['d']])) $out[$r['d']]['revenue'] = (float)$r['amt'];
     }
     // 完成任务
-    $dd = $pdo->prepare("SELECT DATE(completed_at) d, COUNT(*) c
+    $dd = $pdo->prepare("SELECT DATE(completed_at, '+7 hours') d, COUNT(*) c
                          FROM delivery_tasks WHERE status='completed' AND completed_at BETWEEN ? AND ?
                            AND opportunity_id NOT IN ($exclOpp)
-                         GROUP BY DATE(completed_at)");
+                         GROUP BY DATE(completed_at, '+7 hours')");
     $dd->execute([$startFull, $endPlus]);
     foreach ($dd->fetchAll() as $r) {
         if (isset($out[$r['d']])) $out[$r['d']]['completed_tasks'] = (int)$r['c'];
@@ -1717,9 +1728,9 @@ function handleGetAnalytics($pdo) {
     if ($start === '' || $end === '') {
         jsonResponse(['success' => false, 'errorMessage' => 'start/end required (YYYY-MM-DD)'], 400);
     }
-    // 保证 end 包含全天
-    $endPlus = $end . ' 23:59:59';
-    $startFull = $start . ' 00:00:00';
+    // 保证 end 包含全天；雅加达本地时间转 UTC 与 SQLite CURRENT_TIMESTAMP 比较
+    $startFull = jktLocalToUtc($start . ' 00:00:00');
+    $endPlus = jktLocalToUtc($end . ' 23:59:59');
 
     // 获取所有销售 / 执行人（含团队信息），便于"无数据也占位"
     $salesUsers = $pdo->query("SELECT u.id, u.name, u.username, u.role, u.team_id, t.name as team_name
