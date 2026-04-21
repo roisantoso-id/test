@@ -2467,6 +2467,13 @@ function handleCreateCustomer($pdo, $input) {
 
     $creatorName = getCurrentUserName($pdo);
 
+    // 渠道归属自动回填：source_detail 是渠道 id 时，当作 channel_id
+    $autoChannelId = (int)($input['channel_id'] ?? 0);
+    if ($autoChannelId <= 0) {
+        $sd = trim((string)($input['source_detail'] ?? ''));
+        if (ctype_digit($sd)) $autoChannelId = (int)$sd;
+    }
+
     $stmt = $pdo->prepare("INSERT INTO customers (name, short_name, contact_person, email, phone, wechat, type, industry, country, address, level, group_id, group_name, source, source_detail, notes, created_by, created_by_name, channel_id, passport_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     $stmt->execute([
         $name,
@@ -2487,7 +2494,7 @@ function handleCreateCustomer($pdo, $input) {
         $input['notes'] ?? '',
         (int)($userId ?: 0),
         $creatorName ?: '',
-        (int)($input['channel_id'] ?? 0),
+        $autoChannelId,
         trim((string)($input['passport_number'] ?? '')),
     ]);
 
@@ -2585,6 +2592,13 @@ function handleUpdateCustomer($pdo, $input) {
         }
     }
 
+    // 渠道归属自动回填（同创建）
+    $autoChannelId = (int)($input['channel_id'] ?? 0);
+    if ($autoChannelId <= 0) {
+        $sd = trim((string)($input['source_detail'] ?? ''));
+        if (ctype_digit($sd)) $autoChannelId = (int)$sd;
+    }
+
     $stmt = $pdo->prepare("UPDATE customers SET name=?, short_name=?, contact_person=?, email=?, phone=?, wechat=?, type=?, industry=?, country=?, address=?, level=?, group_id=?, group_name=?, source=?, source_detail=?, notes=?, channel_id=?, passport_number=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
     $stmt->execute([
         $input['name'] ?? '',
@@ -2603,7 +2617,7 @@ function handleUpdateCustomer($pdo, $input) {
         $input['source'] ?? '',
         $input['source_detail'] ?? '',
         $input['notes'] ?? '',
-        (int)($input['channel_id'] ?? 0),
+        $autoChannelId,
         trim((string)($input['passport_number'] ?? '')),
         $id,
     ]);
