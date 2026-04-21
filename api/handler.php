@@ -1646,7 +1646,7 @@ function computeAnalyticsSummary($pdo, string $start, string $end): array {
     $s2->execute([$startFull, $endPlus]);
     $won = $s2->fetch() ?: ['c' => 0, 'amt' => 0];
 
-    $s3 = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN op.currency='IDR' THEN op.amount ELSE 0 END),0) amt
+    $s3 = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN op.quotation_currency='IDR' THEN op.amount ELSE 0 END),0) amt
                           FROM opportunity_payments op WHERE op.$dateCol BETWEEN ? AND ?
                             AND op.opportunity_id NOT IN ($exclOpp)");
     $s3->execute([$startFull, $endPlus]);
@@ -1830,7 +1830,7 @@ function handleGetAnalytics($pdo) {
         foreach ($col as $c) if ($c['name'] === 'confirmed_at') { $hasConfirmedAt = true; break; }
     } catch (PDOException $e) {}
     $dateCol = $hasConfirmedAt ? 'confirmed_at' : 'paid_at';
-    $rev = $pdo->prepare("SELECT o.owner, SUM(CASE WHEN op.currency='IDR' THEN op.amount ELSE 0 END) amt
+    $rev = $pdo->prepare("SELECT o.owner, SUM(CASE WHEN op.quotation_currency='IDR' THEN op.amount ELSE 0 END) amt
                           FROM opportunity_payments op JOIN opportunities o ON op.opportunity_id=o.id
                           WHERE op.$dateCol BETWEEN ? AND ?
                             AND o.id NOT IN ($exclOpp)
@@ -5440,7 +5440,7 @@ function computeOpportunityDocsStatus($pdo, $oppId) {
 function autoScanPaymentProofReminders($pdo) {
     try {
         // 扫描尚无凭证的付款记录 (create ≥ 2 days, last reminder null OR ≥ 1 天前)
-        $sql = "SELECT op.id, op.opportunity_id, op.amount, op.currency, op.created_at,
+        $sql = "SELECT op.id, op.opportunity_id, op.amount, op.quotation_currency as currency, op.created_at,
                        o.name as opp_name, o.owner as opp_owner
                 FROM opportunity_payments op
                 JOIN opportunities o ON op.opportunity_id=o.id
