@@ -42,6 +42,7 @@ import {
   Timeline,
   Progress,
   Alert,
+  Divider,
 } from 'antd';
 import {
   UploadOutlined,
