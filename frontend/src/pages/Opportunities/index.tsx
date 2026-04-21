@@ -2369,43 +2369,85 @@ const Opportunities: React.FC = () => {
               </tr>
             </thead>
             <tbody>
-              {quotationItems.map((item, idx) => (
-                <tr key={idx}>
-                  <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'center' }}>{idx + 1}</td>
-                  <td style={{ border: '1px solid #333', padding: '8px 10px' }}>
-                    {(() => {
-                      if (L === 'zh') return item.service_name;
-                      if (!item.product_id) return item.service_name;
-                      const p = products.find((x) => x.id === item.product_id);
-                      if (!p) return item.service_name;
-                      return L === 'en' ? (p.name_en || item.service_name) : (p.name_id || item.service_name);
-                    })()}
-                  </td>
-                  <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'center' }}>
-                    {(() => {
-                      if (!item.product_id) return '-';
-                      const p = products.find((x) => x.id === item.product_id) as any;
-                      if (!p) return '-';
-                      const direct = p.delivery_time || '';
-                      const channel = p.channel_delivery_time || '';
-                      if (direct && channel && direct !== channel) return `${direct} / 渠道 ${channel}`;
-                      return direct || channel || '-';
-                    })()}
-                  </td>
-                  <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'center' }}>{item.quantity}</td>
-                  <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right' }}>
-                    {(item.unit_price || 0).toLocaleString()}
-                  </td>
-                  <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right' }}>
-                    {(item.amount || 0).toLocaleString()}
-                  </td>
-                  <td style={{ border: '1px solid #333', padding: '8px 10px' }}>
-                    {renderNotesSegments(item.notes).map((seg, si) => (
-                      <span key={si} style={{ color: seg.red ? '#d4380d' : undefined }}>{seg.text}</span>
-                    ))}
-                  </td>
-                </tr>
-              ))}
+              {quotationItems.map((item, idx) => {
+                // 解析该服务的所需客户资料
+                const reqDocs: string[] = (() => {
+                  if (!item.product_id) return [];
+                  const p = products.find((x) => x.id === item.product_id) as any;
+                  if (!p) return [];
+                  const raw = String(p.required_documents || '');
+                  if (!raw.trim()) return [];
+                  let arr: any[] = [];
+                  try { const j = JSON.parse(raw); if (Array.isArray(j)) arr = j; } catch {}
+                  if (arr.length === 0) {
+                    arr = raw.split(/\r?\n/).map((line) => {
+                      const [n, , src] = line.split('|').map((x) => (x || '').trim());
+                      return n ? { name: n, source: src } : null;
+                    }).filter(Boolean);
+                  }
+                  // 过滤掉 upstream（由公司注册产出）的资料，这些不需要客户自己提交
+                  return arr
+                    .filter((d: any) => {
+                      const src = String(d?.source || '').toLowerCase();
+                      return src !== 'upstream';
+                    })
+                    .map((d: any) => String(d?.name || '').trim())
+                    .filter(Boolean);
+                })();
+                const docsLabel = L === 'zh' ? '所需客户资料' : L === 'en' ? 'Required customer documents' : 'Dokumen klien yang diperlukan';
+                return (
+                  <React.Fragment key={idx}>
+                    <tr>
+                      <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'center' }}>{idx + 1}</td>
+                      <td style={{ border: '1px solid #333', padding: '8px 10px' }}>
+                        {(() => {
+                          if (L === 'zh') return item.service_name;
+                          if (!item.product_id) return item.service_name;
+                          const p = products.find((x) => x.id === item.product_id);
+                          if (!p) return item.service_name;
+                          return L === 'en' ? (p.name_en || item.service_name) : (p.name_id || item.service_name);
+                        })()}
+                      </td>
+                      <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'center' }}>
+                        {(() => {
+                          if (!item.product_id) return '-';
+                          const p = products.find((x) => x.id === item.product_id) as any;
+                          if (!p) return '-';
+                          const direct = p.delivery_time || '';
+                          const channel = p.channel_delivery_time || '';
+                          if (direct && channel && direct !== channel) return `${direct} / 渠道 ${channel}`;
+                          return direct || channel || '-';
+                        })()}
+                      </td>
+                      <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'center' }}>{item.quantity}</td>
+                      <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right' }}>
+                        {(item.unit_price || 0).toLocaleString()}
+                      </td>
+                      <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right' }}>
+                        {(item.amount || 0).toLocaleString()}
+                      </td>
+                      <td style={{ border: '1px solid #333', padding: '8px 10px' }}>
+                        {renderNotesSegments(item.notes).map((seg, si) => (
+                          <span key={si} style={{ color: seg.red ? '#d4380d' : undefined }}>{seg.text}</span>
+                        ))}
+                      </td>
+                    </tr>
+                    {reqDocs.length > 0 && (
+                      <tr>
+                        <td style={{ border: '1px solid #333', background: '#fafbff' }}></td>
+                        <td colSpan={6} style={{ border: '1px solid #333', padding: '6px 10px', background: '#fafbff', fontSize: 11, color: '#555' }}>
+                          <b style={{ color: '#0052D9' }}>{docsLabel}：</b>
+                          {reqDocs.map((name, i) => (
+                            <span key={i} style={{ display: 'inline-block', marginRight: 10 }}>
+                              {i + 1}. {name}
+                            </span>
+                          ))}
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
+                );
+              })}
               {/* Subtotal row */}
               <tr>
                 <td colSpan={5} style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#fafafa' }}>
