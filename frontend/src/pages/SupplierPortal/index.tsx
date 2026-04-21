@@ -113,7 +113,10 @@ function translateTerm(text: string, lang: Lang): string {
 
 const DICT: Record<Lang, Record<string, string>> = {
   id: {
-    loginTitle: 'Portal Mitra / Vendor',
+    brandName: 'Bantu Business Services',
+    brandSlogan: 'Mitra terpercaya untuk ekspansi di Indonesia',
+    loginTitle: 'Portal Mitra',
+    loginSubtitle: 'Masukkan token & kata sandi yang diberikan tim Bantu',
     tokenPlaceholder: 'Token tautan',
     passwordPlaceholder: 'Kata sandi',
     enter: 'Masuk',
@@ -122,20 +125,23 @@ const DICT: Record<Lang, Record<string, string>> = {
     enterTokenPwd: 'Mohon isi token dan kata sandi',
     opportunity: 'Peluang',
     customer: 'Klien',
+    taskInfo: 'Informasi Tugas',
     instructionsTitle: 'Instruksi Pengerjaan',
-    customerDocsTitle: 'Dokumen yang Sudah Dikirim Klien (bisa diunduh)',
+    customerDocsTitle: 'Dokumen dari Klien',
+    customerDocsSub: 'Dapat diunduh untuk referensi pengerjaan',
     noCustomerDocs: 'Belum ada dokumen klien',
     download: 'Unduh',
     uploadTitle: 'Unggah Hasil Pengerjaan',
+    uploadSub: 'File akan masuk antrian verifikasi oleh operator Bantu',
     docTypeHint: 'Pilih jenis dokumen hasil (opsional):',
     docTypeUnset: 'Tidak ditentukan',
     notePlaceholder: 'Catatan (opsional, untuk petugas operasional)',
     uploadHint1: 'Klik atau seret file ke sini untuk mengunggah',
-    uploadHint2: 'Per file ≤ 30MB. Mendukung PDF, gambar, dan dokumen Office.',
+    uploadHint2: 'Per file ≤ 30MB · mendukung PDF, gambar, dan dokumen Office',
     uploadOk: 'berhasil diunggah, menunggu verifikasi',
     uploadFail: 'gagal diunggah',
     uploadGenericFail: 'Gagal mengunggah',
-    mineUploaded: 'Yang Sudah Saya Unggah',
+    mineUploaded: 'Riwayat Unggahan Saya',
     noUploads: 'Belum ada unggahan',
     statusPending: 'Menunggu Verifikasi',
     statusApproved: 'Diterima',
@@ -143,9 +149,14 @@ const DICT: Record<Lang, Record<string, string>> = {
     noteLabel: 'Catatan',
     rejectReason: 'Alasan penolakan',
     langLabel: 'Bahasa',
+    footer: '© Bantu Business Services · Platform Kolaborasi Mitra',
+    logout: 'Keluar',
   },
   zh: {
-    loginTitle: '供应商门户',
+    brandName: '斑兔企服',
+    brandSlogan: '让出海印尼更轻松',
+    loginTitle: '供应商协作门户',
+    loginSubtitle: '请输入斑兔运营提供的访问链接与密码',
     tokenPlaceholder: '链接 token',
     passwordPlaceholder: '密码',
     enter: '进入',
@@ -154,20 +165,23 @@ const DICT: Record<Lang, Record<string, string>> = {
     enterTokenPwd: '请输入链接 token 和密码',
     opportunity: '商机',
     customer: '客户',
+    taskInfo: '任务信息',
     instructionsTitle: '办理说明',
-    customerDocsTitle: '客户已提交资料（可下载）',
+    customerDocsTitle: '客户提供资料',
+    customerDocsSub: '可下载以供办理参考',
     noCustomerDocs: '暂无客户资料',
     download: '下载',
     uploadTitle: '上传办理结果',
+    uploadSub: '提交后进入斑兔运营的审核队列',
     docTypeHint: '选择对应的交付件类型（可留空）：',
     docTypeUnset: '未指定',
     notePlaceholder: '备注（选填，给执行人员看）',
     uploadHint1: '点击或拖拽文件到这里上传',
-    uploadHint2: '单文件 ≤ 30MB，支持 PDF / 图片 / Office 文档等',
+    uploadHint2: '单文件 ≤ 30MB · 支持 PDF / 图片 / Office 文档等',
     uploadOk: '上传成功，等待审核',
     uploadFail: '上传失败',
     uploadGenericFail: '上传失败',
-    mineUploaded: '我已上传',
+    mineUploaded: '我的上传记录',
     noUploads: '暂无上传记录',
     statusPending: '待审核',
     statusApproved: '已采纳',
@@ -175,9 +189,14 @@ const DICT: Record<Lang, Record<string, string>> = {
     noteLabel: '备注',
     rejectReason: '驳回原因',
     langLabel: '语言',
+    footer: '© 斑兔企服 · 供应商协作平台',
+    logout: '退出',
   },
   en: {
-    loginTitle: 'Vendor Portal',
+    brandName: 'Bantu Business Services',
+    brandSlogan: 'Your trusted partner for expansion into Indonesia',
+    loginTitle: 'Partner Portal',
+    loginSubtitle: 'Enter the token and password provided by the Bantu team',
     tokenPlaceholder: 'Link token',
     passwordPlaceholder: 'Password',
     enter: 'Enter',
@@ -186,20 +205,23 @@ const DICT: Record<Lang, Record<string, string>> = {
     enterTokenPwd: 'Please enter the token and password',
     opportunity: 'Opportunity',
     customer: 'Customer',
+    taskInfo: 'Task Information',
     instructionsTitle: 'Processing Instructions',
-    customerDocsTitle: 'Documents submitted by customer (downloadable)',
+    customerDocsTitle: 'Documents from Customer',
+    customerDocsSub: 'Downloadable for your reference',
     noCustomerDocs: 'No customer documents yet',
     download: 'Download',
     uploadTitle: 'Upload Deliverables',
+    uploadSub: 'Submitted files enter the Bantu operator review queue',
     docTypeHint: 'Select the deliverable type (optional):',
     docTypeUnset: 'Unspecified',
     notePlaceholder: 'Note (optional, visible to the operator)',
     uploadHint1: 'Click or drag files here to upload',
-    uploadHint2: 'Per file ≤ 30MB. Supports PDF / images / Office documents.',
+    uploadHint2: 'Per file ≤ 30MB · supports PDF, images, Office documents',
     uploadOk: 'uploaded successfully, awaiting review',
     uploadFail: 'upload failed',
     uploadGenericFail: 'Upload failed',
-    mineUploaded: 'My Uploads',
+    mineUploaded: 'My Upload History',
     noUploads: 'No uploads yet',
     statusPending: 'Pending Review',
     statusApproved: 'Approved',
@@ -207,7 +229,20 @@ const DICT: Record<Lang, Record<string, string>> = {
     noteLabel: 'Note',
     rejectReason: 'Reason',
     langLabel: 'Language',
+    footer: '© Bantu Business Services · Partner Collaboration Platform',
+    logout: 'Log out',
   },
+};
+
+// 品牌配色 + 视觉
+const BRAND = {
+  primary: '#0052D9',
+  primaryDark: '#003AA8',
+  accent: '#FF7A45',
+  bgGradient: 'linear-gradient(160deg, #eef3fc 0%, #f5f7fa 60%, #ffffff 100%)',
+  loginGradient: 'linear-gradient(135deg, #0052D9 0%, #2E7BF6 60%, #6AB8FF 100%)',
+  cardShadow: '0 10px 30px rgba(0,82,217,0.08)',
+  softShadow: '0 4px 14px rgba(0,0,0,0.05)',
 };
 
 const LANG_KEY = 'vendor_portal_lang';
@@ -288,29 +323,75 @@ const SupplierPortal: React.FC = () => {
     </div>
   );
 
+  const Brand = (size: 'lg' | 'sm' = 'sm', color?: string) => {
+    const big = size === 'lg';
+    return (
+      <div style={{ display: 'inline-flex', alignItems: 'center', gap: big ? 14 : 10 }}>
+        <img src="/bantu_logo.png" alt="Bantu" style={{ height: big ? 52 : 38, display: 'block' }} />
+        <div style={{ lineHeight: 1.15, textAlign: 'left' }}>
+          <div style={{ fontSize: big ? 24 : 18, fontWeight: 700, color: color || BRAND.primary, letterSpacing: 0.2 }}>
+            {t('brandName')}
+          </div>
+          <div style={{ fontSize: big ? 12 : 11, color: color ? 'rgba(255,255,255,0.8)' : '#888', marginTop: 3, letterSpacing: 0.3 }}>
+            {t('brandSlogan')}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   if (!verified) {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f0f2f5' }}>
-        <Card
-          style={{ width: 420 }}
-          title={<span><LockOutlined /> {t('loginTitle')}</span>}
-          extra={LangSwitcher}
-        >
-          <Input
-            placeholder={t('tokenPlaceholder')}
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            style={{ marginBottom: 12 }}
-          />
-          <Input.Password
-            placeholder={t('passwordPlaceholder')}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            onPressEnter={onLogin}
-            style={{ marginBottom: 12 }}
-          />
-          <Button type="primary" block onClick={onLogin} loading={loading}>{t('enter')}</Button>
-        </Card>
+      <div style={{
+        minHeight: '100vh',
+        background: BRAND.loginGradient,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        padding: 16,
+        position: 'relative',
+        overflow: 'hidden',
+      }}>
+        {/* 装饰背景圆 */}
+        <div style={{ position: 'absolute', top: -120, right: -120, width: 320, height: 320, borderRadius: '50%', background: 'rgba(255,255,255,0.08)' }} />
+        <div style={{ position: 'absolute', bottom: -160, left: -80, width: 400, height: 400, borderRadius: '50%', background: 'rgba(255,255,255,0.06)' }} />
+
+        <div style={{ width: 420, maxWidth: '100%', position: 'relative', zIndex: 1 }}>
+          <div style={{ textAlign: 'center', marginBottom: 28 }}>
+            {Brand('lg', '#fff')}
+          </div>
+          <Card
+            style={{ borderRadius: 14, boxShadow: '0 20px 60px rgba(0,0,0,0.25)', border: 'none' }}
+            bodyStyle={{ padding: '28px 28px 24px' }}
+            extra={LangSwitcher}
+            title={
+              <div>
+                <div style={{ fontSize: 17, fontWeight: 600 }}><LockOutlined style={{ color: BRAND.primary, marginRight: 6 }} /> {t('loginTitle')}</div>
+                <div style={{ fontSize: 12, color: '#888', fontWeight: 400, marginTop: 4 }}>{t('loginSubtitle')}</div>
+              </div>
+            }
+          >
+            <Input
+              size="large"
+              placeholder={t('tokenPlaceholder')}
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              style={{ marginBottom: 12 }}
+            />
+            <Input.Password
+              size="large"
+              placeholder={t('passwordPlaceholder')}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              onPressEnter={onLogin}
+              style={{ marginBottom: 18 }}
+            />
+            <Button type="primary" size="large" block onClick={onLogin} loading={loading} style={{ height: 44, fontSize: 15, fontWeight: 500, background: BRAND.primary, borderColor: BRAND.primary }}>
+              {t('enter')}
+            </Button>
+          </Card>
+          <div style={{ textAlign: 'center', marginTop: 18, fontSize: 11, color: 'rgba(255,255,255,0.75)' }}>
+            {t('footer')}
+          </div>
+        </div>
       </div>
     );
   }
@@ -344,32 +425,94 @@ const SupplierPortal: React.FC = () => {
       : lang === 'en' ? (info.product.name_id || info.task.service_name)
       : (info.product.name_id || info.task.service_name);
 
-  return (
-    <div style={{ minHeight: '100vh', background: '#f0f2f5', padding: 16 }}>
-      <div style={{ maxWidth: 960, margin: '0 auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
-          {LangSwitcher}
-        </div>
+  const logout = () => {
+    localStorage.removeItem(`vendor_portal_pwd_${token}`);
+    setVerified(false);
+    setInfo(null);
+    setPassword('');
+  };
 
-        <Card bordered={false} style={{ marginBottom: 16 }}>
-          <Typography.Title level={4} style={{ margin: 0 }}>
-            <Tag color="blue">{info.product.code || '-'}</Tag>
-            {serviceDisplayName}
-          </Typography.Title>
-          {lang !== 'zh' && info.task.service_name !== serviceDisplayName ? (
-            <div style={{ color: '#999', fontSize: 12, marginTop: 4 }}>{info.task.service_name}</div>
-          ) : lang === 'zh' && info.product.name_id ? (
-            <div style={{ color: '#999', fontSize: 12, marginTop: 4 }}>{info.product.name_id}</div>
-          ) : null}
-          {info.task.vendor_instructions ? (
-            <div style={{ marginTop: 12, padding: 12, background: '#fff7e6', border: '1px solid #ffe7ba', borderRadius: 4 }}>
-              <div style={{ fontSize: 12, color: '#d46b08', marginBottom: 4, fontWeight: 500 }}>{t('instructionsTitle')}</div>
-              <div style={{ whiteSpace: 'pre-wrap' }}>{translateTerm(info.task.vendor_instructions, lang)}</div>
+  const sectionTitleStyle: React.CSSProperties = { fontSize: 15, fontWeight: 600, color: '#222', margin: 0 };
+  const sectionSubStyle: React.CSSProperties = { fontSize: 12, color: '#999', marginTop: 2 };
+
+  return (
+    <div style={{ minHeight: '100vh', background: BRAND.bgGradient }}>
+      {/* 顶部品牌条 */}
+      <div style={{
+        background: '#fff',
+        borderBottom: '1px solid #edf2f7',
+        boxShadow: BRAND.softShadow,
+      }}>
+        <div style={{ maxWidth: 1040, margin: '0 auto', padding: '14px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+          {Brand('sm')}
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
+            {LangSwitcher}
+            <Button size="small" onClick={logout}>{t('logout')}</Button>
+          </div>
+        </div>
+      </div>
+
+      <div style={{ maxWidth: 1040, margin: '0 auto', padding: '24px 16px 48px' }}>
+        {/* 任务主 Hero 卡 */}
+        <Card
+          bordered={false}
+          style={{
+            marginBottom: 20,
+            borderRadius: 14,
+            boxShadow: BRAND.cardShadow,
+            background: `linear-gradient(135deg, ${BRAND.primary} 0%, #2E7BF6 100%)`,
+            color: '#fff',
+            overflow: 'hidden',
+            position: 'relative',
+          }}
+          bodyStyle={{ padding: '22px 26px' }}
+        >
+          <div style={{ position: 'absolute', top: -40, right: -40, width: 180, height: 180, borderRadius: '50%', background: 'rgba(255,255,255,0.08)' }} />
+          <div style={{ position: 'relative', zIndex: 1 }}>
+            <div style={{ fontSize: 12, opacity: 0.85, marginBottom: 6, letterSpacing: 0.5 }}>
+              {t('taskInfo').toUpperCase()}
             </div>
-          ) : null}
+            <Typography.Title level={3} style={{ margin: 0, color: '#fff', fontWeight: 600 }}>
+              <Tag style={{ background: 'rgba(255,255,255,0.18)', border: 'none', color: '#fff', fontWeight: 500, fontSize: 13 }}>
+                {info.product.code || '-'}
+              </Tag>
+              {serviceDisplayName}
+            </Typography.Title>
+            {lang !== 'zh' && info.task.service_name !== serviceDisplayName ? (
+              <div style={{ color: 'rgba(255,255,255,0.7)', fontSize: 13, marginTop: 6 }}>{info.task.service_name}</div>
+            ) : lang === 'zh' && info.product.name_id ? (
+              <div style={{ color: 'rgba(255,255,255,0.7)', fontSize: 13, marginTop: 6 }}>{info.product.name_id}</div>
+            ) : null}
+          </div>
         </Card>
 
-        <Card title={<span><FileTextOutlined /> {t('customerDocsTitle')}</span>} bordered={false} style={{ marginBottom: 16 }}>
+        {/* 办理说明 */}
+        {info.task.vendor_instructions ? (
+          <Card
+            bordered={false}
+            style={{ marginBottom: 20, borderRadius: 12, boxShadow: BRAND.softShadow, borderLeft: `4px solid ${BRAND.accent}` }}
+            bodyStyle={{ padding: '16px 20px' }}
+          >
+            <div style={{ fontSize: 12, color: BRAND.accent, fontWeight: 600, marginBottom: 6, letterSpacing: 0.4 }}>
+              ⚑ {t('instructionsTitle').toUpperCase()}
+            </div>
+            <div style={{ whiteSpace: 'pre-wrap', fontSize: 14, lineHeight: 1.6, color: '#333' }}>
+              {translateTerm(info.task.vendor_instructions, lang)}
+            </div>
+          </Card>
+        ) : null}
+
+        <Card
+          bordered={false}
+          style={{ marginBottom: 20, borderRadius: 12, boxShadow: BRAND.softShadow }}
+          bodyStyle={{ padding: '20px 24px' }}
+          title={
+            <div>
+              <h3 style={sectionTitleStyle}><FileTextOutlined style={{ color: BRAND.primary, marginRight: 8 }} />{t('customerDocsTitle')}</h3>
+              <div style={sectionSubStyle}>{t('customerDocsSub')}</div>
+            </div>
+          }
+        >
           {info.customer_docs.length === 0 ? (
             <Empty description={t('noCustomerDocs')} />
           ) : (
@@ -398,7 +541,17 @@ const SupplierPortal: React.FC = () => {
           )}
         </Card>
 
-        <Card title={t('uploadTitle')} bordered={false} style={{ marginBottom: 16 }}>
+        <Card
+          bordered={false}
+          style={{ marginBottom: 20, borderRadius: 12, boxShadow: BRAND.softShadow }}
+          bodyStyle={{ padding: '20px 24px' }}
+          title={
+            <div>
+              <h3 style={sectionTitleStyle}><UploadOutlined style={{ color: BRAND.accent, marginRight: 8 }} />{t('uploadTitle')}</h3>
+              <div style={sectionSubStyle}>{t('uploadSub')}</div>
+            </div>
+          }
+        >
           <div style={{ marginBottom: 12 }}>
             <div style={{ fontSize: 13, color: '#666', marginBottom: 6 }}>{t('docTypeHint')}</div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -455,7 +608,17 @@ const SupplierPortal: React.FC = () => {
           </Upload.Dragger>
         </Card>
 
-        <Card title={`${t('mineUploaded')}（${info.uploads.length}）`} bordered={false}>
+        <Card
+          bordered={false}
+          style={{ marginBottom: 20, borderRadius: 12, boxShadow: BRAND.softShadow }}
+          bodyStyle={{ padding: '20px 24px' }}
+          title={
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <h3 style={sectionTitleStyle}>{t('mineUploaded')}</h3>
+              <Tag style={{ marginInlineEnd: 0, background: '#f0f5ff', borderColor: '#adc6ff', color: BRAND.primary, fontWeight: 500 }}>{info.uploads.length}</Tag>
+            </div>
+          }
+        >
           {info.uploads.length === 0 ? (
             <Empty description={t('noUploads')} />
           ) : (
@@ -493,6 +656,10 @@ const SupplierPortal: React.FC = () => {
             />
           )}
         </Card>
+
+        <div style={{ textAlign: 'center', color: '#aaa', fontSize: 12, marginTop: 20, padding: '16px 0' }}>
+          {t('footer')}
+        </div>
       </div>
     </div>
   );
