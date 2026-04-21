@@ -7646,15 +7646,21 @@ function isTaxServiceProduct(array $prod): bool {
     return $cat === '财税服务';
 }
 
-// 组合单判定：包含「公司注册」 + （「长期签证」或「财税服务」）任一
+// 组合单判定：只要包含「公司注册」且还有其他任意非公司注册的服务，
+// 就把其他服务挂起，等公司注册完成后释放。
+// （之前只对长期签证 / 财税服务生效，现在扩展到所有服务——因为几乎所有
+//   后续服务都需要拿到营业执照、税号、公司资料才能办理。）
 // 返回 [$isCombo, $hasReg]
 function detectComboSuspension(array $items): array {
-    $hasReg = false; $hasPassenger = false;
+    $hasReg = false; $hasOther = false;
     foreach ($items as $it) {
-        if (isCompanyRegProduct($it)) $hasReg = true;
-        if (isLongTermVisaProduct($it) || isTaxServiceProduct($it)) $hasPassenger = true;
+        if (isCompanyRegProduct($it)) {
+            $hasReg = true;
+        } else {
+            $hasOther = true;
+        }
     }
-    return [$hasReg && $hasPassenger, $hasReg];
+    return [$hasReg && $hasOther, $hasReg];
 }
 
 function handleConfirmStartDelivery($pdo, $input) {
