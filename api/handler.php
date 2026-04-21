@@ -1634,43 +1634,43 @@ function computeAnalyticsSummary($pdo, string $start, string $end): array {
 
     $exclOpp = analyticsExcludedOppSubquery();
 
-    $s1 = $pdo->prepare("SELECT COUNT(*) c, COALESCE(SUM(CASE WHEN currency='IDR' THEN total_amount ELSE 0 END),0) amt
+    $s1 = $pdo->prepare("SELECT COUNT(*) c, COALESCE(SUM(total_amount),0) amt
                           FROM opportunities WHERE created_at BETWEEN ? AND ?
                             AND id NOT IN ($exclOpp)");
     $s1->execute([$startFull, $endPlus]);
     $new = $s1->fetch() ?: ['c' => 0, 'amt' => 0];
 
-    $s2 = $pdo->prepare("SELECT COUNT(*) c, COALESCE(SUM(CASE WHEN currency='IDR' THEN total_amount ELSE 0 END),0) amt
+    $s2 = $pdo->prepare("SELECT COUNT(*) c, COALESCE(SUM(total_amount),0) amt
                           FROM opportunities WHERE status='completed' AND status_changed_at BETWEEN ? AND ?
                             AND id NOT IN ($exclOpp)");
     $s2->execute([$startFull, $endPlus]);
     $won = $s2->fetch() ?: ['c' => 0, 'amt' => 0];
 
-    $s3 = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN op.quotation_currency='IDR' THEN op.amount ELSE 0 END),0) amt
+    $s3 = $pdo->prepare("SELECT COALESCE(SUM(op.amount),0) amt
                           FROM opportunity_payments op WHERE op.$dateCol BETWEEN ? AND ?
                             AND op.opportunity_id NOT IN ($exclOpp)");
     $s3->execute([$startFull, $endPlus]);
     $rev = (float)$s3->fetchColumn();
 
-    $s4 = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END),0)
+    $s4 = $pdo->prepare("SELECT COALESCE(SUM(commission),0)
                           FROM opportunity_profits WHERE locked_at BETWEEN ? AND ?
                             AND opportunity_id NOT IN ($exclOpp)");
     $s4->execute([$startFull, $endPlus]);
     $commL = (float)$s4->fetchColumn();
 
-    $s5 = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END),0)
+    $s5 = $pdo->prepare("SELECT COALESCE(SUM(commission),0)
                           FROM opportunity_profits WHERE released_at BETWEEN ? AND ?
                             AND opportunity_id NOT IN ($exclOpp)");
     $s5->execute([$startFull, $endPlus]);
     $commR = (float)$s5->fetchColumn();
 
-    $s6 = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END),0)
+    $s6 = $pdo->prepare("SELECT COALESCE(SUM(commission),0)
                           FROM executor_commissions WHERE locked_at BETWEEN ? AND ?
                             AND opportunity_id NOT IN ($exclOpp)");
     $s6->execute([$startFull, $endPlus]);
     $ecL = (float)$s6->fetchColumn();
 
-    $s7 = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END),0)
+    $s7 = $pdo->prepare("SELECT COALESCE(SUM(commission),0)
                           FROM executor_commissions WHERE released_at BETWEEN ? AND ?
                             AND opportunity_id NOT IN ($exclOpp)");
     $s7->execute([$startFull, $endPlus]);
@@ -1723,7 +1723,7 @@ function computeAnalyticsTrend($pdo, string $start, string $end): array {
 
     // 新增商机
     $a = $pdo->prepare("SELECT DATE(created_at, '+7 hours') d, COUNT(*) c,
-                               COALESCE(SUM(CASE WHEN currency='IDR' THEN total_amount ELSE 0 END),0) amt
+                               COALESCE(SUM(total_amount),0) amt
                         FROM opportunities WHERE created_at BETWEEN ? AND ?
                           AND id NOT IN ($exclOpp)
                         GROUP BY DATE(created_at, '+7 hours')");
@@ -1736,7 +1736,7 @@ function computeAnalyticsTrend($pdo, string $start, string $end): array {
     }
     // 成交
     $b = $pdo->prepare("SELECT DATE(status_changed_at, '+7 hours') d, COUNT(*) c,
-                               COALESCE(SUM(CASE WHEN currency='IDR' THEN total_amount ELSE 0 END),0) amt
+                               COALESCE(SUM(total_amount),0) amt
                         FROM opportunities
                         WHERE status='completed' AND status_changed_at BETWEEN ? AND ?
                           AND id NOT IN ($exclOpp)
@@ -1754,7 +1754,7 @@ function computeAnalyticsTrend($pdo, string $start, string $end): array {
         $col = $pdo->query("PRAGMA table_info(opportunity_payments)")->fetchAll();
         foreach ($col as $c) if ($c['name'] === 'confirmed_at') { $dateCol = 'confirmed_at'; break; }
     } catch (PDOException $e) {}
-    $c = $pdo->prepare("SELECT DATE($dateCol, '+7 hours') d, COALESCE(SUM(CASE WHEN quotation_currency='IDR' THEN amount ELSE 0 END),0) amt
+    $c = $pdo->prepare("SELECT DATE($dateCol, '+7 hours') d, COALESCE(SUM(amount),0) amt
                         FROM opportunity_payments WHERE $dateCol BETWEEN ? AND ?
                           AND opportunity_id NOT IN ($exclOpp)
                         GROUP BY DATE($dateCol, '+7 hours')");
@@ -1807,7 +1807,7 @@ function handleGetAnalytics($pdo) {
     $exclOpp = analyticsExcludedOppSubquery();
 
     // ---- 按销售聚合（全部排除代缴美金单商机）----
-    $newOpp = $pdo->prepare("SELECT owner, COUNT(*) c, SUM(CASE WHEN currency='IDR' THEN total_amount ELSE 0 END) amt
+    $newOpp = $pdo->prepare("SELECT owner, COUNT(*) c, SUM(total_amount) amt
                              FROM opportunities WHERE created_at BETWEEN ? AND ?
                                AND id NOT IN ($exclOpp)
                              GROUP BY owner");
@@ -1815,7 +1815,7 @@ function handleGetAnalytics($pdo) {
     $mapNew = [];
     foreach ($newOpp->fetchAll() as $r) $mapNew[(string)$r['owner']] = ['count' => (int)$r['c'], 'amount' => (float)$r['amt']];
 
-    $wonOpp = $pdo->prepare("SELECT owner, COUNT(*) c, SUM(CASE WHEN currency='IDR' THEN total_amount ELSE 0 END) amt
+    $wonOpp = $pdo->prepare("SELECT owner, COUNT(*) c, SUM(total_amount) amt
                              FROM opportunities
                              WHERE status='completed' AND status_changed_at BETWEEN ? AND ?
                                AND id NOT IN ($exclOpp)
@@ -1830,7 +1830,7 @@ function handleGetAnalytics($pdo) {
         foreach ($col as $c) if ($c['name'] === 'confirmed_at') { $hasConfirmedAt = true; break; }
     } catch (PDOException $e) {}
     $dateCol = $hasConfirmedAt ? 'confirmed_at' : 'paid_at';
-    $rev = $pdo->prepare("SELECT o.owner, SUM(CASE WHEN op.quotation_currency='IDR' THEN op.amount ELSE 0 END) amt
+    $rev = $pdo->prepare("SELECT o.owner, SUM(op.amount) amt
                           FROM opportunity_payments op JOIN opportunities o ON op.opportunity_id=o.id
                           WHERE op.$dateCol BETWEEN ? AND ?
                             AND o.id NOT IN ($exclOpp)
@@ -1839,7 +1839,7 @@ function handleGetAnalytics($pdo) {
     $mapRev = [];
     foreach ($rev->fetchAll() as $r) $mapRev[(string)$r['owner']] = (float)$r['amt'];
 
-    $commLocked = $pdo->prepare("SELECT owner, SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END) amt
+    $commLocked = $pdo->prepare("SELECT owner, SUM(commission) amt
                                  FROM opportunity_profits WHERE locked_at BETWEEN ? AND ?
                                    AND opportunity_id NOT IN ($exclOpp)
                                  GROUP BY owner");
@@ -1847,7 +1847,7 @@ function handleGetAnalytics($pdo) {
     $mapCommLocked = [];
     foreach ($commLocked->fetchAll() as $r) $mapCommLocked[(string)$r['owner']] = (float)$r['amt'];
 
-    $commReleased = $pdo->prepare("SELECT owner, SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END) amt
+    $commReleased = $pdo->prepare("SELECT owner, SUM(commission) amt
                                    FROM opportunity_profits WHERE released_at BETWEEN ? AND ?
                                      AND opportunity_id NOT IN ($exclOpp)
                                    GROUP BY owner");
@@ -1935,7 +1935,7 @@ function handleGetAnalytics($pdo) {
     $mapAvg = [];
     foreach ($avgDays->fetchAll() as $r) $mapAvg[(int)$r['assigned_to']] = round((float)$r['d'], 1);
 
-    $ecLocked = $pdo->prepare("SELECT executor_id, SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END) amt
+    $ecLocked = $pdo->prepare("SELECT executor_id, SUM(commission) amt
                                FROM executor_commissions WHERE locked_at BETWEEN ? AND ?
                                  AND opportunity_id NOT IN ($exclOpp)
                                GROUP BY executor_id");
@@ -1943,7 +1943,7 @@ function handleGetAnalytics($pdo) {
     $mapEcLocked = [];
     foreach ($ecLocked->fetchAll() as $r) $mapEcLocked[(int)$r['executor_id']] = (float)$r['amt'];
 
-    $ecReleased = $pdo->prepare("SELECT executor_id, SUM(CASE WHEN currency='IDR' THEN commission ELSE 0 END) amt
+    $ecReleased = $pdo->prepare("SELECT executor_id, SUM(commission) amt
                                  FROM executor_commissions WHERE released_at BETWEEN ? AND ?
                                    AND opportunity_id NOT IN ($exclOpp)
                                  GROUP BY executor_id");
@@ -2047,13 +2047,25 @@ function handleGetAnalytics($pdo) {
         $debug['latest_5_opps'] = $pdo->query("SELECT id, name, owner, currency, total_amount, status, created_at FROM opportunities ORDER BY id DESC LIMIT 5")->fetchAll();
     } catch (Exception $e) {}
 
+    // 推断主币种（窗口内涉及的商机，按总额大的币种作 primary；数据稀少时回退 IDR）
+    $primaryCcy = 'IDR';
+    try {
+        $stmt = $pdo->prepare("SELECT currency, SUM(total_amount) amt FROM opportunities
+                               WHERE created_at BETWEEN ? AND ? AND id NOT IN (" . analyticsExcludedOppSubquery() . ")
+                               GROUP BY currency ORDER BY amt DESC LIMIT 1");
+        $stmt->execute([$startFull, $endPlus]);
+        $r = $stmt->fetch();
+        if ($r && !empty($r['currency'])) $primaryCcy = strtoupper((string)$r['currency']);
+    } catch (PDOException $e) {}
+
     jsonResponse([
         'success' => true,
         'data' => [
             'range' => ['start' => $start, 'end' => $end],
             'prev_range' => ['start' => $prevStart, 'end' => $prevEnd],
             'yoy_range' => ['start' => $yoyStart, 'end' => $yoyEnd],
-            'currency_note' => '金额仅统计 IDR；笔数/次数不区分币种；已排除「代缴美金单」类商机以避免利润失真',
+            'primary_currency' => $primaryCcy,
+            'currency_note' => '金额为时间窗口内所有商机的合计（按其录入币种 ' . $primaryCcy . ' 显示，如有多币种数据混在一起请先统一 opp.currency）；已排除「代缴美金单」类商机以避免利润失真',
             'summary' => $summary,
             'summary_prev' => $summaryPrev,
             'summary_yoy' => $summaryYoy,

@@ -77,8 +77,12 @@ function presetRange(preset: Preset): [Dayjs, Dayjs] {
   return [now.subtract(7, 'day').startOf('day'), now.endOf('day')];
 }
 
-const fmtIdr = (v: number) =>
-  `IDR ${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+// 全局主币种（由顶层组件通过 setPrimaryCurrency 写入）
+let __analyticsPrimaryCcy: 'IDR' | 'CNY' = 'IDR';
+const fmtIdr = (v: number) => {
+  const sym = __analyticsPrimaryCcy === 'CNY' ? '¥' : 'Rp';
+  return `${sym} ${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+};
 
 const Analytics: React.FC = () => {
   const intl = useIntl();
@@ -111,6 +115,9 @@ const Analytics: React.FC = () => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [range[0].valueOf(), range[1].valueOf()]);
+
+  // 同步主币种到模块级变量，给 fmtIdr 用
+  __analyticsPrimaryCcy = (data?.primary_currency === 'CNY') ? 'CNY' : 'IDR';
 
   const summary = data?.summary || {};
   const summaryPrev = data?.summary_prev || {};
