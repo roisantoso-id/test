@@ -4117,15 +4117,23 @@ function handleUpdateVendorInstructions($pdo, $input) {
 function handleVendorPortalInfo($pdo) {
     $task = vendorPortalAuth($pdo);
 
-    // 客户资料（供应商只读下载）
-    $d = $pdo->prepare("SELECT id, doc_name, doc_type, file_path, file_name, text_value FROM opportunity_documents WHERE opportunity_id=? AND product_id=? ORDER BY id");
-    $d->execute([$task['opportunity_id'], $task['product_id']]);
-    $customerDocs = $d->fetchAll();
-
-    // 产品信息
-    $p = $pdo->prepare("SELECT name_zh, name_id, code, delivery_documents FROM products WHERE id=?");
+    // 产品信息 + 当前有效的资料模板（products.required_documents 已改版）
+    $p = $pdo->prepare("SELECT name_zh, name_id, code, delivery_documents, required_documents FROM products WHERE id=?");
     $p->execute([$task['product_id']]);
     $prod = $p->fetch() ?: [];
+
+    // 客户资料（供应商只读下载）—— 按当前模板过滤：
+    // 旧版模板里的孤儿 doc_name 不再返回，避免模板改版后旧文件名还出现
+    $d = $pdo->prepare("SELECT id, doc_name, doc_type, file_path, file_name, text_value FROM opportunity_documents WHERE opportunity_id=? AND product_id=? ORDER BY id");
+    $d->execute([$task['opportunity_id'], $task['product_id']]);
+    $allDocs = $d->fetchAll();
+
+    $tpl = parseRequiredDocsString($prod['required_documents'] ?? '');
+    $allowedNames = [];
+    foreach ($tpl as $tDoc) { if (!empty($tDoc['name'])) $allowedNames[$tDoc['name']] = true; }
+    $customerDocs = empty($allowedNames) ? $allDocs : array_values(array_filter($allDocs, function($row) use ($allowedNames) {
+        return isset($allowedNames[$row['doc_name'] ?? '']);
+    }));
 
     // 已上传（该供应商看自己上传的记录）
     $u = $pdo->prepare("SELECT id, doc_name, file_name, file_path, file_size, uploader_note, status, uploaded_at, review_notes FROM vendor_portal_uploads WHERE task_id=? ORDER BY id DESC");
@@ -8364,15 +8372,22 @@ function handleGetDeliveryTaskDetail($pdo) {
     $task = $stmt->fetch();
     if (!$task) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
 
-    // Attach customer-submitted docs (opp + product)
-    $d = $pdo->prepare("SELECT od.*, p.required_documents FROM opportunity_documents od LEFT JOIN products p ON od.product_id = p.id WHERE od.opportunity_id = ? AND od.product_id = ? ORDER BY od.id");
-    $d->execute([$task['opportunity_id'], $task['product_id']]);
-    $customerDocs = $d->fetchAll();
-
     // Product required docs template
     $p = $pdo->prepare("SELECT required_documents, delivery_documents FROM products WHERE id = ?");
     $p->execute([$task['product_id']]);
     $prod = $p->fetch() ?: [];
+
+    // Attach customer-submitted docs (opp + product)
+    // 按当前模板过滤：旧版模板里的孤儿 doc_name 不再返回（产品改版后旧名字不再出现）
+    $d = $pdo->prepare("SELECT od.*, p.required_documents FROM opportunity_documents od LEFT JOIN products p ON od.product_id = p.id WHERE od.opportunity_id = ? AND od.product_id = ? ORDER BY od.id");
+    $d->execute([$task['opportunity_id'], $task['product_id']]);
+    $allDocs = $d->fetchAll();
+    $tpl = parseRequiredDocsString($prod['required_documents'] ?? '');
+    $allowedNames = [];
+    foreach ($tpl as $tDoc) { if (!empty($tDoc['name'])) $allowedNames[$tDoc['name']] = true; }
+    $customerDocs = empty($allowedNames) ? $allDocs : array_values(array_filter($allDocs, function($row) use ($allowedNames) {
+        return isset($allowedNames[$row['doc_name'] ?? '']);
+    }));
 
     // Quotation row for this product (service-specific notes / qty)
     $q = $pdo->prepare("SELECT * FROM quotation_items WHERE opportunity_id=? AND product_id=? LIMIT 1");

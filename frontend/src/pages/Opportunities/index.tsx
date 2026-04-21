@@ -2442,15 +2442,12 @@ const Opportunities: React.FC = () => {
               </tr>
             </tbody>
           </table>
-          <div style={{ marginTop: 20, fontSize: 12, color: '#666', lineHeight: 1.8 }}>
-            {t.notes.map((n, i) => <div key={i}>* {n}</div>)}
-          </div>
-
-          {/* 发票条款（独立块，固定 3 语言版本） */}
-          <div style={{ marginTop: 16, padding: '12px 14px', background: '#fafafa', border: '1px solid #e5e5e5', borderRadius: 4, fontSize: 12, lineHeight: 1.7, color: '#444' }}>
+          <div style={{ marginTop: 20, padding: '12px 14px', background: '#fafafa', border: '1px solid #e5e5e5', borderRadius: 4, fontSize: 12, lineHeight: 1.8, color: '#444' }}>
+            {t.notes.map((n, i) => <div key={i} style={{ color: '#666' }}>* {n}</div>)}
+            <div style={{ height: 8 }} />
             {L === 'zh' ? (
               <>
-                <div style={{ fontWeight: 600, color: '#222', marginBottom: 6 }}>服务价格不含税，税费需客户方承担。</div>
+                <div style={{ fontWeight: 600, color: '#222', marginBottom: 4 }}>服务价格不含税，税费需客户方承担。</div>
                 <div style={{ fontWeight: 600, color: '#222', marginBottom: 4 }}>发票类型及税率：</div>
                 <div>(1) 中国发票</div>
                 <div style={{ paddingLeft: 14 }}>增值税专用发票或普通发票，税率 1%，开票项目：技术服务、咨询费。</div>
@@ -2460,7 +2457,7 @@ const Opportunities: React.FC = () => {
               </>
             ) : L === 'en' ? (
               <>
-                <div style={{ fontWeight: 600, color: '#222', marginBottom: 6 }}>Service prices are exclusive of tax. Taxes are borne by the customer.</div>
+                <div style={{ fontWeight: 600, color: '#222', marginBottom: 4 }}>Service prices are exclusive of tax. Taxes are borne by the customer.</div>
                 <div style={{ fontWeight: 600, color: '#222', marginBottom: 4 }}>Invoice types & tax rates:</div>
                 <div>(1) China invoice</div>
                 <div style={{ paddingLeft: 14 }}>VAT special or general invoice, rate 1%, items: technical service / consulting fee.</div>
@@ -2470,7 +2467,7 @@ const Opportunities: React.FC = () => {
               </>
             ) : (
               <>
-                <div style={{ fontWeight: 600, color: '#222', marginBottom: 6 }}>Harga layanan belum termasuk pajak. Pajak ditanggung oleh pihak klien.</div>
+                <div style={{ fontWeight: 600, color: '#222', marginBottom: 4 }}>Harga layanan belum termasuk pajak. Pajak ditanggung oleh pihak klien.</div>
                 <div style={{ fontWeight: 600, color: '#222', marginBottom: 4 }}>Jenis faktur & tarif pajak:</div>
                 <div>(1) Faktur Tiongkok</div>
                 <div style={{ paddingLeft: 14 }}>Faktur PPN khusus atau biasa, tarif 1%, item: layanan teknis / biaya konsultasi.</div>
