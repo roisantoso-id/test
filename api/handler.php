@@ -8235,8 +8235,18 @@ function sendWecomMessage($pdo, $userId, $title, $content, $linkUrl = '') {
 
     // 构造 textcard（标题 + 描述 + 点击链接）
     $description = mb_substr((string)$content, 0, 200);
-    // 企微 textcard 必须有 url；没链接时使用一个占位（避免 API 拒绝）
-    $url = $linkUrl ?: '';
+    // 企微 textcard 必须有 url 且需为完整 https 链接，相对路径跳不出去
+    // 自动把 "/xxx" 这类相对路径补全成 "https://os.bantuqifu.com/xxx"
+    $baseUrl = trim((string)($settings['app_base_url'] ?? '')) ?: 'https://os.bantuqifu.com';
+    $baseUrl = rtrim($baseUrl, '/');
+    $url = trim((string)$linkUrl);
+    if ($url === '') {
+        $url = $baseUrl . '/';
+    } elseif (!preg_match('#^https?://#i', $url)) {
+        // 不带 scheme 的一律认为是站内路径
+        if ($url[0] !== '/') $url = '/' . $url;
+        $url = $baseUrl . $url;
+    }
     $payload = [
         'touser' => $wxUserId,
         'agentid' => (int)$agentid,
