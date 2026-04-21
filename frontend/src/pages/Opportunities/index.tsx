@@ -2438,8 +2438,8 @@ const Opportunities: React.FC = () => {
                         <td colSpan={6} style={{ border: '1px solid #333', padding: '6px 10px', background: '#fafbff', fontSize: 11, color: '#555' }}>
                           <b style={{ color: '#0052D9' }}>{docsLabel}：</b>
                           {reqDocs.map((name, i) => (
-                            <span key={i} style={{ display: 'inline-block', marginRight: 10 }}>
-                              {i + 1}. {name}
+                            <span key={i} style={{ display: 'inline-block', marginRight: 12 }}>
+                              {name}{i < reqDocs.length - 1 ? '、' : ''}
                             </span>
                           ))}
                         </td>
