@@ -7668,10 +7668,19 @@ function handleConfirmStartDelivery($pdo, $input) {
     $oppId = (int)($input['opportunity_id'] ?? 0);
     if (!$oppId) jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id required'], 400);
 
-    // Gate 1: all docs submitted
-    $check = allDocsSubmitted($pdo, $oppId);
-    if (!$check['ok']) {
-        jsonResponse(['success' => false, 'errorMessage' => '客户资料尚未全部提交', 'missing' => $check['missing']], 400);
+    // 先判是否组合单（公司注册 + 其他服务），组合单跳过资料齐全校验
+    // 理由：非注册任务的很多客户资料会由公司注册产出自动补充（upstream），
+    // 开始时客户不可能提交；且组合单里非注册任务一开始就挂起，不需要资料。
+    $itemsForCombo = $pdo->prepare("SELECT qi.product_id, p.category, p.subcategory, p.name_zh, p.name_zh as product_name_zh FROM quotation_items qi LEFT JOIN products p ON qi.product_id = p.id WHERE qi.opportunity_id = ?");
+    $itemsForCombo->execute([$oppId]);
+    [$isComboEarly, ] = detectComboSuspension($itemsForCombo->fetchAll());
+
+    // Gate 1: 客户资料齐全（组合单跳过）
+    if (!$isComboEarly) {
+        $check = allDocsSubmitted($pdo, $oppId);
+        if (!$check['ok']) {
+            jsonResponse(['success' => false, 'errorMessage' => '客户资料尚未全部提交', 'missing' => $check['missing']], 400);
+        }
     }
 
     // Gate 2: 付款已完成

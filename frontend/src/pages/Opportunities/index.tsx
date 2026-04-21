@@ -1981,21 +1981,45 @@ const Opportunities: React.FC = () => {
                     const paymentsList = payments || [];
                     const pendingPayments = paymentsList.filter((p: any) => (p.status || '') !== 'confirmed').length;
                     const paymentDone = paymentsList.length > 0 && pendingPayments === 0;
+                    // 组合单判定：含"公司注册" + 其他服务。组合单跳过资料齐全校验
+                    // （其他服务的资料会由公司注册产出 upstream 自动补充）
+                    const hasCompanyReg = quotationItems.some((it) => {
+                      const p = products.find((pp) => pp.id === it.product_id);
+                      if (!p) return false;
+                      const sub = (p as any).subcategory || '';
+                      const name = p.name_zh || '';
+                      return sub.includes('公司注册') || name.includes('公司注册');
+                    });
+                    const hasOther = quotationItems.some((it) => {
+                      const p = products.find((pp) => pp.id === it.product_id);
+                      if (!p) return false;
+                      const sub = (p as any).subcategory || '';
+                      const name = p.name_zh || '';
+                      return !(sub.includes('公司注册') || name.includes('公司注册'));
+                    });
+                    const isCombo = hasCompanyReg && hasOther;
+                    // 组合单不强制资料齐全
+                    const docsOk = isCombo ? true : allDone;
                     return (
                       <div style={{ marginTop: 24, textAlign: 'center' }}>
-                        {!started && !allDone && missing.length > 0 ? (
+                        {!started && !isCombo && !allDone && missing.length > 0 ? (
                           <div style={{ marginBottom: 12, color: '#ff4d4f', fontSize: 13 }}>
                             {t('pages.opportunities.docs.missingHint', { n: missing.length })}
                           </div>
                         ) : null}
-                        {!started && allDone && !paymentDone ? (
+                        {!started && docsOk && !paymentDone ? (
                           <div style={{ marginBottom: 12, color: '#ff4d4f', fontSize: 13 }}>
                             {paymentsList.length === 0
                               ? t('pages.opportunities.docs.paymentNoneHint')
                               : t('pages.opportunities.docs.paymentPendingHint', { n: pendingPayments })}
                           </div>
                         ) : null}
-                        {!started && totalReq === 0 ? (
+                        {!started && isCombo ? (
+                          <div style={{ marginBottom: 12, color: '#1677ff', fontSize: 12 }}>
+                            {t('pages.opportunities.docs.comboHint')}
+                          </div>
+                        ) : null}
+                        {!started && !isCombo && totalReq === 0 ? (
                           <div style={{ marginBottom: 12, color: '#faad14', fontSize: 13 }}>
                             {t('pages.opportunities.docs.configureHint')}
                           </div>
@@ -2016,7 +2040,7 @@ const Opportunities: React.FC = () => {
                           <Button
                             type="primary"
                             size="large"
-                            disabled={!allDone || !paymentDone}
+                            disabled={!docsOk || !paymentDone}
                             onClick={async () => {
                               try {
                                 const res: any = await confirmStartDelivery(detailOpp?.id as number);

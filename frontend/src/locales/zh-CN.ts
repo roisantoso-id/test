@@ -1391,6 +1391,7 @@ export default {
   'pages.opportunities.docs.paymentIncompleteHint': '付款尚未完成（已确认 {paid}% / 需 100%），无法开始交付',
   'pages.opportunities.docs.paymentNoneHint': '尚未创建收款记录，无法开始交付',
   'pages.opportunities.docs.paymentPendingHint': '尚有 {n} 笔收款未确认，无法开始交付',
+  'pages.opportunities.docs.comboHint': '组合单（公司注册 + 其他服务）：其他服务所需资料将由公司注册产出自动补充，不要求前置完整资料即可开始交付执行。',
   'pages.opportunities.docs.configureHint': '请先为服务项目配置所需资料',
   'pages.opportunities.docs.btn.delivering': '交付中',
   'pages.opportunities.docs.btn.pendingFinal': '待收尾款',
