@@ -88,6 +88,7 @@ function getActionLogMap() {
         // 商机
         'createOpportunity' => ['新建商机', 'opportunity'],
         'updateOpportunity' => ['编辑商机', 'opportunity'],
+        'deleteOpportunity' => ['删除商机（级联）', 'opportunity'],
         'claimOpportunity' => ['认领商机', 'opportunity'],
         'transferOpportunity' => ['转让商机', 'opportunity'],
         'autoRecycleOpportunities' => ['自动回收商机', 'opportunity'],
@@ -615,6 +616,9 @@ try {
             break;
         case 'updateOpportunity':
             handleUpdateOpportunity($pdo, $input);
+            break;
+        case 'deleteOpportunity':
+            handleDeleteOpportunity($pdo, $input);
             break;
         case 'claimOpportunity':
             handleClaimOpportunity($pdo, $input);
@@ -3081,6 +3085,83 @@ function handleCreateOpportunity($pdo, $input) {
     }
 
     jsonResponse(['success' => true, 'id' => $newId]);
+}
+
+/**
+ * 级联删除商机：把商机本体 + 关联的交付执行 + 财务数据 + 文档 全部清除。
+ * 仅 admin 可调用。OSS 对象和 uploads 本地文件不回收（孤儿，可另行清理）。
+ */
+function handleDeleteOpportunity($pdo, $input) {
+    $userId = verifyToken();
+    if (!isUserAdmin($pdo, $userId)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员可删除商机'], 403);
+    }
+    $id = (int)($input['id'] ?? 0);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+
+    // 预检：商机是否存在
+    $chk = $pdo->prepare("SELECT id, name FROM opportunities WHERE id=?");
+    $chk->execute([$id]);
+    $opp = $chk->fetch();
+    if (!$opp) jsonResponse(['success' => false, 'errorMessage' => '商机不存在'], 404);
+
+    // 先查出要删的交付任务 id，后面同步清 task_costs / vendor_portal_uploads
+    $taskIds = [];
+    try {
+        $ts = $pdo->prepare("SELECT id FROM delivery_tasks WHERE opportunity_id=?");
+        $ts->execute([$id]);
+        $taskIds = array_map('intval', $ts->fetchAll(PDO::FETCH_COLUMN));
+    } catch (PDOException $e) {}
+
+    // 级联删除（表不存在时 try/catch 吞掉）
+    $cascadeTables = [
+        // 交付侧
+        'delivery_tasks',
+        // 商机子表
+        'opportunity_payments',
+        'opportunity_profits',
+        'opportunity_transfers',
+        'opportunity_followups',
+        'opportunity_documents',
+        'opportunity_files',
+        'quotation_items',
+        // 财务相关（按 opportunity_id 直接关联的）
+        'contracts',
+        'invoices',
+        'opportunity_tax_snapshots',
+        'channel_commissions',
+    ];
+    $summary = ['opportunity_id' => $id];
+    $pdo->beginTransaction();
+    try {
+        // 按 task_id 清理任务成本、供应商门户上传、执行提成（这些挂在任务上，不是直接挂商机）
+        if (!empty($taskIds)) {
+            $ph = implode(',', array_fill(0, count($taskIds), '?'));
+            foreach (['task_costs', 'vendor_portal_uploads', 'executor_commissions', 'vendor_settlements'] as $tbl) {
+                try {
+                    $s = $pdo->prepare("DELETE FROM $tbl WHERE task_id IN ($ph)");
+                    $s->execute($taskIds);
+                    $summary[$tbl] = $s->rowCount();
+                } catch (PDOException $e) { $summary[$tbl] = 'skipped (' . $e->getMessage() . ')'; }
+            }
+        }
+        foreach ($cascadeTables as $tbl) {
+            try {
+                $s = $pdo->prepare("DELETE FROM $tbl WHERE opportunity_id=?");
+                $s->execute([$id]);
+                $summary[$tbl] = $s->rowCount();
+            } catch (PDOException $e) { $summary[$tbl] = 'skipped (' . $e->getMessage() . ')'; }
+        }
+        // 主表
+        $pdo->prepare("DELETE FROM opportunities WHERE id=?")->execute([$id]);
+        $summary['opportunities'] = 1;
+        $pdo->commit();
+    } catch (Exception $e) {
+        $pdo->rollBack();
+        jsonResponse(['success' => false, 'errorMessage' => '删除失败：' . $e->getMessage()], 500);
+    }
+
+    jsonResponse(['success' => true, 'deleted' => $summary, 'opp_name' => $opp['name'] ?? '']);
 }
 
 function handleUpdateOpportunity($pdo, $input) {

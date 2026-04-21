@@ -1,5 +1,5 @@
 import {
-  getOpportunities, saveOpportunity, getQuotationItems, saveQuotationItems,
+  getOpportunities, saveOpportunity, deleteOpportunity, getQuotationItems, saveQuotationItems,
   getCustomers, getProducts, getOpportunityFiles, deleteOpportunityFile,
   getOpportunityPayments, createOpportunityPayment, deleteOpportunityPayment,
   getPaymentAccounts, updateOpportunityStage,
@@ -753,6 +753,33 @@ const Opportunities: React.FC = () => {
           }}>{t('pages.opportunities.action.transferLog')}</a>
           <a onClick={() => { setCurrentRow(record); setModalOpen(true); }}>{t('pages.opportunities.action.edit')}</a>
           <a onClick={() => openDetail(record)}>{t('pages.opportunities.action.detail')}</a>
+          {currentUser?.role === 'admin' && (
+            <Popconfirm
+              title={t('pages.opportunities.delete.title')}
+              description={
+                <div style={{ maxWidth: 320, color: '#ff4d4f' }}>
+                  {t('pages.opportunities.delete.desc')}
+                </div>
+              }
+              okText={t('pages.opportunities.delete.okText')}
+              okButtonProps={{ danger: true }}
+              onConfirm={async () => {
+                try {
+                  const res: any = await deleteOpportunity(record.id);
+                  if (res?.success) {
+                    message.success(t('pages.opportunities.delete.done'));
+                    actionRef.current?.reload();
+                  } else {
+                    message.error(res?.errorMessage || t('pages.opportunities.delete.fail'));
+                  }
+                } catch (e: any) {
+                  message.error(e?.response?.data?.errorMessage || e?.message || t('pages.opportunities.delete.fail'));
+                }
+              }}
+            >
+              <a style={{ color: '#ff4d4f' }}>{t('pages.opportunities.action.delete')}</a>
+            </Popconfirm>
+          )}
         </Space>
         );
       },

@@ -155,6 +155,9 @@ export async function getOpportunities(params?: any) {
 export async function saveOpportunity(data: Partial<API.Opportunity>) {
   return request('', { method: 'POST', params: { action: data.id ? 'updateOpportunity' : 'createOpportunity' }, data });
 }
+export async function deleteOpportunity(id: number) {
+  return request('', { method: 'POST', params: { action: 'deleteOpportunity' }, data: { id } });
+}
 export async function claimOpportunity(id: number) {
   return request('', { method: 'POST', params: { action: 'claimOpportunity' }, data: { id } });
 }
