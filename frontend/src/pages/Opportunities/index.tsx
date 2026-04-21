@@ -363,6 +363,7 @@ const Opportunities: React.FC = () => {
         items: quotationItems,
         discount_type: discountType,
         discount_value: discountValue,
+        currency: quotationCurrency,
       } as any);
       message.success(t('pages.opportunities.msg.saveSuccess'));
       actionRef.current?.reload();

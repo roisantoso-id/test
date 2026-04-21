@@ -3490,6 +3490,13 @@ function handleSaveQuotationItems($pdo, $input) {
         $finalAmount = max(0, $totalAmount - $discountValue);
     }
 
+    // 把前端报价币种（CNY/IDR）回写到 opportunities.currency，保证经营分析币种标签正确
+    $ccyIn = strtoupper(trim((string)($input['currency'] ?? '')));
+    if ($ccyIn === 'CNY' || $ccyIn === 'IDR') {
+        try { $pdo->prepare("UPDATE opportunities SET currency=? WHERE id=?")->execute([$ccyIn, $opportunityId]); }
+        catch (PDOException $e) {}
+    }
+
     // Update opportunity total_amount + discount (fallback if columns missing)
     try {
         $stmt = $pdo->prepare("UPDATE opportunities SET total_amount=?, quotation_discount_type=?, quotation_discount_value=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
