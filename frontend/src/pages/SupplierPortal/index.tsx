@@ -344,31 +344,31 @@ const SupplierPortal: React.FC = () => {
     return (
       <div style={{
         minHeight: '100vh',
-        background: BRAND.loginGradient,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: 16,
-        position: 'relative',
-        overflow: 'hidden',
+        background: BRAND.bgGradient,
+        overflowY: 'auto',
       }}>
-        {/* 装饰背景圆 */}
-        <div style={{ position: 'absolute', top: -120, right: -120, width: 320, height: 320, borderRadius: '50%', background: 'rgba(255,255,255,0.08)' }} />
-        <div style={{ position: 'absolute', bottom: -160, left: -80, width: 400, height: 400, borderRadius: '50%', background: 'rgba(255,255,255,0.06)' }} />
+        {/* 右上角语言切换（浮动，不占位） */}
+        <div style={{ position: 'absolute', top: 20, right: 20, zIndex: 2 }}>
+          {LangSwitcher}
+        </div>
 
-        <div style={{ width: 420, maxWidth: '100%', position: 'relative', zIndex: 1 }}>
-          <div style={{ textAlign: 'center', marginBottom: 28 }}>
-            {Brand('lg', '#fff')}
-          </div>
+        <div style={{
+          width: 400, maxWidth: '92vw',
+          margin: '8vh auto 24px',
+        }}>
           <Card
-            style={{ borderRadius: 14, boxShadow: '0 20px 60px rgba(0,0,0,0.25)', border: 'none' }}
-            bodyStyle={{ padding: '28px 28px 24px' }}
-            extra={LangSwitcher}
-            title={
-              <div>
-                <div style={{ fontSize: 17, fontWeight: 600 }}><LockOutlined style={{ color: BRAND.primary, marginRight: 6 }} /> {t('loginTitle')}</div>
-                <div style={{ fontSize: 12, color: '#888', fontWeight: 400, marginTop: 4 }}>{t('loginSubtitle')}</div>
-              </div>
-            }
+            style={{ borderRadius: 12, boxShadow: BRAND.cardShadow, border: 'none' }}
+            bodyStyle={{ padding: '32px 32px 28px' }}
           >
+            <div style={{ marginBottom: 28, textAlign: 'center' }}>
+              {Brand('sm')}
+            </div>
+            <div style={{ textAlign: 'center', marginBottom: 20 }}>
+              <h2 style={{ margin: 0, fontSize: 18, color: '#222' }}>{t('loginTitle')}</h2>
+              <div style={{ color: '#888', fontSize: 13, marginTop: 6 }}>
+                {t('loginSubtitle')}
+              </div>
+            </div>
             <Input
               size="large"
               placeholder={t('tokenPlaceholder')}
@@ -378,19 +378,20 @@ const SupplierPortal: React.FC = () => {
             />
             <Input.Password
               size="large"
+              prefix={<LockOutlined style={{ color: '#bfbfbf' }} />}
               placeholder={t('passwordPlaceholder')}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               onPressEnter={onLogin}
               style={{ marginBottom: 18 }}
             />
-            <Button type="primary" size="large" block onClick={onLogin} loading={loading} style={{ height: 44, fontSize: 15, fontWeight: 500, background: BRAND.primary, borderColor: BRAND.primary }}>
+            <Button type="primary" size="large" block onClick={onLogin} loading={loading} disabled={!token || !password}>
               {t('enter')}
             </Button>
+            <div style={{ textAlign: 'center', marginTop: 24, fontSize: 12, color: '#bbb' }}>
+              {t('footer')}
+            </div>
           </Card>
-          <div style={{ textAlign: 'center', marginTop: 18, fontSize: 11, color: 'rgba(255,255,255,0.75)' }}>
-            {t('footer')}
-          </div>
         </div>
       </div>
     );
