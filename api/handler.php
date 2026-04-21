@@ -426,6 +426,16 @@ function getCurrentUserRole($pdo) {
     return $user ? $user['role'] : 'staff';
 }
 
+// 按 userId 查 role；被多处老代码调用但历史上未定义，这里补齐。
+function getUserRole($pdo, $userId) {
+    $userId = (int)$userId;
+    if ($userId <= 0) return 'staff';
+    $stmt = $pdo->prepare("SELECT role FROM users WHERE id = ?");
+    $stmt->execute([$userId]);
+    $user = $stmt->fetch();
+    return $user ? $user['role'] : 'staff';
+}
+
 // ==================== AUTH CHECK ====================
 
 // Public endpoints
