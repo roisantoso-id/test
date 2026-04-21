@@ -2012,6 +2012,27 @@ function handleGetAnalytics($pdo) {
     // 趋势
     $trend = computeAnalyticsTrend($pdo, $start, $end);
 
+    // 诊断数据（仅帮助排查数据为什么是 0）
+    $debug = [
+        'server_tz' => date_default_timezone_get(),
+        'server_now_iso' => date('c'),
+        'jkt_now' => (new DateTime('now', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d H:i:s'),
+        'requested_range_jkt' => ['start' => $start, 'end' => $end],
+        'translated_utc_range' => ['start' => $startFull, 'end' => $endPlus],
+        'opportunities_total' => (int)$pdo->query("SELECT COUNT(*) FROM opportunities")->fetchColumn(),
+    ];
+    try {
+        $s = $pdo->prepare("SELECT COUNT(*) FROM opportunities WHERE created_at BETWEEN ? AND ?");
+        $s->execute([$startFull, $endPlus]);
+        $debug['opps_in_range_no_exclude'] = (int)$s->fetchColumn();
+    } catch (Exception $e) {}
+    try {
+        $debug['excluded_count'] = (int)$pdo->query("SELECT COUNT(*) FROM (" . analyticsExcludedOppSubquery() . ")")->fetchColumn();
+    } catch (Exception $e) {}
+    try {
+        $debug['latest_5_opps'] = $pdo->query("SELECT id, name, owner, currency, total_amount, status, created_at FROM opportunities ORDER BY id DESC LIMIT 5")->fetchAll();
+    } catch (Exception $e) {}
+
     jsonResponse([
         'success' => true,
         'data' => [
@@ -2027,6 +2048,7 @@ function handleGetAnalytics($pdo) {
             'by_sales_team' => $bySalesTeam,
             'by_executor' => $byExecutor,
             'by_executor_team' => $byExecutorTeam,
+            '_debug' => $debug,
         ],
     ]);
 }
