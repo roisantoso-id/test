@@ -44,6 +44,73 @@ interface PortalInfo {
 
 type Lang = 'id' | 'zh' | 'en';
 
+// 业务术语字典：DB 里存的中文名 → 印尼文/英文翻译
+// 命中规则：逐条 key 做全字匹配；未命中则做包含式子串替换（处理"担保公司最新xxx"这类）
+const TERMS: Record<string, { id: string; en: string }> = {
+  // 个人资料
+  '护照首页照片': { id: 'Halaman depan paspor', en: 'Passport data page' },
+  '护照拍摄示例': { id: 'Contoh foto paspor', en: 'Passport photo example' },
+  '电子版证件照': { id: 'Pas foto digital', en: 'Digital ID photo' },
+  '学历': { id: 'Ijazah / Pendidikan', en: 'Education certificate' },
+  '岗位名称': { id: 'Nama jabatan', en: 'Job title' },
+  '工作地址': { id: 'Alamat kerja', en: 'Work address' },
+  '居住地址': { id: 'Alamat tinggal', en: 'Residential address' },
+  '酒店地址': { id: 'Alamat hotel', en: 'Hotel address' },
+
+  // 账户密码类
+  'molina账户和密码': { id: 'Akun & kata sandi MOLINA', en: 'MOLINA account & password' },
+  'MOLINA账户密码': { id: 'Akun & kata sandi MOLINA', en: 'MOLINA account & password' },
+  'WLKP账户密码': { id: 'Akun & kata sandi WLKP', en: 'WLKP account & password' },
+  'TKAONLINE账户密码': { id: 'Akun & kata sandi TKA Online', en: 'TKA Online account & password' },
+
+  // 担保公司资料
+  '担保公司资料': { id: 'Dokumen perusahaan penjamin', en: 'Guarantor company documents' },
+  '担保公司最新akta': { id: 'AKTA terbaru perusahaan penjamin', en: 'Latest AKTA of guarantor company' },
+  '担保公司最新sk': { id: 'SK terbaru perusahaan penjamin', en: 'Latest SK of guarantor company' },
+  '担保公司最新detail': { id: 'Detail terbaru perusahaan penjamin', en: 'Latest company detail of guarantor' },
+  '担保公司最新npwp': { id: 'NPWP terbaru perusahaan penjamin', en: 'Latest NPWP of guarantor company' },
+  '担保公司最新nib': { id: 'NIB terbaru perusahaan penjamin', en: 'Latest NIB of guarantor company' },
+  '担保公司两个最新kkkpr/pkkpr': { id: 'Dua KKKPR/PKKPR terbaru perusahaan penjamin', en: 'Two latest KKKPR/PKKPR of guarantor company' },
+  '担保人': { id: 'Penjamin', en: 'Guarantor' },
+  '担保人ktp': { id: 'KTP penjamin', en: 'Guarantor KTP' },
+  '公司社保号': { id: 'Nomor BPJS perusahaan', en: 'Company BPJS number' },
+
+  // 交付件
+  'eVISA': { id: 'eVISA', en: 'eVISA' },
+  'ITK': { id: 'ITK', en: 'ITK' },
+  'ITAS': { id: 'ITAS', en: 'ITAS' },
+  'KITAP': { id: 'KITAP', en: 'KITAP' },
+  '护照': { id: 'Paspor', en: 'Passport' },
+
+  // 常见业务词（用于子串替换）
+  '担保公司': { id: 'perusahaan penjamin', en: 'guarantor company' },
+  '最新': { id: 'terbaru', en: 'latest' },
+  '账户密码': { id: 'akun & kata sandi', en: 'account & password' },
+};
+
+function translateTerm(text: string, lang: Lang): string {
+  if (!text || lang === 'zh') return text;
+  const t = text.trim();
+  if (!t) return text;
+  // 1) 全字匹配
+  const hit = TERMS[t];
+  if (hit) return hit[lang];
+  // 大小写不敏感全字匹配
+  const low = t.toLowerCase();
+  for (const k of Object.keys(TERMS)) {
+    if (k.toLowerCase() === low) return TERMS[k][lang];
+  }
+  // 2) 子串替换（从长到短以避免短 key 先替掉）
+  const keys = Object.keys(TERMS).sort((a, b) => b.length - a.length);
+  let out = text;
+  for (const k of keys) {
+    if (out.includes(k)) {
+      out = out.split(k).join(TERMS[k][lang]);
+    }
+  }
+  return out;
+}
+
 const DICT: Record<Lang, Record<string, string>> = {
   id: {
     loginTitle: 'Portal Mitra / Vendor',
@@ -294,15 +361,10 @@ const SupplierPortal: React.FC = () => {
           ) : lang === 'zh' && info.product.name_id ? (
             <div style={{ color: '#999', fontSize: 12, marginTop: 4 }}>{info.product.name_id}</div>
           ) : null}
-          <Divider style={{ margin: '12px 0' }} />
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8, fontSize: 13 }}>
-            <div><b>{t('opportunity')}：</b>{info.task.opportunity_name}</div>
-            <div><b>{t('customer')}：</b>{info.task.customer_name}</div>
-          </div>
           {info.task.vendor_instructions ? (
             <div style={{ marginTop: 12, padding: 12, background: '#fff7e6', border: '1px solid #ffe7ba', borderRadius: 4 }}>
               <div style={{ fontSize: 12, color: '#d46b08', marginBottom: 4, fontWeight: 500 }}>{t('instructionsTitle')}</div>
-              <div style={{ whiteSpace: 'pre-wrap' }}>{info.task.vendor_instructions}</div>
+              <div style={{ whiteSpace: 'pre-wrap' }}>{translateTerm(info.task.vendor_instructions, lang)}</div>
             </div>
           ) : null}
         </Card>
@@ -323,7 +385,7 @@ const SupplierPortal: React.FC = () => {
                   ] : []}
                 >
                   <div>
-                    <div style={{ fontWeight: 500 }}>{d.doc_name}</div>
+                    <div style={{ fontWeight: 500 }}>{translateTerm(d.doc_name, lang)}</div>
                     {d.doc_type === 'text' ? (
                       <div style={{ color: '#666', fontSize: 13, whiteSpace: 'pre-wrap' }}>{d.text_value || '-'}</div>
                     ) : (
@@ -353,8 +415,9 @@ const SupplierPortal: React.FC = () => {
                   color={selectedDoc === d ? 'blue' : 'default'}
                   style={{ cursor: 'pointer' }}
                   onClick={() => setSelectedDoc(d)}
+                  title={d}
                 >
-                  {d}
+                  {translateTerm(d, lang)}
                 </Tag>
               ))}
             </div>
@@ -411,7 +474,7 @@ const SupplierPortal: React.FC = () => {
                     title={
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <Tag color={statusColor[u.status]} icon={statusIcon[u.status]}>{statusLabel[u.status]}</Tag>
-                        {u.doc_name ? <Tag>{u.doc_name}</Tag> : null}
+                        {u.doc_name ? <Tag>{translateTerm(u.doc_name, lang)}</Tag> : null}
                         <span>{u.file_name}</span>
                       </div>
                     }
