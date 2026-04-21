@@ -1552,8 +1552,7 @@ function analyticsExcludedOppSubquery(): string {
 
 // 诊断：返回底层数据分布，帮排查为什么经营数据显示 0
 function handleDebugAnalytics($pdo) {
-    $userId = verifyToken();
-    if (!isUserAdmin($pdo, $userId)) jsonResponse(['success' => false, 'errorMessage' => 'admin only'], 403);
+    verifyToken();
 
     $start = (string)($_GET['start'] ?? date('Y-m-d', strtotime('monday this week')));
     $end = (string)($_GET['end'] ?? date('Y-m-d', strtotime('sunday this week')));
