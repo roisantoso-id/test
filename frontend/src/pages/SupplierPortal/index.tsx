@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { Button, Input, message, Upload, Tag, Spin, Divider, Card, Empty, Modal, List, Typography } from 'antd';
-import { UploadOutlined, LockOutlined, DownloadOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, FileTextOutlined } from '@ant-design/icons';
+import React, { useEffect, useState, useMemo } from 'react';
+import { Button, Input, message, Upload, Tag, Spin, Divider, Card, Empty, List, Typography, Segmented } from 'antd';
+import { UploadOutlined, LockOutlined, DownloadOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, FileTextOutlined, GlobalOutlined } from '@ant-design/icons';
 import { API_BASE_URL } from '@/services/config';
 
 interface CustomerDoc {
@@ -42,7 +42,117 @@ interface PortalInfo {
   uploads: VendorUpload[];
 }
 
+type Lang = 'id' | 'zh' | 'en';
+
+const DICT: Record<Lang, Record<string, string>> = {
+  id: {
+    loginTitle: 'Portal Mitra / Vendor',
+    tokenPlaceholder: 'Token tautan',
+    passwordPlaceholder: 'Kata sandi',
+    enter: 'Masuk',
+    authError: 'Token atau kata sandi salah',
+    loadError: 'Gagal memuat',
+    enterTokenPwd: 'Mohon isi token dan kata sandi',
+    opportunity: 'Peluang',
+    customer: 'Klien',
+    instructionsTitle: 'Instruksi Pengerjaan',
+    customerDocsTitle: 'Dokumen yang Sudah Dikirim Klien (bisa diunduh)',
+    noCustomerDocs: 'Belum ada dokumen klien',
+    download: 'Unduh',
+    uploadTitle: 'Unggah Hasil Pengerjaan',
+    docTypeHint: 'Pilih jenis dokumen hasil (opsional):',
+    docTypeUnset: 'Tidak ditentukan',
+    notePlaceholder: 'Catatan (opsional, untuk petugas operasional)',
+    uploadHint1: 'Klik atau seret file ke sini untuk mengunggah',
+    uploadHint2: 'Per file ≤ 30MB. Mendukung PDF, gambar, dan dokumen Office.',
+    uploadOk: 'berhasil diunggah, menunggu verifikasi',
+    uploadFail: 'gagal diunggah',
+    uploadGenericFail: 'Gagal mengunggah',
+    mineUploaded: 'Yang Sudah Saya Unggah',
+    noUploads: 'Belum ada unggahan',
+    statusPending: 'Menunggu Verifikasi',
+    statusApproved: 'Diterima',
+    statusRejected: 'Ditolak',
+    noteLabel: 'Catatan',
+    rejectReason: 'Alasan penolakan',
+    langLabel: 'Bahasa',
+  },
+  zh: {
+    loginTitle: '供应商门户',
+    tokenPlaceholder: '链接 token',
+    passwordPlaceholder: '密码',
+    enter: '进入',
+    authError: '链接或密码不正确',
+    loadError: '加载失败',
+    enterTokenPwd: '请输入链接 token 和密码',
+    opportunity: '商机',
+    customer: '客户',
+    instructionsTitle: '办理说明',
+    customerDocsTitle: '客户已提交资料（可下载）',
+    noCustomerDocs: '暂无客户资料',
+    download: '下载',
+    uploadTitle: '上传办理结果',
+    docTypeHint: '选择对应的交付件类型（可留空）：',
+    docTypeUnset: '未指定',
+    notePlaceholder: '备注（选填，给执行人员看）',
+    uploadHint1: '点击或拖拽文件到这里上传',
+    uploadHint2: '单文件 ≤ 30MB，支持 PDF / 图片 / Office 文档等',
+    uploadOk: '上传成功，等待审核',
+    uploadFail: '上传失败',
+    uploadGenericFail: '上传失败',
+    mineUploaded: '我已上传',
+    noUploads: '暂无上传记录',
+    statusPending: '待审核',
+    statusApproved: '已采纳',
+    statusRejected: '已驳回',
+    noteLabel: '备注',
+    rejectReason: '驳回原因',
+    langLabel: '语言',
+  },
+  en: {
+    loginTitle: 'Vendor Portal',
+    tokenPlaceholder: 'Link token',
+    passwordPlaceholder: 'Password',
+    enter: 'Enter',
+    authError: 'Invalid link or password',
+    loadError: 'Failed to load',
+    enterTokenPwd: 'Please enter the token and password',
+    opportunity: 'Opportunity',
+    customer: 'Customer',
+    instructionsTitle: 'Processing Instructions',
+    customerDocsTitle: 'Documents submitted by customer (downloadable)',
+    noCustomerDocs: 'No customer documents yet',
+    download: 'Download',
+    uploadTitle: 'Upload Deliverables',
+    docTypeHint: 'Select the deliverable type (optional):',
+    docTypeUnset: 'Unspecified',
+    notePlaceholder: 'Note (optional, visible to the operator)',
+    uploadHint1: 'Click or drag files here to upload',
+    uploadHint2: 'Per file ≤ 30MB. Supports PDF / images / Office documents.',
+    uploadOk: 'uploaded successfully, awaiting review',
+    uploadFail: 'upload failed',
+    uploadGenericFail: 'Upload failed',
+    mineUploaded: 'My Uploads',
+    noUploads: 'No uploads yet',
+    statusPending: 'Pending Review',
+    statusApproved: 'Approved',
+    statusRejected: 'Rejected',
+    noteLabel: 'Note',
+    rejectReason: 'Reason',
+    langLabel: 'Language',
+  },
+};
+
+const LANG_KEY = 'vendor_portal_lang';
+
 const SupplierPortal: React.FC = () => {
+  const [lang, setLang] = useState<Lang>(() => {
+    const saved = localStorage.getItem(LANG_KEY) as Lang | null;
+    return saved === 'zh' || saved === 'en' || saved === 'id' ? saved : 'id';
+  });
+  useEffect(() => { localStorage.setItem(LANG_KEY, lang); }, [lang]);
+  const t = useMemo(() => (k: string) => DICT[lang][k] ?? DICT.id[k] ?? k, [lang]);
+
   const [token, setToken] = useState(() => new URLSearchParams(window.location.search).get('token') || '');
   const [password, setPassword] = useState('');
   const [verified, setVerified] = useState(false);
@@ -61,7 +171,7 @@ const SupplierPortal: React.FC = () => {
       });
       const data = await res.json();
       if (!data?.success) {
-        message.error(data?.errorMessage || '链接或密码不正确');
+        message.error(data?.errorMessage || t('authError'));
         setVerified(false);
         return false;
       }
@@ -69,7 +179,7 @@ const SupplierPortal: React.FC = () => {
       setVerified(true);
       return true;
     } catch (e: any) {
-      message.error(e?.message || '加载失败');
+      message.error(e?.message || t('loadError'));
       return false;
     } finally {
       setLoading(false);
@@ -77,7 +187,6 @@ const SupplierPortal: React.FC = () => {
   };
 
   useEffect(() => {
-    // 读取 localStorage 里残留的密码（同链接再访问无需重新输入）
     if (token) {
       const cached = localStorage.getItem(`vendor_portal_pwd_${token}`);
       if (cached) {
@@ -89,31 +198,51 @@ const SupplierPortal: React.FC = () => {
   }, []);
 
   const onLogin = async () => {
-    if (!token || !password) { message.warning('请输入链接 token 和密码'); return; }
+    if (!token || !password) { message.warning(t('enterTokenPwd')); return; }
     const ok = await load(token, password);
     if (ok) localStorage.setItem(`vendor_portal_pwd_${token}`, password);
   };
 
   const reload = () => token && password && load(token, password);
 
+  const LangSwitcher = (
+    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <GlobalOutlined style={{ color: '#999' }} />
+      <Segmented
+        size="small"
+        value={lang}
+        onChange={(v) => setLang(v as Lang)}
+        options={[
+          { label: 'ID', value: 'id' },
+          { label: '中文', value: 'zh' },
+          { label: 'EN', value: 'en' },
+        ]}
+      />
+    </div>
+  );
+
   if (!verified) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f0f2f5' }}>
-        <Card style={{ width: 420 }} title={<span><LockOutlined /> 供应商门户登录</span>}>
+        <Card
+          style={{ width: 420 }}
+          title={<span><LockOutlined /> {t('loginTitle')}</span>}
+          extra={LangSwitcher}
+        >
           <Input
-            placeholder="链接 token"
+            placeholder={t('tokenPlaceholder')}
             value={token}
             onChange={(e) => setToken(e.target.value)}
             style={{ marginBottom: 12 }}
           />
           <Input.Password
-            placeholder="密码"
+            placeholder={t('passwordPlaceholder')}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             onPressEnter={onLogin}
             style={{ marginBottom: 12 }}
           />
-          <Button type="primary" block onClick={onLogin} loading={loading}>进入</Button>
+          <Button type="primary" block onClick={onLogin} loading={loading}>{t('enter')}</Button>
         </Card>
       </div>
     );
@@ -137,38 +266,50 @@ const SupplierPortal: React.FC = () => {
     rejected: <CloseCircleOutlined />,
   };
   const statusLabel: Record<string, string> = {
-    pending: '待审核',
-    approved: '已采纳',
-    rejected: '已驳回',
+    pending: t('statusPending'),
+    approved: t('statusApproved'),
+    rejected: t('statusRejected'),
   };
+
+  // 服务显示名：印尼语优先（默认受众），退回中文
+  const serviceDisplayName =
+    lang === 'zh' ? info.task.service_name
+      : lang === 'en' ? (info.product.name_id || info.task.service_name)
+      : (info.product.name_id || info.task.service_name);
 
   return (
     <div style={{ minHeight: '100vh', background: '#f0f2f5', padding: 16 }}>
       <div style={{ maxWidth: 960, margin: '0 auto' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+          {LangSwitcher}
+        </div>
+
         <Card bordered={false} style={{ marginBottom: 16 }}>
           <Typography.Title level={4} style={{ margin: 0 }}>
             <Tag color="blue">{info.product.code || '-'}</Tag>
-            {info.task.service_name}
+            {serviceDisplayName}
           </Typography.Title>
-          <div style={{ color: '#999', fontSize: 12, marginTop: 4 }}>
-            {info.product.name_id}
-          </div>
+          {lang !== 'zh' && info.task.service_name !== serviceDisplayName ? (
+            <div style={{ color: '#999', fontSize: 12, marginTop: 4 }}>{info.task.service_name}</div>
+          ) : lang === 'zh' && info.product.name_id ? (
+            <div style={{ color: '#999', fontSize: 12, marginTop: 4 }}>{info.product.name_id}</div>
+          ) : null}
           <Divider style={{ margin: '12px 0' }} />
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8, fontSize: 13 }}>
-            <div><b>商机：</b>{info.task.opportunity_name}</div>
-            <div><b>客户：</b>{info.task.customer_name}</div>
+            <div><b>{t('opportunity')}：</b>{info.task.opportunity_name}</div>
+            <div><b>{t('customer')}：</b>{info.task.customer_name}</div>
           </div>
           {info.task.vendor_instructions ? (
             <div style={{ marginTop: 12, padding: 12, background: '#fff7e6', border: '1px solid #ffe7ba', borderRadius: 4 }}>
-              <div style={{ fontSize: 12, color: '#d46b08', marginBottom: 4, fontWeight: 500 }}>办理说明</div>
+              <div style={{ fontSize: 12, color: '#d46b08', marginBottom: 4, fontWeight: 500 }}>{t('instructionsTitle')}</div>
               <div style={{ whiteSpace: 'pre-wrap' }}>{info.task.vendor_instructions}</div>
             </div>
           ) : null}
         </Card>
 
-        <Card title={<span><FileTextOutlined /> 客户已提交资料（可下载）</span>} bordered={false} style={{ marginBottom: 16 }}>
+        <Card title={<span><FileTextOutlined /> {t('customerDocsTitle')}</span>} bordered={false} style={{ marginBottom: 16 }}>
           {info.customer_docs.length === 0 ? (
-            <Empty description="暂无客户资料" />
+            <Empty description={t('noCustomerDocs')} />
           ) : (
             <List
               size="small"
@@ -177,7 +318,7 @@ const SupplierPortal: React.FC = () => {
                 <List.Item
                   actions={d.doc_type === 'file' && d.file_path ? [
                     <a key="dl" href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(d.file_path)}`} target="_blank" rel="noreferrer">
-                      <DownloadOutlined /> 下载
+                      <DownloadOutlined /> {t('download')}
                     </a>,
                   ] : []}
                 >
@@ -195,16 +336,16 @@ const SupplierPortal: React.FC = () => {
           )}
         </Card>
 
-        <Card title="上传办理结果" bordered={false} style={{ marginBottom: 16 }}>
+        <Card title={t('uploadTitle')} bordered={false} style={{ marginBottom: 16 }}>
           <div style={{ marginBottom: 12 }}>
-            <div style={{ fontSize: 13, color: '#666', marginBottom: 6 }}>选择对应的交付件类型（可留空）：</div>
+            <div style={{ fontSize: 13, color: '#666', marginBottom: 6 }}>{t('docTypeHint')}</div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               <Tag
                 color={selectedDoc === '' ? 'blue' : 'default'}
                 style={{ cursor: 'pointer' }}
                 onClick={() => setSelectedDoc('')}
               >
-                未指定
+                {t('docTypeUnset')}
               </Tag>
               {deliveryDocs.map((d) => (
                 <Tag
@@ -220,7 +361,7 @@ const SupplierPortal: React.FC = () => {
           </div>
           <Input.TextArea
             rows={2}
-            placeholder="备注（选填，给执行人员看）"
+            placeholder={t('notePlaceholder')}
             value={noteText}
             onChange={(e) => setNoteText(e.target.value)}
             style={{ marginBottom: 12 }}
@@ -235,25 +376,25 @@ const SupplierPortal: React.FC = () => {
               if (info2.file.status === 'done') {
                 const res: any = info2.file.response;
                 if (res?.success) {
-                  message.success(`${info2.file.name} 上传成功，等待审核`);
+                  message.success(`${info2.file.name} — ${t('uploadOk')}`);
                   reload();
                 } else {
-                  message.error(res?.errorMessage || '上传失败');
+                  message.error(res?.errorMessage || t('uploadGenericFail'));
                 }
               } else if (info2.file.status === 'error') {
-                message.error(`${info2.file.name} 上传失败`);
+                message.error(`${info2.file.name} — ${t('uploadFail')}`);
               }
             }}
           >
             <p className="ant-upload-drag-icon"><UploadOutlined /></p>
-            <p className="ant-upload-text">点击或拖拽文件到这里上传</p>
-            <p className="ant-upload-hint">单文件 ≤ 30MB，支持 PDF / 图片 / Office 文档等</p>
+            <p className="ant-upload-text">{t('uploadHint1')}</p>
+            <p className="ant-upload-hint">{t('uploadHint2')}</p>
           </Upload.Dragger>
         </Card>
 
-        <Card title={`我已上传（${info.uploads.length}）`} bordered={false}>
+        <Card title={`${t('mineUploaded')}（${info.uploads.length}）`} bordered={false}>
           {info.uploads.length === 0 ? (
-            <Empty description="暂无上传记录" />
+            <Empty description={t('noUploads')} />
           ) : (
             <List
               size="small"
@@ -277,9 +418,9 @@ const SupplierPortal: React.FC = () => {
                     description={
                       <div style={{ fontSize: 12, color: '#999' }}>
                         {u.uploaded_at}
-                        {u.uploader_note ? ` · 备注：${u.uploader_note}` : ''}
+                        {u.uploader_note ? ` · ${t('noteLabel')}：${u.uploader_note}` : ''}
                         {u.status === 'rejected' && u.review_notes ? (
-                          <div style={{ color: '#ff4d4f', marginTop: 2 }}>驳回原因：{u.review_notes}</div>
+                          <div style={{ color: '#ff4d4f', marginTop: 2 }}>{t('rejectReason')}：{u.review_notes}</div>
                         ) : null}
                       </div>
                     }
