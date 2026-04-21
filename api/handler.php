@@ -516,6 +516,9 @@ try {
         case 'getAnalytics':
             handleGetAnalytics($pdo);
             break;
+        case 'debugAnalytics':
+            handleDebugAnalytics($pdo);
+            break;
 
         // --- OSS 附件存储配置 ---
         case 'getOssSettings':
@@ -1545,6 +1548,49 @@ function analyticsExcludedOppSubquery(): string {
             FROM quotation_items qi
             JOIN products p ON qi.product_id = p.id
             WHERE p.subcategory = '代缴'";
+}
+
+// 诊断：返回底层数据分布，帮排查为什么经营数据显示 0
+function handleDebugAnalytics($pdo) {
+    $userId = verifyToken();
+    if (!isUserAdmin($pdo, $userId)) jsonResponse(['success' => false, 'errorMessage' => 'admin only'], 403);
+
+    $start = (string)($_GET['start'] ?? date('Y-m-d', strtotime('monday this week')));
+    $end = (string)($_GET['end'] ?? date('Y-m-d', strtotime('sunday this week')));
+    $startFull = jktLocalToUtc($start . ' 00:00:00');
+    $endPlus = jktLocalToUtc($end . ' 23:59:59');
+
+    $result = [
+        'server_time' => [
+            'server_now_iso' => date('c'),
+            'server_tz' => date_default_timezone_get(),
+            'jkt_now' => (new DateTime('now', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d H:i:s'),
+            'requested_range_jkt' => ['start' => $start, 'end' => $end],
+            'translated_utc_range' => ['start' => $startFull, 'end' => $endPlus],
+        ],
+        'totals' => [
+            'opportunities_total' => (int)$pdo->query("SELECT COUNT(*) FROM opportunities")->fetchColumn(),
+            'opportunities_in_range' => (int)(function() use ($pdo, $startFull, $endPlus) {
+                $s = $pdo->prepare("SELECT COUNT(*) FROM opportunities WHERE created_at BETWEEN ? AND ?");
+                $s->execute([$startFull, $endPlus]);
+                return $s->fetchColumn();
+            })(),
+            'excluded_by_daijiao' => (int)(function() use ($pdo) {
+                $sql = "SELECT COUNT(*) FROM (" . analyticsExcludedOppSubquery() . ")";
+                return $pdo->query($sql)->fetchColumn();
+            })(),
+            'opp_count_in_range_after_exclude' => (int)(function() use ($pdo, $startFull, $endPlus) {
+                $excl = analyticsExcludedOppSubquery();
+                $s = $pdo->prepare("SELECT COUNT(*) FROM opportunities WHERE created_at BETWEEN ? AND ? AND id NOT IN ($excl)");
+                $s->execute([$startFull, $endPlus]);
+                return $s->fetchColumn();
+            })(),
+        ],
+        'samples' => [
+            'latest_5_opps' => $pdo->query("SELECT id, name, owner, currency, total_amount, status, created_at FROM opportunities ORDER BY id DESC LIMIT 5")->fetchAll(),
+        ],
+    ];
+    jsonResponse(['success' => true, 'data' => $result]);
 }
 
 // 把本地日期（默认 JKT, UTC+7）转成 UTC 字符串，与 SQLite CURRENT_TIMESTAMP（UTC）直接比较
