@@ -1275,6 +1275,8 @@ export default {
   'pages.opportunities.quot.subcat.default': 'Default',
   'pages.opportunities.contract.cardTitle': 'File Kontrak',
   'pages.opportunities.contract.upload': 'Unggah Kontrak',
+  'pages.opportunities.contract.dragHint': 'Klik atau seret file kontrak ke sini untuk mengunggah',
+  'pages.opportunities.contract.dragSub': 'Mendukung PDF / gambar / Word, bisa banyak file sekaligus',
   'pages.opportunities.contract.empty': 'Tidak ada file kontrak',
   'pages.opportunities.contract.preview': 'Lihat',
   'pages.opportunities.contract.delete': 'Hapus',

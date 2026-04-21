@@ -1275,6 +1275,8 @@ export default {
   'pages.opportunities.quot.subcat.default': 'Default',
   'pages.opportunities.contract.cardTitle': 'Contract Files',
   'pages.opportunities.contract.upload': 'Upload Contract',
+  'pages.opportunities.contract.dragHint': 'Click or drag contract files here to upload',
+  'pages.opportunities.contract.dragSub': 'Supports PDF / images / Word, multiple files supported',
   'pages.opportunities.contract.empty': 'No contract files',
   'pages.opportunities.contract.preview': 'View',
   'pages.opportunities.contract.delete': 'Delete',

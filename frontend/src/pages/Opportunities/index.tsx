@@ -1060,10 +1060,15 @@ const Opportunities: React.FC = () => {
           {activeTab === 'contract' && (
                 <div>
                   <Card title={t('pages.opportunities.contract.cardTitle')} style={{ marginBottom: 16 }}>
-                    <Upload {...getUploadProps('contract')}>
-                      <Button icon={<UploadOutlined />}>{t('pages.opportunities.contract.upload')}</Button>
-                    </Upload>
-                    <Divider />
+                    <Upload.Dragger
+                      {...getUploadProps('contract')}
+                      style={{ marginBottom: 16, background: '#fafbff' }}
+                    >
+                      <p className="ant-upload-drag-icon"><UploadOutlined style={{ color: '#1677ff' }} /></p>
+                      <p className="ant-upload-text">{t('pages.opportunities.contract.dragHint')}</p>
+                      <p className="ant-upload-hint">{t('pages.opportunities.contract.dragSub')}</p>
+                    </Upload.Dragger>
+                    <Divider style={{ margin: '4px 0 12px' }} />
                     <List
                       dataSource={contractFiles}
                       locale={{ emptyText: t('pages.opportunities.contract.empty') }}
@@ -2440,6 +2445,42 @@ const Opportunities: React.FC = () => {
           <div style={{ marginTop: 20, fontSize: 12, color: '#666', lineHeight: 1.8 }}>
             {t.notes.map((n, i) => <div key={i}>* {n}</div>)}
           </div>
+
+          {/* 发票条款（独立块，固定 3 语言版本） */}
+          <div style={{ marginTop: 16, padding: '12px 14px', background: '#fafafa', border: '1px solid #e5e5e5', borderRadius: 4, fontSize: 12, lineHeight: 1.7, color: '#444' }}>
+            {L === 'zh' ? (
+              <>
+                <div style={{ fontWeight: 600, color: '#222', marginBottom: 6 }}>服务价格不含税，税费需客户方承担。</div>
+                <div style={{ fontWeight: 600, color: '#222', marginBottom: 4 }}>发票类型及税率：</div>
+                <div>(1) 中国发票</div>
+                <div style={{ paddingLeft: 14 }}>增值税专用发票或普通发票，税率 1%，开票项目：技术服务、咨询费。</div>
+                <div style={{ marginTop: 2 }}>(2) 印尼发票</div>
+                <div style={{ paddingLeft: 14 }}>增值税票，税率 2%，开票内容：咨询费。</div>
+                <div style={{ marginTop: 6 }}>发票邮递费由客户方承担。</div>
+              </>
+            ) : L === 'en' ? (
+              <>
+                <div style={{ fontWeight: 600, color: '#222', marginBottom: 6 }}>Service prices are exclusive of tax. Taxes are borne by the customer.</div>
+                <div style={{ fontWeight: 600, color: '#222', marginBottom: 4 }}>Invoice types & tax rates:</div>
+                <div>(1) China invoice</div>
+                <div style={{ paddingLeft: 14 }}>VAT special or general invoice, rate 1%, items: technical service / consulting fee.</div>
+                <div style={{ marginTop: 2 }}>(2) Indonesia invoice</div>
+                <div style={{ paddingLeft: 14 }}>VAT invoice, rate 2%, content: consulting fee.</div>
+                <div style={{ marginTop: 6 }}>Invoice postage is borne by the customer.</div>
+              </>
+            ) : (
+              <>
+                <div style={{ fontWeight: 600, color: '#222', marginBottom: 6 }}>Harga layanan belum termasuk pajak. Pajak ditanggung oleh pihak klien.</div>
+                <div style={{ fontWeight: 600, color: '#222', marginBottom: 4 }}>Jenis faktur & tarif pajak:</div>
+                <div>(1) Faktur Tiongkok</div>
+                <div style={{ paddingLeft: 14 }}>Faktur PPN khusus atau biasa, tarif 1%, item: layanan teknis / biaya konsultasi.</div>
+                <div style={{ marginTop: 2 }}>(2) Faktur Indonesia</div>
+                <div style={{ paddingLeft: 14 }}>Faktur PPN, tarif 2%, isi: biaya konsultasi.</div>
+                <div style={{ marginTop: 6 }}>Biaya pengiriman faktur ditanggung oleh klien.</div>
+              </>
+            )}
+          </div>
+
           <div style={{ borderTop: '2px solid #1677ff', marginTop: 30, paddingTop: 12, display: 'flex', alignItems: 'center' }}>
             <img src="/bantu_logo.png" alt="BANTU" style={{ height: 36, marginRight: 10 }} />
             <div>

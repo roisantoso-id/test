@@ -1275,6 +1275,8 @@ export default {
   'pages.opportunities.quot.subcat.default': '默认',
   'pages.opportunities.contract.cardTitle': '合同文件',
   'pages.opportunities.contract.upload': '上传合同文件',
+  'pages.opportunities.contract.dragHint': '点击或拖拽合同文件到这里上传',
+  'pages.opportunities.contract.dragSub': '支持 PDF / 图片 / Word 等，可多选拖拽',
   'pages.opportunities.contract.empty': '暂无合同文件',
   'pages.opportunities.contract.preview': '查看',
   'pages.opportunities.contract.delete': '删除',
