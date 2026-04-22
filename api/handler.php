@@ -147,6 +147,7 @@ function getActionLogMap() {
         'linkProductVendor' => ['关联服务与供应商', 'vendor'],
         'unlinkProductVendor' => ['解除服务供应商关联', 'vendor'],
         'submitTaskCosts' => ['登记任务成本', 'delivery_task'],
+        'deleteTaskCost' => ['撤销单条任务成本', 'task_cost'],
         'cancelTaskCost' => ['撤回任务成本', 'task_cost'],
         'createVendorSettlement' => ['供应商结算', 'vendor_settlement'],
         'addOpportunityFollowup' => ['新增商机跟进', 'opportunity'],
@@ -1027,6 +1028,9 @@ try {
             break;
         case 'getTaskCosts':
             handleGetTaskCosts($pdo);
+            break;
+        case 'deleteTaskCost':
+            handleDeleteTaskCost($pdo, $input);
             break;
         case 'submitTaskCosts':
             handleSubmitTaskCosts($pdo, $input);
@@ -6304,6 +6308,32 @@ function handleCancelTaskCost($pdo, $input) {
 // ==================== VENDOR SETTLEMENTS (供应商结算) ====================
 
 // 按供应商汇总待结算金额
+/**
+ * 撤销单条 pending 任务成本（未进结算批次前可撤销）。
+ * 权限：admin / finance_team / 成本的提交人（执行人）。
+ */
+function handleDeleteTaskCost($pdo, $input) {
+    $userId = verifyToken();
+    $id = (int)($input['id'] ?? 0);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $s = $pdo->prepare("SELECT id, status, settlement_batch_id, submitted_by FROM task_costs WHERE id=?");
+    $s->execute([$id]);
+    $row = $s->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => '记录不存在'], 404);
+    // 已在结算批次或已落账的不可撤销
+    if ((string)$row['status'] !== 'pending' || (int)($row['settlement_batch_id'] ?? 0) > 0) {
+        jsonResponse(['success' => false, 'errorMessage' => '该成本已进入结算批次或已落账，不可撤销；如需修改请先由财务撤销批次'], 400);
+    }
+    // 权限：admin / finance_team / 提交人
+    $role = getUserRole($pdo, $userId);
+    $isPriv = $role === 'admin' || $role === 'finance_team';
+    if (!$isPriv && (int)$row['submitted_by'] !== $userId) {
+        jsonResponse(['success' => false, 'errorMessage' => '只能撤销自己登记的成本'], 403);
+    }
+    $pdo->prepare("DELETE FROM task_costs WHERE id=?")->execute([$id]);
+    jsonResponse(['success' => true]);
+}
+
 function handleGetVendorSettlementSummary($pdo) {
     ensureFinanceRole($pdo);
     $stmt = $pdo->query("SELECT tc.vendor_id, v.name as vendor_name, tc.currency,

@@ -6,6 +6,7 @@ import {
   getVendorSettlements,
   getSettlementDetails,
   cancelTaskCost,
+  deleteTaskCost,
 } from '@/services/api';
 import { API_BASE_URL } from '@/services/config';
 import type { ProColumns } from '@ant-design/pro-components';
@@ -299,11 +300,30 @@ const Settlements: React.FC = () => {
     {
       title: t('common.settlement.col.operation'),
       valueType: 'option',
-      width: 80,
+      width: 140,
       render: (_, r) => [
-        <a key="cancel" style={{ color: '#ff4d4f' }} onClick={() => handleCancelCost(r)}>
+        <a key="cancel" style={{ color: '#faad14' }} onClick={() => handleCancelCost(r)}>
           {t('pages.settlements.pending.op.cancel')}
         </a>,
+        <Popconfirm
+          key="del"
+          title="直接删除这条成本？"
+          description="不通知执行人，也不留撤回原因。用于明显的录入错误。"
+          okText="确认删除"
+          okButtonProps={{ danger: true }}
+          onConfirm={async () => {
+            const res: any = await deleteTaskCost(r.id);
+            if (res?.success) {
+              message.success('已删除');
+              if (detailVendor) await loadPending(detailVendor);
+              await loadSummary();
+            } else {
+              message.error(res?.errorMessage || '删除失败');
+            }
+          }}
+        >
+          <a style={{ color: '#ff4d4f' }}>删除</a>
+        </Popconfirm>,
       ],
     },
   ];

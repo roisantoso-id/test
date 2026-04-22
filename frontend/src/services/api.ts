@@ -287,6 +287,9 @@ export async function submitTaskCosts(data: {
 export async function cancelTaskCost(data: { id: number; reason: string }) {
   return request('', { method: 'POST', params: { action: 'cancelTaskCost' }, data });
 }
+export async function deleteTaskCost(id: number) {
+  return request('', { method: 'POST', params: { action: 'deleteTaskCost' }, data: { id } });
+}
 
 // 内部财务：供应商结算
 export async function getVendorSettlementSummary() {
