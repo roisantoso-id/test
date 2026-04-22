@@ -6359,15 +6359,18 @@ function handleGetVendorPendingCosts($pdo) {
     if ($currency !== '') { $where .= " AND tc.currency=?"; $args[] = $currency; }
     // LEFT JOIN delivery_tasks：任务已被级联删除时 task_costs 会变孤儿，
     // 也要让明细显示出来，方便财务在此删除清理
+    // customer_name 在 opportunities 表里没有，从 delivery_tasks 快照或 customers 表取
     $stmt = $pdo->prepare("SELECT tc.*,
                                   COALESCE(dt.service_name, '（任务已删除）') as service_name,
-                                  COALESCE(dt.opportunity_name, '') as opportunity_name,
+                                  COALESCE(dt.opportunity_name, o.name, '') as opportunity_name,
                                   dt.assigned_to_name,
-                                  o.name as opp_name, o.customer_name,
+                                  o.name as opp_name,
+                                  COALESCE(dt.customer_name, c.name, '') as customer_name,
                                   p.name_zh as product_name
                            FROM task_costs tc
                            LEFT JOIN delivery_tasks dt ON tc.task_id=dt.id
                            LEFT JOIN opportunities o ON tc.opportunity_id=o.id
+                           LEFT JOIN customers c ON o.customer_id=c.id
                            LEFT JOIN products p ON tc.product_id=p.id
                            WHERE $where
                            ORDER BY tc.submitted_at ASC");
