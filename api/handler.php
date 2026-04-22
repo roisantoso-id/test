@@ -6732,14 +6732,15 @@ function maybeLockOpportunityProfit($pdo, $oppId) {
 }
 
 // 渠道佣金锁定：基于净利润（毛利 - 销售提成 - 执行提成）× 渠道比例
-// 仅当商机完成 & 客户已绑定渠道 & 渠道比例 > 0 时生成一条 channel_commissions
+// 渠道佣金新口径：渠道佣金 = Σ(每条报价项的实际成交金额 - 该产品渠道价 × 数量)
+// 只要 > 0 就生成一条应付记录；不再依赖 channels.commission_ratio
 function maybeLockChannelCommission($pdo, $oppId) {
-    // 已有则跳过
+    // 已有则跳过（幂等）
     $chk = $pdo->prepare("SELECT id FROM channel_commissions WHERE opportunity_id=?");
     $chk->execute([$oppId]);
     if ($chk->fetch()) return;
 
-    // 查客户 channel
+    // 商机 + 客户 → 渠道
     $s = $pdo->prepare("SELECT o.currency, o.customer_id, c.channel_id
                         FROM opportunities o
                         LEFT JOIN customers c ON o.customer_id=c.id
@@ -6748,40 +6749,71 @@ function maybeLockChannelCommission($pdo, $oppId) {
     $r = $s->fetch();
     if (!$r || empty($r['channel_id'])) return;
 
-    // 查渠道 commission_ratio
-    $cs = $pdo->prepare("SELECT id, name, commission_ratio FROM channels WHERE id=?");
+    $ccy = strtoupper((string)($r['currency'] ?? 'IDR'));
+    $cs = $pdo->prepare("SELECT id, name FROM channels WHERE id=?");
     $cs->execute([(int)$r['channel_id']]);
     $ch = $cs->fetch();
-    if (!$ch || (float)$ch['commission_ratio'] <= 0) return;
+    if (!$ch) return;
 
-    // 查商机毛利快照 + 销售提成
-    $pp = $pdo->prepare("SELECT revenue, vendor_cost, channel_cost, gross_profit, commission, currency
-                         FROM opportunity_profits WHERE opportunity_id=?");
-    $pp->execute([$oppId]);
-    $profit = $pp->fetch();
-    if (!$profit) return;
-    // 查执行提成合计
-    $es = $pdo->prepare("SELECT COALESCE(SUM(commission), 0) FROM executor_commissions WHERE opportunity_id=?");
-    $es->execute([$oppId]);
-    $execTotal = (float)$es->fetchColumn();
+    // 报价项 + 产品渠道价（按商机币种取对应列）
+    $priceCol = ($ccy === 'CNY') ? 'channel_price_cny' : 'channel_price_idr';
+    $qi = $pdo->prepare("SELECT qi.quantity, qi.unit_price, qi.amount, qi.service_name,
+                               p.name_zh, p.$priceCol as ch_price
+                        FROM quotation_items qi
+                        LEFT JOIN products p ON p.id = qi.product_id
+                        WHERE qi.opportunity_id = ?");
+    $qi->execute([$oppId]);
+    $items = $qi->fetchAll();
+    if (!$items) return;
 
-    $gross = (float)$profit['gross_profit'];
-    $salesComm = (float)$profit['commission'];
-    $net = $gross - $salesComm - $execTotal;
-    if ($net <= 0) return; // 净利 <=0 不生成应付
+    // 整单折扣（opportunities 有 quotation_discount_type / value）：等比例缩放每条成交金额
+    $dStmt = $pdo->prepare("SELECT quotation_discount_type, quotation_discount_value, total_amount FROM opportunities WHERE id=?");
+    $dStmt->execute([$oppId]);
+    $oppRow = $dStmt->fetch() ?: [];
+    $discountType = (string)($oppRow['quotation_discount_type'] ?? '');
+    $discountValue = (float)($oppRow['quotation_discount_value'] ?? 0);
+    $grossSum = 0.0; // items 折扣前合计
+    foreach ($items as $it) $grossSum += (float)$it['amount'];
+    $discountFactor = 1.0;
+    if ($discountType === 'percent' && $discountValue > 0) {
+        $discountFactor = max(0.0, 1.0 - min(100.0, $discountValue) / 100.0);
+    } elseif ($discountType === 'amount' && $discountValue > 0 && $grossSum > 0) {
+        $discountFactor = max(0.0, 1.0 - $discountValue / $grossSum);
+    }
 
-    $ratio = (float)$ch['commission_ratio'];
-    $commission = round($net * $ratio / 100.0, 2);
-    if ($commission <= 0) return;
+    $revenueEffective = 0.0;
+    $channelCost = 0.0;
+    $breakdown = [];
+    foreach ($items as $it) {
+        $qty = max(1, (int)$it['quantity']);
+        $sold = (float)$it['amount'] * $discountFactor;
+        $chPer = (float)($it['ch_price'] ?? 0);
+        $chTotal = $chPer * $qty;
+        $delta = $sold - $chTotal;
+        $revenueEffective += $sold;
+        $channelCost += $chTotal;
+        $breakdown[] = [
+            'service_name' => (string)($it['service_name'] ?? ($it['name_zh'] ?? '')),
+            'qty' => $qty,
+            'sold_amount' => round($sold, 2),
+            'channel_price' => round($chPer, 2),
+            'channel_subtotal' => round($chTotal, 2),
+            'delta' => round($delta, 2),
+        ];
+    }
+    $commission = round($revenueEffective - $channelCost, 2);
+    if ($commission <= 0) return; // 成交价 ≤ 渠道价 不产生应付
+
+    $notes = '渠道佣金 = 成交价 - 渠道价 逐项合计。' . json_encode($breakdown, JSON_UNESCAPED_UNICODE);
 
     $pdo->prepare("INSERT INTO channel_commissions
         (opportunity_id, channel_id, channel_name, currency, revenue, vendor_cost, channel_cost,
-         sales_commission, executor_commission, net_profit, ratio, commission)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")->execute([
-        $oppId, (int)$ch['id'], (string)$ch['name'], (string)$profit['currency'],
-        (float)$profit['revenue'], (float)$profit['vendor_cost'], (float)$profit['channel_cost'],
-        round($salesComm, 2), round($execTotal, 2), round($net, 2),
-        round($ratio, 4), $commission,
+         sales_commission, executor_commission, net_profit, ratio, commission, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")->execute([
+        $oppId, (int)$ch['id'], (string)$ch['name'], $ccy,
+        round($revenueEffective, 2), 0, round($channelCost, 2),
+        0, 0, round($commission, 2),
+        0, $commission, $notes,
     ]);
 }
 

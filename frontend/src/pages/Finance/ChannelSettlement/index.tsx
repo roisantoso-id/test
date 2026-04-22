@@ -194,20 +194,11 @@ const ChannelSettlement: React.FC = () => {
       render: (_, r) => fmt(r.currency, r.revenue),
     },
     {
-      title: t('pages.channelSettlement.pending.col.netProfit'),
-      dataIndex: 'net_profit',
-      width: 140,
+      title: '渠道成本',
+      dataIndex: 'channel_cost',
+      width: 120,
       align: 'right',
-      render: (_, r) => (
-        <Text style={{ color: '#1677ff' }}>{fmt(r.currency, r.net_profit)}</Text>
-      ),
-    },
-    {
-      title: t('pages.channelSettlement.pending.col.ratio'),
-      dataIndex: 'ratio',
-      width: 70,
-      align: 'right',
-      render: (_, r) => `${r.ratio}%`,
+      render: (_, r: any) => <Text type="secondary">{fmt(r.currency, r.channel_cost)}</Text>,
     },
     {
       title: t('pages.channelSettlement.pending.col.commission'),
@@ -486,13 +477,19 @@ const ChannelSettlement: React.FC = () => {
                 { title: t('pages.channelSettlement.detail.col.opp'), dataIndex: 'opp_name', ellipsis: true },
                 { title: t('pages.channelSettlement.detail.col.customer'), dataIndex: 'customer_name', width: 130 },
                 {
-                  title: t('pages.channelSettlement.detail.col.netProfit'),
-                  dataIndex: 'net_profit',
-                  width: 130,
+                  title: '成交金额',
+                  dataIndex: 'revenue',
+                  width: 120,
                   align: 'right',
-                  render: (_, r) => fmt(r.currency, r.net_profit),
+                  render: (_, r: any) => fmt(r.currency, r.revenue),
                 },
-                { title: t('pages.channelSettlement.detail.col.ratio'), dataIndex: 'ratio', width: 70, render: (_, r) => `${r.ratio}%` },
+                {
+                  title: '渠道成本',
+                  dataIndex: 'channel_cost',
+                  width: 120,
+                  align: 'right',
+                  render: (_, r: any) => fmt(r.currency, r.channel_cost),
+                },
                 {
                   title: t('pages.channelSettlement.detail.col.commission'),
                   dataIndex: 'commission',
