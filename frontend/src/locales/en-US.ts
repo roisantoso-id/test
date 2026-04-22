@@ -1764,6 +1764,10 @@ export default {
   'pages.settings.notification.triggers.type.quotation_overpriced': 'Quotation over direct price by 20%',
   'pages.settings.notification.triggers.type.task_suspended': 'Task suspended (combo order)',
   'pages.settings.notification.triggers.type.task_unsuspended': 'Suspended task released',
+  'pages.settings.notification.triggers.type.invoice_request_cancelled': 'Invoice request cancelled',
+  'pages.settings.notification.triggers.type.invoice_voided': 'Invoice voided',
+  'pages.settings.notification.triggers.type.balance_invoice_created': 'Balance invoice auto-generated',
+  'pages.settings.notification.triggers.type.vendor_portal_upload': 'Vendor portal upload pending review',
 
   // Logs
   'pages.settings.logs.login': 'Login Logs',

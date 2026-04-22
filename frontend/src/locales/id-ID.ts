@@ -1764,6 +1764,10 @@ export default {
   'pages.settings.notification.triggers.type.quotation_overpriced': 'Penawaran melebihi harga langsung 20%',
   'pages.settings.notification.triggers.type.task_suspended': 'Tugas ditunda (order kombinasi)',
   'pages.settings.notification.triggers.type.task_unsuspended': 'Tugas yang ditunda dirilis',
+  'pages.settings.notification.triggers.type.invoice_request_cancelled': 'Permohonan faktur dibatalkan',
+  'pages.settings.notification.triggers.type.invoice_voided': 'Faktur dibatalkan',
+  'pages.settings.notification.triggers.type.balance_invoice_created': 'Faktur pelunasan dibuat otomatis',
+  'pages.settings.notification.triggers.type.vendor_portal_upload': 'Unggahan vendor menunggu review',
 
   // Logs
   'pages.settings.logs.login': 'Log Login',

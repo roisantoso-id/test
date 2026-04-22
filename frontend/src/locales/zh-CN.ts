@@ -1764,6 +1764,10 @@ export default {
   'pages.settings.notification.triggers.type.quotation_overpriced': '报价超直客价 20%',
   'pages.settings.notification.triggers.type.task_suspended': '任务挂起（组合单）',
   'pages.settings.notification.triggers.type.task_unsuspended': '挂起任务解除',
+  'pages.settings.notification.triggers.type.invoice_request_cancelled': '发票申请已撤销',
+  'pages.settings.notification.triggers.type.invoice_voided': '发票已作废',
+  'pages.settings.notification.triggers.type.balance_invoice_created': '尾款发票自动生成',
+  'pages.settings.notification.triggers.type.vendor_portal_upload': '供应商门户上传待审核',
 
   // Logs
   'pages.settings.logs.login': '登录日志',

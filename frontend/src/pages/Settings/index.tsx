@@ -1216,31 +1216,36 @@ const SystemLogsTab: React.FC = () => {
 
 // ==================== 站内信设置 ====================
 // 所有通知触发节点 — 键值对应后端 createNotification/notifyByRoles 里的 type
-const NOTIF_TRIGGERS: Array<{ type: string; channel: 'both' | 'inapp' | 'wecom' }> = [
-  { type: 'login_alert', channel: 'wecom' },
-  { type: 'opportunity_auto_recycled', channel: 'both' },
-  { type: 'opportunity_released', channel: 'both' },
-  { type: 'opportunity_transferred', channel: 'both' },
-  { type: 'opportunity_in_public_pool', channel: 'both' },
-  { type: 'opportunity_stage_advanced', channel: 'both' },
-  { type: 'portal_document_submitted', channel: 'both' },
-  { type: 'payment_created', channel: 'both' },
-  { type: 'payment_confirmed', channel: 'both' },
-  { type: 'payment_revoked', channel: 'both' },
-  { type: 'payment_proof_pending', channel: 'both' },
-  { type: 'invoice_request_created', channel: 'both' },
-  { type: 'invoice_issued', channel: 'both' },
-  { type: 'tail_payment_overdue', channel: 'both' },
-  { type: 'task_cost_cancelled', channel: 'both' },
-  { type: 'delivery_ready_for_dispatch', channel: 'both' },
-  { type: 'delivery_task_assigned', channel: 'both' },
-  { type: 'delivery_task_rejected', channel: 'both' },
-  { type: 'delivery_task_completed', channel: 'both' },
-  { type: 'delivery_daily_report', channel: 'both' },
-  { type: 'docs_pending', channel: 'inapp' },
-  { type: 'quotation_overpriced', channel: 'both' },
-  { type: 'task_suspended', channel: 'both' },
-  { type: 'task_unsuspended', channel: 'both' },
+// recipients 是该节点的收件目标人描述（中文，显示用）
+const NOTIF_TRIGGERS: Array<{ type: string; channel: 'both' | 'inapp' | 'wecom'; recipients: string }> = [
+  { type: 'login_alert', channel: 'wecom', recipients: '用户本人（登录时）' },
+  { type: 'opportunity_auto_recycled', channel: 'both', recipients: '原销售负责人' },
+  { type: 'opportunity_released', channel: 'both', recipients: '原负责人 + 所有销售 & 销售经理（公海广播）' },
+  { type: 'opportunity_transferred', channel: 'both', recipients: '新销售负责人' },
+  { type: 'opportunity_in_public_pool', channel: 'both', recipients: '所有销售 + 销售经理' },
+  { type: 'opportunity_stage_advanced', channel: 'both', recipients: 'admin + dispatcher' },
+  { type: 'portal_document_submitted', channel: 'both', recipients: '商机销售负责人' },
+  { type: 'payment_created', channel: 'both', recipients: '商机销售负责人（创建人不通知自己）' },
+  { type: 'payment_confirmed', channel: 'both', recipients: '商机销售负责人' },
+  { type: 'payment_revoked', channel: 'both', recipients: '商机销售负责人' },
+  { type: 'payment_proof_pending', channel: 'both', recipients: '商机销售 + 销售经理' },
+  { type: 'invoice_request_created', channel: 'both', recipients: 'finance_team（财务组）' },
+  { type: 'invoice_request_cancelled', channel: 'both', recipients: 'finance_team' },
+  { type: 'invoice_issued', channel: 'both', recipients: '商机销售负责人' },
+  { type: 'invoice_voided', channel: 'both', recipients: '商机销售负责人' },
+  { type: 'balance_invoice_created', channel: 'both', recipients: '商机销售负责人 + finance_team（若对公人民币）' },
+  { type: 'tail_payment_overdue', channel: 'both', recipients: '商机销售 + 销售经理 + finance_team' },
+  { type: 'task_cost_cancelled', channel: 'both', recipients: '任务执行人 + 商机销售 + finance_team' },
+  { type: 'delivery_ready_for_dispatch', channel: 'both', recipients: 'admin + dispatcher（中控）' },
+  { type: 'delivery_task_assigned', channel: 'both', recipients: '被派单的执行人' },
+  { type: 'delivery_task_rejected', channel: 'both', recipients: 'admin + dispatcher' },
+  { type: 'delivery_task_completed', channel: 'both', recipients: '商机销售负责人' },
+  { type: 'delivery_daily_report', channel: 'both', recipients: '商机销售负责人' },
+  { type: 'docs_pending', channel: 'inapp', recipients: '商机销售负责人' },
+  { type: 'quotation_overpriced', channel: 'both', recipients: '销售经理（sales_manager）' },
+  { type: 'task_suspended', channel: 'both', recipients: '商机销售负责人' },
+  { type: 'task_unsuspended', channel: 'both', recipients: '商机销售负责人' },
+  { type: 'vendor_portal_upload', channel: 'both', recipients: '任务执行人（供应商上传待审核时）' },
 ];
 
 const NotificationConfigTab: React.FC = () => {
@@ -1351,25 +1356,29 @@ const NotificationConfigTab: React.FC = () => {
             gap: 8,
           }}
         >
-          {NOTIF_TRIGGERS.map(({ type, channel }) => (
+          {NOTIF_TRIGGERS.map(({ type, channel, recipients }) => (
             <div
               key={type}
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                padding: '6px 10px',
+                padding: '8px 10px',
                 background: '#fafafa',
                 border: '1px solid #f0f0f0',
                 borderRadius: 4,
+                gap: 12,
               }}
             >
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <div style={{ fontSize: 13, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {t(`pages.settings.notification.triggers.type.${type}`)}
                 </div>
-                <div style={{ fontSize: 11, color: '#999' }}>
-                  {t(`pages.settings.notification.triggers.channel.${channel}`)}
+                <div style={{ fontSize: 11, color: '#666', marginTop: 2, lineHeight: 1.5 }}>
+                  <span style={{ color: '#0052D9' }}>收件：</span>{recipients}
+                </div>
+                <div style={{ fontSize: 11, color: '#999', marginTop: 1 }}>
+                  通道：{t(`pages.settings.notification.triggers.channel.${channel}`)} · 类型 key <code style={{ fontSize: 10 }}>{type}</code>
                 </div>
               </div>
               <Switch
