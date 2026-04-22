@@ -96,6 +96,7 @@ function getActionLogMap() {
         'updateOpportunityStage' => ['更新商机阶段', 'opportunity'],
         'deleteOpportunityFile' => ['删除商机文件', 'opportunity'],
         'saveOpportunityDocument' => ['保存商机文档', 'opportunity'],
+        'uploadOpportunityDocument' => ['代客户上传商机资料', 'opportunity'],
         'deleteOpportunityDocument' => ['删除商机文档', 'opportunity'],
         'updateProductDocuments' => ['修改商品所需资料', 'opportunity'],
         'createOpportunityPayment' => ['登记收款', 'opportunity'],
@@ -691,6 +692,9 @@ try {
             break;
         case 'saveOpportunityDocument':
             handleSaveOpportunityDocument($pdo, $input);
+            break;
+        case 'uploadOpportunityDocument':
+            handleUploadOpportunityDocument($pdo);
             break;
         case 'deleteOpportunityDocument':
             handleDeleteOpportunityDocument($pdo, $input);
@@ -4996,6 +5000,48 @@ function handleSaveOpportunityDocument($pdo, $input) {
         $id = (int)$pdo->lastInsertId();
     }
     jsonResponse(['success' => true, 'id' => $id]);
+}
+
+// 内部上传：admin / dispatcher / 销售 / 执行人 代客户上传客户资料到 opportunity_documents
+// multipart body: opportunity_id, product_id, doc_name, file
+function handleUploadOpportunityDocument($pdo) {
+    $userId = verifyToken();
+    if (empty($_FILES['file'])) jsonResponse(['success' => false, 'errorMessage' => '未收到文件'], 400);
+    $oppId = (int)($_POST['opportunity_id'] ?? 0);
+    $productId = (int)($_POST['product_id'] ?? 0);
+    $docName = trim((string)($_POST['doc_name'] ?? ''));
+    if (!$oppId || !$productId || $docName === '') jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id / product_id / doc_name required'], 400);
+
+    $file = $_FILES['file'];
+    if ($file['error'] !== UPLOAD_ERR_OK) jsonResponse(['success' => false, 'errorMessage' => 'Upload error: ' . $file['error']], 400);
+    if ($file['size'] > 30 * 1024 * 1024) jsonResponse(['success' => false, 'errorMessage' => '文件超过 30MB'], 400);
+    $origName = basename($file['name']);
+    $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+    $allowed = ['jpg','jpeg','png','gif','bmp','webp','pdf','doc','docx','xls','xlsx','heic'];
+    if (!in_array($ext, $allowed)) jsonResponse(['success' => false, 'errorMessage' => '不支持的文件类型'], 400);
+
+    require_once __DIR__ . '/../includes/oss.php';
+    try {
+        $up = uploadAttachment($pdo, $file['tmp_name'], $origName, 'opportunities/portal', (string)$oppId);
+        $relative = $up['path'];
+    } catch (Exception $e) {
+        jsonResponse(['success' => false, 'errorMessage' => '保存失败：' . $e->getMessage()], 500);
+    }
+
+    // Upsert opportunity_documents
+    $sel = $pdo->prepare("SELECT id FROM opportunity_documents WHERE opportunity_id=? AND product_id=? AND doc_name=? LIMIT 1");
+    $sel->execute([$oppId, $productId, $docName]);
+    $ex = $sel->fetch();
+    if ($ex) {
+        $u = $pdo->prepare("UPDATE opportunity_documents SET doc_type='file', file_path=?, file_name=?, status='submitted' WHERE id=?");
+        $u->execute([$relative, $origName, $ex['id']]);
+        $docId = (int)$ex['id'];
+    } else {
+        $i = $pdo->prepare("INSERT INTO opportunity_documents (opportunity_id, product_id, doc_name, doc_type, file_path, file_name, status) VALUES (?, ?, ?, 'file', ?, ?, 'submitted')");
+        $i->execute([$oppId, $productId, $docName, $relative, $origName]);
+        $docId = (int)$pdo->lastInsertId();
+    }
+    jsonResponse(['success' => true, 'id' => $docId, 'file_name' => $origName, 'file_path' => $relative]);
 }
 
 function handleDeleteOpportunityDocument($pdo, $input) {

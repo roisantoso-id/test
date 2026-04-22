@@ -14,7 +14,7 @@ import {
 } from '@/services/api';
 import { useModel, useIntl } from '@umijs/max';
 import { API_BASE_URL } from '@/services/config';
-import { generateVendorPortal, getVendorPortal, updateVendorInstructions, listVendorUploads, approveVendorUpload, rejectVendorUpload, updateApplicants, deleteApplicantFile } from '@/services/api';
+import { generateVendorPortal, getVendorPortal, updateVendorInstructions, listVendorUploads, approveVendorUpload, rejectVendorUpload, updateApplicants, deleteApplicantFile, saveOpportunityDocument } from '@/services/api';
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
 import {
   Card,
@@ -751,42 +751,20 @@ const DeliveryExec: React.FC = () => {
 
             <Typography.Title level={5} style={{ marginTop: 24 }}>
               {intl.formatMessage({ id: 'deliveryExec.customerDocs' })}
-              {detail.required_customer_documents ? (
-                <Tooltip title={detail.required_customer_documents}>
-                  <Typography.Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>
-                    {intl.formatMessage({ id: 'dispatch.requiredDocs' })} ℹ️
-                  </Typography.Text>
-                </Tooltip>
-              ) : null}
             </Typography.Title>
-            {customerDocs.length === 0 ? (
-              <Empty description={intl.formatMessage({ id: 'deliveryExec.customerNotSubmitted' })} />
-            ) : (
-              <List
-                size="small"
-                grid={{ gutter: 12, column: 2, xs: 1, sm: 1, md: 2 }}
-                dataSource={customerDocs}
-                renderItem={(d: any) => (
-                  <List.Item>
-                    <Card size="small" title={d.doc_name || d.document_name || d.name || intl.formatMessage({ id: 'deliveryExec.document' })}>
-                      {d.file_path ? (
-                        <a
-                          href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(d.file_path)}`}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          <FileOutlined /> {d.file_name || intl.formatMessage({ id: 'deliveryExec.downloadFile' })}
-                        </a>
-                      ) : (d.text_value || d.text_content) ? (
-                        <div style={{ whiteSpace: 'pre-wrap', color: '#333' }}>{d.text_value || d.text_content}</div>
-                      ) : (
-                        <span style={{ color: '#999' }}>{intl.formatMessage({ id: 'deliveryExec.noContent' })}</span>
-                      )}
-                    </Card>
-                  </List.Item>
-                )}
-              />
-            )}
+            <CustomerDocsCard
+              oppId={detail.data.opportunity_id}
+              productId={detail.data.product_id}
+              requiredRaw={detail.required_customer_documents || ''}
+              existing={customerDocs}
+              canEdit={(() => {
+                const r = (initialState as any)?.currentUser?.role;
+                const uid = (initialState as any)?.currentUser?.id;
+                const can = r === 'admin' || r === 'dispatcher' || Number(detail.data.assigned_to) === Number(uid);
+                return can && detail.data.status !== 'completed' && detail.data.status !== 'awaiting_assignment';
+              })()}
+              onChange={reloadDetail}
+            />
 
             <ApplicantsCard
               taskId={detail.data.id}
@@ -1355,6 +1333,156 @@ const StepEditor: React.FC<{ step: any; onSave: (status: string, notes: string) 
         <Button size="small" type="primary" onClick={() => onSave(status, notes)}>
           {intl.formatMessage({ id: 'deliveryExec.save' })}
         </Button>
+      </div>
+    </div>
+  );
+};
+
+// 解析 required_documents 为 [{name, type}]
+const parseRequiredDocsRaw = (raw: string): Array<{ name: string; type: 'file' | 'text' }> => {
+  const s = (raw || '').trim();
+  if (!s) return [];
+  try {
+    const j = JSON.parse(s);
+    if (Array.isArray(j)) {
+      return j
+        .map((d: any) => ({ name: String(d?.name || '').trim(), type: (String(d?.type || '').toLowerCase() === 'text' ? 'text' : 'file') as 'file' | 'text' }))
+        .filter((d) => d.name);
+    }
+  } catch {}
+  return s.split(/\r?\n/).map((line) => {
+    const [n, t] = line.split('|').map((x) => (x || '').trim());
+    if (!n) return null;
+    const norm = (t || '').toLowerCase();
+    const type = (norm === 'text' || norm === '文本') ? 'text' : 'file';
+    return { name: n, type };
+  }).filter(Boolean) as Array<{ name: string; type: 'file' | 'text' }>;
+};
+
+// 客户资料卡：admin / dispatcher / 任务执行人 可代客户补/改
+const CustomerDocsCard: React.FC<{
+  oppId: number; productId: number; requiredRaw: string; existing: any[]; canEdit: boolean; onChange?: () => void;
+}> = ({ oppId, productId, requiredRaw, existing, canEdit, onChange }) => {
+  const token = localStorage.getItem('token') || '';
+  const required = useMemo(() => parseRequiredDocsRaw(requiredRaw), [requiredRaw]);
+  const byName = useMemo(() => {
+    const m: Record<string, any> = {};
+    (existing || []).forEach((d) => { if (d?.doc_name) m[d.doc_name] = d; });
+    return m;
+  }, [existing]);
+  const [textDraft, setTextDraft] = useState<Record<string, string>>({});
+
+  if (required.length === 0) {
+    return <Empty description="该服务未配置所需资料清单" style={{ marginTop: 12 }} />;
+  }
+
+  const submittedCount = required.filter((r) => byName[r.name] && (byName[r.name].file_path || byName[r.name].text_value)).length;
+
+  const saveText = async (doc: { name: string; type: string }) => {
+    const value = textDraft[doc.name] ?? byName[doc.name]?.text_value ?? '';
+    const existingRow = byName[doc.name];
+    try {
+      const res: any = await saveOpportunityDocument({
+        id: existingRow?.id,
+        opportunity_id: oppId,
+        product_id: productId,
+        doc_name: doc.name,
+        doc_type: 'text',
+        text_value: value,
+        status: 'submitted',
+      });
+      if (res?.success !== false) {
+        message.success('已保存');
+        setTextDraft({ ...textDraft, [doc.name]: '' });
+        onChange && onChange();
+      } else {
+        message.error(res?.errorMessage || '保存失败');
+      }
+    } catch (e: any) { message.error(e?.message || '保存失败'); }
+  };
+
+  return (
+    <div>
+      <div style={{ color: '#999', fontSize: 12, margin: '4px 0 12px' }}>
+        已提交 <b style={{ color: submittedCount === required.length ? '#52c41a' : '#d48806' }}>{submittedCount}</b> / {required.length}
+        {canEdit ? ' · 执行人/中控可代客户补录' : ' ·（只读查看）'}
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}>
+        {required.map((r) => {
+          const doc = byName[r.name];
+          const submitted = !!(doc && (doc.file_path || doc.text_value));
+          return (
+            <Card
+              key={r.name}
+              size="small"
+              title={
+                <span style={{ fontSize: 13 }}>
+                  {submitted ? <Tag color="green" style={{ marginInlineEnd: 4 }}>已提交</Tag> : <Tag color="default" style={{ marginInlineEnd: 4 }}>待提交</Tag>}
+                  {r.name}
+                </span>
+              }
+              style={{ background: submitted ? '#fff' : '#fffbe6', borderColor: submitted ? '#f0f0f0' : '#ffe58f' }}
+              bodyStyle={{ padding: 10 }}
+            >
+              {r.type === 'file' ? (
+                <div>
+                  {doc?.file_path ? (
+                    <div style={{ marginBottom: 6 }}>
+                      <a href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(doc.file_path)}`} target="_blank" rel="noreferrer">
+                        <FileOutlined /> {doc.file_name || '下载文件'}
+                      </a>
+                    </div>
+                  ) : null}
+                  {canEdit ? (
+                    <Upload
+                      name="file"
+                      action={`${API_BASE_URL}?action=uploadOpportunityDocument`}
+                      headers={{ Authorization: `Bearer ${token}` }}
+                      data={{ opportunity_id: oppId, product_id: productId, doc_name: r.name }}
+                      showUploadList={false}
+                      multiple={false}
+                      onChange={(info) => {
+                        if (info.file.status === 'done') {
+                          const res: any = info.file.response;
+                          if (res?.success !== false) { message.success('已上传'); onChange && onChange(); }
+                          else message.error(res?.errorMessage || '上传失败');
+                        } else if (info.file.status === 'error') {
+                          message.error(`${info.file.name} 上传失败`);
+                        }
+                      }}
+                    >
+                      <Button size="small" icon={<UploadOutlined />}>
+                        {doc?.file_path ? '替换' : '代客户上传'}
+                      </Button>
+                    </Upload>
+                  ) : !doc?.file_path ? (
+                    <span style={{ color: '#bfbfbf', fontSize: 12 }}>-</span>
+                  ) : null}
+                </div>
+              ) : (
+                <div>
+                  {canEdit ? (
+                    <>
+                      <Input.TextArea
+                        rows={2}
+                        value={textDraft[r.name] ?? doc?.text_value ?? ''}
+                        onChange={(e) => setTextDraft({ ...textDraft, [r.name]: e.target.value })}
+                        placeholder={`代客户填写 ${r.name}`}
+                      />
+                      <Button size="small" type="primary" style={{ marginTop: 6 }} onClick={() => saveText(r)}>
+                        {doc ? '更新' : '保存'}
+                      </Button>
+                    </>
+                  ) : (
+                    <div style={{ whiteSpace: 'pre-wrap', color: '#333', fontSize: 13 }}>
+                      {doc?.text_value || <span style={{ color: '#bfbfbf' }}>-</span>}
+                    </div>
+                  )}
+                </div>
+              )}
+            </Card>
+          );
+        })}
       </div>
     </div>
   );
