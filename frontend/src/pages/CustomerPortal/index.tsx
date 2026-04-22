@@ -30,12 +30,18 @@ interface DeliveryFile {
   size: number;
   uploaded_at: string;
 }
+interface DeliveryApplicant {
+  idx: number;
+  name: string;
+  files: Record<string, { name: string; path: string; uploaded_at: string }>;
+}
 interface DeliveryGroup {
   product_id: number;
   service_name: string;
   status: string;
   completed: boolean;
   files: DeliveryFile[];
+  applicants?: DeliveryApplicant[];
 }
 interface PortalInfo {
   opportunity: { id: number; opp_no: string; customer_name: string };
@@ -438,7 +444,11 @@ const CustomerPortal: React.FC = () => {
 
   function renderDownloadTab() {
     const groups = info?.deliveries || [];
-    const totalFiles = groups.reduce((s, g) => s + (g.files?.length || 0), 0);
+    const totalFiles = groups.reduce((s, g) => {
+      const flat = g.files?.length || 0;
+      const ap = (g.applicants || []).reduce((t, a) => t + Object.keys(a.files || {}).length, 0);
+      return s + flat + ap;
+    }, 0);
     const formatSize = (n: number) => {
       if (!n) return '';
       if (n >= 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
@@ -482,7 +492,49 @@ const CustomerPortal: React.FC = () => {
             }
             style={{ marginTop: 16, borderRadius: 8 }}
           >
-            {g.files.length === 0 ? (
+            {/* per_unit 多申请人分组展示 */}
+            {g.applicants && g.applicants.length > 0 ? (
+              (() => {
+                const kinds: { key: string; label: string }[] = [
+                  { key: 'evisa', label: 'eVISA' },
+                  { key: 'itk', label: 'ITK' },
+                  { key: 'itas', label: 'ITAS' },
+                ];
+                return g.applicants.map((ap) => {
+                  const hasAny = kinds.some((k) => ap.files && ap.files[k.key]);
+                  return (
+                    <div key={ap.idx} style={{ borderTop: '1px solid #f0f0f0', padding: '10px 0' }}>
+                      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
+                        <Tag color="blue" style={{ marginInlineEnd: 6 }}>#{ap.idx}</Tag>
+                        {ap.name || `申请人 ${ap.idx}`}
+                      </div>
+                      {!hasAny ? (
+                        <div style={{ color: '#aaa', fontSize: 12, paddingLeft: 4 }}>暂无交付文件</div>
+                      ) : (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                          {kinds.map((k) => {
+                            const f = ap.files?.[k.key];
+                            if (!f) return null;
+                            return (
+                              <Button
+                                key={k.key}
+                                size="small"
+                                icon={<DownloadOutlined />}
+                                href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(f.path)}`}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                {k.label}
+                              </Button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                });
+              })()
+            ) : g.files.length === 0 ? (
               <div style={{ color: '#aaa', fontSize: 13 }}>暂无交付文件</div>
             ) : (
               g.files.map((f) => (

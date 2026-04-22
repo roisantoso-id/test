@@ -4128,7 +4128,8 @@ function handlePortalInfo($pdo) {
     $existingDocs = $docsStmt->fetchAll();
 
     // Fetch delivery files per product (only show files from completed tasks to customer)
-    $dtStmt = $pdo->prepare("SELECT product_id, service_name, status, delivery_files FROM delivery_tasks WHERE opportunity_id = ?");
+    // 同时带上 applicants（per_unit 任务）让客户按申请人分组查看 eVISA/ITK/ITAS
+    $dtStmt = $pdo->prepare("SELECT product_id, service_name, status, delivery_files, applicants FROM delivery_tasks WHERE opportunity_id = ?");
     $dtStmt->execute([$opp['id']]);
     $deliveries = [];
     while ($row = $dtStmt->fetch()) {
@@ -4141,14 +4142,40 @@ function handlePortalInfo($pdo) {
                 'path' => $f['path'] ?? '',
                 'size' => (int)($f['size'] ?? 0),
                 'uploaded_at' => $f['uploaded_at'] ?? '',
+                'tag' => $f['tag'] ?? '',
             ];
         }, $files);
+        // applicants: 只暴露公开字段（name + files path/name/kind），不回传 uploader_id 等
+        $applicantsPublic = [];
+        $apRaw = json_decode($row['applicants'] ?: '[]', true);
+        if (is_array($apRaw)) {
+            foreach ($apRaw as $ap) {
+                $filesMap = [];
+                if (isset($ap['files']) && is_array($ap['files'])) {
+                    foreach ($ap['files'] as $k => $v) {
+                        if (is_array($v)) {
+                            $filesMap[$k] = [
+                                'name' => $v['name'] ?? '',
+                                'path' => $v['path'] ?? '',
+                                'uploaded_at' => $v['uploaded_at'] ?? '',
+                            ];
+                        }
+                    }
+                }
+                $applicantsPublic[] = [
+                    'idx' => (int)($ap['idx'] ?? 0),
+                    'name' => (string)($ap['name'] ?? ''),
+                    'files' => $filesMap,
+                ];
+            }
+        }
         $deliveries[] = [
             'product_id' => (int)$row['product_id'],
             'service_name' => $row['service_name'],
             'status' => $row['status'],
             'completed' => $row['status'] === 'completed',
             'files' => $publicFiles,
+            'applicants' => $applicantsPublic,
         ];
     }
 
@@ -8867,13 +8894,15 @@ function handleUpdateDeliveryStep($pdo, $input) {
     $notes = $input['notes'] ?? '';
     if (!$id || $index < 0) jsonResponse(['success' => false, 'errorMessage' => 'id and index required'], 400);
 
-    $t = $pdo->prepare("SELECT step_progress, assigned_to, status as task_status, delivery_steps, delivery_files FROM delivery_tasks WHERE id = ?");
+    $t = $pdo->prepare("SELECT step_progress, assigned_to, status as task_status, delivery_steps, delivery_files, applicants FROM delivery_tasks WHERE id = ?");
     $t->execute([$id]);
     $row = $t->fetch();
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
     if ((int)$row['assigned_to'] !== $userId && !isUserAdmin($pdo, $userId)) jsonResponse(['success' => false, 'errorMessage' => '只能更新自己的任务'], 403);
 
-    // 步骤完成校验：若该步骤定义了 required_docs，交付件中必须有同名 tag 的上传
+    // 步骤完成校验：若该步骤定义了 required_docs：
+    //  - 单任务：交付件 delivery_files 中必须有同名 tag
+    //  - per_unit 多申请人任务：所有申请人都必须有 files[<key>]，否则列出缺失的申请人
     if ($status === 'done') {
         $stepsDef = json_decode($row['delivery_steps'] ?: '[]', true) ?: [];
         $thisStep = $stepsDef[$index] ?? null;
@@ -8886,20 +8915,56 @@ function handleUpdateDeliveryStep($pdo, $input) {
                 }
             }
             if (!empty($required)) {
-                $files = json_decode($row['delivery_files'] ?: '[]', true) ?: [];
-                $uploadedTags = [];
-                foreach ($files as $f) {
-                    $tag = trim((string)($f['tag'] ?? ''));
-                    if ($tag !== '') $uploadedTags[$tag] = true;
-                }
+                $applicants = normalizeApplicants(json_decode($row['applicants'] ?: '[]', true) ?: []);
+                $hasApplicants = !empty($applicants);
+
                 $missing = [];
-                foreach ($required as $d) {
-                    if (!isset($uploadedTags[$d])) $missing[] = $d;
+                if ($hasApplicants) {
+                    // 映射 required_doc 名称 → applicants.files 键（evisa/itk/itas）
+                    $inferKey = function ($docName) {
+                        $low = mb_strtolower(trim($docName));
+                        if ($low === '') return null;
+                        if (mb_strpos($low, 'itas') !== false) return 'itas';
+                        if (mb_strpos($low, 'itk') !== false) return 'itk';
+                        if (mb_strpos($low, 'evisa') !== false || mb_strpos($low, 'e-visa') !== false || mb_strpos($low, '电子签证') !== false) return 'evisa';
+                        return null;
+                    };
+                    foreach ($required as $d) {
+                        $key = $inferKey($d);
+                        if (!$key) {
+                            // 无法映射到 applicant files 的 → 回退到 delivery_files tag 匹配
+                            $files = json_decode($row['delivery_files'] ?: '[]', true) ?: [];
+                            $hit = false;
+                            foreach ($files as $f) if (trim((string)($f['tag'] ?? '')) === $d) { $hit = true; break; }
+                            if (!$hit) $missing[] = $d;
+                            continue;
+                        }
+                        $missingNames = [];
+                        foreach ($applicants as $ap) {
+                            $files = isset($ap['files']) && is_array($ap['files']) ? $ap['files'] : [];
+                            if (empty($files[$key])) {
+                                $missingNames[] = $ap['name'] ?: ('#' . $ap['idx']);
+                            }
+                        }
+                        if (!empty($missingNames)) {
+                            $missing[] = $d . '（缺：' . implode('、', array_slice($missingNames, 0, 5)) . (count($missingNames) > 5 ? ' 等 ' . count($missingNames) . ' 人' : '') . '）';
+                        }
+                    }
+                } else {
+                    $files = json_decode($row['delivery_files'] ?: '[]', true) ?: [];
+                    $uploadedTags = [];
+                    foreach ($files as $f) {
+                        $tag = trim((string)($f['tag'] ?? ''));
+                        if ($tag !== '') $uploadedTags[$tag] = true;
+                    }
+                    foreach ($required as $d) {
+                        if (!isset($uploadedTags[$d])) $missing[] = $d;
+                    }
                 }
                 if (!empty($missing)) {
                     jsonResponse([
                         'success' => false,
-                        'errorMessage' => '本步骤需先上传交付件：' . implode('、', $missing),
+                        'errorMessage' => '本步骤需先上传交付件：' . implode('；', $missing),
                         'missing_docs' => $missing,
                     ], 400);
                 }
