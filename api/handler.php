@@ -6357,11 +6357,16 @@ function handleGetVendorPendingCosts($pdo) {
     $where = "tc.vendor_id=? AND tc.status='pending' AND (tc.settlement_batch_id=0 OR tc.settlement_batch_id IS NULL) AND tc.amount>0";
     $args = [$vid];
     if ($currency !== '') { $where .= " AND tc.currency=?"; $args[] = $currency; }
-    $stmt = $pdo->prepare("SELECT tc.*, dt.service_name, dt.opportunity_name, dt.assigned_to_name,
+    // LEFT JOIN delivery_tasks：任务已被级联删除时 task_costs 会变孤儿，
+    // 也要让明细显示出来，方便财务在此删除清理
+    $stmt = $pdo->prepare("SELECT tc.*,
+                                  COALESCE(dt.service_name, '（任务已删除）') as service_name,
+                                  COALESCE(dt.opportunity_name, '') as opportunity_name,
+                                  dt.assigned_to_name,
                                   o.name as opp_name, o.customer_name,
                                   p.name_zh as product_name
                            FROM task_costs tc
-                           JOIN delivery_tasks dt ON tc.task_id=dt.id
+                           LEFT JOIN delivery_tasks dt ON tc.task_id=dt.id
                            LEFT JOIN opportunities o ON tc.opportunity_id=o.id
                            LEFT JOIN products p ON tc.product_id=p.id
                            WHERE $where
