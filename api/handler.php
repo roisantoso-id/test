@@ -129,6 +129,7 @@ function getActionLogMap() {
         'createContract' => ['新建合同', 'contract'],
         'updateContract' => ['编辑合同', 'contract'],
         'createProduct' => ['新建产品', 'product'],
+        'renumberProductCodes' => ['产品编号规范化（避讳 4）', 'product'],
         'updateProduct' => ['编辑产品', 'product'],
         'deleteProduct' => ['删除产品', 'product'],
         'importProducts' => ['导入产品', 'product'],
@@ -793,6 +794,9 @@ try {
             break;
         case 'seedProducts':
             handleSeedProducts($pdo, $input);
+            break;
+        case 'renumberProductCodes':
+            handleRenumberProductCodes($pdo, $input);
             break;
 
         // --- Customer Portal (public, no auth) ---
@@ -3897,8 +3901,44 @@ function handleGetProducts($pdo) {
     jsonResponse(['success' => true, 'data' => $data, 'total' => $total]);
 }
 
+// 生成下一个可用的产品编号 IDNNN：跳过所有含"4"的序号（业务避讳）
+function nextProductCodeSkippingFour($pdo): string {
+    try {
+        $rows = $pdo->query("SELECT code FROM products WHERE code LIKE 'ID%'")->fetchAll(PDO::FETCH_COLUMN);
+    } catch (PDOException $e) { $rows = []; }
+    $used = [];
+    foreach ($rows as $c) {
+        $n = (int)preg_replace('/\D/', '', substr((string)$c, 2));
+        if ($n > 0) $used[$n] = true;
+    }
+    for ($n = 1; $n <= 9999; $n++) {
+        $padded = str_pad((string)$n, 3, '0', STR_PAD_LEFT);
+        if (strpos($padded, '4') !== false) continue; // 跳过含 4
+        if (!isset($used[$n])) return 'ID' . $padded;
+    }
+    return 'ID' . str_pad((string)(count($used) + 1), 3, '0', STR_PAD_LEFT);
+}
+
+// 校验用户传入的 code 是否合规（不含 4）
+function validateProductCode(string $code): ?string {
+    $code = trim($code);
+    if ($code === '') return null; // 空值允许（调用方可用 nextProductCodeSkippingFour 自动分配）
+    if (strpos($code, '4') !== false) {
+        return '产品编号不能含数字 4（业务避讳），可留空让系统自动分配';
+    }
+    return null;
+}
+
 function handleCreateProduct($pdo, $input) {
     $hasExec = isset($input['has_executor_commission']) ? (int)(bool)$input['has_executor_commission'] : 1;
+    // 产品编号：空值自动分配，非空校验不含 4
+    $incomingCode = trim((string)($input['code'] ?? ''));
+    if ($incomingCode === '') {
+        $input['code'] = nextProductCodeSkippingFour($pdo);
+    } else {
+        $err = validateProductCode($incomingCode);
+        if ($err) jsonResponse(['success' => false, 'errorMessage' => $err], 400);
+    }
     try {
         $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, subcategory, delivery_time, channel_delivery_time, required_documents, delivery_documents, sla, commission_rate, has_executor_commission, cost_price, channel_price_idr, channel_price_cny, price_idr, price_cny, price, unit, status, description, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         $stmt->execute([
@@ -3932,6 +3972,11 @@ function handleUpdateProduct($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
     $hasExec = isset($input['has_executor_commission']) ? (int)(bool)$input['has_executor_commission'] : 1;
+    // code 校验：若传入非空则必须不含 4
+    if (isset($input['code'])) {
+        $err = validateProductCode((string)$input['code']);
+        if ($err) jsonResponse(['success' => false, 'errorMessage' => $err], 400);
+    }
     try {
         $stmt = $pdo->prepare("UPDATE products SET code=?, name_zh=?, name_en=?, name_id=?, type=?, category=?, subcategory=?, delivery_time=?, channel_delivery_time=?, required_documents=?, delivery_documents=?, sla=?, commission_rate=?, has_executor_commission=?, cost_price=?, channel_price_idr=?, channel_price_cny=?, price_idr=?, price_cny=?, price=?, status=?, description=?, sort_order=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
         $stmt->execute([
@@ -3972,6 +4017,50 @@ function handleImportProducts($pdo, $input) {
     }
     $imported = insertProducts($pdo, $products);
     jsonResponse(['success' => true, 'imported' => $imported]);
+}
+
+// 重新编号所有产品：把含 4 的 code 改为下一个不含 4 的 ID###
+// 仅改 products.code 字符串，不动 products.id（外键安全）。幂等。
+function handleRenumberProductCodes($pdo, $input) {
+    $userId = verifyToken();
+    if (!isUserAdmin($pdo, $userId)) jsonResponse(['success' => false, 'errorMessage' => '仅管理员可操作'], 403);
+    $dryRun = !empty($input['dry_run']);
+    try {
+        $rows = $pdo->query("SELECT id, code, name_zh FROM products ORDER BY id ASC")->fetchAll();
+    } catch (PDOException $e) {
+        jsonResponse(['success' => false, 'errorMessage' => 'DB error: ' . $e->getMessage()], 500);
+    }
+    // 已用过的 code（合规的）
+    $used = [];
+    foreach ($rows as $r) {
+        $c = (string)($r['code'] ?? '');
+        if ($c !== '' && strpos($c, '4') === false) $used[$c] = true;
+    }
+    $nextSeq = 1;
+    $pickNext = function () use (&$nextSeq, &$used) {
+        while ($nextSeq <= 9999) {
+            $padded = str_pad((string)$nextSeq, 3, '0', STR_PAD_LEFT);
+            $nextSeq++;
+            if (strpos($padded, '4') !== false) continue;
+            $code = 'ID' . $padded;
+            if (!isset($used[$code])) { $used[$code] = true; return $code; }
+        }
+        return '';
+    };
+    $changes = [];
+    foreach ($rows as $r) {
+        $oldCode = (string)($r['code'] ?? '');
+        if ($oldCode === '' || strpos($oldCode, '4') !== false) {
+            $newCode = $pickNext();
+            if ($newCode === '') continue;
+            $changes[] = ['id' => (int)$r['id'], 'old' => $oldCode, 'new' => $newCode, 'name' => $r['name_zh'] ?? ''];
+        }
+    }
+    if (!$dryRun) {
+        $u = $pdo->prepare("UPDATE products SET code=? WHERE id=?");
+        foreach ($changes as $c) $u->execute([$c['new'], $c['id']]);
+    }
+    jsonResponse(['success' => true, 'dry_run' => $dryRun, 'changed' => count($changes), 'changes' => $changes]);
 }
 
 function handleSeedProducts($pdo, $input) {

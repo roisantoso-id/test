@@ -1,4 +1,4 @@
-import { getProducts, saveProduct, importProducts, seedProducts, deleteProduct, updateProductDeliverySteps, getCategoryCollectionModes, saveCategoryCollectionModes } from '@/services/api';
+import { getProducts, saveProduct, importProducts, seedProducts, deleteProduct, updateProductDeliverySteps, getCategoryCollectionModes, saveCategoryCollectionModes, renumberProductCodes } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormDigit, ProFormTextArea } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
@@ -445,8 +445,48 @@ const Pricing: React.FC = () => {
         toolBarRender={() => [
           <Space key="ops">
             <Button icon={<SettingOutlined />} onClick={openModeConfig}>{intl.formatMessage({ id: 'pricing.collectionMode' })}</Button>
-            {/* 「从 seed 重建」按钮已隐藏（运行时会清空 products 表，正式使用期间不应暴露）。
-                如需重建，通过服务器 CLI 直接调接口或恢复下面代码块。 */}
+            <Popconfirm
+              title="重编产品编号（跳过含 4 的序号）"
+              description="先 dry-run 看改哪些，再确认执行。不会改 products.id（外键不受影响）。"
+              okText="dry-run"
+              cancelText="直接执行"
+              onConfirm={async () => {
+                const r: any = await renumberProductCodes(true);
+                if (r?.success) {
+                  Modal.confirm({
+                    title: `预览：将改 ${r.changed} 条编号`,
+                    width: 520,
+                    content: (
+                      <div style={{ maxHeight: 360, overflow: 'auto', fontSize: 12 }}>
+                        {r.changes.slice(0, 50).map((c: any) => (
+                          <div key={c.id}>
+                            <Tag color="red">{c.old || '空'}</Tag> → <Tag color="green">{c.new}</Tag> {c.name}
+                          </div>
+                        ))}
+                        {r.changes.length > 50 ? <div style={{ color: '#888' }}>（还有 {r.changes.length - 50} 条未显示）</div> : null}
+                      </div>
+                    ),
+                    okText: '确认执行',
+                    onOk: async () => {
+                      const r2: any = await renumberProductCodes(false);
+                      if (r2?.success) {
+                        message.success(`已重编 ${r2.changed} 条`);
+                        actionRef.current?.reload();
+                      } else {
+                        message.error(r2?.errorMessage || '执行失败');
+                      }
+                    },
+                  });
+                }
+              }}
+              onCancel={async () => {
+                const r: any = await renumberProductCodes(false);
+                if (r?.success) { message.success(`已重编 ${r.changed} 条`); actionRef.current?.reload(); }
+                else message.error(r?.errorMessage || '执行失败');
+              }}
+            >
+              <Button danger>规范编号（避讳 4）</Button>
+            </Popconfirm>
             <Button type="primary" icon={<PlusOutlined />}
               onClick={() => { setCurrentRow(undefined); setModalOpen(true); }}>
               新增
@@ -472,7 +512,15 @@ const Pricing: React.FC = () => {
           return true;
         }}
       >
-        <ProFormText name="code" label="编号" rules={[{ required: true }]} placeholder="如 ID001" />
+        <ProFormText
+          name="code"
+          label="编号"
+          placeholder="留空系统自动分配（避讳含 4 的序号）"
+          tooltip="不填则自动给下一个不含 4 的 IDNNN；填写的话不能含数字 4"
+          rules={[
+            { pattern: /^[^4]*$/, message: '编号不能含数字 4（业务避讳），可留空让系统自动分配' },
+          ]}
+        />
         <ProFormSelect name="status" label="状态" initialValue="active" options={[
           { label: '在线', value: 'active' }, { label: '停用', value: 'inactive' },
         ]} />

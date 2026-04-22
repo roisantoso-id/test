@@ -76,6 +76,9 @@ export async function seedProducts() {
 export async function deleteProduct(id: number) {
   return request('', { method: 'POST', params: { action: 'deleteProduct' }, data: { id } });
 }
+export async function renumberProductCodes(dryRun = false) {
+  return request('', { method: 'POST', params: { action: 'renumberProductCodes' }, data: { dry_run: dryRun } });
+}
 
 // Customer Portal (admin side)
 export async function generateCustomerPortal(id: number, regenerate?: boolean) {
