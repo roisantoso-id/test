@@ -55,7 +55,7 @@ import {
   DollarOutlined,
 } from '@ant-design/icons';
 import { InputNumber, Select, Checkbox } from 'antd';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 const STATUS: Record<string, { labelKey: string; badge: any; color: string }> = {
   awaiting_assignment: { labelKey: 'deliveryExec.status.awaitingAssignment', badge: 'default', color: 'default' },
