@@ -426,6 +426,14 @@ function getCurrentUserRole($pdo) {
     return $user ? $user['role'] : 'staff';
 }
 
+// 交付任务编辑权限：任务执行人 / admin / dispatcher 都能改任务资料（申请人、交付件、步骤、日报）
+function canEditDeliveryTask($pdo, $userId, $assignedTo): bool {
+    if ((int)$assignedTo === (int)$userId) return true;
+    if (isUserAdmin($pdo, $userId)) return true;
+    $role = getUserRole($pdo, $userId);
+    return $role === 'dispatcher';
+}
+
 // 按 userId 查 role；被多处老代码调用但历史上未定义，这里补齐。
 function getUserRole($pdo, $userId) {
     $userId = (int)$userId;
@@ -4543,15 +4551,11 @@ function handleUpdateApplicants($pdo, $input) {
     $taskId = (int)($input['task_id'] ?? $input['id'] ?? 0);
     $list = $input['applicants'] ?? [];
     if (!$taskId) jsonResponse(['success' => false, 'errorMessage' => 'task_id required'], 400);
-    // 权限：任务 assignee 或 admin/dispatcher
     $t = $pdo->prepare("SELECT assigned_to FROM delivery_tasks WHERE id = ?");
     $t->execute([$taskId]);
     $row = $t->fetch();
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
-    if ((int)$row['assigned_to'] !== $userId && !isUserAdmin($pdo, $userId)) {
-        $role = getUserRole($pdo, $userId);
-        if ($role !== 'dispatcher') jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
-    }
+    if (!canEditDeliveryTask($pdo, $userId, (int)$row['assigned_to'])) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
     $clean = normalizeApplicants($list);
     $pdo->prepare("UPDATE delivery_tasks SET applicants=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
         ->execute([json_encode($clean, JSON_UNESCAPED_UNICODE), $taskId]);
@@ -4570,7 +4574,7 @@ function handleUploadApplicantFile($pdo) {
     $t->execute([$taskId]);
     $row = $t->fetch();
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
-    if ((int)$row['assigned_to'] !== $userId && !isUserAdmin($pdo, $userId)) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    if (!canEditDeliveryTask($pdo, $userId, (int)$row['assigned_to'])) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
 
     $file = $_FILES['file'];
     if ($file['error'] !== UPLOAD_ERR_OK) jsonResponse(['success' => false, 'errorMessage' => 'Upload error'], 400);
@@ -4624,7 +4628,7 @@ function handleDeleteApplicantFile($pdo, $input) {
     $t->execute([$taskId]);
     $row = $t->fetch();
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
-    if ((int)$row['assigned_to'] !== $userId && !isUserAdmin($pdo, $userId)) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    if (!canEditDeliveryTask($pdo, $userId, (int)$row['assigned_to'])) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
 
     $applicants = normalizeApplicants(json_decode($row['applicants'] ?: '[]', true) ?: []);
     foreach ($applicants as &$a) {
@@ -8898,7 +8902,7 @@ function handleUpdateDeliveryStep($pdo, $input) {
     $t->execute([$id]);
     $row = $t->fetch();
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
-    if ((int)$row['assigned_to'] !== $userId && !isUserAdmin($pdo, $userId)) jsonResponse(['success' => false, 'errorMessage' => '只能更新自己的任务'], 403);
+    if (!canEditDeliveryTask($pdo, $userId, (int)$row['assigned_to'])) jsonResponse(['success' => false, 'errorMessage' => '没有权限编辑该任务'], 403);
 
     // 步骤完成校验：若该步骤定义了 required_docs：
     //  - 单任务：交付件 delivery_files 中必须有同名 tag
@@ -9007,7 +9011,7 @@ function handleUploadDeliveryFile($pdo) {
     $t->execute([$id]);
     $row = $t->fetch();
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
-    if ((int)$row['assigned_to'] !== $userId && !isUserAdmin($pdo, $userId)) jsonResponse(['success' => false, 'errorMessage' => '只能上传自己任务的文件'], 403);
+    if (!canEditDeliveryTask($pdo, $userId, (int)$row['assigned_to'])) jsonResponse(['success' => false, 'errorMessage' => '没有权限上传该任务的文件'], 403);
 
     $file = $_FILES['file'];
     if ($file['error'] !== UPLOAD_ERR_OK) jsonResponse(['success' => false, 'errorMessage' => 'Upload error'], 400);
@@ -9050,7 +9054,7 @@ function handleDeleteDeliveryFile($pdo, $input) {
     $t->execute([$id]);
     $row = $t->fetch();
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
-    if ((int)$row['assigned_to'] !== $userId && !isUserAdmin($pdo, $userId)) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    if (!canEditDeliveryTask($pdo, $userId, (int)$row['assigned_to'])) jsonResponse(['success' => false, 'errorMessage' => '没有权限编辑该任务'], 403);
 
     $list = json_decode($row['delivery_files'] ?: '[]', true) ?: [];
     $newList = [];
@@ -9225,7 +9229,7 @@ function handleSubmitDailyReport($pdo, $input) {
     $t->execute([$id]);
     $row = $t->fetch();
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
-    if ((int)$row['assigned_to'] !== $userId && !isUserAdmin($pdo, $userId)) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    if (!canEditDeliveryTask($pdo, $userId, (int)$row['assigned_to'])) jsonResponse(['success' => false, 'errorMessage' => '没有权限编辑该任务'], 403);
     $me = getCurrentUserInfo($pdo);
     $authorName = $me ? ($me['name'] ?? $me['username'] ?? '') : '';
     $list = json_decode($row['daily_reports'] ?: '[]', true) ?: [];

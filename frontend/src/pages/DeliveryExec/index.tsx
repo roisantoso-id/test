@@ -781,7 +781,11 @@ const DeliveryExec: React.FC = () => {
             <ApplicantsCard
               taskId={detail.data.id}
               applicantsJson={detail.data.applicants}
-              readOnly={(((initialState as any)?.currentUser?.role !== 'admin' && Number(detail.data.assigned_to) !== Number((initialState as any)?.currentUser?.id)) || detail.data.status === 'completed' || detail.data.status === 'awaiting_assignment')}
+              readOnly={((() => {
+                const r = (initialState as any)?.currentUser?.role;
+                const canEdit = r === 'admin' || r === 'dispatcher' || Number(detail.data.assigned_to) === Number((initialState as any)?.currentUser?.id);
+                return !canEdit || detail.data.status === 'completed' || detail.data.status === 'awaiting_assignment';
+              })())}
               onChange={reloadDetail}
             />
 
@@ -796,7 +800,9 @@ const DeliveryExec: React.FC = () => {
                   const pr = progress[idx] || { status: 'pending', notes: '' };
                   const _cuId = (initialState as any)?.currentUser?.id;
                   const _cuRole = (initialState as any)?.currentUser?.role;
-                  const _viewerReadOnly = _cuRole !== 'admin' && Number(detail.data.assigned_to) !== Number(_cuId);
+                  // 可编辑：admin / dispatcher / 任务 assignee
+                  const _canEdit = _cuRole === 'admin' || _cuRole === 'dispatcher' || Number(detail.data.assigned_to) === Number(_cuId);
+                  const _viewerReadOnly = !_canEdit;
                   const readOnly =
                     _viewerReadOnly ||
                     detail.data.status === 'completed' || detail.data.status === 'awaiting_assignment';
@@ -1131,10 +1137,11 @@ const DeliveryExec: React.FC = () => {
               taskId={detail.data.id}
               reports={parseList(detail.data.daily_reports)}
               currentUserId={(initialState as any)?.currentUser?.id}
-              readOnly={
-                (((initialState as any)?.currentUser?.role !== 'admin' && Number(detail.data.assigned_to) !== Number((initialState as any)?.currentUser?.id)) ||
-                 detail.data.status === 'completed' || detail.data.status === 'awaiting_assignment')
-              }
+              readOnly={(() => {
+                const r = (initialState as any)?.currentUser?.role;
+                const canEdit = r === 'admin' || r === 'dispatcher' || Number(detail.data.assigned_to) === Number((initialState as any)?.currentUser?.id);
+                return !canEdit || detail.data.status === 'completed' || detail.data.status === 'awaiting_assignment';
+              })()}
               onChange={reloadDetail}
             />
           </>
