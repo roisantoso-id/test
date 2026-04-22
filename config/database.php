@@ -112,6 +112,8 @@ class Database {
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN period_start DATE"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN scheduled_activate_at DATE"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN daily_reports TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        // 多申请人支持：per_unit 场景下一条任务承载 N 个申请人，每人独立护照/护照号/文件
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN applicants TEXT DEFAULT '[]'"); } catch (PDOException $e) {}
         // 供应商门户
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN vendor_portal_token TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN vendor_portal_password TEXT DEFAULT ''"); } catch (PDOException $e) {}

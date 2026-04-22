@@ -824,6 +824,16 @@ try {
         case 'updateVendorInstructions':
             handleUpdateVendorInstructions($pdo, $input);
             break;
+        // --- 多申请人（per_unit）支持 ---
+        case 'updateApplicants':
+            handleUpdateApplicants($pdo, $input);
+            break;
+        case 'uploadApplicantFile':
+            handleUploadApplicantFile($pdo);
+            break;
+        case 'deleteApplicantFile':
+            handleDeleteApplicantFile($pdo, $input);
+            break;
         case 'deleteProduct':
             handleDeleteProduct($pdo, $input);
             break;
@@ -2277,23 +2287,33 @@ function handleUpdateMailboxAttachment($pdo, $input) {
     $expiry = trim((string)($input['stay_expiry'] ?? ''));
     $kind = trim((string)($input['kind'] ?? ''));
 
-    // 尝试按护照号匹配客户
-    $matchedCustomer = 0; $matchedOpp = 0;
+    // 按护照号匹配 delivery_tasks.applicants（per_unit 任务里的某个申请人）
+    $matchedTaskId = 0; $matchedApplicantIdx = 0; $matchedOpp = 0; $matchedCustomer = 0;
     if ($passport) {
-        $c = $pdo->prepare("SELECT id FROM customers WHERE passport_number=? AND passport_number != '' LIMIT 1");
-        $c->execute([$passport]);
-        $cid = (int)($c->fetchColumn() ?: 0);
-        $matchedCustomer = $cid;
-        if ($cid) {
-            // 找该客户最近一个活跃的签证商机
-            $o = $pdo->prepare("SELECT o.id FROM opportunities o
-                                WHERE o.customer_id=? AND o.status IN ('developing','delivering','pending_payment')
-                                ORDER BY o.updated_at DESC LIMIT 1");
-            $o->execute([$cid]);
-            $matchedOpp = (int)($o->fetchColumn() ?: 0);
+        // LIKE 粗过滤 + PHP 精确比对
+        $candidates = $pdo->prepare("SELECT id, opportunity_id, applicants FROM delivery_tasks
+                                     WHERE applicants IS NOT NULL AND applicants LIKE ?
+                                     ORDER BY id DESC LIMIT 50");
+        $candidates->execute(['%' . $passport . '%']);
+        foreach ($candidates->fetchAll() as $row) {
+            $apps = json_decode($row['applicants'] ?: '[]', true);
+            if (!is_array($apps)) continue;
+            foreach ($apps as $ap) {
+                if (strcasecmp((string)($ap['passport'] ?? ''), $passport) === 0) {
+                    $matchedTaskId = (int)$row['id'];
+                    $matchedApplicantIdx = (int)($ap['idx'] ?? 0);
+                    $matchedOpp = (int)$row['opportunity_id'];
+                    break 2;
+                }
+            }
+        }
+        if ($matchedOpp) {
+            $c = $pdo->prepare("SELECT customer_id FROM opportunities WHERE id=?");
+            $c->execute([$matchedOpp]);
+            $matchedCustomer = (int)($c->fetchColumn() ?: 0);
         }
     }
-    $status = $matchedCustomer ? 'recognized' : 'pending';
+    $status = $matchedTaskId ? 'recognized' : 'pending';
 
     $pdo->prepare("UPDATE mailbox_attachments
                    SET passport_number=?, permit_number=?, stay_expiry=?, kind=?,
@@ -2302,10 +2322,18 @@ function handleUpdateMailboxAttachment($pdo, $input) {
                    WHERE id=?")
         ->execute([$passport, $permit, $expiry ?: null, $kind ?: '', $matchedCustomer, $matchedOpp, $status, $id]);
 
-    jsonResponse(['success' => true, 'matched_customer_id' => $matchedCustomer, 'matched_opportunity_id' => $matchedOpp]);
+    jsonResponse([
+        'success' => true,
+        'matched_customer_id' => $matchedCustomer,
+        'matched_opportunity_id' => $matchedOpp,
+        'matched_task_id' => $matchedTaskId,
+        'matched_applicant_idx' => $matchedApplicantIdx,
+    ]);
 }
 
-// 把附件归档到指定商机（作为 opportunity_files 的一条）
+// 把附件归档：
+// - 如果带 task_id + applicant_idx + kind，落到该任务申请人 applicants[idx].files[kind]
+// - 否则按老逻辑落到 opportunity_files
 function handleLinkMailboxAttachment($pdo, $input) {
     $userId = verifyToken();
     if (!isUserAdmin($pdo, $userId)) {
@@ -2313,23 +2341,62 @@ function handleLinkMailboxAttachment($pdo, $input) {
     }
     $id = (int)($input['id'] ?? 0);
     $oppId = (int)($input['opportunity_id'] ?? 0);
+    $taskId = (int)($input['task_id'] ?? 0);
+    $applicantIdx = (int)($input['applicant_idx'] ?? 0);
+    $kind = trim((string)($input['kind'] ?? ''));
     $fileType = (string)($input['file_type'] ?? 'document');
-    if (!$id || !$oppId) jsonResponse(['success' => false, 'errorMessage' => 'id and opportunity_id required'], 400);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
 
     $att = $pdo->prepare("SELECT * FROM mailbox_attachments WHERE id=?");
     $att->execute([$id]);
     $a = $att->fetch();
     if (!$a) jsonResponse(['success' => false, 'errorMessage' => 'attachment not found'], 404);
 
-    $stmt = $pdo->prepare("INSERT INTO opportunity_files (opportunity_id, file_type, file_name, file_path, notes) VALUES (?, ?, ?, ?, ?)");
-    $stmt->execute([
-        $oppId,
-        $fileType,
-        $a['filename'],
-        $a['file_path'],
-        "邮件归档：" . ($a['kind'] ?: 'document') . ($a['passport_number'] ? ' · 护照 ' . $a['passport_number'] : ''),
-    ]);
-    $fileId = (int)$pdo->lastInsertId();
+    $fileId = 0;
+
+    if ($taskId && $applicantIdx && $kind !== '') {
+        // 路径 1：挂到具体申请人
+        $ts = $pdo->prepare("SELECT opportunity_id, applicants FROM delivery_tasks WHERE id=?");
+        $ts->execute([$taskId]);
+        $trow = $ts->fetch();
+        if (!$trow) jsonResponse(['success' => false, 'errorMessage' => 'task not found'], 404);
+        $oppId = (int)$trow['opportunity_id'];
+        $applicants = normalizeApplicants(json_decode($trow['applicants'] ?: '[]', true) ?: []);
+        $hit = false;
+        foreach ($applicants as &$ap) {
+            if ((int)$ap['idx'] === $applicantIdx) {
+                $ap['files'][$kind] = [
+                    'path' => $a['file_path'],
+                    'name' => $a['filename'],
+                    'size' => (int)($a['size'] ?? 0),
+                    'uploaded_at' => date('Y-m-d H:i:s'),
+                    'uploaded_by' => $userId,
+                    'source' => 'mailbox',
+                    'mailbox_att_id' => (int)$a['id'],
+                ];
+                if ((string)($ap['passport'] ?? '') === '' && !empty($a['passport_number'])) {
+                    $ap['passport'] = $a['passport_number'];
+                }
+                $hit = true; break;
+            }
+        }
+        unset($ap);
+        if (!$hit) jsonResponse(['success' => false, 'errorMessage' => '申请人 idx 不存在'], 404);
+        $pdo->prepare("UPDATE delivery_tasks SET applicants=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+            ->execute([json_encode($applicants, JSON_UNESCAPED_UNICODE), $taskId]);
+    } else {
+        // 路径 2：兼容老路径，落到 opportunity_files
+        if (!$oppId) jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id required (or provide task_id + applicant_idx + kind)'], 400);
+        $stmt = $pdo->prepare("INSERT INTO opportunity_files (opportunity_id, file_type, file_name, file_path, notes) VALUES (?, ?, ?, ?, ?)");
+        $stmt->execute([
+            $oppId,
+            $fileType,
+            $a['filename'],
+            $a['file_path'],
+            "邮件归档：" . ($a['kind'] ?: 'document') . ($a['passport_number'] ? ' · 护照 ' . $a['passport_number'] : ''),
+        ]);
+        $fileId = (int)$pdo->lastInsertId();
+    }
 
     $pdo->prepare("UPDATE mailbox_attachments SET status='linked', matched_opportunity_id=?, linked_doc_id=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
         ->execute([$oppId, $fileId, $id]);
@@ -4384,6 +4451,136 @@ function handleRejectVendorUpload($pdo, $input) {
     $pdo->prepare("UPDATE vendor_portal_uploads SET status='rejected', reviewed_by=?, reviewed_at=CURRENT_TIMESTAMP, review_notes=? WHERE id=?")
         ->execute([$userId, $reason, $id]);
     jsonResponse(['success' => true]);
+}
+
+// ==================== APPLICANTS (per_unit) ====================
+
+/**
+ * 规范化申请人数组：保留 idx/name/passport/status/files/notes，files 一律为对象。
+ */
+function normalizeApplicants($arr): array {
+    if (!is_array($arr)) return [];
+    $out = [];
+    foreach ($arr as $i => $a) {
+        $files = $a['files'] ?? null;
+        if (!is_array($files)) $files = [];
+        // 确保 files 是键值对
+        $filesClean = [];
+        foreach ($files as $k => $v) {
+            if (is_string($v) && $v !== '') $filesClean[(string)$k] = $v;
+            elseif (is_array($v)) $filesClean[(string)$k] = $v;
+        }
+        $out[] = [
+            'idx' => (int)($a['idx'] ?? ($i + 1)),
+            'name' => trim((string)($a['name'] ?? '')),
+            'passport' => trim((string)($a['passport'] ?? '')),
+            'status' => (string)($a['status'] ?? 'pending'),
+            'files' => $filesClean,
+            'notes' => (string)($a['notes'] ?? ''),
+        ];
+    }
+    return $out;
+}
+
+function handleUpdateApplicants($pdo, $input) {
+    $userId = verifyToken();
+    $taskId = (int)($input['task_id'] ?? $input['id'] ?? 0);
+    $list = $input['applicants'] ?? [];
+    if (!$taskId) jsonResponse(['success' => false, 'errorMessage' => 'task_id required'], 400);
+    // 权限：任务 assignee 或 admin/dispatcher
+    $t = $pdo->prepare("SELECT assigned_to FROM delivery_tasks WHERE id = ?");
+    $t->execute([$taskId]);
+    $row = $t->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
+    if ((int)$row['assigned_to'] !== $userId && !isUserAdmin($pdo, $userId)) {
+        $role = getUserRole($pdo, $userId);
+        if ($role !== 'dispatcher') jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    }
+    $clean = normalizeApplicants($list);
+    $pdo->prepare("UPDATE delivery_tasks SET applicants=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+        ->execute([json_encode($clean, JSON_UNESCAPED_UNICODE), $taskId]);
+    jsonResponse(['success' => true, 'applicants' => $clean]);
+}
+
+function handleUploadApplicantFile($pdo) {
+    $userId = verifyToken();
+    $taskId = (int)($_POST['task_id'] ?? 0);
+    $idx = (int)($_POST['idx'] ?? 0);
+    $kind = trim((string)($_POST['kind'] ?? ''));
+    if (!$taskId || $idx <= 0 || $kind === '') jsonResponse(['success' => false, 'errorMessage' => 'task_id / idx / kind required'], 400);
+    if (empty($_FILES['file'])) jsonResponse(['success' => false, 'errorMessage' => 'No file'], 400);
+
+    $t = $pdo->prepare("SELECT assigned_to, applicants, delivery_files, opportunity_id FROM delivery_tasks WHERE id = ?");
+    $t->execute([$taskId]);
+    $row = $t->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
+    if ((int)$row['assigned_to'] !== $userId && !isUserAdmin($pdo, $userId)) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+
+    $file = $_FILES['file'];
+    if ($file['error'] !== UPLOAD_ERR_OK) jsonResponse(['success' => false, 'errorMessage' => 'Upload error'], 400);
+    $maxSize = 30 * 1024 * 1024;
+    if ($file['size'] > $maxSize) jsonResponse(['success' => false, 'errorMessage' => '文件超过 30MB'], 400);
+    $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+    $allowed = ['jpg','jpeg','png','gif','webp','pdf','doc','docx','xls','xlsx','zip','rar','heic'];
+    if (!in_array($ext, $allowed, true)) jsonResponse(['success' => false, 'errorMessage' => '不支持的文件类型'], 400);
+
+    require_once __DIR__ . '/../includes/oss.php';
+    try {
+        $up = uploadAttachment($pdo, $file['tmp_name'], basename($file['name']), 'delivery', (string)(int)$row['opportunity_id']);
+        $relative = $up['path'];
+    } catch (Exception $e) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Failed: ' . $e->getMessage()], 500);
+    }
+
+    // 更新对应申请人的 files[kind]
+    $applicants = normalizeApplicants(json_decode($row['applicants'] ?: '[]', true) ?: []);
+    $hit = false;
+    foreach ($applicants as &$a) {
+        if ((int)$a['idx'] === $idx) {
+            $a['files'][$kind] = [
+                'path' => $relative,
+                'name' => basename($file['name']),
+                'size' => (int)$file['size'],
+                'uploaded_at' => date('Y-m-d H:i:s'),
+                'uploaded_by' => $userId,
+            ];
+            $hit = true;
+            break;
+        }
+    }
+    unset($a);
+    if (!$hit) jsonResponse(['success' => false, 'errorMessage' => '申请人 idx 不存在'], 404);
+
+    $pdo->prepare("UPDATE delivery_tasks SET applicants=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+        ->execute([json_encode($applicants, JSON_UNESCAPED_UNICODE), $taskId]);
+
+    jsonResponse(['success' => true, 'applicants' => $applicants]);
+}
+
+function handleDeleteApplicantFile($pdo, $input) {
+    $userId = verifyToken();
+    $taskId = (int)($input['task_id'] ?? 0);
+    $idx = (int)($input['idx'] ?? 0);
+    $kind = trim((string)($input['kind'] ?? ''));
+    if (!$taskId || $idx <= 0 || $kind === '') jsonResponse(['success' => false, 'errorMessage' => 'task_id / idx / kind required'], 400);
+
+    $t = $pdo->prepare("SELECT assigned_to, applicants FROM delivery_tasks WHERE id = ?");
+    $t->execute([$taskId]);
+    $row = $t->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
+    if ((int)$row['assigned_to'] !== $userId && !isUserAdmin($pdo, $userId)) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+
+    $applicants = normalizeApplicants(json_decode($row['applicants'] ?: '[]', true) ?: []);
+    foreach ($applicants as &$a) {
+        if ((int)$a['idx'] === $idx) {
+            unset($a['files'][$kind]);
+            break;
+        }
+    }
+    unset($a);
+    $pdo->prepare("UPDATE delivery_tasks SET applicants=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+        ->execute([json_encode($applicants, JSON_UNESCAPED_UNICODE), $taskId]);
+    jsonResponse(['success' => true, 'applicants' => $applicants]);
 }
 
 // ==================== OPPORTUNITY STAGE ====================
@@ -7888,7 +8085,40 @@ function handleConfirmStartDelivery($pdo, $input) {
             $initialStatus = 'suspended';
         }
 
-        $stmt = $pdo->prepare("INSERT INTO delivery_tasks (opportunity_id, opportunity_name, customer_name, product_id, service_name, service_code, assigned_team, status, delivery_steps, step_progress, required_delivery_documents, created_by, assigned_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)");
+        // per_unit 场景（签证类，quantity=N）初始化 N 个申请人骨架
+        $applicantsJson = '[]';
+        $mode = categoryToCollectionMode($it['category'] ?? '', $pdo);
+        if ($mode === 'per_unit') {
+            $qty = max(1, (int)($it['quantity'] ?? 1));
+            // 若 unit_config 里已有申请人名单，优先用它
+            $seed = [];
+            $uc = $it['unit_config'] ?? '';
+            if (is_string($uc) && $uc !== '') {
+                $ucArr = json_decode($uc, true);
+                if (is_array($ucArr) && !empty($ucArr['applicants']) && is_array($ucArr['applicants'])) {
+                    foreach ($ucArr['applicants'] as $ap) {
+                        $seed[] = [
+                            'name' => trim((string)($ap['name'] ?? '')),
+                            'passport' => trim((string)($ap['passport'] ?? '')),
+                        ];
+                    }
+                }
+            }
+            $applicants = [];
+            for ($i = 0; $i < $qty; $i++) {
+                $applicants[] = [
+                    'idx' => $i + 1,
+                    'name' => $seed[$i]['name'] ?? '',
+                    'passport' => $seed[$i]['passport'] ?? '',
+                    'status' => 'pending',
+                    'files' => new stdClass(), // { evisa, itk, itas } 动态追加
+                    'notes' => '',
+                ];
+            }
+            $applicantsJson = json_encode($applicants, JSON_UNESCAPED_UNICODE);
+        }
+
+        $stmt = $pdo->prepare("INSERT INTO delivery_tasks (opportunity_id, opportunity_name, customer_name, product_id, service_name, service_code, assigned_team, status, delivery_steps, step_progress, required_delivery_documents, created_by, assigned_at, applicants) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)");
         $stmt->execute([
             $oppId,
             $opp['name'] ?? '',
@@ -7902,6 +8132,7 @@ function handleConfirmStartDelivery($pdo, $input) {
             json_encode($progress, JSON_UNESCAPED_UNICODE),
             $it['delivery_documents'] ?? '',
             $userId,
+            $applicantsJson,
         ]);
         $created++;
         if ($initialStatus === 'suspended') {

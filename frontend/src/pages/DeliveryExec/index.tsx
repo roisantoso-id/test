@@ -14,7 +14,7 @@ import {
 } from '@/services/api';
 import { useModel, useIntl } from '@umijs/max';
 import { API_BASE_URL } from '@/services/config';
-import { generateVendorPortal, getVendorPortal, updateVendorInstructions, listVendorUploads, approveVendorUpload, rejectVendorUpload } from '@/services/api';
+import { generateVendorPortal, getVendorPortal, updateVendorInstructions, listVendorUploads, approveVendorUpload, rejectVendorUpload, updateApplicants, deleteApplicantFile } from '@/services/api';
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
 import {
   Card,
@@ -778,6 +778,13 @@ const DeliveryExec: React.FC = () => {
               />
             )}
 
+            <ApplicantsCard
+              taskId={detail.data.id}
+              applicantsJson={detail.data.applicants}
+              readOnly={(((initialState as any)?.currentUser?.role !== 'admin' && Number(detail.data.assigned_to) !== Number((initialState as any)?.currentUser?.id)) || detail.data.status === 'completed' || detail.data.status === 'awaiting_assignment')}
+              onChange={reloadDetail}
+            />
+
             <Typography.Title level={5} style={{ marginTop: 24 }}>
               {intl.formatMessage({ id: 'deliveryExec.deliverySteps' })}
             </Typography.Title>
@@ -1331,6 +1338,160 @@ const StepEditor: React.FC<{ step: any; onSave: (status: string, notes: string) 
         <Button size="small" type="primary" onClick={() => onSave(status, notes)}>
           {intl.formatMessage({ id: 'deliveryExec.save' })}
         </Button>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * 多申请人（per_unit 签证）：一个任务承载 N 个申请人，每人独立护照 + 文件集。
+ * applicants JSON: [{ idx, name, passport, status, files: {evisa, itk, itas}, notes }]
+ */
+const DOC_KINDS: { key: string; label: string; color: string }[] = [
+  { key: 'evisa', label: 'eVISA', color: 'blue' },
+  { key: 'itk', label: 'ITK', color: 'green' },
+  { key: 'itas', label: 'ITAS', color: 'purple' },
+];
+
+const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: boolean; onChange?: () => void }> = ({ taskId, applicantsJson, readOnly, onChange }) => {
+  const token = localStorage.getItem('token') || '';
+  const [list, setList] = useState<any[]>(() => {
+    try {
+      const a = typeof applicantsJson === 'string' ? JSON.parse(applicantsJson || '[]') : (applicantsJson || []);
+      return Array.isArray(a) ? a : [];
+    } catch { return []; }
+  });
+  useEffect(() => {
+    try {
+      const a = typeof applicantsJson === 'string' ? JSON.parse(applicantsJson || '[]') : (applicantsJson || []);
+      setList(Array.isArray(a) ? a : []);
+    } catch { setList([]); }
+  }, [applicantsJson]);
+
+  if (!list || list.length === 0) return null; // 非 per_unit 任务直接不显示
+
+  const saveDraft = async (next: any[]) => {
+    setList(next);
+    try {
+      const res: any = await updateApplicants(taskId, next);
+      if (res?.success !== false) { onChange && onChange(); }
+      else message.error(res?.errorMessage || '保存失败');
+    } catch (e: any) { message.error(e?.message || '保存失败'); }
+  };
+
+  const patchApplicant = (idx: number, patch: any) => {
+    const next = list.map((a) => a.idx === idx ? { ...a, ...patch } : a);
+    saveDraft(next);
+  };
+
+  const doneCountForKind = (k: string) => list.filter((a) => a.files && a.files[k]).length;
+
+  return (
+    <div style={{ marginTop: 24 }}>
+      <Typography.Title level={5} style={{ margin: 0 }}>
+        申请人清单 <Tag color="blue" style={{ marginLeft: 8 }}>{list.length} 人</Tag>
+        {DOC_KINDS.map((k) => (
+          <Tag key={k.key} color={doneCountForKind(k.key) === list.length ? 'green' : 'default'} style={{ marginLeft: 4 }}>
+            {k.label} {doneCountForKind(k.key)}/{list.length}
+          </Tag>
+        ))}
+      </Typography.Title>
+      <div style={{ color: '#999', fontSize: 12, margin: '4px 0 12px' }}>
+        填写每位申请人护照号后，邮件收件箱收到的 eVISA/ITK/ITAS 会按护照号自动落到对应行。也可点行内「上传」手动挂文件。
+      </div>
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+          <thead>
+            <tr style={{ background: '#fafafa' }}>
+              <th style={{ padding: '8px 6px', border: '1px solid #f0f0f0', width: 40 }}>#</th>
+              <th style={{ padding: '8px 6px', border: '1px solid #f0f0f0', minWidth: 120 }}>姓名</th>
+              <th style={{ padding: '8px 6px', border: '1px solid #f0f0f0', minWidth: 140 }}>护照号</th>
+              {DOC_KINDS.map((k) => (
+                <th key={k.key} style={{ padding: '8px 6px', border: '1px solid #f0f0f0', minWidth: 140 }}>{k.label}</th>
+              ))}
+              <th style={{ padding: '8px 6px', border: '1px solid #f0f0f0', minWidth: 140 }}>备注</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((a) => (
+              <tr key={a.idx}>
+                <td style={{ padding: '6px', border: '1px solid #f0f0f0', textAlign: 'center', color: '#888' }}>{a.idx}</td>
+                <td style={{ padding: '6px', border: '1px solid #f0f0f0' }}>
+                  <Input
+                    size="small"
+                    value={a.name || ''}
+                    disabled={readOnly}
+                    onChange={(e) => setList(list.map((x) => x.idx === a.idx ? { ...x, name: e.target.value } : x))}
+                    onBlur={(e) => patchApplicant(a.idx, { name: e.target.value })}
+                  />
+                </td>
+                <td style={{ padding: '6px', border: '1px solid #f0f0f0' }}>
+                  <Input
+                    size="small"
+                    value={a.passport || ''}
+                    disabled={readOnly}
+                    placeholder="如 EA5329086"
+                    onChange={(e) => setList(list.map((x) => x.idx === a.idx ? { ...x, passport: e.target.value } : x))}
+                    onBlur={(e) => patchApplicant(a.idx, { passport: e.target.value })}
+                  />
+                </td>
+                {DOC_KINDS.map((k) => {
+                  const f = a.files && a.files[k.key];
+                  return (
+                    <td key={k.key} style={{ padding: '6px', border: '1px solid #f0f0f0' }}>
+                      {f ? (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <a href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(f.path)}`} target="_blank" rel="noreferrer" style={{ maxWidth: 100, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {f.name || '下载'}
+                          </a>
+                          {!readOnly && (
+                            <Popconfirm title="删除该文件？" onConfirm={async () => {
+                              const res: any = await deleteApplicantFile(taskId, a.idx, k.key);
+                              if (res?.success !== false) { onChange && onChange(); } else message.error(res?.errorMessage || '删除失败');
+                            }}>
+                              <a style={{ color: '#ff4d4f', fontSize: 12 }}>删</a>
+                            </Popconfirm>
+                          )}
+                        </div>
+                      ) : (
+                        !readOnly ? (
+                          <Upload
+                            name="file"
+                            action={`${API_BASE_URL}?action=uploadApplicantFile`}
+                            headers={{ Authorization: `Bearer ${token}` }}
+                            data={{ task_id: taskId, idx: a.idx, kind: k.key }}
+                            showUploadList={false}
+                            multiple={false}
+                            onChange={(info) => {
+                              if (info.file.status === 'done') {
+                                const r: any = info.file.response;
+                                if (r?.success !== false) { message.success('已上传'); onChange && onChange(); }
+                                else message.error(r?.errorMessage || '上传失败');
+                              } else if (info.file.status === 'error') {
+                                message.error(`${info.file.name} 上传失败`);
+                              }
+                            }}
+                          >
+                            <Button size="small" icon={<UploadOutlined />}>上传</Button>
+                          </Upload>
+                        ) : <span style={{ color: '#bbb' }}>-</span>
+                      )}
+                    </td>
+                  );
+                })}
+                <td style={{ padding: '6px', border: '1px solid #f0f0f0' }}>
+                  <Input
+                    size="small"
+                    value={a.notes || ''}
+                    disabled={readOnly}
+                    onChange={(e) => setList(list.map((x) => x.idx === a.idx ? { ...x, notes: e.target.value } : x))}
+                    onBlur={(e) => patchApplicant(a.idx, { notes: e.target.value })}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );

@@ -105,6 +105,14 @@ export async function rejectVendorUpload(id: number, reason: string) {
   return request('', { method: 'POST', params: { action: 'rejectVendorUpload' }, data: { id, reason } });
 }
 
+// 多申请人（per_unit 签证）
+export async function updateApplicants(task_id: number, applicants: any[]) {
+  return request('', { method: 'POST', params: { action: 'updateApplicants' }, data: { task_id, applicants } });
+}
+export async function deleteApplicantFile(task_id: number, idx: number, kind: string) {
+  return request('', { method: 'POST', params: { action: 'deleteApplicantFile' }, data: { task_id, idx, kind } });
+}
+
 export async function getDashboardStats() {
   return request<{ success: boolean; data: any }>('', {
     params: { action: 'getDashboard' },
