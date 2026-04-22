@@ -2,7 +2,7 @@ import { getProducts, saveProduct, importProducts, seedProducts, deleteProduct, 
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormDigit, ProFormTextArea } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
-import { Button, message, Tag, Popconfirm, Upload, Space, Modal, Input, Divider, Select, Form, Typography } from 'antd';
+import { Button, message, Tag, Popconfirm, Upload, Space, Modal, Input, Divider, Select, Form, Typography, InputNumber } from 'antd';
 const { Text } = Typography;
 import { PlusOutlined, DownloadOutlined, UploadOutlined, OrderedListOutlined, DeleteOutlined, ArrowUpOutlined, ArrowDownOutlined, SettingOutlined } from '@ant-design/icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -257,6 +257,43 @@ const Pricing: React.FC = () => {
 
   const columns: ProColumns<API.Product>[] = [
     { title: '编号', dataIndex: 'code', width: 80, fixed: 'left' },
+    {
+      title: (
+        <span>排序 <span style={{ color: '#999', fontWeight: 400, fontSize: 11 }}>（大=前）</span></span>
+      ),
+      dataIndex: 'sort_order',
+      width: 88,
+      search: false,
+      fixed: 'left',
+      sorter: (a: any, b: any) => (b.sort_order || 0) - (a.sort_order || 0),
+      render: (_, record) => {
+        const val = (record as any).sort_order || 0;
+        return (
+          <InputNumber
+            size="small"
+            min={0}
+            max={9999}
+            value={val}
+            style={{ width: 72 }}
+            onChange={async (v) => {
+              const newVal = Number(v) || 0;
+              if (newVal === val) return;
+              try {
+                const res: any = await saveProduct({ ...record, sort_order: newVal } as any);
+                if (res?.success !== false) {
+                  message.success('排序已保存');
+                  actionRef.current?.reload();
+                } else {
+                  message.error(res?.errorMessage || '保存失败');
+                }
+              } catch (e: any) {
+                message.error(e?.message || '保存失败');
+              }
+            }}
+          />
+        );
+      },
+    },
     { title: '服务项目', dataIndex: 'name_zh', ellipsis: true, width: 220, fixed: 'left' },
     { title: '印尼语(简)', dataIndex: 'name_id', ellipsis: true, width: 180, search: false },
     {

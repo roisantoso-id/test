@@ -3780,8 +3780,8 @@ function handleGetProducts($pdo) {
     $countStmt->execute($params);
     $total = (int)$countStmt->fetchColumn();
 
-    // Fetch page
-    $sql = "SELECT * FROM products $where ORDER BY code ASC LIMIT $pageSize OFFSET $offset";
+    // Fetch page：sort_order 大的排前面（0 排末尾），同值按 code 字典序
+    $sql = "SELECT * FROM products $where ORDER BY COALESCE(sort_order,0) DESC, code ASC LIMIT $pageSize OFFSET $offset";
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     $data = $stmt->fetchAll();
@@ -3792,7 +3792,7 @@ function handleGetProducts($pdo) {
 function handleCreateProduct($pdo, $input) {
     $hasExec = isset($input['has_executor_commission']) ? (int)(bool)$input['has_executor_commission'] : 1;
     try {
-        $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, subcategory, delivery_time, channel_delivery_time, required_documents, delivery_documents, sla, commission_rate, has_executor_commission, cost_price, channel_price_idr, channel_price_cny, price_idr, price_cny, price, unit, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, subcategory, delivery_time, channel_delivery_time, required_documents, delivery_documents, sla, commission_rate, has_executor_commission, cost_price, channel_price_idr, channel_price_cny, price_idr, price_cny, price, unit, status, description, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         $stmt->execute([
             $input['code'] ?? '', $input['name_zh'] ?? '', $input['name_en'] ?? '', $input['name_id'] ?? '',
             $input['type'] ?? '', $input['category'] ?? '',
@@ -3803,6 +3803,7 @@ function handleCreateProduct($pdo, $input) {
             $input['cost_price'] ?? 0, $input['channel_price_idr'] ?? 0, $input['channel_price_cny'] ?? 0,
             $input['price_idr'] ?? 0, $input['price_cny'] ?? 0, $input['price_idr'] ?? 0,
             'IDR', $input['status'] ?? 'active', $input['description'] ?? '',
+            (int)($input['sort_order'] ?? 0),
         ]);
     } catch (PDOException $e) {
         $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, cost_price, channel_price_idr, channel_price_cny, price_idr, price_cny, price, unit, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
@@ -3824,7 +3825,7 @@ function handleUpdateProduct($pdo, $input) {
     }
     $hasExec = isset($input['has_executor_commission']) ? (int)(bool)$input['has_executor_commission'] : 1;
     try {
-        $stmt = $pdo->prepare("UPDATE products SET code=?, name_zh=?, name_en=?, name_id=?, type=?, category=?, subcategory=?, delivery_time=?, channel_delivery_time=?, required_documents=?, delivery_documents=?, sla=?, commission_rate=?, has_executor_commission=?, cost_price=?, channel_price_idr=?, channel_price_cny=?, price_idr=?, price_cny=?, price=?, status=?, description=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+        $stmt = $pdo->prepare("UPDATE products SET code=?, name_zh=?, name_en=?, name_id=?, type=?, category=?, subcategory=?, delivery_time=?, channel_delivery_time=?, required_documents=?, delivery_documents=?, sla=?, commission_rate=?, has_executor_commission=?, cost_price=?, channel_price_idr=?, channel_price_cny=?, price_idr=?, price_cny=?, price=?, status=?, description=?, sort_order=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
         $stmt->execute([
             $input['code'] ?? '', $input['name_zh'] ?? '', $input['name_en'] ?? '', $input['name_id'] ?? '',
             $input['type'] ?? '', $input['category'] ?? '',
@@ -3834,7 +3835,9 @@ function handleUpdateProduct($pdo, $input) {
             $hasExec,
             $input['cost_price'] ?? 0, $input['channel_price_idr'] ?? 0, $input['channel_price_cny'] ?? 0,
             $input['price_idr'] ?? 0, $input['price_cny'] ?? 0, $input['price_idr'] ?? 0,
-            $input['status'] ?? '', $input['description'] ?? '', $id,
+            $input['status'] ?? '', $input['description'] ?? '',
+            (int)($input['sort_order'] ?? 0),
+            $id,
         ]);
     } catch (PDOException $e) {
         $stmt = $pdo->prepare("UPDATE products SET code=?, name_zh=?, name_en=?, name_id=?, type=?, category=?, cost_price=?, channel_price_idr=?, channel_price_cny=?, price_idr=?, price_cny=?, price=?, status=?, description=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");

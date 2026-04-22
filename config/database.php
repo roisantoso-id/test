@@ -87,6 +87,8 @@ class Database {
         try { $pdo->exec("ALTER TABLE products ADD COLUMN has_executor_commission INTEGER DEFAULT 1"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE products ADD COLUMN channel_delivery_time TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE products ADD COLUMN delivery_steps TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        // 服务排序编号：值越大越排前面；同值回退 code 字典序。默认 0 表示无优先级（排末尾）
+        try { $pdo->exec("ALTER TABLE products ADD COLUMN sort_order INTEGER DEFAULT 0"); } catch (PDOException $e) {}
         // Quotation items: per-line unit config (applicants list for per_unit, start_month+period_count for periodic)
         try { $pdo->exec("ALTER TABLE quotation_items ADD COLUMN unit_config TEXT DEFAULT ''"); } catch (PDOException $e) {}
         // Opportunity documents: group key for per_unit (applicant name/index)

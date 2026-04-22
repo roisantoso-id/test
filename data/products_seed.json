@@ -18,7 +18,8 @@
     "delivery_steps": "[{\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"0-1个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
     "code": "ID002",
@@ -39,7 +40,8 @@
     "delivery_steps": "[{\"title\": \"检查到期时间，是否满足\", \"description\": \"\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITK\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
     "code": "ID003",
@@ -60,10 +62,11 @@
     "delivery_steps": "[{\"title\": \"提前5个工作日开始续签\", \"description\": \"\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITK\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID004",
+    "code": "ID005",
     "name_zh": "[转签]B1_ITK  转成BRIDGING_ITK",
     "name_en": "",
     "name_id": "Alih B1 ITK ke BRIDGING ITK",
@@ -81,10 +84,11 @@
     "delivery_steps": "[{\"title\": \"提前5个工作日开始续签\", \"description\": \"\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITK\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID005",
+    "code": "ID006",
     "name_zh": "[新办]C2_EVISA+ITK  常规",
     "name_en": "",
     "name_id": "Baru C2 EVISA+ITK Reguler",
@@ -102,10 +106,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-1个工作日\"}, {\"title\": \"提交客户资料到移民局系统正常办理\", \"description\": \"8-12个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID006",
+    "code": "ID007",
     "name_zh": "[新办]C2_EVISA+ITK  加急",
     "name_en": "",
     "name_id": "Baru C2 EVISA+ITK Express",
@@ -123,10 +128,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-1个工作日\"}, {\"title\": \"提交客户资料到移民局系统加急办理\", \"description\": \"5个工作日\"}, {\"title\": \"移民局系统问题\", \"description\": \"1个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID007",
+    "code": "ID008",
     "name_zh": "[续签]C2_ITK   雅加达市内",
     "name_en": "",
     "name_id": "Perpanjang C2 ITK Jakarta Dalam Kota",
@@ -144,10 +150,11 @@
     "delivery_steps": "[{\"title\": \"检查到期时间，是否满足\", \"description\": \"\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"text|1-5个工作日\"}, {\"title\": \"移民局系统下续签ITK\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID008",
+    "code": "ID009",
     "name_zh": "[续签]C2_ITK   雅加达市外",
     "name_en": "",
     "name_id": "Perpanjang C2 ITK Jakarta Luar Kota",
@@ -165,10 +172,11 @@
     "delivery_steps": "[{\"title\": \"检查到期时间，是否满足\", \"description\": \"\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITK\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID009",
+    "code": "ID010",
     "name_zh": "[续签]C2_ITK   非雅加达外岛",
     "name_en": "",
     "name_id": "Perpanjang C2 ITK Luar Pulau",
@@ -186,10 +194,11 @@
     "delivery_steps": "[{\"title\": \"检查到期时间，是否满足\", \"description\": \"\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITK\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID010",
+    "code": "ID011",
     "name_zh": "[新办]C11_EVISA+ITK  常规",
     "name_en": "",
     "name_id": "Baru C11 EVISA+ITK Reguler",
@@ -207,10 +216,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-1个工作日\"}, {\"title\": \"提交客户资料到移民局系统正常办理\", \"description\": \"8-12个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID011",
+    "code": "ID012",
     "name_zh": "[新办]C11_EVISA+ITK  加急",
     "name_en": "",
     "name_id": "Baru C11 EVISA+ITK Express",
@@ -228,10 +238,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-1个工作日\"}, {\"title\": \"提交客户资料到移民局系统加急办理\", \"description\": \"5个工作日\"}, {\"title\": \"移民局系统问题\", \"description\": \"1个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID012",
+    "code": "ID013",
     "name_zh": "[续签]C11_ITK  雅加达市内",
     "name_en": "",
     "name_id": "Perpanjang C11 ITK Jakarta Dalam Kota",
@@ -249,10 +260,11 @@
     "delivery_steps": "[{\"title\": \"检查到期时间，是否满足\", \"description\": \"\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-1个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITK\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID013",
+    "code": "ID015",
     "name_zh": "[续签]C11_ITK  雅加达市外",
     "name_en": "",
     "name_id": "Perpanjang C11 ITK Jakarta Luar Kota",
@@ -270,10 +282,11 @@
     "delivery_steps": "[{\"title\": \"提前5个工作日开始续签\", \"description\": \"\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITK\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID014",
+    "code": "ID016",
     "name_zh": "[续签]C11_ITK  非雅加达外岛",
     "name_en": "",
     "name_id": "Perpanjang C11 ITK Luar Pulau",
@@ -291,10 +304,11 @@
     "delivery_steps": "[{\"title\": \"提前5个工作日开始续签\", \"description\": \"\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITK\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID015",
+    "code": "ID017",
     "name_zh": "[新办]C12_EVISA+ITK  常规",
     "name_en": "",
     "name_id": "Baru C12 EVISA+ITK Reguler",
@@ -312,10 +326,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统正常办理\", \"description\": \"8-12个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID016",
+    "code": "ID018",
     "name_zh": "[新办]C12_EVISA+ITK  加急",
     "name_en": "",
     "name_id": "Baru C12 EVISA+ITK Express",
@@ -333,10 +348,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统加急办理\", \"description\": \"5个工作日\"}, {\"title\": \"移民局系统问题\", \"description\": \"1个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID017",
+    "code": "ID019",
     "name_zh": "[续签]C12_ITK   雅加达市内",
     "name_en": "",
     "name_id": "Perpanjang C12 ITK Jakarta Dalam Kota",
@@ -354,10 +370,11 @@
     "delivery_steps": "[{\"title\": \"检查到期时间，是否满足\", \"description\": \"\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITK\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID018",
+    "code": "ID020",
     "name_zh": "[续签]C12_ITK   雅加达市外",
     "name_en": "",
     "name_id": "Perpanjang C12 ITK Jakarta Luar Kota",
@@ -375,10 +392,11 @@
     "delivery_steps": "[{\"title\": \"检查到期时间，是否满足\", \"description\": \"\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITK\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID019",
+    "code": "ID021",
     "name_zh": "[续签]C12_ITK  非雅加达外岛",
     "name_en": "",
     "name_id": "Perpanjang C12 ITK Luar Pulau",
@@ -396,10 +414,11 @@
     "delivery_steps": "[{\"title\": \"检查到期时间，是否满足\", \"description\": \"\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITK\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID020",
+    "code": "ID022",
     "name_zh": "[新办]C16_EVISA+ITK  常规",
     "name_en": "",
     "name_id": "Baru C16 EVISA+ITK Reguler",
@@ -417,10 +436,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统正常办理\", \"description\": \"8-12个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID021",
+    "code": "ID023",
     "name_zh": "[新办]C16_EVISA+ITK  加急",
     "name_en": "",
     "name_id": "Baru C16 EVISA+ITK Express",
@@ -438,10 +458,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统加急办理\", \"description\": \"5个工作日\"}, {\"title\": \"移民局系统问题\", \"description\": \"1个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID022",
+    "code": "ID025",
     "name_zh": "[续签]C16_ITK   雅加达市内",
     "name_en": "",
     "name_id": "Perpanjang C16 ITK Jakarta Dalam Kota",
@@ -459,10 +480,11 @@
     "delivery_steps": "[{\"title\": \"检查到期时间，是否满足\", \"description\": \"\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITK\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID023",
+    "code": "ID026",
     "name_zh": "[续签]C16_ITK   雅加达市外",
     "name_en": "",
     "name_id": "Perpanjang C16 ITK Jakarta Luar Kota",
@@ -480,10 +502,11 @@
     "delivery_steps": "[{\"title\": \"检查到期时间，是否满足\", \"description\": \"\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITK\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID024",
+    "code": "ID027",
     "name_zh": "[续签]C16_ITK  非雅加达外岛",
     "name_en": "",
     "name_id": "Perpanjang C16 ITK Luar Pulau",
@@ -501,10 +524,11 @@
     "delivery_steps": "[{\"title\": \"提前5个工作日开始续签\", \"description\": \"\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITK\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID025",
+    "code": "ID028",
     "name_zh": "[新办]C17_EVISA+ITK  常规",
     "name_en": "",
     "name_id": "Baru C17 EVISA+ITK Reguler",
@@ -522,10 +546,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统正常办理\", \"description\": \"8-12个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID026",
+    "code": "ID029",
     "name_zh": "[新办]C17_EVISA+ITK  加急",
     "name_en": "",
     "name_id": "Baru C17 EVISA+ITK Express",
@@ -543,10 +568,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统加急办理\", \"description\": \"5个工作日\"}, {\"title\": \"移民局系统问题\", \"description\": \"1个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID027",
+    "code": "ID030",
     "name_zh": "[续签]C17_ITK   雅加达市内",
     "name_en": "",
     "name_id": "Perpanjang C17 ITK Jakarta Dalam Kota",
@@ -564,10 +590,11 @@
     "delivery_steps": "[{\"title\": \"检查到期时间，是否满足\", \"description\": \"\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITK\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID028",
+    "code": "ID031",
     "name_zh": "[续签]C17_ITK   雅加达市外",
     "name_en": "",
     "name_id": "Perpanjang C17 ITK Jakarta Luar Kota",
@@ -585,10 +612,11 @@
     "delivery_steps": "[{\"title\": \"检查到期时间，是否满足\", \"description\": \"\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITK\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID029",
+    "code": "ID032",
     "name_zh": "[续签]C17_ITK  非雅加达外岛",
     "name_en": "",
     "name_id": "Perpanjang C17 ITK Luar Pulau",
@@ -606,10 +634,11 @@
     "delivery_steps": "[{\"title\": \"检查到期时间，是否满足\", \"description\": \"\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITK\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID030",
+    "code": "ID033",
     "name_zh": "[新办]C18_EVISA+ITK  常规",
     "name_en": "",
     "name_id": "Baru C18 EVISA+ITK Reguler",
@@ -627,10 +656,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统正常办理\", \"description\": \"8-12个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID031",
+    "code": "ID035",
     "name_zh": "[新办]C18_EVISA+ITK  加急",
     "name_en": "",
     "name_id": "Baru C18 EVISA+ITK Express",
@@ -648,10 +678,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统加急办理\", \"description\": \"5个工作日\"}, {\"title\": \"移民局系统问题\", \"description\": \"1个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID032",
+    "code": "ID036",
     "name_zh": "[新办]C20_EVISA+ITK  常规",
     "name_en": "",
     "name_id": "Baru C20 EVISA+ITK Reguler",
@@ -669,10 +700,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统正常办理\", \"description\": \"8-12个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID033",
+    "code": "ID037",
     "name_zh": "[新办]C20_EVISA+ITK  加急",
     "name_en": "",
     "name_id": "Baru C20 EVISA+ITK Express",
@@ -690,10 +722,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统加急办理\", \"description\": \"5个工作日\"}, {\"title\": \"移民局系统问题\", \"description\": \"1个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID034",
+    "code": "ID038",
     "name_zh": "[续签]C20_ITK   雅加达市内",
     "name_en": "",
     "name_id": "Perpanjang C20 ITK Jakarta Dalam Kota",
@@ -711,10 +744,11 @@
     "delivery_steps": "[{\"title\": \"检查到期时间，是否满足\", \"description\": \"\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITK\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID035",
+    "code": "ID039",
     "name_zh": "[续签]C20_ITK   雅加达市外",
     "name_en": "",
     "name_id": "Perpanjang C20 ITK Jakarta Luar Kota",
@@ -732,10 +766,11 @@
     "delivery_steps": "",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID036",
+    "code": "ID050",
     "name_zh": "[续签]C20_ITK  非雅加达外岛",
     "name_en": "",
     "name_id": "Perpanjang C20 ITK Luar Pulau",
@@ -753,10 +788,11 @@
     "delivery_steps": "",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID037",
+    "code": "ID051",
     "name_zh": "[新办]D2_1Y_EVISA+ITK  常规",
     "name_en": "",
     "name_id": "Baru D2 1 Y EVISA+ITK Reguler",
@@ -774,10 +810,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统正常办理\", \"description\": \"8-12个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID038",
+    "code": "ID052",
     "name_zh": "[新办]D2_1Y_EVISA+ITK  加急",
     "name_en": "",
     "name_id": "Baru D2 1 Y EVISA+ITK Express",
@@ -795,10 +832,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统加急办理\", \"description\": \"5个工作日\"}, {\"title\": \"移民局系统问题\", \"description\": \"1个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID039",
+    "code": "ID053",
     "name_zh": "[新办]D2_2Y_EVISA+ITK  常规",
     "name_en": "",
     "name_id": "Baru D2 2 Y EVISA+ITK Reguler",
@@ -816,10 +854,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统正常办理\", \"description\": \"8-12个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID040",
+    "code": "ID055",
     "name_zh": "[新办]D2_2Y_EVISA+ITK  加急",
     "name_en": "",
     "name_id": "Baru D2 2 Y EVISA+ITK Express",
@@ -837,10 +876,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统加急办理\", \"description\": \"5个工作日\"}, {\"title\": \"移民局系统问题\", \"description\": \"1个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID041",
+    "code": "ID056",
     "name_zh": "[续签]D2_60Day_ITK   雅加达市内 第一次",
     "name_en": "",
     "name_id": "Perpanjang D2 60 Day ITK Jakarta Dalam Kota Pertama",
@@ -858,10 +898,11 @@
     "delivery_steps": "[{\"title\": \"检查到期时间，是否满足\", \"description\": \"\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日|text\"}, {\"title\": \"移民局系统下续签ITK\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID042",
+    "code": "ID057",
     "name_zh": "[续签]D2_60Day_ITK  雅加达市外 第一次",
     "name_en": "",
     "name_id": "Perpanjang D2 60 Day ITK Jakarta Luar Kota Pertama",
@@ -879,10 +920,11 @@
     "delivery_steps": "[{\"title\": \"提前5个工作日开始续签\", \"description\": \"\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITK\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID043",
+    "code": "ID058",
     "name_zh": "[续签]D2_60Day_ITK  非雅加达外岛 第一次",
     "name_en": "",
     "name_id": "Perpanjang D2 60 Day ITK Luar Pulau Pertama",
@@ -900,10 +942,11 @@
     "delivery_steps": "[{\"title\": \"检查到期时间，是否满足\", \"description\": \"\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITK\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID044",
+    "code": "ID059",
     "name_zh": "[新办]D12_1Y_EVISA+ITK  常规",
     "name_en": "",
     "name_id": "Baru D12 1 Y EVISA+ITK Reguler",
@@ -921,10 +964,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统正常办理\", \"description\": \"8-12个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID045",
+    "code": "ID060",
     "name_zh": "[新办]D12_1Y_EVISA+ITK  加急",
     "name_en": "",
     "name_id": "Baru D12 1 Y EVISA+ITK Express",
@@ -942,10 +986,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统加急办理\", \"description\": \"5个工作日\"}, {\"title\": \"移民局系统问题\", \"description\": \"1个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID046",
+    "code": "ID061",
     "name_zh": "[新办]D12_2Y_EVISA+ITK  常规",
     "name_en": "",
     "name_id": "Baru D12 2 Y EVISA+ITK Reguler",
@@ -963,10 +1008,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统正常办理\", \"description\": \"8-12个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID047",
+    "code": "ID062",
     "name_zh": "[新办]D12_2Y_EVISA+ITK  加急",
     "name_en": "",
     "name_id": "Baru D12 2 Y EVISA+ITK Express",
@@ -984,10 +1030,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统加急办理\", \"description\": \"5个工作日\"}, {\"title\": \"移民局系统问题\", \"description\": \"1个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID048",
+    "code": "ID063",
     "name_zh": "[新办]E23_EVISA+ITAS",
     "name_en": "",
     "name_id": "Baru E23 EVISA+ITAS",
@@ -1005,10 +1052,11 @@
     "delivery_steps": "[{\"title\": \"WLKP账户和密码\", \"description\": \"注册|获取|找回|text|5-7个工作日\"}, {\"title\": \"TKAONLINE账户和密码\", \"description\": \"注册|获取|找回|text|5-7个工作日\"}, {\"title\": \"交付RPTAK文件\", \"description\": \"file\"}, {\"title\": \"交付美金支付通知单\", \"description\": \"file|5-7个工作日\"}, {\"title\": \"美金单支付凭证单\", \"description\": \"picture|1-5个工作日\"}, {\"title\": \"交付IMTA文件\", \"description\": \"file|1-2个工作日\"}, {\"title\": \"交付E23-EVISA文件\", \"description\": \"file|5-6个工作日\"}, {\"title\": \"交付ITAS文件\", \"description\": \"file|0-1个工作日\"}]",
     "delivery_documents": "evisa|file\nitk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID049",
+    "code": "ID065",
     "name_zh": "[续签]E23_ITAS  雅加达市内",
     "name_en": "",
     "name_id": "Perpanjang E23 ITAS Jakarta Dalam Kota",
@@ -1026,10 +1074,11 @@
     "delivery_steps": "[{\"title\": \"检查到期时间，是否满足\", \"description\": \"\"}, {\"title\": \"WLKP账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"TAKONLINE账户\", \"description\": \"获取|找回|0-1个工作日\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-1个工作日\"}, {\"title\": \"提交客户资料到劳工部系统办理\", \"description\": \"15-20个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"5-7个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日|text\"}, {\"title\": \"移民局系统下续签ITAS\", \"description\": \"file|2-3个工作日\"}]",
     "delivery_documents": "rptak|file\nimta|file\nitas|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID050",
+    "code": "ID066",
     "name_zh": "[续签]E23_ITAS  雅加达市外",
     "name_en": "",
     "name_id": "Perpanjang E23 ITAS Jakarta Luar Kota",
@@ -1047,10 +1096,11 @@
     "delivery_steps": "[{\"title\": \"检查到期时间，是否满足\", \"description\": \"\"}, {\"title\": \"WLKP账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"TAKONLINE账户\", \"description\": \"获取|找回|0-1个工作日\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-1个工作日\"}, {\"title\": \"提交客户资料到劳工部系统办理\", \"description\": \"15-20个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"5-7个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日|text\"}, {\"title\": \"移民局系统下续签ITAS\", \"description\": \"file|2-3个工作日\"}]",
     "delivery_documents": "rptak|file\nimta|file\nitas|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID051",
+    "code": "ID067",
     "name_zh": "[续签]E23_ITAS  非雅加达外岛",
     "name_en": "",
     "name_id": "Perpanjang E23 ITAS Luar Pulau",
@@ -1068,10 +1118,11 @@
     "delivery_steps": "[{\"title\": \"检查到期时间，是否满足\", \"description\": \"\"}, {\"title\": \"WLKP账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"TAKONLINE账户\", \"description\": \"获取|找回|0-1个工作日\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-1个工作日\"}, {\"title\": \"提交客户资料到劳工部系统办理\", \"description\": \"15-20个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"5-7个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日|text\"}, {\"title\": \"移民局系统下续签ITAS\", \"description\": \"file|2-3个工作日\"}]",
     "delivery_documents": "rptak|file\nimta|file\nitas|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID052",
+    "code": "ID068",
     "name_zh": "[新办]E28_EVISA+ITAS",
     "name_en": "",
     "name_id": "Baru E28 EVISA+ITAS",
@@ -1089,10 +1140,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统加急办理\", \"description\": \"5个工作日\"}, {\"title\": \"移民局系统问题\", \"description\": \"1个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "itas|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID053",
+    "code": "ID069",
     "name_zh": "[续签]E28_ITAS  雅加达市内",
     "name_en": "",
     "name_id": "Perpanjang E28 ITAS Jakarta Dalam Kota",
@@ -1110,10 +1162,11 @@
     "delivery_steps": "[{\"title\": \"检查到期时间，是否满足\", \"description\": \"\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITAS\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itas|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID054",
+    "code": "ID070",
     "name_zh": "[续签]E28_ITAS  雅加达市外",
     "name_en": "",
     "name_id": "Perpanjang E28 ITAS Jakarta Luar Kota",
@@ -1131,10 +1184,11 @@
     "delivery_steps": "[{\"title\": \"检查到期时间，是否满足\", \"description\": \"\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITAS\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itas|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID055",
+    "code": "ID071",
     "name_zh": "[续签]E28_ITAS  非雅加达外岛",
     "name_en": "",
     "name_id": "Perpanjang E28 ITAS Luar Pulau",
@@ -1152,10 +1206,11 @@
     "delivery_steps": "[{\"title\": \"检查到期时间，是否满足\", \"description\": \"\"}, {\"title\": \"molina账户\", \"description\": \"获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"1-2个工作日\"}, {\"title\": \"预约客户到就近的移民局拍照\", \"description\": \"1-5个工作日\"}, {\"title\": \"移民局系统下续签ITAS\", \"description\": \"file|1-3个工作日\"}]",
     "delivery_documents": "itas|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID056",
+    "code": "ID072",
     "name_zh": "[新办]E31A_1Y_EVISA+ITAS",
     "name_en": "",
     "name_id": "Baru E31 A1 Y EVISA+ITAS",
@@ -1173,10 +1228,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统加急办理\", \"description\": \"5个工作日\"}, {\"title\": \"移民局系统问题\", \"description\": \"1个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitas|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID057",
+    "code": "ID073",
     "name_zh": "[新办]E31A_2Y_EVISA+ITAS",
     "name_en": "",
     "name_id": "Baru E31 A2 Y EVISA+ITAS",
@@ -1194,10 +1250,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统加急办理\", \"description\": \"5个工作日\"}, {\"title\": \"移民局系统问题\", \"description\": \"1个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitas|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID058",
+    "code": "ID075",
     "name_zh": "[新办]E31_1Y_EVISA+ITAS",
     "name_en": "",
     "name_id": "Baru E31 1 Y EVISA+ITAS",
@@ -1215,10 +1272,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统加急办理\", \"description\": \"5个工作日\"}, {\"title\": \"移民局系统问题\", \"description\": \"1个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitas|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID059",
+    "code": "ID076",
     "name_zh": "[新办]E31_2Y_EVISA+ITAS",
     "name_en": "",
     "name_id": "Baru E31 2 Y EVISA+ITAS",
@@ -1236,10 +1294,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统加急办理\", \"description\": \"5个工作日\"}, {\"title\": \"移民局系统问题\", \"description\": \"1个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitas|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID060",
+    "code": "ID077",
     "name_zh": "[新办]E33G_EVISA+ITAS",
     "name_en": "",
     "name_id": "Baru E33 G EVISA+ITAS",
@@ -1257,10 +1316,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交客户资料到移民局系统加急办理\", \"description\": \"5个工作日\"}, {\"title\": \"移民局系统问题\", \"description\": \"1个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file\nitas|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID061",
+    "code": "ID078",
     "name_zh": "[新办]L1 中国旅游签",
     "name_en": "",
     "name_id": "Baru L1 Tiongkok Visa Turis",
@@ -1278,10 +1338,11 @@
     "delivery_steps": "[{\"title\": \"提交客户资料到中国大使馆系统\", \"description\": \"0-1个工作日\"}, {\"title\": \"等待系统审批证明涵\", \"description\": \"4-7个工作日\"}, {\"title\": \"制作委托函\", \"description\": \"0-1个工作日\"}, {\"title\": \"去中国大使馆提交护照\", \"description\": \"0-1个工作日\"}, {\"title\": \"等待领取护照签证\", \"description\": \"3-4个工作日\"}]",
     "delivery_documents": "evisa|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID062",
+    "code": "ID079",
     "name_zh": "[新办]S2 中国探亲签",
     "name_en": "",
     "name_id": "Baru S2 Visa Kunjungan Keluarga Tiongkok",
@@ -1299,10 +1360,11 @@
     "delivery_steps": "[{\"title\": \"提交客户资料到中国大使馆系统\", \"description\": \"0-1个工作日\"}, {\"title\": \"等待系统审批证明涵\", \"description\": \"15-20个工作日\"}, {\"title\": \"制作委托函\", \"description\": \"0-1个工作日\"}, {\"title\": \"去中国大使馆提交护照\", \"description\": \"0-1个工作日\"}, {\"title\": \"等待领取护照签证\", \"description\": \"3-4个工作日\"}]",
     "delivery_documents": "evisa|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID063",
+    "code": "ID080",
     "name_zh": "[新办]M  中国商务签",
     "name_en": "",
     "name_id": "Baru M Tiongkok Visa Bisnis",
@@ -1320,10 +1382,11 @@
     "delivery_steps": "[{\"title\": \"提交客户资料到中国大使馆系统\", \"description\": \"0-1个工作日\"}, {\"title\": \"等待系统审批证明涵\", \"description\": \"4-7个工作日\"}, {\"title\": \"制作委托函\", \"description\": \"0-1个工作日\"}, {\"title\": \"去中国大使馆提交护照\", \"description\": \"0-1个工作日\"}, {\"title\": \"等待领取护照签证\", \"description\": \"3-4个工作日\"}]",
     "delivery_documents": "evisa|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID064",
+    "code": "ID081",
     "name_zh": "[转签]ITK 转ITAS的转签手续费",
     "name_en": "",
     "name_id": "Alih ITK ke ITAS Biaya Biaya Layanan",
@@ -1341,10 +1404,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交itk\", \"description\": \"file\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"5个工作日\"}]",
     "delivery_documents": "itas|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID065",
+    "code": "ID082",
     "name_zh": "[变更]EVISA  基本信息",
     "name_en": "",
     "name_id": "[Perubahan]EVISA Data Dasar",
@@ -1362,10 +1426,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"t提交evisa\", \"description\": \"file\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"5个工作日\"}, {\"title\": \"交付evisa\", \"description\": \"file\"}]",
     "delivery_documents": "evisa|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID066",
+    "code": "ID083",
     "name_zh": "[变更]ITK 基本信息",
     "name_en": "",
     "name_id": "[Perubahan]ITK Data Dasar",
@@ -1383,10 +1448,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交itk\", \"description\": \"file\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"5个工作日\"}, {\"title\": \"交付itk\", \"description\": \"file\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID067",
+    "code": "ID085",
     "name_zh": "[变更]ITAS 基本信息",
     "name_en": "",
     "name_id": "[Perubahan]ITAS Data Dasar",
@@ -1404,10 +1470,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交itas\", \"description\": \"file\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"5个工作日\"}, {\"title\": \"交付itas\", \"description\": \"file\"}]",
     "delivery_documents": "itas|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID068",
+    "code": "ID086",
     "name_zh": "[变更]ITAS 投资签公司主体",
     "name_en": "",
     "name_id": "[Perubahan]ITAS Investor Perusahaan Entitas",
@@ -1425,10 +1492,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交evisa\", \"description\": \"file\"}, {\"title\": \"提交itas\", \"description\": \"file\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"5个工作日\"}, {\"title\": \"交付itas\", \"description\": \"file\"}]",
     "delivery_documents": "itas|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID069",
+    "code": "ID087",
     "name_zh": "[转签]ITAS 转KITAP",
     "name_en": "",
     "name_id": "Alih ITAS ke KITAP",
@@ -1446,10 +1514,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交evisa\", \"description\": \"file\"}, {\"title\": \"提交itas\", \"description\": \"file\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"5个工作日\"}, {\"title\": \"交付itas\", \"description\": \"file\"}]",
     "delivery_documents": "kitap|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID070",
+    "code": "ID088",
     "name_zh": "[变更]RPTKA 新增活动区域",
     "name_en": "",
     "name_id": "[Perubahan]RPTKA Tambah Aktivitas Wilayah",
@@ -1467,10 +1536,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交evisa\", \"description\": \"file\"}, {\"title\": \"提交itas\", \"description\": \"file\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"5个工作日\"}, {\"title\": \"交付itas\", \"description\": \"file\"}]",
     "delivery_documents": "RPTKA|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID071",
+    "code": "ID089",
     "name_zh": "[注销]ITK",
     "name_en": "",
     "name_id": "[Pembubaran]ITK",
@@ -1488,10 +1558,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交evisa\", \"description\": \"file\"}, {\"title\": \"提交itas\", \"description\": \"file\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"5个工作日\"}, {\"title\": \"交付EPS\", \"description\": \"file\"}]",
     "delivery_documents": "eps|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID072",
+    "code": "ID090",
     "name_zh": "[注销]ITAS",
     "name_en": "",
     "name_id": "[Pembubaran]ITAS",
@@ -1509,10 +1580,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交evisa\", \"description\": \"file\"}, {\"title\": \"提交itas\", \"description\": \"file\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"5个工作日\"}, {\"title\": \"交付EPS\", \"description\": \"file\"}]",
     "delivery_documents": "eps|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID073",
+    "code": "ID091",
     "name_zh": "[注销]IMTA",
     "name_en": "",
     "name_id": "[Pembubaran]IMTA",
@@ -1530,10 +1602,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交evisa\", \"description\": \"file\"}, {\"title\": \"提交itas\", \"description\": \"file\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"5个工作日\"}, {\"title\": \"交付EPS\", \"description\": \"file\"}]",
     "delivery_documents": "eps|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID074",
+    "code": "ID092",
     "name_zh": "[找回]ITK",
     "name_en": "",
     "name_id": "Pemulihan ITK",
@@ -1551,10 +1624,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交evisa\", \"description\": \"file\"}, {\"title\": \"提交itas\", \"description\": \"file\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"5个工作日\"}, {\"title\": \"交付itk\", \"description\": \"file\"}]",
     "delivery_documents": "itk|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID075",
+    "code": "ID093",
     "name_zh": "[找回]ITAS",
     "name_en": "",
     "name_id": "Pemulihan ITAS",
@@ -1572,10 +1646,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交evisa\", \"description\": \"file\"}, {\"title\": \"提交itas\", \"description\": \"file\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"5个工作日\"}, {\"title\": \"交付itas\", \"description\": \"file\"}]",
     "delivery_documents": "itas|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID076",
+    "code": "ID095",
     "name_zh": "[找回]WLKP",
     "name_en": "",
     "name_id": "Pemulihan WLKP",
@@ -1593,10 +1668,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交evisa\", \"description\": \"file\"}, {\"title\": \"提交itas\", \"description\": \"file\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"5个工作日\"}, {\"title\": \"交付WLKP\", \"description\": \"text\"}]",
     "delivery_documents": "WLKP|text",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID077",
+    "code": "ID096",
     "name_zh": "[找回]TKAONLINE",
     "name_en": "",
     "name_id": "Pemulihan TKAONLINE",
@@ -1614,10 +1690,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交evisa\", \"description\": \"file\"}, {\"title\": \"提交itas\", \"description\": \"file\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"5个工作日\"}, {\"title\": \"交付TKAONLINE\", \"description\": \"text\"}]",
     "delivery_documents": "TKAONLINE|text",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID078",
+    "code": "ID097",
     "name_zh": "[找回]MOLINA",
     "name_en": "",
     "name_id": "Pemulihan MOLINA",
@@ -1635,10 +1712,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交evisa\", \"description\": \"file\"}, {\"title\": \"提交itas\", \"description\": \"file\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"5个工作日\"}, {\"title\": \"交付MOLINA\", \"description\": \"text\"}]",
     "delivery_documents": "MOLINA|text",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID079",
+    "code": "ID098",
     "name_zh": "[找回]RPTKA  补办",
     "name_en": "",
     "name_id": "Pemulihan RPTKA Terbitkan Ulang",
@@ -1656,10 +1734,11 @@
     "delivery_steps": "[{\"title\": \"molina账户\", \"description\": \"注册|获取|找回|0-4个工作日\"}, {\"title\": \"提交evisa\", \"description\": \"file\"}, {\"title\": \"提交itas\", \"description\": \"file\"}, {\"title\": \"提交客户资料到移民局系统办理\", \"description\": \"5个工作日\"}, {\"title\": \"交付RPTKA\", \"description\": \"text\"}]",
     "delivery_documents": "RPTKA |text",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID080",
+    "code": "ID099",
     "name_zh": "[代缴]1200美金单",
     "name_en": "",
     "name_id": "Pembayaran 1200 USD",
@@ -1677,10 +1756,11 @@
     "delivery_steps": "[{\"title\": \"银行付款\", \"description\": \"\"}, {\"title\": \"交付美金单支付凭证\", \"description\": \"picture\"}]",
     "delivery_documents": "美金单支付凭证|picture",
     "has_executor_commission": 0,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID081",
+    "code": "ID100",
     "name_zh": "[代缴]600美金单",
     "name_en": "",
     "name_id": "Pembayaran 600 USD",
@@ -1698,10 +1778,11 @@
     "delivery_steps": "[{\"title\": \"银行付款\", \"description\": \"\"}, {\"title\": \"交付美金单支付凭证\", \"description\": \"picture\"}]",
     "delivery_documents": "美金单支付凭证|picture",
     "has_executor_commission": 0,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID082",
+    "code": "ID101",
     "name_zh": "[其它]E23 公司挂靠",
     "name_en": "",
     "name_id": "Lainnya E23 Afiliasi Perusahaan",
@@ -1719,10 +1800,11 @@
     "delivery_steps": "[{\"title\": \"WLKP账户和密码\", \"description\": \"注册|获取|找回|text|5-7个工作日\"}, {\"title\": \"TKAONLINE账户和密码\", \"description\": \"注册|获取|找回|text|5-7个工作日\"}, {\"title\": \"交付RPTAK文件\", \"description\": \"file\"}, {\"title\": \"交付美金支付通知单\", \"description\": \"file|5-7个工作日\"}, {\"title\": \"美金单支付凭证单\", \"description\": \"picture|1-5个工作日\"}, {\"title\": \"交付IMTA文件\", \"description\": \"file|1-2个工作日\"}, {\"title\": \"交付E23-EVISA文件\", \"description\": \"file|5-6个工作日\"}, {\"title\": \"交付ITAS文件\", \"description\": \"file|0-1个工作日\"}]",
     "delivery_documents": "evisa|file\nitas|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID083",
+    "code": "ID102",
     "name_zh": "[其它]STM  雅加达区域",
     "name_en": "",
     "name_id": "Lainnya STM Jakarta Wilayah",
@@ -1740,10 +1822,11 @@
     "delivery_steps": "[{\"title\": \"提交evisa\", \"description\": \"file\"}, {\"title\": \"提交itas\", \"description\": \"file\"}, {\"title\": \"提交客户资料到警察局系统办理\", \"description\": \"5个工作日\"}, {\"title\": \"交付stm\", \"description\": \"file\"}]",
     "delivery_documents": "stm|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID084",
+    "code": "ID103",
     "name_zh": "[其它]SKTT 雅加达区域",
     "name_en": "",
     "name_id": "Lainnya SKTT Jakarta Wilayah",
@@ -1761,10 +1844,11 @@
     "delivery_steps": "[{\"title\": \"提交evisa\", \"description\": \"file\"}, {\"title\": \"提交itas\", \"description\": \"file\"}, {\"title\": \"提交客户资料到民政局系统办理\", \"description\": \"25个工作日\"}, {\"title\": \"交付sktt\", \"description\": \"file\"}]",
     "delivery_documents": "sktt|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID085",
+    "code": "ID105",
     "name_zh": "[其它]印尼人护照_5年期",
     "name_en": "",
     "name_id": "Lainnya WNI Paspor (5 Tahun)",
@@ -1782,10 +1866,11 @@
     "delivery_steps": "[{\"title\": \"提交移民局客户资料\", \"description\": \"\"}, {\"title\": \"交付护照\", \"description\": \"\"}]",
     "delivery_documents": "印尼护照|picture",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID086",
+    "code": "ID106",
     "name_zh": "[其它]印尼人护照_10年期",
     "name_en": "",
     "name_id": "Lainnya WNI Paspor (10 Tahun)",
@@ -1803,10 +1888,11 @@
     "delivery_steps": "[{\"title\": \"提交移民局客户资料\", \"description\": \"\"}, {\"title\": \"交付护照\", \"description\": \"\"}]",
     "delivery_documents": "印尼护照|picture",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID087",
+    "code": "ID107",
     "name_zh": "PT PMA",
     "name_en": "",
     "name_id": "PT PMA",
@@ -1824,10 +1910,11 @@
     "delivery_steps": "[{\"title\": \"制作虚拟地址合同\", \"description\": \"0-1个工作日\"}, {\"title\": \"收集客户租赁合同\", \"description\": \"0-1个工作日\"}, {\"title\": \"法务起草AKTA和SK草稿\", \"description\": \"0-1个工作日\"}, {\"title\": \"法务提交资料给Nortaris\", \"description\": \"0-1个工作日\"}, {\"title\": \"法务起草授权书\", \"description\": \"0-1个工作日\"}, {\"title\": \"客户配合完成签字和拍照\", \"description\": \"0-1个工作日\"}, {\"title\": \"交付AKTA和SK\", \"description\": \"1-2个工作日\"}, {\"title\": \"交付NPWP\", \"description\": \"0-1个工作日\"}, {\"title\": \"交付NIB\", \"description\": \"1-2个工作日\"}, {\"title\": \"交付KKPR/pkkpr\", \"description\": \"0-1个工作日\"}]",
     "delivery_documents": "1虚拟地址租赁合同|file\n2公司章程akta|file\n2司法批sk|file\n3公司税卡npwp|file\n4公司商业证书nib|file\n4空间地址kkkpr/pkkpr|file\n5其它文件|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID088",
+    "code": "ID108",
     "name_zh": "PT PMDN",
     "name_en": "",
     "name_id": "PT PMDN",
@@ -1845,10 +1932,11 @@
     "delivery_steps": "[{\"title\": \"制作虚拟地址合同\", \"description\": \"0-1个工作日\"}, {\"title\": \"收集客户租赁合同\", \"description\": \"0-1个工作日\"}, {\"title\": \"法务起草AKTA和SK草稿\", \"description\": \"0-1个工作日\"}, {\"title\": \"法务提交资料给Nortaris\", \"description\": \"0-1个工作日\"}, {\"title\": \"法务起草授权书\", \"description\": \"0-1个工作日\"}, {\"title\": \"客户配合完成签字和拍照\", \"description\": \"0-1个工作日\"}, {\"title\": \"交付AKTA和SK\", \"description\": \"1-2个工作日\"}, {\"title\": \"交付NPWP\", \"description\": \"0-1个工作日\"}, {\"title\": \"交付NIB\", \"description\": \"1-2个工作日\"}, {\"title\": \"交付KKPR/pkkpr\", \"description\": \"0-1个工作日\"}]",
     "delivery_documents": "1虚拟地址租赁合同|file\n2公司章程akta|file\n2司法批sk|file\n3公司税卡npwp|file\n4公司商业证书nib|file\n4空间地址kkkpr/pkkpr|file\n5其它文件|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID089",
+    "code": "ID109",
     "name_zh": "公司虚拟地址/年",
     "name_en": "",
     "name_id": "Alamat Virtual Perusahaan/Tahun",
@@ -1866,10 +1954,11 @@
     "delivery_steps": "[{\"title\": \"制作虚拟地址合同\", \"description\": \"file\"}, {\"title\": \"交付虚拟地址合同\", \"description\": \"file\"}]",
     "delivery_documents": "虚拟地址租赁合同|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID090",
+    "code": "ID110",
     "name_zh": "空间规划外PKKPR",
     "name_en": "",
     "name_id": "PKKPR Luar Tata Ruang",
@@ -1887,10 +1976,11 @@
     "delivery_steps": "[{\"title\": \"核查注册地址\", \"description\": \"file\"}, {\"title\": \"交付pkkpr文件\", \"description\": \"file\"}]",
     "delivery_documents": "pkkpr文件|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID091",
+    "code": "ID111",
     "name_zh": "CV公司注册",
     "name_en": "",
     "name_id": "Pendirian CV",
@@ -1908,10 +1998,11 @@
     "delivery_steps": "[{\"title\": \"公司章程AKTA\", \"description\": \"\"}, {\"title\": \"司法批文SK\", \"description\": \"\"}, {\"title\": \"税务登记证SKT\", \"description\": \"\"}, {\"title\": \"税务登记卡NPWP\", \"description\": \"\"}, {\"title\": \"商业识别号码NIB\", \"description\": \"\"}, {\"title\": \"PKKPR\", \"description\": \"\"}, {\"title\": \"SPPL\", \"description\": \"\"}, {\"title\": \"K3L\", \"description\": \"\"}, {\"title\": \"OSS/CORETAX系统账号密码\", \"description\": \"\"}]",
     "delivery_documents": "1公司税卡npwp|file\n2公司商业证书nib|file\n3空间地址kkkpr/pkkpr|file",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID092",
+    "code": "ID112",
     "name_zh": "公司代表处（KP3A）",
     "name_en": "",
     "name_id": "Kantor Perwakilan (KP3A)",
@@ -1929,10 +2020,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID093",
+    "code": "ID113",
     "name_zh": "建筑公司代表处",
     "name_en": "",
     "name_id": "Kantor Perwakilan Konstruksi",
@@ -1950,10 +2042,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID094",
+    "code": "ID115",
     "name_zh": "分公司注册",
     "name_en": "",
     "name_id": "Pendirian Cabang Perusahaan",
@@ -1971,10 +2064,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID095",
+    "code": "ID116",
     "name_zh": "斑兔挂靠办公地址：6000元/季度",
     "name_en": "",
     "name_id": "Bantu Alamat Kantor Afiliasi: IDR 6000/Kuartal",
@@ -1992,10 +2086,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID096",
+    "code": "ID117",
     "name_zh": "PMDN本地公司法人代持服务/月/人",
     "name_en": "",
     "name_id": "Jasa Nominee Direktur PMDN/Bulan/Orang",
@@ -2013,10 +2108,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID097",
+    "code": "ID118",
     "name_zh": "激活生产KBLI代码/个（中高）",
     "name_en": "",
     "name_id": "Aktifkan Kode KBLI Produksi/Unit (Menengah-Tinggi)",
@@ -2034,10 +2130,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID098",
+    "code": "ID119",
     "name_zh": "[必选] 公司变更",
     "name_en": "",
     "name_id": "Perubahan Perusahaan",
@@ -2055,10 +2152,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID099",
+    "code": "ID120",
     "name_zh": "[可选服务] 经营范围(KBLI)变更",
     "name_en": "",
     "name_id": "[Layanan Opsional] Ruang Lingkup Usaha(KBLI)Perubahan",
@@ -2076,10 +2174,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID100",
+    "code": "ID121",
     "name_zh": "[可选服务]  股东人员变更",
     "name_en": "",
     "name_id": "[Layanan Opsional] Personel Pemegang Saham Perubahan",
@@ -2097,10 +2196,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID101",
+    "code": "ID122",
     "name_zh": "[可选服务]  股东股本变更",
     "name_en": "",
     "name_id": "[Layanan Opsional] Modal Pemegang Saham Perubahan",
@@ -2118,10 +2218,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID102",
+    "code": "ID123",
     "name_zh": "[可选服务]   变更注册地址",
     "name_en": "",
     "name_id": "[Layanan Opsional] Perubahan Alamat Pendaftaran",
@@ -2139,10 +2240,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID103",
+    "code": "ID125",
     "name_zh": "个人银行协助开户",
     "name_en": "",
     "name_id": "Pembukaan Rekening Bank Pribadi",
@@ -2160,10 +2262,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID104",
+    "code": "ID126",
     "name_zh": "银行对公户协助开户(普通)",
     "name_en": "",
     "name_id": "Pembukaan Rekening Bank Perusahaan (Reguler)",
@@ -2181,10 +2284,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID105",
+    "code": "ID127",
     "name_zh": "开通公司社保账户",
     "name_en": "",
     "name_id": "Buka Perusahaan Akun BPJS",
@@ -2202,10 +2306,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID106",
+    "code": "ID128",
     "name_zh": "代缴员工社保",
     "name_en": "",
     "name_id": "Pembayaran BPJS Karyawan",
@@ -2223,10 +2328,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID107",
+    "code": "ID129",
     "name_zh": "注册个人税卡 NPWP",
     "name_en": "",
     "name_id": "Pendaftaran NPWP Pribadi",
@@ -2244,10 +2350,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID108",
+    "code": "ID130",
     "name_zh": "注册个人税卡 NPWP (无 ITAS)",
     "name_en": "",
     "name_id": "Pendaftaran NPWP Pribadi (tanpa ITAS)",
@@ -2265,10 +2372,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID109",
+    "code": "ID131",
     "name_zh": "升级为一般纳税人(PKP)",
     "name_en": "",
     "name_id": "Upgrade ke PKP (Pengusaha Kena Pajak)",
@@ -2286,10 +2394,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID110",
+    "code": "ID132",
     "name_zh": "进口许可证API-U",
     "name_en": "",
     "name_id": "Izin Impor API-U",
@@ -2307,10 +2416,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID111",
+    "code": "ID133",
     "name_zh": "进口许可证API-P",
     "name_en": "",
     "name_id": "Izin Impor API-P",
@@ -2328,10 +2438,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID112",
+    "code": "ID135",
     "name_zh": "个人所得税年度申报",
     "name_en": "",
     "name_id": "Pelaporan Tahunan PPh Pribadi",
@@ -2349,10 +2460,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID113",
+    "code": "ID136",
     "name_zh": "企业报税0申报/月",
     "name_en": "",
     "name_id": "Pelaporan Pajak Nihil/Bulan",
@@ -2370,10 +2482,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID114",
+    "code": "ID137",
     "name_zh": "企业记账报税/月",
     "name_en": "",
     "name_id": "Pembukuan & Pelaporan Pajak/Bulan",
@@ -2391,10 +2504,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID115",
+    "code": "ID138",
     "name_zh": "企业所得税申报/年",
     "name_en": "",
     "name_id": "Pelaporan PPh Badan/Tahun",
@@ -2412,10 +2526,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID116",
+    "code": "ID139",
     "name_zh": "印尼投资活动报告申报 (LKPM )/季度",
     "name_en": "",
     "name_id": "Pelaporan Investasi LKPM/Kuartal",
@@ -2433,10 +2548,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID117",
+    "code": "ID150",
     "name_zh": "网络营销许可证PSE(WEB)",
     "name_en": "",
     "name_id": "Izin Pemasaran Online PSE (WEB)",
@@ -2454,10 +2570,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID118",
+    "code": "ID151",
     "name_zh": "网络营销许可证PSE(APP)",
     "name_en": "",
     "name_id": "Izin Pemasaran Online PSE (APP)",
@@ -2475,10 +2592,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID119",
+    "code": "ID152",
     "name_zh": "电子系统交易商业许可证SIUPMSE(APP+WEB)",
     "name_en": "",
     "name_id": "Izin Usaha Perdagangan Elektronik SIUPMSE (APP+WEB)",
@@ -2496,10 +2614,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID120",
+    "code": "ID153",
     "name_zh": "呼叫中心服务许可证CALL CENTER LICENSE",
     "name_en": "",
     "name_id": "Izin Layanan Call Center",
@@ -2517,10 +2636,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID121",
+    "code": "ID155",
     "name_zh": "卫生许可证SLHS（PAM/PAMDN）",
     "name_en": "",
     "name_id": "Izin Kesehatan SLHS (PAM/PAMDN)",
@@ -2538,10 +2658,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID122",
+    "code": "ID156",
     "name_zh": "清真认证HALAL [门店空间认证]",
     "name_en": "",
     "name_id": "Sertifikasi Halal (Sertifikasi Toko & Ruang)",
@@ -2559,10 +2680,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID123",
+    "code": "ID157",
     "name_zh": "清真认证HALAL [产品认证]",
     "name_en": "",
     "name_id": "Sertifikasi Halal (Sertifikasi Produk)",
@@ -2580,10 +2702,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID124",
+    "code": "ID158",
     "name_zh": "低度酒水许可证SKPL-A（自营餐厅）",
     "name_en": "",
     "name_id": "Izin Minuman Beralkohol Rendah SKPL-A (Restoran Mandiri)",
@@ -2601,10 +2724,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID125",
+    "code": "ID159",
     "name_zh": "低度酒水许可证SKPL-A、B、C（ 餐厅、酒吧）",
     "name_en": "",
     "name_id": "Izin Minuman Beralkohol SKPL-A, B, C (Restoran, Bar)",
@@ -2622,10 +2746,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID126",
+    "code": "ID160",
     "name_zh": "ISO 9001:2015 IABCB",
     "name_en": "",
     "name_id": "ISO 9001:2015 IABCB",
@@ -2643,10 +2768,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID127",
+    "code": "ID161",
     "name_zh": "ISO 9001: IAS IAF",
     "name_en": "",
     "name_id": "ISO 9001: IAS IAF",
@@ -2664,10 +2790,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID128",
+    "code": "ID162",
     "name_zh": "ISO 14001:2015 IABCB",
     "name_en": "",
     "name_id": "ISO 14001:2015 IABCB",
@@ -2685,10 +2812,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID129",
+    "code": "ID163",
     "name_zh": "⁠ISO 14001:IAS IAF",
     "name_en": "",
     "name_id": "⁠ISO 14001:IAS IAF",
@@ -2706,10 +2834,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID130",
+    "code": "ID165",
     "name_zh": "SBU",
     "name_en": "",
     "name_id": "SBU",
@@ -2727,10 +2856,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID131",
+    "code": "ID166",
     "name_zh": "IPP煤运输和销售专用许可证",
     "name_en": "",
     "name_id": "Izin Transportasi & Penjualan Batu Bara IPP",
@@ -2748,10 +2878,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID132",
+    "code": "ID167",
     "name_zh": "MVP",
     "name_en": "",
     "name_id": "MVP",
@@ -2769,10 +2900,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID133",
+    "code": "ID168",
     "name_zh": "ET (Eksportir Terdaftar) 出口许可证费用",
     "name_en": "",
     "name_id": "Biaya Izin Ekspor ET (Eksportir Terdaftar)",
@@ -2790,10 +2922,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID134",
+    "code": "ID169",
     "name_zh": "商标注册申请 （/类/个）",
     "name_en": "",
     "name_id": "Pendaftaran Merek Dagang (/Kelas/Unit)",
@@ -2811,10 +2944,11 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   },
   {
-    "code": "ID135",
+    "code": "ID170",
     "name_zh": "商标转让申请 （/类/个）",
     "name_en": "",
     "name_id": "Pengalihan Merek Dagang (/Kelas/Unit)",
@@ -2832,6 +2966,7 @@
     "delivery_steps": "",
     "delivery_documents": "",
     "has_executor_commission": 1,
-    "description": ""
+    "description": "",
+    "sort_order": 0
   }
 ]
