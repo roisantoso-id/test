@@ -2256,15 +2256,33 @@ function handleGetMailboxMessages($pdo) {
     $ids = array_map(fn($r) => (int)$r['id'], $rows);
     $ph = implode(',', array_fill(0, count($ids), '?'));
     $attStmt = $pdo->prepare("SELECT a.*, c.name as customer_name, c.group_name as customer_group,
-                                    o.name as opp_name
+                                    o.name as opp_name,
+                                    dt.service_name as matched_task_service,
+                                    dt.applicants as matched_task_applicants
                               FROM mailbox_attachments a
                               LEFT JOIN customers c ON a.matched_customer_id = c.id
                               LEFT JOIN opportunities o ON a.matched_opportunity_id = o.id
+                              LEFT JOIN delivery_tasks dt ON a.matched_task_id = dt.id
                               WHERE a.message_id IN ($ph)
                               ORDER BY a.id");
     $attStmt->execute($ids);
     $attByMsg = [];
     foreach ($attStmt->fetchAll() as $a) {
+        // 从任务的 applicants JSON 取出匹配申请人的姓名，便于前端展示
+        $aName = '';
+        if (!empty($a['matched_applicant_idx']) && !empty($a['matched_task_applicants'])) {
+            $aps = json_decode((string)$a['matched_task_applicants'], true);
+            if (is_array($aps)) {
+                foreach ($aps as $ap) {
+                    if ((int)($ap['idx'] ?? 0) === (int)$a['matched_applicant_idx']) {
+                        $aName = (string)($ap['name'] ?? '');
+                        break;
+                    }
+                }
+            }
+        }
+        $a['matched_applicant_name'] = $aName;
+        unset($a['matched_task_applicants']); // 不需要回到前端
         $attByMsg[(int)$a['message_id']][] = $a;
     }
     foreach ($rows as &$r) {
@@ -2315,12 +2333,23 @@ function handleUpdateMailboxAttachment($pdo, $input) {
     }
     $status = $matchedTaskId ? 'recognized' : 'pending';
 
-    $pdo->prepare("UPDATE mailbox_attachments
-                   SET passport_number=?, permit_number=?, stay_expiry=?, kind=?,
-                       matched_customer_id=?, matched_opportunity_id=?, status=?,
-                       updated_at=CURRENT_TIMESTAMP
-                   WHERE id=?")
-        ->execute([$passport, $permit, $expiry ?: null, $kind ?: '', $matchedCustomer, $matchedOpp, $status, $id]);
+    try {
+        $pdo->prepare("UPDATE mailbox_attachments
+                       SET passport_number=?, permit_number=?, stay_expiry=?, kind=?,
+                           matched_customer_id=?, matched_opportunity_id=?,
+                           matched_task_id=?, matched_applicant_idx=?, status=?,
+                           updated_at=CURRENT_TIMESTAMP
+                       WHERE id=?")
+            ->execute([$passport, $permit, $expiry ?: null, $kind ?: '', $matchedCustomer, $matchedOpp, $matchedTaskId, $matchedApplicantIdx, $status, $id]);
+    } catch (PDOException $e) {
+        // 兼容旧库无 matched_task_id 列
+        $pdo->prepare("UPDATE mailbox_attachments
+                       SET passport_number=?, permit_number=?, stay_expiry=?, kind=?,
+                           matched_customer_id=?, matched_opportunity_id=?, status=?,
+                           updated_at=CURRENT_TIMESTAMP
+                       WHERE id=?")
+            ->execute([$passport, $permit, $expiry ?: null, $kind ?: '', $matchedCustomer, $matchedOpp, $status, $id]);
+    }
 
     jsonResponse([
         'success' => true,

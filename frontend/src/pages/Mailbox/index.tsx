@@ -51,6 +51,10 @@ interface Att {
   stay_expiry: string | null;
   matched_customer_id: number;
   matched_opportunity_id: number;
+  matched_task_id?: number;
+  matched_applicant_idx?: number;
+  matched_applicant_name?: string;
+  matched_task_service?: string;
   status: 'pending' | 'recognized' | 'linked' | 'ignored';
   customer_name?: string;
   customer_group?: string;
@@ -152,27 +156,33 @@ const Mailbox: React.FC = () => {
         kind: verdict.fields.stayExpiry ? 'itk' : (att.kind || ''),
       };
       const r: any = await updateMailboxAttachment(payload);
-      const matched = !!(r?.matched_customer_id && r?.matched_opportunity_id);
+      // 优先看是否匹配到具体申请人（新口径），降级看商机
+      const matchedApplicant = !!(r?.matched_task_id && r?.matched_applicant_idx);
+      const matched = matchedApplicant || !!(r?.matched_customer_id && r?.matched_opportunity_id);
       let archived = false;
-      // 自动归档：如果启用了 autoArchive 且匹配到具体商机
       if (r?.success && matched && autoArchive) {
-        const link: any = await linkMailboxAttachment({
-          id: att.id,
-          opportunity_id: r.matched_opportunity_id,
-        });
-        if (link?.success) {
-          archived = true;
+        const linkPayload: any = { id: att.id };
+        if (matchedApplicant) {
+          linkPayload.task_id = r.matched_task_id;
+          linkPayload.applicant_idx = r.matched_applicant_idx;
+          linkPayload.kind = payload.kind || (verdict.fields.stayExpiry ? 'itk' : 'evisa');
+        } else {
+          linkPayload.opportunity_id = r.matched_opportunity_id;
         }
+        const link: any = await linkMailboxAttachment(linkPayload);
+        if (link?.success) archived = true;
       }
       if (!silent) {
         if (archived) {
-          message.success('识别并自动归档成功');
+          message.success(matchedApplicant ? '已自动挂到对应申请人' : '识别并自动归档成功');
+        } else if (matchedApplicant) {
+          message.success('识别成功，已匹配到申请人（可点「归档」确认）');
         } else if (matched) {
           message.success('识别成功，已匹配到商机（可点「归档」确认）');
         } else if (r?.success) {
           message.success(
             verdict.fields.passportNumber
-              ? '识别成功，但未找到护照号匹配的客户（请先在客户管理里填好护照号）'
+              ? '识别成功，但该护照号未匹配到任何申请人（请在交付执行→申请人清单里补录护照号）'
               : '识别成功，但未从 PDF 中提取到护照号',
           );
         }
@@ -245,7 +255,26 @@ const Mailbox: React.FC = () => {
   };
 
   const handleLink = async () => {
-    if (!linkAtt || !selectedOppId) {
+    if (!linkAtt) return;
+    // 若附件已识别到具体申请人，直接走申请人路径
+    const a: any = linkAtt;
+    if (a.matched_task_id && a.matched_applicant_idx) {
+      const res: any = await linkMailboxAttachment({
+        id: linkAtt.id,
+        task_id: a.matched_task_id,
+        applicant_idx: a.matched_applicant_idx,
+        kind: a.kind || 'evisa',
+      });
+      if (res.success) {
+        message.success('已挂到对应申请人');
+        setLinkOpen(false);
+        load();
+      } else {
+        message.error(res.errorMessage || '归档失败');
+      }
+      return;
+    }
+    if (!selectedOppId) {
       message.warning('请选择商机');
       return;
     }
@@ -371,8 +400,15 @@ const Mailbox: React.FC = () => {
                           {a.passport_number ? <span>护照：<Text code>{a.passport_number}</Text></span> : null}
                           {a.permit_number ? <span>Permit：<Text code>{a.permit_number}</Text></span> : null}
                           {a.stay_expiry ? <span>到期：<Text type="warning">{a.stay_expiry}</Text></span> : null}
-                          {a.customer_name ? <span>客户：<Text strong>{a.customer_group || a.customer_name}</Text></span> : null}
-                          {a.opp_name ? <span>商机：{a.opp_name}</span> : null}
+                          {a.matched_applicant_idx ? (
+                            <span>
+                              <Tag color="blue" style={{ marginInlineEnd: 0 }}>申请人 #{a.matched_applicant_idx}</Tag>
+                              <Text strong style={{ marginLeft: 4 }}>{a.matched_applicant_name || '-'}</Text>
+                              {a.matched_task_service ? <Text type="secondary" style={{ marginLeft: 4 }}>· {a.matched_task_service}</Text> : null}
+                            </span>
+                          ) : null}
+                          {!a.matched_applicant_idx && a.customer_name ? <span>客户：<Text strong>{a.customer_group || a.customer_name}</Text></span> : null}
+                          {!a.matched_applicant_idx && a.opp_name ? <span>商机：{a.opp_name}</span> : null}
                         </Space>
                       }
                     />

@@ -712,6 +712,9 @@ class Database {
         )");
         try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_mbox_att_status ON mailbox_attachments(status)"); } catch (PDOException $e) {}
         try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_mbox_att_passport ON mailbox_attachments(passport_number)"); } catch (PDOException $e) {}
+        // 多申请人匹配：命中哪条 delivery_tasks 的哪个申请人（idx）
+        try { $pdo->exec("ALTER TABLE mailbox_attachments ADD COLUMN matched_task_id INTEGER DEFAULT 0"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE mailbox_attachments ADD COLUMN matched_applicant_idx INTEGER DEFAULT 0"); } catch (PDOException $e) {}
 
         // 渠道应付佣金明细（一商机一条，商机完成/结清时生成）
         $pdo->exec("CREATE TABLE IF NOT EXISTS channel_commissions (
