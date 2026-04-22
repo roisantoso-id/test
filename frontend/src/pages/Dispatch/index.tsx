@@ -493,9 +493,23 @@ const Dispatch: React.FC = () => {
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
         width="60vw"
+        extra={
+          detail?.data ? (
+            <Button
+              type="primary"
+              size="small"
+              onClick={() => { window.open(`/delivery-exec?taskId=${detail.data.id}`, '_blank'); }}
+            >
+              打开交付详情 / 编辑
+            </Button>
+          ) : null
+        }
       >
         {detail?.data && (
           <>
+            <div style={{ background: '#fff7e6', border: '1px solid #ffe7ba', borderRadius: 4, padding: '8px 12px', fontSize: 12, color: '#d46b08', marginBottom: 12 }}>
+              本页是任务概览（只读）。要编辑申请人清单、上传交付件、更新步骤进度等，请点右上角「打开交付详情 / 编辑」进入交付执行页。
+            </div>
             <Descriptions column={2} size="small" bordered>
               <Descriptions.Item label={t('pages.dispatch.detail.opportunity')}>{detail.data.opportunity_name}</Descriptions.Item>
               <Descriptions.Item label={t('pages.dispatch.detail.customer')}>{detail.data.customer_name}</Descriptions.Item>

@@ -20,8 +20,8 @@ export default function access(initialState: { currentUser?: API.CurrentUser } |
     canAccessDelivery: isAdmin || modules.includes('delivery'),
     // 中控管理（中台负责人）
     canAccessDispatch: isAdmin || modules.includes('dispatch'),
-    // 交付执行（签证/法务/财税等组成员）
-    canAccessDeliveryExec: isAdmin || modules.includes('delivery_exec'),
+    // 交付执行（签证/法务/财税等组成员，以及中控也要能进去编辑任务资料）
+    canAccessDeliveryExec: isAdmin || modules.includes('delivery_exec') || currentUser?.role === 'dispatcher',
     canAccessPricing: isAdmin || modules.includes('pricing'),
     canAccessChannels: isAdmin || modules.includes('channels'),
     canAccessSettings: isAdmin || modules.includes('settings'),

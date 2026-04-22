@@ -102,6 +102,16 @@ const DeliveryExec: React.FC = () => {
     load();
   }, [filter]);
 
+  // 支持 /delivery-exec?taskId=N 深链直接打开任务详情（admin/dispatcher 从中控跳转场景）
+  useEffect(() => {
+    const qs = new URLSearchParams(window.location.search);
+    const tid = parseInt(qs.get('taskId') || '', 10);
+    if (tid > 0) {
+      openDetail(tid);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const openDetail = async (id: number) => {
     const res: any = await getDeliveryTaskDetail(id);
     if (!res.success) {
