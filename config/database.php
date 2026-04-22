@@ -857,6 +857,10 @@ class Database {
 
         // Migration: add group_number_prefix to sales_teams
         try { $pdo->exec("ALTER TABLE sales_teams ADD COLUMN group_number_prefix TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        // Migration: add dispatcher_id to sales_teams（该销售组派单默认中台负责人）
+        try { $pdo->exec("ALTER TABLE sales_teams ADD COLUMN dispatcher_id INTEGER DEFAULT 0"); } catch (PDOException $e) {}
+        // Migration: 交付任务打上派给哪位中台负责人
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN assigned_dispatcher_id INTEGER DEFAULT 0"); } catch (PDOException $e) {}
 
         // System settings (系统配置)
         $pdo->exec("CREATE TABLE IF NOT EXISTS system_settings (

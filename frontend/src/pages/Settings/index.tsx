@@ -630,6 +630,10 @@ const SalesTeamTab: React.FC = () => {
     .filter((u: any) => u.role === 'sales_manager')
     .map((u: any) => ({ label: `${u.name} (${u.username})`, value: u.id }));
 
+  const dispatcherOptions = allUsers
+    .filter((u: any) => u.role === 'dispatcher' || u.role === 'admin')
+    .map((u: any) => ({ label: `${u.name} (${u.username})`, value: u.id }));
+
   const columns: ProColumns[] = [
     { title: t('pages.settings.teams.col.name'), dataIndex: 'name', search: false, width: 150 },
     {
@@ -637,6 +641,12 @@ const SalesTeamTab: React.FC = () => {
       render: (_, record) => record.manager_name
         ? <Tag icon={<CrownOutlined />} color="blue">{record.manager_name}</Tag>
         : <Tag color="default">{t('pages.settings.teams.managerUnset')}</Tag>,
+    },
+    {
+      title: '中台负责人', dataIndex: 'dispatcher_name', width: 130, search: false,
+      render: (_, record: any) => record.dispatcher_name
+        ? <Tag color="geekblue">{record.dispatcher_name}</Tag>
+        : <Tag color="default">未指派</Tag>,
     },
     {
       title: t('pages.settings.teams.col.groupPrefix'), dataIndex: 'group_number_prefix', width: 130, search: false,
@@ -737,6 +747,14 @@ const SalesTeamTab: React.FC = () => {
         <ProFormText name="name" label={t('pages.settings.teams.col.name')} rules={[{ required: true, message: t('pages.settings.teams.nameRequired') }]} placeholder={t('pages.settings.teams.namePlaceholder')} />
         <ProFormSelect name="manager_id" label={t('pages.settings.teams.col.manager')} placeholder={t('pages.settings.teams.managerPlaceholder')}
           options={managerOptions} />
+        <ProFormSelect
+          name="dispatcher_id"
+          label="中台负责人（该组商机自动派给）"
+          placeholder="选择一个 中控/admin 账户（留空则派单由全部 admin 中控可见）"
+          options={dispatcherOptions}
+          allowClear
+          fieldProps={{ popupMatchSelectWidth: false }}
+        />
         <ProFormText name="group_number_prefix" label={t('pages.settings.teams.col.groupPrefix')} placeholder={t('pages.settings.teams.prefixPlaceholder')}
           extra={t('pages.settings.teams.prefixExtra')}
           rules={[{ pattern: /^\d{1,4}$/, message: t('pages.settings.teams.prefixRule') }]}

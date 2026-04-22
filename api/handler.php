@@ -7703,10 +7703,11 @@ function handleDeleteDeliveryTask($pdo, $input) {
 // ==================== Sales Teams ====================
 
 function handleGetSalesTeams($pdo) {
-    $sql = "SELECT t.*, m.name as manager_name,
+    $sql = "SELECT t.*, m.name as manager_name, d.name as dispatcher_name,
             (SELECT COUNT(*) FROM users u WHERE u.team_id = t.id AND u.status = 'active') as member_count
             FROM sales_teams t
             LEFT JOIN users m ON t.manager_id = m.id
+            LEFT JOIN users d ON t.dispatcher_id = d.id
             ORDER BY t.id ASC";
     $stmt = $pdo->query($sql);
     $teams = $stmt->fetchAll();
@@ -7728,14 +7729,15 @@ function handleCreateSalesTeam($pdo, $input) {
     }
 
     $managerId = intval($input['manager_id'] ?? 0);
+    $dispatcherId = intval($input['dispatcher_id'] ?? 0);
     $notes = $input['notes'] ?? '';
     $status = $input['status'] ?? 'active';
 
     $groupPrefix = $input['group_number_prefix'] ?? '';
 
     try {
-        $stmt = $pdo->prepare("INSERT INTO sales_teams (name, manager_id, notes, status, group_number_prefix) VALUES (?, ?, ?, ?, ?)");
-        $stmt->execute([$name, $managerId, $notes, $status, $groupPrefix]);
+        $stmt = $pdo->prepare("INSERT INTO sales_teams (name, manager_id, dispatcher_id, notes, status, group_number_prefix) VALUES (?, ?, ?, ?, ?, ?)");
+        $stmt->execute([$name, $managerId, $dispatcherId, $notes, $status, $groupPrefix]);
         $teamId = (int)$pdo->lastInsertId();
         jsonResponse(['success' => true, 'id' => $teamId]);
     } catch (PDOException $e) {
@@ -7755,13 +7757,14 @@ function handleUpdateSalesTeam($pdo, $input) {
     }
 
     $managerId = intval($input['manager_id'] ?? 0);
+    $dispatcherId = intval($input['dispatcher_id'] ?? 0);
     $notes = $input['notes'] ?? '';
     $status = $input['status'] ?? 'active';
 
     $groupPrefix = $input['group_number_prefix'] ?? '';
 
-    $stmt = $pdo->prepare("UPDATE sales_teams SET name=?, manager_id=?, notes=?, status=?, group_number_prefix=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
-    $stmt->execute([$name, $managerId, $notes, $status, $groupPrefix, $id]);
+    $stmt = $pdo->prepare("UPDATE sales_teams SET name=?, manager_id=?, dispatcher_id=?, notes=?, status=?, group_number_prefix=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt->execute([$name, $managerId, $dispatcherId, $notes, $status, $groupPrefix, $id]);
 
     jsonResponse(['success' => true]);
 }
@@ -8224,6 +8227,36 @@ function handleConfirmStartDelivery($pdo, $input) {
             $applicantsJson = json_encode($applicants, JSON_UNESCAPED_UNICODE);
         }
 
+        // 按销售 owner → 所属 sales_team → dispatcher_id 打派单默认中台负责人
+        $assignedDispatcherId = 0;
+        try {
+            $dq = $pdo->prepare("SELECT t.dispatcher_id FROM users u
+                                 LEFT JOIN sales_teams t ON t.id = u.team_id
+                                 WHERE u.name = ? LIMIT 1");
+            $dq->execute([(string)($opp['owner'] ?? '')]);
+            $assignedDispatcherId = (int)($dq->fetchColumn() ?: 0);
+        } catch (PDOException $e) {}
+
+        try {
+            $stmt = $pdo->prepare("INSERT INTO delivery_tasks (opportunity_id, opportunity_name, customer_name, product_id, service_name, service_code, assigned_team, assigned_dispatcher_id, status, delivery_steps, step_progress, required_delivery_documents, created_by, assigned_at, applicants) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)");
+            $stmt->execute([
+                $oppId,
+                $opp['name'] ?? '',
+                $opp['customer_name'] ?? '',
+                $it['product_id'],
+                $it['service_name'] ?? ($it['product_name_zh'] ?? ''),
+                $it['service_code'] ?? '',
+                $team,
+                $assignedDispatcherId,
+                $initialStatus,
+                $steps,
+                json_encode($progress, JSON_UNESCAPED_UNICODE),
+                $it['delivery_documents'] ?? '',
+                $userId,
+                $applicantsJson,
+            ]);
+        } catch (PDOException $e) {
+        // 老库可能没 assigned_dispatcher_id 列，回退
         $stmt = $pdo->prepare("INSERT INTO delivery_tasks (opportunity_id, opportunity_name, customer_name, product_id, service_name, service_code, assigned_team, status, delivery_steps, step_progress, required_delivery_documents, created_by, assigned_at, applicants) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)");
         $stmt->execute([
             $oppId,
@@ -8240,6 +8273,7 @@ function handleConfirmStartDelivery($pdo, $input) {
             $userId,
             $applicantsJson,
         ]);
+        }
         $created++;
         if ($initialStatus === 'suspended') {
             $suspendedTasks[] = $it['service_name'] ?? ($it['product_name_zh'] ?? '');
@@ -8279,7 +8313,8 @@ function handleConfirmStartDelivery($pdo, $input) {
 }
 
 function handleGetDispatchTasks($pdo) {
-    verifyToken();
+    $userId = verifyToken();
+    $role = getUserRole($pdo, $userId);
     $status = $_GET['status'] ?? '';
     $sql = "SELECT dt.*, u.name as assigned_user_name,
                    p.delivery_time as product_delivery_time,
@@ -8288,14 +8323,21 @@ function handleGetDispatchTasks($pdo) {
                    p.name_id as product_name_id,
                    p.code as product_code,
                    c.group_name as customer_group_name,
-                   c.short_name as customer_short_name
+                   c.short_name as customer_short_name,
+                   d.name as assigned_dispatcher_name
             FROM delivery_tasks dt
             LEFT JOIN users u ON dt.assigned_to = u.id
             LEFT JOIN products p ON dt.product_id = p.id
             LEFT JOIN opportunities o ON dt.opportunity_id = o.id
             LEFT JOIN customers c ON o.customer_id = c.id
+            LEFT JOIN users d ON dt.assigned_dispatcher_id = d.id
             WHERE 1=1";
     $params = [];
+    // dispatcher 只看分给自己的；admin 看全部；其他角色走兜底 admin 逻辑
+    if ($role === 'dispatcher') {
+        $sql .= " AND (dt.assigned_dispatcher_id = ? OR dt.assigned_dispatcher_id = 0)";
+        $params[] = $userId;
+    }
     if ($status) { $sql .= " AND dt.status = ?"; $params[] = $status; }
     $sql .= " ORDER BY CASE dt.status WHEN 'awaiting_assignment' THEN 1 WHEN 'assigned' THEN 2 WHEN 'in_progress' THEN 3 WHEN 'suspended' THEN 4 WHEN 'completed' THEN 5 ELSE 9 END, dt.created_at DESC";
     $stmt = $pdo->prepare($sql);
