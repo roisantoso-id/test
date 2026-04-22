@@ -181,9 +181,9 @@ const Analytics: React.FC = () => {
       children: [
         { title: t('pages.analytics.sales.col.count'), dataIndex: 'won_opps_count', width: 70, align: 'right', sorter: (a, b) => a.won_opps_count - b.won_opps_count },
         {
-          title: t('pages.analytics.sales.col.amount'),
+          title: t('pages.analytics.sales.col.wonAmount'),
           dataIndex: 'won_opps_amount',
-          width: 140,
+          width: 160,
           align: 'right',
           render: (_, r) => (
             <Text strong style={{ color: '#52c41a' }}>{fmtIdr(r.won_opps_amount)}</Text>
