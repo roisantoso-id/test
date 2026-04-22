@@ -111,15 +111,29 @@ const CustomerLibrary: React.FC = () => {
     {
       title: t('pages.customerLibrary.col.category'),
       dataIndex: 'product_category',
-      width: 160,
+      width: 240,
       render: (_, r) => {
         if (!r.product_category) return <Text type="secondary">-</Text>;
         const meta = CATEGORY_META[r.product_category] || defaultCategoryMeta;
+        const full = `${r.product_category}${r.product_subcategory ? ` / ${r.product_subcategory}` : ''}`;
         return (
-          <Tag color={meta.color} icon={meta.icon}>
-            {r.product_category}
-            {r.product_subcategory ? ` / ${r.product_subcategory}` : ''}
-          </Tag>
+          <Tooltip title={full}>
+            <Tag
+              color={meta.color}
+              icon={meta.icon}
+              style={{
+                maxWidth: '100%',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                verticalAlign: 'middle',
+                display: 'inline-flex',
+                alignItems: 'center',
+              }}
+            >
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{full}</span>
+            </Tag>
+          </Tooltip>
         );
       },
     },
