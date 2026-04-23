@@ -2459,6 +2459,31 @@ const Opportunities: React.FC = () => {
             win.document.close();
             win.print();
           }}>{quotLang === 'zh' ? '打印 / 导出PDF' : 'Print / Export PDF'}</Button>,
+          <Button key="word" onClick={() => {
+            const el = document.getElementById('quotation-preview');
+            if (!el) return;
+            const html = el.innerHTML.replace(/src="\/bantu_logo\.png"/g, `src="${logoBase64 || '/bantu_logo.png'}"`);
+            const title = quotLang === 'zh' ? '斑兔企服 报价单' : quotLang === 'en' ? 'PT BANTU - Quotation' : 'PT BANTU - Penawaran Harga';
+            // Word 能直接打开 MHTML 风格的 html，关键是 xmlns + word mso 标记
+            const docHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head><meta charset="utf-8"><title>${title}</title>
+<xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom><w:DoNotOptimizeForBrowser/></w:WordDocument></xml>
+<style>
+  @page { size: A4; margin: 2cm; }
+  body { font-family: '微软雅黑','Microsoft YaHei',Arial,sans-serif; color:#333; font-size:12px; }
+  table { width:100%; border-collapse:collapse; margin:12px 0; }
+  th,td { border:1px solid #333; padding:6px 8px; text-align:left; font-size:12px; }
+  th { background:#f5f5f5; font-weight:bold; }
+</style></head><body>${html}</body></html>`;
+            const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${title}.doc`;
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 500);
+          }}>{quotLang === 'zh' ? '导出 Word' : quotLang === 'en' ? 'Export Word' : 'Ekspor Word'}</Button>,
           <Button key="close" onClick={() => setPreviewOpen(false)}>{quotLang === 'zh' ? '关闭' : 'Close'}</Button>,
         ]}
       >
