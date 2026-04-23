@@ -291,6 +291,14 @@ export async function deleteTaskCost(id: number) {
   return request('', { method: 'POST', params: { action: 'deleteTaskCost' }, data: { id } });
 }
 
+// Google Translate 批量翻译（命中本地缓存即返回，否则调 Google API 并缓存）
+export async function translateBatch(target_lang: 'en' | 'id' | 'zh', texts: string[]) {
+  return request<{ success: boolean; data: Record<string, string>; warning?: string }>(
+    '',
+    { method: 'POST', params: { action: 'translateBatch' }, data: { target_lang, texts } },
+  );
+}
+
 // 内部财务：供应商结算
 export async function getVendorSettlementSummary() {
   return request('', { params: { action: 'getVendorSettlementSummary' } });

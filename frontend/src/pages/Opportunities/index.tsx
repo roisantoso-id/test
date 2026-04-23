@@ -8,6 +8,7 @@ import {
   claimOpportunity, transferOpportunity, getSalesUsers, getTransferLogs,
   generateCustomerPortal, getCustomerPortal,
   getOpportunityFollowups, addOpportunityFollowup, deleteOpportunityFollowup,
+  translateBatch,
 } from '@/services/api';
 import { API_BASE_URL } from '@/services/config';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
@@ -196,6 +197,57 @@ const Opportunities: React.FC = () => {
   const [receiptPreviewData, setReceiptPreviewData] = useState<API.OpportunityPayment | undefined>();
   const [receiptLang, setReceiptLang] = useState<'zh' | 'en' | 'id'>('zh');
   const [quotLang, setQuotLang] = useState<'zh' | 'en' | 'id'>('zh');
+  // Google Translate 批量缓存：key = `${lang}|${text}` → translated
+  const [autoTrans, setAutoTrans] = useState<Record<string, string>>({});
+  const [autoTransLoading, setAutoTransLoading] = useState(false);
+
+  // 预览打开或切到非中文时，批量送翻译（Google Translate；已缓存条目秒回）
+  useEffect(() => {
+    if (!previewOpen) return;
+    if (quotLang === 'zh') return;
+    const texts = new Set<string>();
+    quotationItems.forEach((it) => {
+      if (it.notes) texts.add(String(it.notes));
+      if (it.product_id) {
+        const p = products.find((x) => x.id === it.product_id) as any;
+        if (p) {
+          if (p.delivery_time) texts.add(String(p.delivery_time));
+          if (p.channel_delivery_time) texts.add(String(p.channel_delivery_time));
+          const raw = String(p.required_documents || '');
+          if (raw) {
+            try {
+              const j = JSON.parse(raw);
+              if (Array.isArray(j)) j.forEach((d: any) => d?.name && texts.add(String(d.name)));
+            } catch {
+              raw.split(/\r?\n/).forEach((line) => {
+                const n = line.split('|')[0]?.trim();
+                if (n) texts.add(n);
+              });
+            }
+          }
+        }
+      }
+    });
+    if (texts.size === 0) return;
+    const target = quotLang as 'en' | 'id';
+    (async () => {
+      setAutoTransLoading(true);
+      try {
+        const res: any = await translateBatch(target, Array.from(texts));
+        if (res?.success && res.data) {
+          setAutoTrans((prev) => {
+            const next = { ...prev };
+            Object.entries(res.data as Record<string, string>).forEach(([src, tgt]) => {
+              next[`${target}|${src}`] = tgt;
+            });
+            return next;
+          });
+        }
+      } finally {
+        setAutoTransLoading(false);
+      }
+    })();
+  }, [previewOpen, quotLang, quotationItems, products]);
 
   // Documents state
   const [oppDocuments, setOppDocuments] = useState<API.OpportunityDocument[]>([]);
@@ -2418,10 +2470,13 @@ const Opportunities: React.FC = () => {
             if (!text || L === 'zh') return text;
             const tt = String(text).trim();
             if (!tt) return text;
-            // 全字匹配优先
+            // 1) Google 翻译缓存优先
+            const gKey = `${L}|${tt}`;
+            if (autoTrans[gKey]) return autoTrans[gKey];
+            // 2) 内置词典全字匹配
             const exact = QUOT_TERMS[tt];
             if (exact) return exact[L === 'en' ? 'en' : 'id'];
-            // 子串替换（从长到短）
+            // 3) 子串替换（从长到短）
             const keys = Object.keys(QUOT_TERMS).sort((a, b) => b.length - a.length);
             let out = text;
             for (const k of keys) {

@@ -19,6 +19,7 @@ import {
   DollarOutlined, SettingOutlined, ClockCircleOutlined,
   FileTextOutlined, LoginOutlined, CheckCircleOutlined, CloseCircleOutlined,
   BellOutlined, WechatOutlined, ExperimentOutlined, AccountBookOutlined, ShopOutlined,
+  GlobalOutlined,
 } from '@ant-design/icons';
 import { API_BASE_URL } from '@/services/config';
 import { useIntl, request } from '@umijs/max';
@@ -1709,6 +1710,100 @@ const MailSettingsTab: React.FC = () => {
 };
 
 // ==================== 主页面 ====================
+// ==================== 翻译服务（Google Translate API） ====================
+const TranslateSettingsTab: React.FC = () => {
+  const [apiKey, setApiKey] = useState('');
+  const [hasKey, setHasKey] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await getSystemSettings();
+        const map: Record<string, string> = {};
+        (res.data || []).forEach((s: any) => { map[s.setting_key] = s.setting_value; });
+        setHasKey(!!map['google_translate_api_key']);
+      } catch {}
+    })();
+  }, []);
+
+  const handleSave = async () => {
+    if (!apiKey.trim()) { message.warning('请输入 API Key'); return; }
+    setSaving(true);
+    try {
+      const res = await saveSystemSettings([
+        { setting_key: 'google_translate_api_key', setting_value: apiKey.trim() },
+      ]);
+      if (res.success) { message.success('已保存'); setHasKey(true); setApiKey(''); }
+      else message.error(res.errorMessage || '保存失败');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleTest = async () => {
+    setTesting(true);
+    try {
+      const res: any = await request('', {
+        method: 'POST',
+        params: { action: 'translateBatch' },
+        data: { target_lang: 'en', texts: ['护照首页照片', '两年期签证', '5-10 工作日'] },
+      });
+      if (res?.success) {
+        Modal.info({
+          title: '翻译测试结果',
+          width: 560,
+          content: (
+            <div style={{ fontFamily: 'monospace', fontSize: 13, lineHeight: 1.8 }}>
+              {Object.entries(res.data as Record<string, string>).map(([src, tgt]) => (
+                <div key={src}><b>{src}</b> → {tgt}</div>
+              ))}
+              {res.warning ? <div style={{ color: '#faad14', marginTop: 8 }}>{res.warning}</div> : null}
+            </div>
+          ),
+        });
+      } else {
+        message.error(res?.errorMessage || '测试失败');
+      }
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  return (
+    <Card
+      title={<><GlobalOutlined style={{ marginRight: 8 }} /> Google Translate API 配置</>}
+      size="small"
+    >
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
+        配置 Google Cloud Translation API Key 后，报价单预览等位置切换到英文/印尼文时，从数据库读出的中文字段会自动翻译。
+        系统会把翻译结果缓存到 <Typography.Text code>translations</Typography.Text> 表，相同字段不会重复消耗 API 配额。
+      </Typography.Paragraph>
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 16, fontSize: 12 }}>
+        获取 Key：登录 <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">Google Cloud Console</a>，启用
+        <Typography.Text code>Cloud Translation API</Typography.Text>，在「凭据」里创建 API Key（建议设 IP 白名单限制）。
+      </Typography.Paragraph>
+      <div style={{ marginBottom: 8 }}>
+        <span style={{ marginRight: 8, color: '#555' }}>当前状态：</span>
+        {hasKey ? <Tag color="green">已配置</Tag> : <Tag color="default">未配置</Tag>}
+      </div>
+      <Input.Password
+        placeholder={hasKey ? '留空不修改；填入新 Key 即覆盖' : '粘贴你的 Google Translate API Key'}
+        value={apiKey}
+        onChange={(e) => setApiKey(e.target.value)}
+        style={{ marginBottom: 12, maxWidth: 520 }}
+      />
+      <Space>
+        <Button type="primary" loading={saving} onClick={handleSave}>保存 Key</Button>
+        <Button loading={testing} onClick={handleTest} disabled={!hasKey && !apiKey.trim()}>
+          测试翻译
+        </Button>
+      </Space>
+    </Card>
+  );
+};
+
 const Settings: React.FC = () => {
   const intl = useIntl();
   const t = (id: string) => intl.formatMessage({ id });
@@ -1726,6 +1821,7 @@ const Settings: React.FC = () => {
           { key: 'source', label: <span><ShopOutlined /> {t('pages.settings.tab.source')}</span>, children: <CustomerSourceTab /> },
           { key: 'oss', label: <span><SafetyOutlined /> OSS 存储</span>, children: <OssSettingsTab /> },
           { key: 'mail', label: <span><BellOutlined /> 邮件同步</span>, children: <MailSettingsTab /> },
+          { key: 'translate', label: <span><GlobalOutlined /> 翻译服务</span>, children: <TranslateSettingsTab /> },
           { key: 'logs', label: <span><FileTextOutlined /> {t('pages.settings.tab.logs')}</span>, children: <SystemLogsTab /> },
         ]}
       />

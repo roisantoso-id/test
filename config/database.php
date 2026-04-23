@@ -96,6 +96,17 @@ class Database {
         // 把客户资料行 upsert 锁到报价项粒度（解决同一产品选两次互相覆盖 bug），
         // 并引入 unit_key 区分同一项数量>1 时的第 N 份资料
         try { $pdo->exec("ALTER TABLE opportunity_documents ADD COLUMN quotation_item_id INTEGER DEFAULT 0"); } catch (PDOException $e) {}
+
+        // Google Translate 缓存表（避免反复调用同一条翻译消耗配额）
+        $pdo->exec("CREATE TABLE IF NOT EXISTS translations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_text TEXT NOT NULL,
+            target_lang TEXT NOT NULL,
+            translated TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(source_text, target_lang)
+        )");
         // Delivery tasks expansion
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN delivery_steps TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN step_progress TEXT DEFAULT ''"); } catch (PDOException $e) {}

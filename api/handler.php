@@ -841,6 +841,9 @@ try {
         case 'updateVendorInstructions':
             handleUpdateVendorInstructions($pdo, $input);
             break;
+        case 'translateBatch':
+            handleTranslateBatch($pdo, $input);
+            break;
         // --- 多申请人（per_unit）支持 ---
         case 'updateApplicants':
             handleUpdateApplicants($pdo, $input);
@@ -4690,6 +4693,123 @@ function handleRejectVendorUpload($pdo, $input) {
     $pdo->prepare("UPDATE vendor_portal_uploads SET status='rejected', reviewed_by=?, reviewed_at=CURRENT_TIMESTAMP, review_notes=? WHERE id=?")
         ->execute([$userId, $reason, $id]);
     jsonResponse(['success' => true]);
+}
+
+// ==================== TRANSLATE (Google Translate v2 + 本地缓存) ====================
+function callGoogleTranslate(array $texts, string $target, string $apiKey): array {
+    if (empty($texts) || !$apiKey) return [];
+    $url = 'https://translation.googleapis.com/language/translate/v2?key=' . urlencode($apiKey);
+    $payload = [
+        'q' => array_values($texts),
+        'source' => 'zh-CN',
+        'target' => $target,
+        'format' => 'text',
+    ];
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 15,
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json; charset=utf-8'],
+    ]);
+    $body = curl_exec($ch);
+    $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    if ($code !== 200 || !$body) {
+        error_log("Google Translate HTTP $code: " . substr((string)$body, 0, 300));
+        return [];
+    }
+    $data = json_decode($body, true);
+    $out = [];
+    $items = $data['data']['translations'] ?? [];
+    $sources = array_values($texts);
+    foreach ($items as $i => $it) {
+        $src = $sources[$i] ?? null;
+        $tgt = $it['translatedText'] ?? null;
+        if ($src !== null && $tgt !== null) $out[$src] = $tgt;
+    }
+    return $out;
+}
+
+function handleTranslateBatch($pdo, $input) {
+    verifyToken();
+    $target = strtolower(trim((string)($input['target_lang'] ?? 'en')));
+    if (!in_array($target, ['en', 'id', 'zh'], true)) {
+        jsonResponse(['success' => false, 'errorMessage' => 'target_lang must be en / id / zh'], 400);
+    }
+    $texts = $input['texts'] ?? [];
+    if (!is_array($texts)) $texts = [];
+    // 去重 + 过滤空
+    $unique = [];
+    foreach ($texts as $t) {
+        $t = (string)$t;
+        if ($t === '' || $target === 'zh') continue;
+        $unique[$t] = true;
+    }
+    $unique = array_keys($unique);
+
+    $result = [];
+    if (empty($unique)) jsonResponse(['success' => true, 'data' => $result]);
+
+    // 先查缓存
+    $uncached = [];
+    try {
+        $ph = implode(',', array_fill(0, count($unique), '?'));
+        $sel = $pdo->prepare("SELECT source_text, translated FROM translations WHERE target_lang=? AND source_text IN ($ph)");
+        $sel->execute(array_merge([$target], $unique));
+        foreach ($sel->fetchAll() as $r) {
+            $result[(string)$r['source_text']] = (string)$r['translated'];
+        }
+    } catch (PDOException $e) { error_log('translations cache read failed: ' . $e->getMessage()); }
+    foreach ($unique as $u) {
+        if (!isset($result[$u])) $uncached[] = $u;
+    }
+
+    // 未命中部分调 Google API
+    if (!empty($uncached)) {
+        // 从 system_settings 读 API Key（支持加密存储）
+        $apiKey = '';
+        try {
+            $s = $pdo->prepare("SELECT setting_value FROM system_settings WHERE setting_key='google_translate_api_key'");
+            $s->execute();
+            $raw = (string)($s->fetchColumn() ?: '');
+            if ($raw !== '') {
+                // 尝试解密（与 OSS AK Secret 同流程），失败就当明文
+                require_once __DIR__ . '/../includes/oss.php';
+                if (function_exists('decryptSecret')) {
+                    $dec = @decryptSecret($raw);
+                    $apiKey = $dec !== false && $dec !== '' ? $dec : $raw;
+                } else {
+                    $apiKey = $raw;
+                }
+            }
+        } catch (Exception $e) {}
+
+        if ($apiKey === '') {
+            // 没配 key：只返回命中缓存 + 未命中字段为原文
+            foreach ($uncached as $u) $result[$u] = $u;
+            jsonResponse(['success' => true, 'data' => $result, 'warning' => '未配置 google_translate_api_key，未命中条目返回原文']);
+        }
+
+        // Google Translate v2 支持批量（q 数组），分批避免超长 URL/请求体
+        $chunks = array_chunk($uncached, 50);
+        foreach ($chunks as $chunk) {
+            $translated = callGoogleTranslate($chunk, $target, $apiKey);
+            foreach ($translated as $src => $tgt) {
+                $result[$src] = $tgt;
+                try {
+                    $pdo->prepare("INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)")
+                        ->execute([$src, $target, $tgt]);
+                } catch (PDOException $e) { error_log('translations cache write failed: ' . $e->getMessage()); }
+            }
+            foreach ($chunk as $src) {
+                if (!isset($result[$src])) $result[$src] = $src; // API 失败时兜底原文
+            }
+        }
+    }
+
+    jsonResponse(['success' => true, 'data' => $result]);
 }
 
 // ==================== APPLICANTS (per_unit) ====================
