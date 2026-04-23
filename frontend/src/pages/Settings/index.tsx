@@ -5,7 +5,7 @@ import {
   getSalesTeams, saveSalesTeam, deleteSalesTeam,
   getRolePermissions, saveRolePermissions,
   getSystemSettings, saveSystemSettings,
-  getLoginLogs, getOperationLogs,
+  getLoginLogs, getOperationLogs, getNotificationLogs,
   testWecomSend,
   getWecomUsers,
   bulkImportWecomUsers,
@@ -1209,6 +1209,59 @@ const OperationLogsSubTab: React.FC = () => {
   );
 };
 
+const NotificationLogsSubTab: React.FC = () => {
+  const actionRef = useRef<ActionType>();
+  const columns: ProColumns[] = [
+    { title: 'ID', dataIndex: 'id', width: 70, search: false },
+    {
+      title: '收件人', dataIndex: 'username', width: 130,
+      render: (_, r: any) => r.user_name ? `${r.user_name} (${r.username || '-'})` : (r.username || `#${r.user_id}`),
+    },
+    {
+      title: '角色', dataIndex: 'user_role', width: 100, search: false,
+      render: (_, r: any) => r.user_role || '-',
+    },
+    {
+      title: '通知类型', dataIndex: 'type', width: 200,
+      search: { transform: (v: any) => ({ type_like: v }) },
+      render: (_, r: any) => <Tag color="blue">{r.type}</Tag>,
+    },
+    {
+      title: '标题', dataIndex: 'title', width: 280, ellipsis: true,
+      search: { transform: (v: any) => ({ title_like: v }) },
+    },
+    { title: '内容', dataIndex: 'content', ellipsis: true, search: false },
+    {
+      title: '关联', dataIndex: 'ref', width: 150, search: false,
+      render: (_, r: any) => r.ref_type ? `${r.ref_type}#${r.ref_id}` : '-',
+    },
+    {
+      title: '已读', dataIndex: 'is_read', width: 80,
+      valueType: 'select',
+      valueEnum: { all: { text: '全部' }, '1': { text: '已读' }, '0': { text: '未读' } },
+      render: (_, r: any) => r.is_read ? <Tag color="green">已读</Tag> : <Tag color="orange">未读</Tag>,
+    },
+    { title: '发送时间', dataIndex: 'created_at', width: 170, valueType: 'dateTime', search: false },
+    {
+      title: '日期范围', dataIndex: 'dateRange', valueType: 'dateRange', hideInTable: true,
+      search: { transform: (value: any) => ({ startDate: value[0], endDate: value[1] }) },
+    },
+  ];
+  return (
+    <ProTable
+      actionRef={actionRef}
+      rowKey="id"
+      columns={columns}
+      search={{ labelWidth: 90, defaultCollapsed: false }}
+      request={async (params) => {
+        const res = await getNotificationLogs(params);
+        return { data: res.data || [], total: res.total || 0, success: true };
+      }}
+      pagination={{ defaultPageSize: 20, showSizeChanger: true }}
+    />
+  );
+};
+
 const SystemLogsTab: React.FC = () => {
   const intl = useIntl();
   const t = (id: string) => intl.formatMessage({ id });
@@ -1227,6 +1280,11 @@ const SystemLogsTab: React.FC = () => {
           key: 'operation',
           label: <span><FileTextOutlined style={{ marginRight: 4 }} />{t('pages.settings.logs.operation')}</span>,
           children: <OperationLogsSubTab />,
+        },
+        {
+          key: 'notification',
+          label: <span><BellOutlined style={{ marginRight: 4 }} />站内信日志</span>,
+          children: <NotificationLogsSubTab />,
         },
       ]}
     />

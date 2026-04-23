@@ -687,6 +687,9 @@ export async function getLoginLogs(params?: any) {
 export async function getOperationLogs(params?: any) {
   return request('', { params: { action: 'getOperationLogs', ...params } });
 }
+export async function getNotificationLogs(params?: any) {
+  return request('', { params: { action: 'getNotificationLogs', ...params } });
+}
 
 // Notifications (站内信)
 export interface NotificationItem {

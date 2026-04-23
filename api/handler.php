@@ -198,7 +198,7 @@ function getOperationLogSkipActions() {
         'getUsers', 'getCustomers', 'getLeads', 'getOpportunities', 'getContracts',
         'getProducts', 'getChannels', 'getSalesTeams', 'getSalesUsers',
         'getCustomerSources', 'getRolePermissions', 'getSystemSettings',
-        'getOperationLogs', 'getLoginLogs', 'getDashboard', 'getDashboardStats',
+        'getOperationLogs', 'getLoginLogs', 'getNotificationLogs', 'getDashboard', 'getDashboardStats',
         'getPaymentAccounts', 'getOpportunityFiles', 'getOpportunityPayments',
         'getOpportunityDocuments', 'getOpportunityFollowups', 'getFollowups',
         'getDeliveryTasks', 'getDispatchTasks', 'getMyDeliveryTasks',
@@ -529,6 +529,9 @@ try {
             break;
         case 'getOperationLogs':
             handleGetOperationLogs($pdo);
+            break;
+        case 'getNotificationLogs':
+            handleGetNotificationLogs($pdo);
             break;
 
         // --- Dashboard ---
@@ -1392,6 +1395,66 @@ function handleGetOperationLogs($pdo) {
 
         jsonResponse(['success' => true, 'data' => $data, 'total' => $total]);
     } catch (PDOException $e) {
+        jsonResponse(['success' => true, 'data' => [], 'total' => 0]);
+    }
+}
+
+// 站内信日志（管理员审计全站通知发送记录）
+function handleGetNotificationLogs($pdo) {
+    $userId = verifyToken();
+    // 仅管理员可查
+    $r = $pdo->prepare("SELECT role FROM users WHERE id=?");
+    $r->execute([$userId]);
+    $role = (string)($r->fetchColumn() ?: '');
+    if ($role !== 'admin') {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员可查看'], 403);
+    }
+    $page = max(1, (int)($_GET['current'] ?? 1));
+    $pageSize = min(200, max(1, (int)($_GET['pageSize'] ?? 20)));
+    $offset = ($page - 1) * $pageSize;
+
+    $where = '1=1';
+    $params = [];
+    if (!empty($_GET['username'])) {
+        $where .= " AND u.username LIKE ?";
+        $params[] = '%' . $_GET['username'] . '%';
+    }
+    if (!empty($_GET['type_like'])) {
+        $where .= " AND n.type LIKE ?";
+        $params[] = '%' . $_GET['type_like'] . '%';
+    }
+    if (!empty($_GET['title_like'])) {
+        $where .= " AND n.title LIKE ?";
+        $params[] = '%' . $_GET['title_like'] . '%';
+    }
+    if (!empty($_GET['is_read']) && $_GET['is_read'] !== 'all') {
+        $where .= " AND n.is_read = ?";
+        $params[] = ((string)$_GET['is_read'] === '1') ? 1 : 0;
+    }
+    if (!empty($_GET['startDate'])) {
+        $where .= " AND n.created_at >= ?";
+        $params[] = $_GET['startDate'];
+    }
+    if (!empty($_GET['endDate'])) {
+        $where .= " AND n.created_at <= ?";
+        $params[] = $_GET['endDate'] . ' 23:59:59';
+    }
+
+    try {
+        $countStmt = $pdo->prepare("SELECT COUNT(*) FROM notifications n LEFT JOIN users u ON u.id=n.user_id WHERE $where");
+        $countStmt->execute($params);
+        $total = (int)$countStmt->fetchColumn();
+
+        $sql = "SELECT n.*, u.username, u.name AS user_name, u.role AS user_role
+                FROM notifications n LEFT JOIN users u ON u.id=n.user_id
+                WHERE $where ORDER BY n.created_at DESC LIMIT ? OFFSET ?";
+        $dataStmt = $pdo->prepare($sql);
+        $dataStmt->execute(array_merge($params, [$pageSize, $offset]));
+        $data = $dataStmt->fetchAll();
+
+        jsonResponse(['success' => true, 'data' => $data, 'total' => $total]);
+    } catch (PDOException $e) {
+        error_log('getNotificationLogs failed: ' . $e->getMessage());
         jsonResponse(['success' => true, 'data' => [], 'total' => 0]);
     }
 }
