@@ -268,16 +268,29 @@ const Opportunities: React.FC = () => {
 
   const isImageFile = (name: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name);
   const isPdfFile = (name: string) => /\.pdf$/i.test(name);
+  const isOfficeFile = (name: string) => /\.(xlsx?|docx?|pptx?|csv)$/i.test(name);
 
   const handlePreviewFile = (file: API.OpportunityFile) => {
     const url = getFileUrl(file);
-    if (isPdfFile(file.file_name)) {
+    const name = file.file_name || '';
+    if (isPdfFile(name)) {
       window.open(url, '_blank');
-    } else {
-      setPreviewFileUrl(url);
-      setPreviewFileName(file.file_name);
-      setPreviewFileVisible(true);
+      return;
     }
+    if (isImageFile(name)) {
+      setPreviewFileUrl(url);
+      setPreviewFileName(name);
+      setPreviewFileVisible(true);
+      return;
+    }
+    if (isOfficeFile(name)) {
+      // Office 类文件通过浏览器新标签打开（serveFile 会按扩展名返回 inline/attachment）
+      // 由于 serveFile 需要 JWT，用 view.officeapps 不可达；直接 window.open 触发浏览器下载/系统应用打开
+      window.open(url, '_blank');
+      return;
+    }
+    // 其他未知类型：一律新标签打开，由浏览器决定
+    window.open(url, '_blank');
   };
 
   // Pre-load logo as base64 for printing
@@ -2123,12 +2136,12 @@ const Opportunities: React.FC = () => {
                       return !(sub.includes('公司注册') || name.includes('公司注册'));
                     });
                     const isCombo = hasCompanyReg && hasOther;
-                    // 组合单不强制资料齐全
-                    const docsOk = isCombo ? true : allDone;
+                    // 资料齐全不再作为启动交付门槛（仅前端展示进度），真正门槛由付款确认控制
+                    const docsOk = true;
                     return (
                       <div style={{ marginTop: 24, textAlign: 'center' }}>
                         {!started && !isCombo && !allDone && missing.length > 0 ? (
-                          <div style={{ marginBottom: 12, color: '#ff4d4f', fontSize: 13 }}>
+                          <div style={{ marginBottom: 12, color: '#faad14', fontSize: 12 }}>
                             {t('pages.opportunities.docs.missingHint', { n: missing.length })}
                           </div>
                         ) : null}

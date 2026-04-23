@@ -5017,6 +5017,33 @@ function handleUploadFile($pdo, $input) {
 
     $fileId = (int)$pdo->lastInsertId();
 
+    // 付款凭证上传：即时通知财务 + 该商机负责人的销售经理（由当前上传用户排除）
+    if ($fileType === 'payment_proof') {
+        try {
+            $row = $pdo->prepare("SELECT o.id, o.customer_id, o.owner_id, c.name AS customer_name FROM opportunities o LEFT JOIN customers c ON o.customer_id=c.id WHERE o.id=?");
+            $row->execute([(int)$opportunityId]);
+            $info = $row->fetch();
+            $cust = (string)($info['customer_name'] ?? '');
+            $ownerId = (int)($info['owner_id'] ?? 0);
+            $uploader = (int)(function_exists('currentUserIdSafe') ? currentUserIdSafe() : 0);
+            $amtStr = ((float)$amount > 0) ? ('，金额 ' . number_format((float)$amount, 2)) : '';
+            $title = '付款凭证待审核';
+            $content = ($cust !== '' ? ('客户「' . $cust . '」') : '客户') . '已上传付款凭证' . $amtStr . '，请尽快在「付款管理」中确认。';
+            $link = '/opportunities?opportunity_id=' . (int)$opportunityId;
+            // 1) 全部财务
+            notifyByRoles($pdo, ['finance_team'], 'payment_proof_uploaded', $title, $content, $link, 'opportunity', (int)$opportunityId, $uploader);
+            // 2) 该商机所属销售团队的经理
+            if ($ownerId > 0) {
+                $mgr = $pdo->prepare("SELECT u2.id FROM users u1 JOIN sales_teams st ON st.id=u1.team_id JOIN users u2 ON u2.id=st.manager_id WHERE u1.id=? AND u2.status='active'");
+                $mgr->execute([$ownerId]);
+                $mid = (int)($mgr->fetchColumn() ?: 0);
+                if ($mid && $mid !== $uploader) {
+                    createNotification($pdo, $mid, 'payment_proof_uploaded', $title, $content, $link, 'opportunity', (int)$opportunityId);
+                }
+            }
+        } catch (Exception $e) { error_log('payment_proof notify failed: ' . $e->getMessage()); }
+    }
+
     jsonResponse([
         'success' => true,
         'data' => [
@@ -5093,12 +5120,25 @@ function handleServeFile($pdo) {
 
     $extMap = [
         'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg',
-        'gif' => 'image/gif', 'webp' => 'image/webp', 'pdf' => 'application/pdf',
+        'gif' => 'image/gif', 'webp' => 'image/webp', 'bmp' => 'image/bmp', 'svg' => 'image/svg+xml',
+        'pdf' => 'application/pdf',
+        'xls' => 'application/vnd.ms-excel',
+        'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'doc' => 'application/msword',
+        'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'ppt' => 'application/vnd.ms-powerpoint',
+        'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'csv' => 'text/csv', 'txt' => 'text/plain',
+        'zip' => 'application/zip',
     ];
     $ext = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION));
     $mime = $extMap[$ext] ?? 'application/octet-stream';
+    $fname = basename($fullPath);
+    // 图片/PDF 直接内联；其他类型触发下载，保留原始文件名
+    $disp = in_array($ext, ['png','jpg','jpeg','gif','webp','bmp','svg','pdf'], true) ? 'inline' : 'attachment';
     header('Content-Type: ' . $mime);
     header('Content-Length: ' . filesize($fullPath));
+    header('Content-Disposition: ' . $disp . '; filename="' . addslashes($fname) . '"; filename*=UTF-8\'\'' . rawurlencode($fname));
     header('Cache-Control: public, max-age=86400');
     readfile($fullPath);
     exit;
@@ -8540,13 +8580,9 @@ function handleConfirmStartDelivery($pdo, $input) {
     $itemsForCombo->execute([$oppId]);
     [$isComboEarly, ] = detectComboSuspension($itemsForCombo->fetchAll());
 
-    // Gate 1: 客户资料齐全（组合单跳过）
-    if (!$isComboEarly) {
-        $check = allDocsSubmitted($pdo, $oppId);
-        if (!$check['ok']) {
-            jsonResponse(['success' => false, 'errorMessage' => '客户资料尚未全部提交', 'missing' => $check['missing']], 400);
-        }
-    }
+    // Gate 1: 客户资料齐全 —— 已废除
+    // 业务共识：启动交付只卡付款状态（见 Gate 2），资料齐全由交付执行环节自己把关。
+    // 保留 allDocsSubmitted 函数以便前端/报表需要时引用。
 
     // Gate 2: 付款已完成
     //   规则：至少创建 1 笔付款记录 且 所有付款记录均为 confirmed
