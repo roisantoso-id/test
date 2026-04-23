@@ -206,11 +206,14 @@ const Opportunities: React.FC = () => {
     if (!previewOpen) return;
     if (quotLang === 'zh') return;
     const texts = new Set<string>();
-    quotationItems.forEach((it) => {
+    quotationItems.forEach((it: any) => {
       if (it.notes) texts.add(String(it.notes));
+      if (it.service_name) texts.add(String(it.service_name));
       if (it.product_id) {
         const p = products.find((x) => x.id === it.product_id) as any;
         if (p) {
+          if (p.name_zh) texts.add(String(p.name_zh));
+          if (p.name) texts.add(String(p.name));
           if (p.delivery_time) texts.add(String(p.delivery_time));
           if (p.channel_delivery_time) texts.add(String(p.channel_delivery_time));
           const raw = String(p.required_documents || '');
@@ -2623,10 +2626,11 @@ const Opportunities: React.FC = () => {
                       <td style={{ border: '1px solid #333', padding: '8px 10px' }}>
                         {(() => {
                           if (L === 'zh') return item.service_name;
-                          if (!item.product_id) return item.service_name;
-                          const p = products.find((x) => x.id === item.product_id);
-                          if (!p) return item.service_name;
-                          return L === 'en' ? (p.name_en || item.service_name) : (p.name_id || item.service_name);
+                          // 优先用产品已配置的多语言名；没配则走 Azure Translator 翻译中文
+                          const p = item.product_id ? products.find((x) => x.id === item.product_id) : null;
+                          const localized = L === 'en' ? (p?.name_en || '') : (p?.name_id || '');
+                          if (localized) return localized;
+                          return translateCN(item.service_name || p?.name_zh || '');
                         })()}
                       </td>
                       <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'center' }}>
