@@ -1730,11 +1730,9 @@ const Opportunities: React.FC = () => {
                         const dQi = (d as any).quotation_item_id || 0;
                         return dQi === 0 || dQi === item.id;
                       });
-                      // per_unit 且数量>1：拆 N 份子区块（visa 服务 applicant 维度）
-                      const mode = (product as any).collection_mode || (((product as any).category === '签证' || (product as any).category === '签证办理') ? 'per_unit' : 'single');
-                      const qty = Math.max(1, Number(item.quantity || 1));
-                      const isPerUnit = mode === 'per_unit' && qty > 1;
-                      const units: string[] = isPerUnit ? Array.from({ length: qty }, (_, i) => String(i + 1)) : [''];
+                      // 数量>1：一律拆 N 份子区块（签证=每个申请人一份；其它=每套一份）
+                      const qty = Math.max(1, Number((item as any).quantity || 1));
+                      const units: string[] = qty > 1 ? Array.from({ length: qty }, (_, i) => String(i + 1)) : [''];
                       const findExistingDoc = (docName: string, unitKey: string) => productDocs.find((d) => {
                         if (d.doc_name !== docName) return false;
                         const dUnit = (d as any).unit_key || '';
