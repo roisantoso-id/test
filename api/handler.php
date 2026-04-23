@@ -4994,6 +4994,20 @@ function handleUploadFile($pdo, $input) {
     $amount = $input['amount'] ?? 0;
     $notes = $input['notes'] ?? '';
 
+    // [DEBUG] 进入 handleUploadFile 必写一条日志，记录 file_type 与请求参数，用于验证生产是否拉到新代码
+    try {
+        $uploader = (int)(function_exists('currentUserIdSafe') ? currentUserIdSafe() : 0);
+        $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        $ls->execute([$uploader, '', 'uploadFile_debug', 'opportunity', (int)$opportunityId,
+            json_encode([
+                'file_type' => $fileType,
+                'post_keys' => array_keys($_POST ?: []),
+                'input_keys' => array_keys(is_array($input) ? $input : []),
+                'file_name' => $_FILES['file']['name'] ?? '',
+            ], JSON_UNESCAPED_UNICODE),
+            $_SERVER['REMOTE_ADDR'] ?? '']);
+    } catch (Exception $e) {}
+
     if (!$opportunityId) {
         jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id is required'], 400);
     }
