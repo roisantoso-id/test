@@ -4695,39 +4695,42 @@ function handleRejectVendorUpload($pdo, $input) {
     jsonResponse(['success' => true]);
 }
 
-// ==================== TRANSLATE (Google Translate v2 + 本地缓存) ====================
-function callGoogleTranslate(array $texts, string $target, string $apiKey): array {
+// ==================== TRANSLATE (Azure / Microsoft Translator + 本地缓存) ====================
+function callAzureTranslator(array $texts, string $target, string $apiKey, string $region = ''): array {
     if (empty($texts) || !$apiKey) return [];
-    $url = 'https://translation.googleapis.com/language/translate/v2?key=' . urlencode($apiKey);
-    $payload = [
-        'q' => array_values($texts),
-        'source' => 'zh-CN',
-        'target' => $target,
-        'format' => 'text',
+    // Azure target codes: 'en', 'id', 'zh-Hans'
+    $tgt = $target === 'zh' ? 'zh-Hans' : $target;
+    $url = 'https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&from=zh-Hans&to=' . urlencode($tgt);
+    $payload = array_map(fn($t) => ['Text' => (string)$t], array_values($texts));
+    $headers = [
+        'Content-Type: application/json; charset=utf-8',
+        'Ocp-Apim-Subscription-Key: ' . $apiKey,
+        'X-ClientTraceId: ' . bin2hex(random_bytes(8)),
     ];
+    if ($region !== '') $headers[] = 'Ocp-Apim-Subscription-Region: ' . $region;
     $ch = curl_init($url);
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_TIMEOUT => 15,
         CURLOPT_POST => true,
         CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
-        CURLOPT_HTTPHEADER => ['Content-Type: application/json; charset=utf-8'],
+        CURLOPT_HTTPHEADER => $headers,
     ]);
     $body = curl_exec($ch);
     $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
     curl_close($ch);
     if ($code !== 200 || !$body) {
-        error_log("Google Translate HTTP $code: " . substr((string)$body, 0, 300));
+        error_log("Azure Translator HTTP $code: " . substr((string)$body, 0, 300));
         return [];
     }
     $data = json_decode($body, true);
+    if (!is_array($data)) return [];
     $out = [];
-    $items = $data['data']['translations'] ?? [];
     $sources = array_values($texts);
-    foreach ($items as $i => $it) {
+    foreach ($data as $i => $row) {
         $src = $sources[$i] ?? null;
-        $tgt = $it['translatedText'] ?? null;
-        if ($src !== null && $tgt !== null) $out[$src] = $tgt;
+        $translated = $row['translations'][0]['text'] ?? null;
+        if ($src !== null && $translated !== null) $out[$src] = $translated;
     }
     return $out;
 }
@@ -4766,22 +4769,29 @@ function handleTranslateBatch($pdo, $input) {
         if (!isset($result[$u])) $uncached[] = $u;
     }
 
-    // 未命中部分调 Google API
+    // 未命中部分调 Azure API
     if (!empty($uncached)) {
-        // 从 system_settings 读 API Key（支持加密存储）
+        // 从 system_settings 读 API Key + Region（支持加密存储）
         $apiKey = '';
+        $region = '';
         try {
-            $s = $pdo->prepare("SELECT setting_value FROM system_settings WHERE setting_key='google_translate_api_key'");
+            $s = $pdo->prepare("SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('azure_translator_key','azure_translator_region')");
             $s->execute();
-            $raw = (string)($s->fetchColumn() ?: '');
-            if ($raw !== '') {
-                // 尝试解密（与 OSS AK Secret 同流程），失败就当明文
-                require_once __DIR__ . '/../includes/oss.php';
-                if (function_exists('decryptSecret')) {
-                    $dec = @decryptSecret($raw);
-                    $apiKey = $dec !== false && $dec !== '' ? $dec : $raw;
-                } else {
-                    $apiKey = $raw;
+            $rows = $s->fetchAll();
+            require_once __DIR__ . '/../includes/oss.php';
+            foreach ($rows as $r) {
+                $k = (string)$r['setting_key'];
+                $raw = (string)($r['setting_value'] ?? '');
+                if ($raw === '') continue;
+                if ($k === 'azure_translator_key') {
+                    if (function_exists('decryptSecret')) {
+                        $dec = @decryptSecret($raw);
+                        $apiKey = $dec !== false && $dec !== '' ? $dec : $raw;
+                    } else {
+                        $apiKey = $raw;
+                    }
+                } elseif ($k === 'azure_translator_region') {
+                    $region = trim($raw);
                 }
             }
         } catch (Exception $e) {}
@@ -4789,13 +4799,13 @@ function handleTranslateBatch($pdo, $input) {
         if ($apiKey === '') {
             // 没配 key：只返回命中缓存 + 未命中字段为原文
             foreach ($uncached as $u) $result[$u] = $u;
-            jsonResponse(['success' => true, 'data' => $result, 'warning' => '未配置 google_translate_api_key，未命中条目返回原文']);
+            jsonResponse(['success' => true, 'data' => $result, 'warning' => '未配置 azure_translator_key，未命中条目返回原文']);
         }
 
-        // Google Translate v2 支持批量（q 数组），分批避免超长 URL/请求体
+        // Azure Translator v3 支持批量（最多 1000 条/100k 字符），保守分批
         $chunks = array_chunk($uncached, 50);
         foreach ($chunks as $chunk) {
-            $translated = callGoogleTranslate($chunk, $target, $apiKey);
+            $translated = callAzureTranslator($chunk, $target, $apiKey, $region);
             foreach ($translated as $src => $tgt) {
                 $result[$src] = $tgt;
                 try {

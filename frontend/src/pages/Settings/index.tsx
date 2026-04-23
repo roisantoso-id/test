@@ -1710,9 +1710,11 @@ const MailSettingsTab: React.FC = () => {
 };
 
 // ==================== 主页面 ====================
-// ==================== 翻译服务（Google Translate API） ====================
+// ==================== 翻译服务（Microsoft / Azure Translator） ====================
 const TranslateSettingsTab: React.FC = () => {
   const [apiKey, setApiKey] = useState('');
+  const [region, setRegion] = useState('');
+  const [savedRegion, setSavedRegion] = useState('');
   const [hasKey, setHasKey] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -1723,20 +1725,27 @@ const TranslateSettingsTab: React.FC = () => {
         const res = await getSystemSettings();
         const map: Record<string, string> = {};
         (res.data || []).forEach((s: any) => { map[s.setting_key] = s.setting_value; });
-        setHasKey(!!map['google_translate_api_key']);
+        setHasKey(!!map['azure_translator_key']);
+        setSavedRegion(map['azure_translator_region'] || '');
+        setRegion(map['azure_translator_region'] || '');
       } catch {}
     })();
   }, []);
 
   const handleSave = async () => {
-    if (!apiKey.trim()) { message.warning('请输入 API Key'); return; }
+    if (!apiKey.trim() && region === savedRegion) { message.warning('请输入 API Key 或修改 Region'); return; }
     setSaving(true);
     try {
-      const res = await saveSystemSettings([
-        { setting_key: 'google_translate_api_key', setting_value: apiKey.trim() },
-      ]);
-      if (res.success) { message.success('已保存'); setHasKey(true); setApiKey(''); }
-      else message.error(res.errorMessage || '保存失败');
+      const payload: any[] = [];
+      if (apiKey.trim()) payload.push({ setting_key: 'azure_translator_key', setting_value: apiKey.trim() });
+      payload.push({ setting_key: 'azure_translator_region', setting_value: region.trim() });
+      const res = await saveSystemSettings(payload);
+      if (res.success) {
+        message.success('已保存');
+        if (apiKey.trim()) setHasKey(true);
+        setApiKey('');
+        setSavedRegion(region.trim());
+      } else message.error(res.errorMessage || '保存失败');
     } finally {
       setSaving(false);
     }
@@ -1773,29 +1782,36 @@ const TranslateSettingsTab: React.FC = () => {
 
   return (
     <Card
-      title={<><GlobalOutlined style={{ marginRight: 8 }} /> Google Translate API 配置</>}
+      title={<><GlobalOutlined style={{ marginRight: 8 }} /> Microsoft / Azure Translator 配置</>}
       size="small"
     >
       <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
-        配置 Google Cloud Translation API Key 后，报价单预览等位置切换到英文/印尼文时，从数据库读出的中文字段会自动翻译。
+        配置 Azure Translator（Cognitive Services）Key 后，报价单预览等位置切换到英文/印尼文时，从数据库读出的中文字段会自动翻译。
         系统会把翻译结果缓存到 <Typography.Text code>translations</Typography.Text> 表，相同字段不会重复消耗 API 配额。
       </Typography.Paragraph>
       <Typography.Paragraph type="secondary" style={{ marginBottom: 16, fontSize: 12 }}>
-        获取 Key：登录 <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">Google Cloud Console</a>，启用
-        <Typography.Text code>Cloud Translation API</Typography.Text>，在「凭据」里创建 API Key（建议设 IP 白名单限制）。
+        获取 Key：登录 <a href="https://portal.azure.com/" target="_blank" rel="noreferrer">Azure Portal</a>，创建
+        <Typography.Text code>Translator</Typography.Text> 资源，在「Keys and Endpoint」复制 Key1 与 Region（例如
+        <Typography.Text code>eastasia</Typography.Text>、<Typography.Text code>southeastasia</Typography.Text>）。全球资源可不填 Region。
       </Typography.Paragraph>
       <div style={{ marginBottom: 8 }}>
         <span style={{ marginRight: 8, color: '#555' }}>当前状态：</span>
         {hasKey ? <Tag color="green">已配置</Tag> : <Tag color="default">未配置</Tag>}
       </div>
       <Input.Password
-        placeholder={hasKey ? '留空不修改；填入新 Key 即覆盖' : '粘贴你的 Google Translate API Key'}
+        placeholder={hasKey ? '留空不修改；填入新 Key 即覆盖' : '粘贴你的 Azure Translator Key'}
         value={apiKey}
         onChange={(e) => setApiKey(e.target.value)}
         style={{ marginBottom: 12, maxWidth: 520 }}
       />
+      <Input
+        placeholder="Region（可选，例如 eastasia / southeastasia；全球资源留空）"
+        value={region}
+        onChange={(e) => setRegion(e.target.value)}
+        style={{ marginBottom: 12, maxWidth: 520 }}
+      />
       <Space>
-        <Button type="primary" loading={saving} onClick={handleSave}>保存 Key</Button>
+        <Button type="primary" loading={saving} onClick={handleSave}>保存</Button>
         <Button loading={testing} onClick={handleTest} disabled={!hasKey && !apiKey.trim()}>
           测试翻译
         </Button>
