@@ -2576,7 +2576,28 @@ function handleGetCustomerLibrary($pdo) {
     $stmt = $pdo->prepare($sql);
     $stmt->execute($args);
     $rows = $stmt->fetchAll();
-    // 解析 delivery_files 为数组 + URL
+    // 预取每个(商机,产品)的客户提交资料，避免 N+1
+    $pairKeys = [];
+    foreach ($rows as $r) {
+        $k = (int)$r['opportunity_id'] . ':' . (int)$r['product_id'];
+        $pairKeys[$k] = true;
+    }
+    $customerDocsByPair = [];
+    if (!empty($pairKeys)) {
+        // 按 (opportunity_id, product_id) 抓一次全部客户资料行
+        $oppIds = array_values(array_unique(array_map(fn($r) => (int)$r['opportunity_id'], $rows)));
+        if (!empty($oppIds)) {
+            $ph = implode(',', array_fill(0, count($oppIds), '?'));
+            $ds = $pdo->prepare("SELECT id, opportunity_id, product_id, doc_name, doc_type, file_path, file_name, text_value, status FROM opportunity_documents WHERE opportunity_id IN ($ph) ORDER BY id");
+            $ds->execute($oppIds);
+            foreach ($ds->fetchAll() as $d) {
+                $k = (int)$d['opportunity_id'] . ':' . (int)$d['product_id'];
+                $customerDocsByPair[$k][] = $d;
+            }
+        }
+    }
+
+    // 解析 delivery_files 为数组 + URL；并附加客户提交资料
     foreach ($rows as &$r) {
         $files = [];
         try { $files = json_decode((string)($r['delivery_files'] ?? '[]'), true) ?: []; } catch (Exception $e) {}
@@ -2585,9 +2606,22 @@ function handleGetCustomerLibrary($pdo) {
                 $f['url'] = '/api/handler.php?action=serveFile&path=' . urlencode((string)$f['path']);
             }
         }
+        unset($f);
         $r['files'] = $files;
         unset($r['delivery_files']);
+
+        // 客户资料（文件/文本）
+        $k = (int)$r['opportunity_id'] . ':' . (int)$r['product_id'];
+        $cdocs = $customerDocsByPair[$k] ?? [];
+        foreach ($cdocs as &$d) {
+            if (!empty($d['file_path']) && empty($d['url'])) {
+                $d['url'] = '/api/handler.php?action=serveFile&path=' . urlencode((string)$d['file_path']);
+            }
+        }
+        unset($d);
+        $r['customer_docs'] = $cdocs;
     }
+    unset($r);
     jsonResponse(['success' => true, 'data' => $rows]);
 }
 

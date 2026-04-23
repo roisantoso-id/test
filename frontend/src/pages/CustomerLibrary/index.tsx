@@ -45,6 +45,7 @@ interface Row {
   product_subcategory: string;
   product_name_zh: string;
   files: Array<{ id: string; name: string; path: string; url?: string; size?: number; uploaded_at?: string }>;
+  customer_docs: Array<{ id: number; doc_name: string; doc_type: string; file_path?: string; file_name?: string; text_value?: string; status?: string; url?: string }>;
 }
 
 const STATUS_KEY: Record<string, string> = {
@@ -175,8 +176,51 @@ const CustomerLibrary: React.FC = () => {
       render: (_, r) => r.completed_at || <Text type="secondary">-</Text>,
     },
     {
+      title: '客户提交资料',
+      dataIndex: 'customer_docs',
+      width: 280,
+      render: (_, r) => {
+        const docs = r.customer_docs || [];
+        if (docs.length === 0) return <Text type="secondary">-</Text>;
+        return (
+          <Space size={[4, 4]} wrap>
+            {docs.map((d) => {
+              const submitted = !!(d.file_path || d.text_value);
+              const isFile = d.doc_type === 'file' || !!d.file_path;
+              const label = d.doc_name || '资料';
+              if (submitted && isFile) {
+                return (
+                  <Tooltip key={d.id} title={d.file_name || label}>
+                    <a
+                      href={d.url || fileUrl(d.file_path || '')}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{ fontSize: 12 }}
+                    >
+                      <DownloadOutlined /> {label.length > 14 ? label.slice(0, 14) + '…' : label}
+                    </a>
+                  </Tooltip>
+                );
+              }
+              if (submitted && !isFile) {
+                return (
+                  <Tooltip key={d.id} title={d.text_value}>
+                    <Tag color="blue" style={{ fontSize: 11, margin: 0 }}>{label}: {(d.text_value || '').slice(0, 10)}{(d.text_value || '').length > 10 ? '…' : ''}</Tag>
+                  </Tooltip>
+                );
+              }
+              return (
+                <Tag key={d.id} style={{ fontSize: 11, margin: 0, color: '#bbb', borderStyle: 'dashed' }}>{label} 未提交</Tag>
+              );
+            })}
+          </Space>
+        );
+      },
+    },
+    {
       title: t('pages.customerLibrary.col.files'),
       dataIndex: 'files',
+      width: 260,
       render: (_, r) => {
         if (!r.files || r.files.length === 0) {
           return <Text type="secondary">{t('pages.customerLibrary.noFiles')}</Text>;
@@ -210,7 +254,7 @@ const CustomerLibrary: React.FC = () => {
       loading={loading}
       rowKey="task_id"
       pagination={{ pageSize: 30 }}
-      scroll={{ x: 1500 }}
+      scroll={{ x: 1900 }}
       toolBarRender={() => [
         <Input.Search
           key="search"
