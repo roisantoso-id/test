@@ -1141,6 +1141,16 @@ export default {
   'pages.customerLibrary.filesCount': '{n} file',
   'pages.customerLibrary.filter.customer': 'Per Pelanggan',
   'pages.customerLibrary.filter.all': 'Semua Pelanggan',
+  'pages.customerLibrary.col.customerDocs': 'Dokumen yang Dikirim Klien',
+  'pages.customerLibrary.docs.defaultLabel': 'Dokumen',
+  'pages.customerLibrary.docs.notSubmitted': '{label} belum dikirim',
+  'pages.customerLibrary.category.签证': 'Visa',
+  'pages.customerLibrary.category.签证办理': 'Pengurusan Visa',
+  'pages.customerLibrary.category.企业服务': 'Layanan Perusahaan',
+  'pages.customerLibrary.category.工商服务': 'Administrasi Bisnis',
+  'pages.customerLibrary.category.财税服务': 'Pajak & Keuangan',
+  'pages.customerLibrary.category.资质办理': 'Perizinan',
+  'pages.customerLibrary.category.认证服务': 'Sertifikasi',
 
   // Pages: Leads
   'pages.leads.source.website': 'Situs Web',

@@ -1141,6 +1141,16 @@ export default {
   'pages.customerLibrary.filesCount': '{n} 个文件',
   'pages.customerLibrary.filter.customer': '按客户',
   'pages.customerLibrary.filter.all': '全部客户',
+  'pages.customerLibrary.col.customerDocs': '客户提交资料',
+  'pages.customerLibrary.docs.defaultLabel': '资料',
+  'pages.customerLibrary.docs.notSubmitted': '{label} 未提交',
+  'pages.customerLibrary.category.签证': '签证',
+  'pages.customerLibrary.category.签证办理': '签证办理',
+  'pages.customerLibrary.category.企业服务': '企业服务',
+  'pages.customerLibrary.category.工商服务': '工商服务',
+  'pages.customerLibrary.category.财税服务': '财税服务',
+  'pages.customerLibrary.category.资质办理': '资质办理',
+  'pages.customerLibrary.category.认证服务': '认证服务',
 
   // Pages: Leads
   'pages.leads.source.website': '官网',

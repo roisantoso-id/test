@@ -1141,6 +1141,16 @@ export default {
   'pages.customerLibrary.filesCount': '{n} files',
   'pages.customerLibrary.filter.customer': 'By Customer',
   'pages.customerLibrary.filter.all': 'All Customers',
+  'pages.customerLibrary.col.customerDocs': 'Customer Documents',
+  'pages.customerLibrary.docs.defaultLabel': 'Document',
+  'pages.customerLibrary.docs.notSubmitted': '{label} not submitted',
+  'pages.customerLibrary.category.签证': 'Visa',
+  'pages.customerLibrary.category.签证办理': 'Visa',
+  'pages.customerLibrary.category.企业服务': 'Company Services',
+  'pages.customerLibrary.category.工商服务': 'Business Admin',
+  'pages.customerLibrary.category.财税服务': 'Tax & Finance',
+  'pages.customerLibrary.category.资质办理': 'Licensing',
+  'pages.customerLibrary.category.认证服务': 'Certification',
 
   // Pages: Leads
   'pages.leads.source.website': 'Website',

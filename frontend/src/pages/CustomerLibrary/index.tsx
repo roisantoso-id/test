@@ -116,7 +116,10 @@ const CustomerLibrary: React.FC = () => {
       render: (_, r) => {
         if (!r.product_category) return <Text type="secondary">-</Text>;
         const meta = CATEGORY_META[r.product_category] || defaultCategoryMeta;
-        const full = `${r.product_category}${r.product_subcategory ? ` / ${r.product_subcategory}` : ''}`;
+        // 类别本地化：查 i18n key，找不到回退原文
+        const catKey = `pages.customerLibrary.category.${r.product_category}`;
+        const cat = intl.formatMessage({ id: catKey, defaultMessage: r.product_category });
+        const full = `${cat}${r.product_subcategory ? ` / ${r.product_subcategory}` : ''}`;
         return (
           <Tooltip title={full}>
             <Tag
@@ -176,7 +179,7 @@ const CustomerLibrary: React.FC = () => {
       render: (_, r) => r.completed_at || <Text type="secondary">-</Text>,
     },
     {
-      title: '客户提交资料',
+      title: t('pages.customerLibrary.col.customerDocs'),
       dataIndex: 'customer_docs',
       width: 280,
       render: (_, r) => {
@@ -187,7 +190,7 @@ const CustomerLibrary: React.FC = () => {
             {docs.map((d) => {
               const submitted = !!(d.file_path || d.text_value);
               const isFile = d.doc_type === 'file' || !!d.file_path;
-              const label = d.doc_name || '资料';
+              const label = d.doc_name || t('pages.customerLibrary.docs.defaultLabel');
               if (submitted && isFile) {
                 return (
                   <Tooltip key={d.id} title={d.file_name || label}>
@@ -210,7 +213,7 @@ const CustomerLibrary: React.FC = () => {
                 );
               }
               return (
-                <Tag key={d.id} style={{ fontSize: 11, margin: 0, color: '#bbb', borderStyle: 'dashed' }}>{label} 未提交</Tag>
+                <Tag key={d.id} style={{ fontSize: 11, margin: 0, color: '#bbb', borderStyle: 'dashed' }}>{t('pages.customerLibrary.docs.notSubmitted', { label })}</Tag>
               );
             })}
           </Space>
