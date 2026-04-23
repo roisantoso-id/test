@@ -2370,6 +2370,65 @@ const Opportunities: React.FC = () => {
       >
         {(() => {
           const L = quotLang;
+          // 轻量术语词典：DB 里是中文字段（delivery_time / notes / doc 名等）
+          // 切到非中文时用这张表做关键词替换，命中即翻译，没命中保持原文。
+          const QUOT_TERMS: Record<string, { en: string; id: string }> = {
+            // 时间/工作日
+            '工作日': { en: 'working days', id: 'hari kerja' },
+            '日': { en: 'days', id: 'hari' },
+            '周': { en: 'weeks', id: 'minggu' },
+            '月': { en: 'months', id: 'bulan' },
+            // 流程关键字
+            '渠道': { en: 'Channel', id: 'Channel' },
+            '加急': { en: 'rush', id: 'cepat' },
+            '常规': { en: 'regular', id: 'reguler' },
+            '新办': { en: 'New', id: 'Baru' },
+            '续签': { en: 'Renewal', id: 'Perpanjangan' },
+            '转签': { en: 'Convert', id: 'Konversi' },
+            '变更': { en: 'Change', id: 'Perubahan' },
+            '注销': { en: 'Cancel', id: 'Pembatalan' },
+            '雅加达市内': { en: 'Jakarta city', id: 'dalam Jakarta' },
+            '雅加达市外': { en: 'outside Jakarta', id: 'luar Jakarta' },
+            '非雅加达外岛': { en: 'outer islands', id: 'pulau luar Jakarta' },
+            '第一次': { en: '1st time', id: 'pertama' },
+            '两年期': { en: '2 years', id: '2 tahun' },
+            '一年期': { en: '1 year', id: '1 tahun' },
+            '预投资': { en: 'pre-investment', id: 'pra-investasi' },
+            '投资': { en: 'investment', id: 'investasi' },
+            '考察': { en: 'inspection', id: 'kunjungan' },
+            '往返': { en: 'multiple-entry', id: 'multi kunjungan' },
+            // 资料常见词（和 supplier portal 词典保持一致）
+            '护照首页照片': { en: 'Passport data page', id: 'Halaman depan paspor' },
+            '电子版证件照': { en: 'Digital ID photo', id: 'Pas foto digital' },
+            '酒店地址': { en: 'Hotel address', id: 'Alamat hotel' },
+            'molina账户和密码': { en: 'MOLINA account & password', id: 'Akun & kata sandi MOLINA' },
+            '担保公司资料': { en: 'Guarantor company documents', id: 'Dokumen perusahaan penjamin' },
+            '担保人': { en: 'Guarantor', id: 'Penjamin' },
+            '公司注册方案信息': { en: 'Company registration plan info', id: 'Info rencana pendaftaran perusahaan' },
+            '公司注册信息确认表': { en: 'Company registration confirmation form', id: 'Formulir konfirmasi pendaftaran perusahaan' },
+            '董事护照/KTP': { en: 'Director passport/KTP', id: 'Paspor/KTP Direktur' },
+            '董事NPWP': { en: 'Director NPWP', id: 'NPWP Direktur' },
+            '董事长护照/KTP': { en: 'President Director passport/KTP', id: 'Paspor/KTP Presiden Direktur' },
+            '董事长NPWP': { en: 'President Director NPWP', id: 'NPWP Presiden Direktur' },
+            '监事护照/KTP/NPWP': { en: 'Commissioner passport/KTP/NPWP', id: 'Paspor/KTP/NPWP Komisaris' },
+            '监事长护照/KTP/NPWP': { en: 'President Commissioner passport/KTP/NPWP', id: 'Paspor/KTP/NPWP Presiden Komisaris' },
+            '办公室租赁合同扫描件（如使用虚拟办公室无需提供）': { en: 'Office lease agreement scan (not required for virtual office)', id: 'Scan perjanjian sewa kantor (tidak perlu untuk kantor virtual)' },
+          };
+          const translateCN = (text: string): string => {
+            if (!text || L === 'zh') return text;
+            const tt = String(text).trim();
+            if (!tt) return text;
+            // 全字匹配优先
+            const exact = QUOT_TERMS[tt];
+            if (exact) return exact[L === 'en' ? 'en' : 'id'];
+            // 子串替换（从长到短）
+            const keys = Object.keys(QUOT_TERMS).sort((a, b) => b.length - a.length);
+            let out = text;
+            for (const k of keys) {
+              if (out.includes(k)) out = out.split(k).join(QUOT_TERMS[k][L === 'en' ? 'en' : 'id']);
+            }
+            return out;
+          };
           const t = {
             companyName: L === 'zh' ? '斑兔企服' : 'PT BANTU BUSINESS SERVICES',
             companySlogan: L === 'zh' ? '斑兔企服，让出海印尼更轻松' : L === 'en' ? 'PT BANTU - Your Business Partner in Indonesia' : 'PT BANTU - Mitra Bisnis Anda di Indonesia',
@@ -2481,9 +2540,10 @@ const Opportunities: React.FC = () => {
                           if (!item.product_id) return '-';
                           const p = products.find((x) => x.id === item.product_id) as any;
                           if (!p) return '-';
-                          const direct = p.delivery_time || '';
-                          const channel = p.channel_delivery_time || '';
-                          if (direct && channel && direct !== channel) return `${direct} / 渠道 ${channel}`;
+                          const direct = translateCN(p.delivery_time || '');
+                          const channel = translateCN(p.channel_delivery_time || '');
+                          const chLabel = L === 'zh' ? '渠道' : L === 'en' ? 'Channel' : 'Channel';
+                          if (direct && channel && direct !== channel) return `${direct} / ${chLabel} ${channel}`;
                           return direct || channel || '-';
                         })()}
                       </td>
@@ -2496,7 +2556,7 @@ const Opportunities: React.FC = () => {
                       </td>
                       <td style={{ border: '1px solid #333', padding: '8px 10px' }}>
                         {renderNotesSegments(item.notes).map((seg, si) => (
-                          <span key={si} style={{ color: seg.red ? '#d4380d' : undefined }}>{seg.text}</span>
+                          <span key={si} style={{ color: seg.red ? '#d4380d' : undefined }}>{translateCN(seg.text)}</span>
                         ))}
                       </td>
                     </tr>
@@ -2507,7 +2567,7 @@ const Opportunities: React.FC = () => {
                           <b style={{ color: '#0052D9' }}>{docsLabel}：</b>
                           {reqDocs.map((name, i) => (
                             <span key={i} style={{ display: 'inline-block', marginRight: 12 }}>
-                              {name}{i < reqDocs.length - 1 ? '、' : ''}
+                              {translateCN(name)}{i < reqDocs.length - 1 ? (L === 'zh' ? '、' : ', ') : ''}
                             </span>
                           ))}
                         </td>
