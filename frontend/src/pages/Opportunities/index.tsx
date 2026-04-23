@@ -2496,57 +2496,206 @@ const Opportunities: React.FC = () => {
             win.document.close();
             win.print();
           }}>{quotLang === 'zh' ? '打印' : quotLang === 'en' ? 'Print' : 'Cetak'}</Button>,
-          <Button key="word" onClick={async () => {
-            const el = document.getElementById('quotation-preview');
-            if (!el) return;
-            const title = quotLang === 'zh' ? '斑兔企服 报价单' : quotLang === 'en' ? 'PT BANTU - Quotation' : 'PT BANTU - Penawaran Harga';
-            try {
-              setAutoTransLoading(true);
-              // 用 html2canvas 把预览整体截成图，再按 A4 宽度切成多段塞进 Word —— 样式 100% 保真
-              const { default: html2canvas } = await import('html2canvas');
-              const canvas = await html2canvas(el as HTMLElement, {
-                scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false,
-              });
-              // A4: 21cm x 29.7cm, 扣 2cm 页边距 -> 17cm 内容宽；按 96dpi 算约 642px
-              // Word 用 CSS px 等同 1/96 inch，所以 A4 17cm 约 643px 对齐较佳
-              const pageWidthPx = 640;
-              const pageHeightPx = Math.round(pageWidthPx * 29.7 / 21 * (29.7 - 4) / 29.7); // 约 750
-              const scale = pageWidthPx / canvas.width;
-              const totalHeightPx = Math.round(canvas.height * scale);
-              // 切片：每片高度 = pageHeightPx
-              const slices: string[] = [];
-              for (let yPx = 0; yPx < totalHeightPx; yPx += pageHeightPx) {
-                const srcY = Math.round(yPx / scale);
-                const srcH = Math.min(canvas.height - srcY, Math.round(pageHeightPx / scale));
-                const sliceCanvas = document.createElement('canvas');
-                sliceCanvas.width = canvas.width;
-                sliceCanvas.height = srcH;
-                const ctx = sliceCanvas.getContext('2d');
-                if (ctx) {
-                  ctx.drawImage(canvas, 0, srcY, canvas.width, srcH, 0, 0, canvas.width, srcH);
-                  const dataUrl = sliceCanvas.toDataURL('image/jpeg', 0.9);
-                  const dispH = Math.round(srcH * scale);
-                  slices.push(`<div style="page-break-after:always;"><img src="${dataUrl}" width="${pageWidthPx}" height="${dispH}" style="display:block;" /></div>`);
-                }
+          <Button key="word" onClick={() => {
+            const L = quotLang;
+            const esc = (s: any) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+            const title = L === 'zh' ? '斑兔企服 报价单' : L === 'en' ? 'PT BANTU - Quotation' : 'PT BANTU - Penawaran Harga';
+            const labels = {
+              companyName: L === 'zh' ? '斑兔企服' : 'PT BANTU',
+              docTitle: L === 'zh' ? '服务报价单' : L === 'en' ? 'QUOTATION' : 'PENAWARAN HARGA',
+              customer: L === 'zh' ? '客户' : L === 'en' ? 'Client' : 'Klien',
+              date: L === 'zh' ? '日期' : L === 'en' ? 'Date' : 'Tanggal',
+              currency: L === 'zh' ? '货币' : L === 'en' ? 'Currency' : 'Mata Uang',
+              no: L === 'zh' ? '序号' : 'No',
+              service: L === 'zh' ? '服务内容' : L === 'en' ? 'Description' : 'Deskripsi Layanan',
+              duration: L === 'zh' ? '办理时效' : L === 'en' ? 'Processing Time' : 'Waktu Proses',
+              qty: L === 'zh' ? '数量' : L === 'en' ? 'Qty' : 'Jumlah',
+              unitPrice: L === 'zh' ? '单价' : L === 'en' ? 'Unit Price' : 'Harga Satuan',
+              subtotal: L === 'zh' ? '小计' : 'Subtotal',
+              remarks: L === 'zh' ? '备注' : L === 'en' ? 'Remarks' : 'Catatan',
+              total: L === 'zh' ? '总金额' : L === 'en' ? 'Total' : 'Total',
+              slogan: L === 'zh' ? '斑兔企服，让出海印尼更轻松' : L === 'en' ? 'PT BANTU - Your Business Partner in Indonesia' : 'PT BANTU - Mitra Bisnis Anda di Indonesia',
+              reqDocs: L === 'zh' ? '所需客户资料' : L === 'en' ? 'Required customer documents' : 'Dokumen klien yang diperlukan',
+            };
+            const currencyLabel = quotationCurrency === 'CNY' ? (L === 'zh' ? '人民币' : 'CNY') : (L === 'zh' ? '印尼盾' : 'IDR');
+            const dateStr = new Date().toLocaleDateString(L === 'zh' ? 'zh-CN' : L === 'id' ? 'id-ID' : 'en-US');
+            const logoSrc = logoBase64 || '/bantu_logo.png';
+
+            // 本地化产品名（和预览逻辑一致）
+            const localName = (item: any): string => {
+              if (L === 'zh') return item.service_name || '';
+              const p = item.product_id ? products.find((x) => x.id === item.product_id) : null;
+              const localized = L === 'en' ? (p?.name_en || '') : (p?.name_id || '');
+              if (localized) return localized;
+              return translateCN(item.service_name || p?.name_zh || '');
+            };
+            const durationStr = (item: any): string => {
+              if (!item.product_id) return '-';
+              const p = products.find((x) => x.id === item.product_id) as any;
+              if (!p) return '-';
+              const direct = translateCN(p.delivery_time || '');
+              const channel = translateCN(p.channel_delivery_time || '');
+              const chLabel = L === 'zh' ? '渠道' : 'Channel';
+              if (direct && channel && direct !== channel) return `${direct} / ${chLabel} ${channel}`;
+              return direct || channel || '-';
+            };
+            const reqDocsFor = (item: any): string[] => {
+              if (!item.product_id) return [];
+              const p = products.find((x) => x.id === item.product_id) as any;
+              if (!p) return [];
+              const raw = String(p.required_documents || '');
+              if (!raw.trim()) return [];
+              let arr: any[] = [];
+              try { const j = JSON.parse(raw); if (Array.isArray(j)) arr = j; } catch {}
+              if (arr.length === 0) {
+                arr = raw.split(/\r?\n/).map((line) => {
+                  const [n, , src] = line.split('|').map((x) => (x || '').trim());
+                  return n ? { name: n, source: src } : null;
+                }).filter(Boolean);
               }
-              const docHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
-<head><meta charset="utf-8"><title>${title}</title>
+              return arr
+                .filter((d: any) => String(d?.source || '').toLowerCase() !== 'upstream')
+                .map((d: any) => translateCN(String(d?.name || '').trim()))
+                .filter(Boolean);
+            };
+
+            // 表格行
+            const rows = quotationItems.map((item: any, idx: number) => {
+              const notesHtml = renderNotesSegments(item.notes).map((seg) =>
+                `<span style="${seg.red ? 'color:#d4380d;' : ''}">${esc(translateCN(seg.text))}</span>`
+              ).join('');
+              const docs = reqDocsFor(item);
+              const sep = L === 'zh' ? '、' : ', ';
+              const docsRow = docs.length > 0
+                ? `<tr><td style="border:1px solid #333;background:#fafbff;"></td><td colspan="6" style="border:1px solid #333;padding:6px 10px;background:#fafbff;font-size:11px;color:#555;"><b style="color:#0052D9;">${esc(labels.reqDocs)}：</b>${esc(docs.join(sep))}</td></tr>`
+                : '';
+              return `<tr>
+                <td style="border:1px solid #333;padding:8px 10px;text-align:center;">${idx + 1}</td>
+                <td style="border:1px solid #333;padding:8px 10px;">${esc(localName(item))}</td>
+                <td style="border:1px solid #333;padding:8px 10px;text-align:center;">${esc(durationStr(item))}</td>
+                <td style="border:1px solid #333;padding:8px 10px;text-align:center;">${esc(item.quantity)}</td>
+                <td style="border:1px solid #333;padding:8px 10px;text-align:right;">${(item.unit_price || 0).toLocaleString()}</td>
+                <td style="border:1px solid #333;padding:8px 10px;text-align:right;">${(item.amount || 0).toLocaleString()}</td>
+                <td style="border:1px solid #333;padding:8px 10px;">${notesHtml}</td>
+              </tr>${docsRow}`;
+            }).join('');
+
+            const discountRow = discountAmount > 0 ? `<tr>
+              <td colspan="5" style="border:1px solid #333;padding:8px 10px;text-align:right;font-weight:bold;background:#fafafa;color:#c41d7f;">${esc(L === 'zh' ? (discountType === 'percent' ? `优惠 (${discountValue}%)` : '优惠金额') : L === 'en' ? 'Discount' : 'Diskon')}</td>
+              <td style="border:1px solid #333;padding:8px 10px;text-align:right;font-weight:bold;background:#fafafa;color:#c41d7f;">-${discountAmount.toLocaleString()}</td>
+              <td style="border:1px solid #333;padding:8px 10px;background:#fafafa;"></td>
+            </tr>` : '';
+
+            // 发票/税费说明
+            const taxNotesHtml = L === 'zh' ? `
+              <div style="font-weight:bold;">服务价格不含税，税费需客户方承担。</div>
+              <div style="font-weight:bold;margin-top:4px;">发票类型及税率：</div>
+              <div>(1) 中国发票</div>
+              <div style="padding-left:14px;">增值税专用发票或普通发票，税率 1%，开票项目：技术服务、咨询费。</div>
+              <div style="margin-top:2px;">(2) 印尼发票</div>
+              <div style="padding-left:14px;">增值税票，税率 2%，开票内容：咨询费。</div>
+              <div style="margin-top:6px;">发票邮递费由客户方承担。</div>` : L === 'en' ? `
+              <div style="font-weight:bold;">Service prices are exclusive of tax. Taxes are borne by the customer.</div>
+              <div style="font-weight:bold;margin-top:4px;">Invoice types &amp; tax rates:</div>
+              <div>(1) China invoice</div>
+              <div style="padding-left:14px;">VAT special or general invoice, rate 1%, items: technical service / consulting fee.</div>
+              <div style="margin-top:2px;">(2) Indonesia invoice</div>
+              <div style="padding-left:14px;">VAT invoice, rate 2%, content: consulting fee.</div>
+              <div style="margin-top:6px;">Invoice postage is borne by the customer.</div>` : `
+              <div style="font-weight:bold;">Harga layanan belum termasuk pajak. Pajak ditanggung oleh pihak klien.</div>
+              <div style="font-weight:bold;margin-top:4px;">Jenis faktur &amp; tarif pajak:</div>
+              <div>(1) Faktur Tiongkok</div>
+              <div style="padding-left:14px;">Faktur PPN khusus atau biasa, tarif 1%, item: layanan teknis / biaya konsultasi.</div>
+              <div style="margin-top:2px;">(2) Faktur Indonesia</div>
+              <div style="padding-left:14px;">Faktur PPN, tarif 2%, isi: biaya konsultasi.</div>
+              <div style="margin-top:6px;">Biaya pengiriman faktur ditanggung oleh klien.</div>`;
+
+            const topNotes = [
+              L === 'zh' ? (quotationCurrency === 'CNY' ? '人民币，国内对国内付款' : '印尼盾，印尼对印尼付款')
+                : L === 'en' ? (quotationCurrency === 'CNY' ? 'Payment in CNY, domestic transfer' : 'Payment in IDR, local transfer in Indonesia')
+                : (quotationCurrency === 'CNY' ? 'Pembayaran dalam CNY, transfer domestik' : 'Pembayaran dalam IDR, transfer lokal di Indonesia'),
+              L === 'zh' ? '以上报价有效期为 30 天' : L === 'en' ? 'This quotation is valid for 30 days' : 'Penawaran ini berlaku selama 30 hari',
+              L === 'zh' ? '本报价单由斑兔企服出具，最终以签约合同为准'
+                : L === 'en' ? 'This quotation is issued by PT BANTU BUSINESS SERVICES, subject to final contract'
+                : 'Penawaran ini diterbitkan oleh PT BANTU BUSINESS SERVICES, tunduk pada kontrak akhir',
+            ].map((n) => `<div style="color:#666;">* ${esc(n)}</div>`).join('');
+
+            const body = `
+<table cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;margin-bottom:8px;"><tr>
+  <td style="vertical-align:middle;width:60px;"><img src="${logoSrc}" width="50" height="50" /></td>
+  <td style="vertical-align:middle;padding-left:8px;">
+    <div style="font-size:20px;font-weight:bold;letter-spacing:2px;">${esc(labels.companyName)}</div>
+    ${L === 'zh' ? '<div style="font-size:11px;color:#666;letter-spacing:1px;">BANTUQIFU</div>' : ''}
+  </td>
+  <td style="vertical-align:middle;text-align:right;">
+    <div style="font-size:20px;font-weight:bold;">${esc(labels.docTitle)}</div>
+    ${L === 'zh' ? '<div style="font-size:12px;color:#666;">QUOTATION</div>' : ''}
+  </td>
+</tr></table>
+<div style="border-top:2px solid #1677ff;margin-bottom:12px;"></div>
+<table cellspacing="0" cellpadding="0" style="width:100%;margin-bottom:12px;font-size:13px;"><tr>
+  <td style="text-align:left;">${esc(labels.customer)}: ${esc(detailOpp?.customer_name || '-')}</td>
+  <td style="text-align:right;">${esc(labels.date)}: ${esc(dateStr)}</td>
+</tr></table>
+<div style="text-align:right;margin-bottom:12px;font-size:13px;">${esc(labels.currency)}: ${esc(quotationCurrency)}</div>
+
+<table cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;">
+  <thead><tr>
+    <th style="border:1px solid #333;padding:8px 10px;background:#f5f5f5;width:40px;">${esc(labels.no)}</th>
+    <th style="border:1px solid #333;padding:8px 10px;background:#f5f5f5;">${esc(labels.service)}</th>
+    <th style="border:1px solid #333;padding:8px 10px;background:#f5f5f5;width:110px;">${esc(labels.duration)}</th>
+    <th style="border:1px solid #333;padding:8px 10px;background:#f5f5f5;width:60px;">${esc(labels.qty)}</th>
+    <th style="border:1px solid #333;padding:8px 10px;background:#f5f5f5;width:110px;text-align:right;">${esc(labels.unitPrice)}(${esc(currencyLabel)})</th>
+    <th style="border:1px solid #333;padding:8px 10px;background:#f5f5f5;width:110px;text-align:right;">${esc(labels.subtotal)}</th>
+    <th style="border:1px solid #333;padding:8px 10px;background:#f5f5f5;">${esc(labels.remarks)}</th>
+  </tr></thead>
+  <tbody>
+    ${rows}
+    <tr>
+      <td colspan="5" style="border:1px solid #333;padding:8px 10px;text-align:right;font-weight:bold;background:#fafafa;">${esc(labels.subtotal)}</td>
+      <td style="border:1px solid #333;padding:8px 10px;text-align:right;font-weight:bold;background:#fafafa;">${subtotalAmount.toLocaleString()}</td>
+      <td style="border:1px solid #333;padding:8px 10px;background:#fafafa;"></td>
+    </tr>
+    ${discountRow}
+    <tr>
+      <td colspan="5" style="border:1px solid #333;padding:8px 10px;text-align:right;font-weight:bold;background:#f0f0f0;font-size:14px;">${esc(discountAmount > 0 ? (L === 'zh' ? '优惠价' : L === 'en' ? 'Final Price' : 'Harga Akhir') : labels.total)}</td>
+      <td style="border:1px solid #333;padding:8px 10px;text-align:right;font-weight:bold;background:#f0f0f0;font-size:14px;">${totalAmount.toLocaleString()}</td>
+      <td style="border:1px solid #333;padding:8px 10px;background:#f0f0f0;"></td>
+    </tr>
+  </tbody>
+</table>
+
+<div style="margin-top:18px;padding:12px 14px;background:#fafafa;border:1px solid #e5e5e5;font-size:12px;line-height:1.8;color:#444;">
+  ${topNotes}
+  <div style="height:8px;"></div>
+  ${taxNotesHtml}
+</div>
+
+<div style="border-top:2px solid #1677ff;margin-top:20px;padding-top:10px;"></div>
+<table cellspacing="0" cellpadding="0" style="width:100%;"><tr>
+  <td style="vertical-align:middle;width:50px;"><img src="${logoSrc}" width="36" height="36" /></td>
+  <td style="vertical-align:middle;padding-left:8px;">
+    <div style="font-size:13px;font-weight:bold;">${esc(labels.slogan)}</div>
+    <div style="font-size:11px;color:#666;">www.bantuqifu.com</div>
+  </td>
+</tr></table>`;
+
+            const docHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head><meta charset="utf-8"><title>${esc(title)}</title>
 <xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom><w:DoNotOptimizeForBrowser/></w:WordDocument></xml>
-<style>@page{size:A4;margin:2cm;} body{margin:0;padding:0;}</style>
-</head><body>${slices.join('')}</body></html>`;
-              const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword' });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = `${title}.doc`;
-              document.body.appendChild(a);
-              a.click();
-              setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 500);
-            } catch (e: any) {
-              message.error('Word 生成失败: ' + (e?.message || e));
-            } finally {
-              setAutoTransLoading(false);
-            }
+<style>
+  @page { size: A4; margin: 2cm; }
+  body { font-family: '微软雅黑','Microsoft YaHei',Arial,sans-serif; color:#333; font-size:12px; }
+  table { border-collapse:collapse; }
+</style></head><body>${body}</body></html>`;
+            const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${title}.doc`;
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 500);
           }}>{quotLang === 'zh' ? '导出 Word' : quotLang === 'en' ? 'Export Word' : 'Ekspor Word'}</Button>,
           <Button key="close" onClick={() => setPreviewOpen(false)}>{quotLang === 'zh' ? '关闭' : 'Close'}</Button>,
         ]}
