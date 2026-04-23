@@ -2442,7 +2442,44 @@ const Opportunities: React.FC = () => {
             <Select.Option value="en">English</Select.Option>
             <Select.Option value="id">Bahasa</Select.Option>
           </Select>,
-          <Button key="print" type="primary" onClick={async () => {
+          <Button key="pdf" type="primary" onClick={async () => {
+            const el = document.getElementById('quotation-preview');
+            if (!el) return;
+            const title = quotLang === 'zh' ? '斑兔企服 报价单' : quotLang === 'en' ? 'PT BANTU - Quotation' : 'PT BANTU - Penawaran Harga';
+            try {
+              setAutoTransLoading(true);
+              const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
+                import('html2canvas'),
+                import('jspdf'),
+              ]);
+              const canvas = await html2canvas(el as HTMLElement, {
+                scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false,
+              });
+              const imgData = canvas.toDataURL('image/jpeg', 0.92);
+              const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+              const pageW = pdf.internal.pageSize.getWidth();
+              const pageH = pdf.internal.pageSize.getHeight();
+              const margin = 10;
+              const imgW = pageW - margin * 2;
+              const imgH = (canvas.height * imgW) / canvas.width;
+              let heightLeft = imgH;
+              let position = margin;
+              pdf.addImage(imgData, 'JPEG', margin, position, imgW, imgH);
+              heightLeft -= (pageH - margin * 2);
+              while (heightLeft > 0) {
+                position = heightLeft - imgH + margin;
+                pdf.addPage();
+                pdf.addImage(imgData, 'JPEG', margin, position, imgW, imgH);
+                heightLeft -= (pageH - margin * 2);
+              }
+              pdf.save(`${title}.pdf`);
+            } catch (e: any) {
+              message.error('PDF 生成失败: ' + (e?.message || e));
+            } finally {
+              setAutoTransLoading(false);
+            }
+          }}>{quotLang === 'zh' ? '下载 PDF' : quotLang === 'en' ? 'Download PDF' : 'Unduh PDF'}</Button>,
+          <Button key="print" onClick={async () => {
             const el = document.getElementById('quotation-preview');
             if (!el) return;
             const html = el.innerHTML.replace(/src="\/bantu_logo\.png"/g, `src="${logoBase64 || '/bantu_logo.png'}"`);
@@ -2458,11 +2495,22 @@ const Opportunities: React.FC = () => {
             </style></head><body>${html}</body></html>`);
             win.document.close();
             win.print();
-          }}>{quotLang === 'zh' ? '打印 / 导出PDF' : 'Print / Export PDF'}</Button>,
+          }}>{quotLang === 'zh' ? '打印' : quotLang === 'en' ? 'Print' : 'Cetak'}</Button>,
           <Button key="word" onClick={() => {
             const el = document.getElementById('quotation-preview');
             if (!el) return;
-            const html = el.innerHTML.replace(/src="\/bantu_logo\.png"/g, `src="${logoBase64 || '/bantu_logo.png'}"`);
+            let html = el.innerHTML.replace(/src="\/bantu_logo\.png"/g, `src="${logoBase64 || '/bantu_logo.png'}"`);
+            // Word 不认 inline CSS 的 height/width，必须加 HTML 属性；先把 img 的 style height 抽出来转成 height=".." 属性
+            html = html.replace(/<img([^>]*?)style="([^"]*)"([^>]*)>/g, (m, pre, style, post) => {
+              const hMatch = style.match(/height\s*:\s*(\d+)(px)?/i);
+              const wMatch = style.match(/width\s*:\s*(\d+)(px)?/i);
+              const attrs: string[] = [];
+              if (hMatch) attrs.push(`height="${hMatch[1]}"`);
+              if (wMatch) attrs.push(`width="${wMatch[1]}"`);
+              return `<img${pre}style="${style}" ${attrs.join(' ')}${post}>`;
+            });
+            // 给所有没有 height/width 属性的 img 兜底宽度，避免 Word 用原图尺寸撑爆
+            html = html.replace(/<img(?![^>]*\bheight=)([^>]*)>/g, '<img height="50"$1>');
             const title = quotLang === 'zh' ? '斑兔企服 报价单' : quotLang === 'en' ? 'PT BANTU - Quotation' : 'PT BANTU - Penawaran Harga';
             // Word 能直接打开 MHTML 风格的 html，关键是 xmlns + word mso 标记
             const docHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
@@ -2471,9 +2519,11 @@ const Opportunities: React.FC = () => {
 <style>
   @page { size: A4; margin: 2cm; }
   body { font-family: '微软雅黑','Microsoft YaHei',Arial,sans-serif; color:#333; font-size:12px; }
+  img { max-height: 60px; width: auto; }
   table { width:100%; border-collapse:collapse; margin:12px 0; }
-  th,td { border:1px solid #333; padding:6px 8px; text-align:left; font-size:12px; }
+  th,td { border:1px solid #333; padding:6px 8px; text-align:left; font-size:12px; vertical-align:top; }
   th { background:#f5f5f5; font-weight:bold; }
+  h1,h2,h3 { margin: 8px 0; }
 </style></head><body>${html}</body></html>`;
             const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword' });
             const url = URL.createObjectURL(blob);
