@@ -1767,9 +1767,9 @@ const Opportunities: React.FC = () => {
                               grid={{ gutter: 16, column: 2, xs: 1, sm: 1, md: 2 }}
                               dataSource={requiredDocs}
                               renderItem={(doc) => {
-                                const existing = findExistingDoc(doc.name, unitKey) || productDocs.find(
-                                  (d) => d.doc_name === doc.name && d.product_id === product.id,
-                                );
+                                // 严格按 (doc_name, unit_key, quotation_item_id) 命中；
+                                // 不再 fallback 到 product_id 宽匹配，避免其它 unit 的记录串扰
+                                const existing = findExistingDoc(doc.name, unitKey);
                                 const isSubmitted = existing?.status === 'submitted';
                                 const isUpstream = doc.source === 'upstream';
 
