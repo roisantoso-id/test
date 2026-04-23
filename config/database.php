@@ -93,6 +93,9 @@ class Database {
         try { $pdo->exec("ALTER TABLE quotation_items ADD COLUMN unit_config TEXT DEFAULT ''"); } catch (PDOException $e) {}
         // Opportunity documents: group key for per_unit (applicant name/index)
         try { $pdo->exec("ALTER TABLE opportunity_documents ADD COLUMN unit_key TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        // 把客户资料行 upsert 锁到报价项粒度（解决同一产品选两次互相覆盖 bug），
+        // 并引入 unit_key 区分同一项数量>1 时的第 N 份资料
+        try { $pdo->exec("ALTER TABLE opportunity_documents ADD COLUMN quotation_item_id INTEGER DEFAULT 0"); } catch (PDOException $e) {}
         // Delivery tasks expansion
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN delivery_steps TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN step_progress TEXT DEFAULT ''"); } catch (PDOException $e) {}

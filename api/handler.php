@@ -4280,10 +4280,20 @@ function handlePortalInfo($pdo) {
         if ($c) $cName = $c['name'];
     }
 
-    // Fetch quotation items + products
-    $qs = $pdo->prepare("SELECT qi.product_id, qi.service_name, p.name_zh, p.required_documents FROM quotation_items qi LEFT JOIN products p ON qi.product_id = p.id WHERE qi.opportunity_id = ? ORDER BY qi.id ASC");
+    // Fetch quotation items + products；每条报价项独立暴露（同产品被选多次也是多条）
+    $qs = $pdo->prepare("SELECT qi.id as quotation_item_id, qi.product_id, qi.service_name, qi.quantity,
+                                p.name_zh, p.category, p.required_documents
+                         FROM quotation_items qi
+                         LEFT JOIN products p ON qi.product_id = p.id
+                         WHERE qi.opportunity_id = ?
+                         ORDER BY qi.id ASC");
     $qs->execute([$opp['id']]);
     $items = $qs->fetchAll();
+    // 补上 collection_mode，让前端知道是否是 per_unit
+    foreach ($items as &$it) {
+        $it['collection_mode'] = categoryToCollectionMode((string)($it['category'] ?? ''), $pdo);
+    }
+    unset($it);
 
     // Fetch existing submissions
     $docsStmt = $pdo->prepare("SELECT * FROM opportunity_documents WHERE opportunity_id = ?");
@@ -4389,18 +4399,23 @@ function handlePortalUpload($pdo) {
         jsonResponse(['success' => false, 'errorMessage' => '保存失败：' . $e->getMessage()], 500);
     }
 
-    // Upsert into opportunity_documents
-    $sel = $pdo->prepare("SELECT id FROM opportunity_documents WHERE opportunity_id = ? AND product_id = ? AND doc_name = ? LIMIT 1");
-    $sel->execute([$opp['id'], $productId, $docName]);
+    // Upsert into opportunity_documents（按 quotation_item_id + unit_key 精确命中）
+    $quotationItemId = (int)($_POST['quotation_item_id'] ?? 0);
+    $unitKey = (string)($_POST['unit_key'] ?? '');
+    $sel = $pdo->prepare("SELECT id FROM opportunity_documents
+                           WHERE opportunity_id=? AND product_id=? AND doc_name=?
+                             AND COALESCE(quotation_item_id,0)=? AND COALESCE(unit_key,'')=?
+                           LIMIT 1");
+    $sel->execute([$opp['id'], $productId, $docName, $quotationItemId, $unitKey]);
     $ex = $sel->fetch();
     $isNew = !$ex;
     if ($ex) {
-        $up = $pdo->prepare("UPDATE opportunity_documents SET doc_type='file', file_path=?, file_name=?, status='submitted' WHERE id=?");
-        $up->execute([$relative, $origName, $ex['id']]);
+        $up = $pdo->prepare("UPDATE opportunity_documents SET doc_type='file', file_path=?, file_name=?, status='submitted', quotation_item_id=?, unit_key=? WHERE id=?");
+        $up->execute([$relative, $origName, $quotationItemId, $unitKey, $ex['id']]);
         $docId = (int)$ex['id'];
     } else {
-        $ins = $pdo->prepare("INSERT INTO opportunity_documents (opportunity_id, product_id, doc_name, doc_type, file_path, file_name, status) VALUES (?, ?, ?, 'file', ?, ?, 'submitted')");
-        $ins->execute([$opp['id'], $productId, $docName, $relative, $origName]);
+        $ins = $pdo->prepare("INSERT INTO opportunity_documents (opportunity_id, product_id, quotation_item_id, unit_key, doc_name, doc_type, file_path, file_name, status) VALUES (?, ?, ?, ?, ?, 'file', ?, ?, 'submitted')");
+        $ins->execute([$opp['id'], $productId, $quotationItemId, $unitKey, $docName, $relative, $origName]);
         $docId = (int)$pdo->lastInsertId();
     }
     // 通知商机负责人：客户提交/更新了一份资料
@@ -4425,17 +4440,22 @@ function handlePortalSubmitText($pdo, $input) {
     if (!$productId || !$docName) {
         jsonResponse(['success' => false, 'errorMessage' => '参数缺失'], 400);
     }
-    $sel = $pdo->prepare("SELECT id FROM opportunity_documents WHERE opportunity_id = ? AND product_id = ? AND doc_name = ? LIMIT 1");
-    $sel->execute([$opp['id'], $productId, $docName]);
+    $quotationItemId = (int)($input['quotation_item_id'] ?? 0);
+    $unitKey = (string)($input['unit_key'] ?? '');
+    $sel = $pdo->prepare("SELECT id FROM opportunity_documents
+                           WHERE opportunity_id=? AND product_id=? AND doc_name=?
+                             AND COALESCE(quotation_item_id,0)=? AND COALESCE(unit_key,'')=?
+                           LIMIT 1");
+    $sel->execute([$opp['id'], $productId, $docName, $quotationItemId, $unitKey]);
     $ex = $sel->fetch();
     $isNew = !$ex;
     if ($ex) {
-        $up = $pdo->prepare("UPDATE opportunity_documents SET doc_type='text', text_value=?, status='submitted' WHERE id=?");
-        $up->execute([$textValue, $ex['id']]);
+        $up = $pdo->prepare("UPDATE opportunity_documents SET doc_type='text', text_value=?, status='submitted', quotation_item_id=?, unit_key=? WHERE id=?");
+        $up->execute([$textValue, $quotationItemId, $unitKey, $ex['id']]);
         $docId = (int)$ex['id'];
     } else {
-        $ins = $pdo->prepare("INSERT INTO opportunity_documents (opportunity_id, product_id, doc_name, doc_type, text_value, status) VALUES (?, ?, ?, 'text', ?, 'submitted')");
-        $ins->execute([$opp['id'], $productId, $docName, $textValue]);
+        $ins = $pdo->prepare("INSERT INTO opportunity_documents (opportunity_id, product_id, quotation_item_id, unit_key, doc_name, doc_type, text_value, status) VALUES (?, ?, ?, ?, ?, 'text', ?, 'submitted')");
+        $ins->execute([$opp['id'], $productId, $quotationItemId, $unitKey, $docName, $textValue]);
         $docId = (int)$pdo->lastInsertId();
     }
     // 通知商机负责人：客户提交/更新了一份资料
@@ -5136,19 +5156,48 @@ function handleSaveOpportunityDocument($pdo, $input) {
             $id,
         ]);
     } else {
-        $stmt = $pdo->prepare("INSERT INTO opportunity_documents (opportunity_id, product_id, doc_name, doc_type, file_path, file_name, text_value, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-        $stmt->execute([
-            $input['opportunity_id'] ?? 0,
-            $input['product_id'] ?? null,
-            $input['doc_name'] ?? '',
-            $input['doc_type'] ?? 'file',
-            $input['file_path'] ?? '',
-            $input['file_name'] ?? '',
-            $input['text_value'] ?? '',
-            $input['status'] ?? 'pending',
-            $input['notes'] ?? '',
-        ]);
-        $id = (int)$pdo->lastInsertId();
+        // 先按 (opp, product, doc_name, quotation_item_id, unit_key) 精准 upsert，避免
+        // 同一产品多份或同报价多次选中时互相覆盖
+        $oppId = (int)($input['opportunity_id'] ?? 0);
+        $productId = (int)($input['product_id'] ?? 0);
+        $docName = (string)($input['doc_name'] ?? '');
+        $quotationItemId = (int)($input['quotation_item_id'] ?? 0);
+        $unitKey = (string)($input['unit_key'] ?? '');
+        $sel = $pdo->prepare("SELECT id FROM opportunity_documents
+                               WHERE opportunity_id=? AND product_id=? AND doc_name=?
+                                 AND COALESCE(quotation_item_id,0)=? AND COALESCE(unit_key,'')=?
+                               LIMIT 1");
+        $sel->execute([$oppId, $productId, $docName, $quotationItemId, $unitKey]);
+        $ex = $sel->fetch();
+        if ($ex) {
+            $pdo->prepare("UPDATE opportunity_documents SET doc_type=?, file_path=?, file_name=?, text_value=?, status=?, notes=? WHERE id=?")
+                ->execute([
+                    $input['doc_type'] ?? 'file',
+                    $input['file_path'] ?? '',
+                    $input['file_name'] ?? '',
+                    $input['text_value'] ?? '',
+                    $input['status'] ?? 'pending',
+                    $input['notes'] ?? '',
+                    (int)$ex['id'],
+                ]);
+            $id = (int)$ex['id'];
+        } else {
+            $stmt = $pdo->prepare("INSERT INTO opportunity_documents (opportunity_id, product_id, quotation_item_id, unit_key, doc_name, doc_type, file_path, file_name, text_value, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->execute([
+                $oppId,
+                $productId,
+                $quotationItemId,
+                $unitKey,
+                $docName,
+                $input['doc_type'] ?? 'file',
+                $input['file_path'] ?? '',
+                $input['file_name'] ?? '',
+                $input['text_value'] ?? '',
+                $input['status'] ?? 'pending',
+                $input['notes'] ?? '',
+            ]);
+            $id = (int)$pdo->lastInsertId();
+        }
     }
     jsonResponse(['success' => true, 'id' => $id]);
 }
@@ -5179,17 +5228,21 @@ function handleUploadOpportunityDocument($pdo) {
         jsonResponse(['success' => false, 'errorMessage' => '保存失败：' . $e->getMessage()], 500);
     }
 
-    // Upsert opportunity_documents
-    $sel = $pdo->prepare("SELECT id FROM opportunity_documents WHERE opportunity_id=? AND product_id=? AND doc_name=? LIMIT 1");
-    $sel->execute([$oppId, $productId, $docName]);
+    $quotationItemId = (int)($_POST['quotation_item_id'] ?? 0);
+    $unitKey = (string)($_POST['unit_key'] ?? '');
+    $sel = $pdo->prepare("SELECT id FROM opportunity_documents
+                           WHERE opportunity_id=? AND product_id=? AND doc_name=?
+                             AND COALESCE(quotation_item_id,0)=? AND COALESCE(unit_key,'')=?
+                           LIMIT 1");
+    $sel->execute([$oppId, $productId, $docName, $quotationItemId, $unitKey]);
     $ex = $sel->fetch();
     if ($ex) {
-        $u = $pdo->prepare("UPDATE opportunity_documents SET doc_type='file', file_path=?, file_name=?, status='submitted' WHERE id=?");
-        $u->execute([$relative, $origName, $ex['id']]);
+        $u = $pdo->prepare("UPDATE opportunity_documents SET doc_type='file', file_path=?, file_name=?, status='submitted', quotation_item_id=?, unit_key=? WHERE id=?");
+        $u->execute([$relative, $origName, $quotationItemId, $unitKey, $ex['id']]);
         $docId = (int)$ex['id'];
     } else {
-        $i = $pdo->prepare("INSERT INTO opportunity_documents (opportunity_id, product_id, doc_name, doc_type, file_path, file_name, status) VALUES (?, ?, ?, 'file', ?, ?, 'submitted')");
-        $i->execute([$oppId, $productId, $docName, $relative, $origName]);
+        $i = $pdo->prepare("INSERT INTO opportunity_documents (opportunity_id, product_id, quotation_item_id, unit_key, doc_name, doc_type, file_path, file_name, status) VALUES (?, ?, ?, ?, ?, 'file', ?, ?, 'submitted')");
+        $i->execute([$oppId, $productId, $quotationItemId, $unitKey, $docName, $relative, $origName]);
         $docId = (int)$pdo->lastInsertId();
     }
     jsonResponse(['success' => true, 'id' => $docId, 'file_name' => $origName, 'file_path' => $relative]);
@@ -8135,8 +8188,12 @@ function parseRequiredDocsString($raw) {
  * Check if all required_documents for an opportunity are submitted.
  */
 function allDocsSubmitted($pdo, $opportunityId) {
-    // Get all quotation items with products
-    $stmt = $pdo->prepare("SELECT qi.product_id, p.required_documents FROM quotation_items qi LEFT JOIN products p ON qi.product_id = p.id WHERE qi.opportunity_id = ?");
+    // Get all quotation items with products（带 quotation_item_id + quantity + category）
+    $stmt = $pdo->prepare("SELECT qi.id as quotation_item_id, qi.product_id, qi.quantity, qi.service_name,
+                                  p.required_documents, p.category, p.name_zh
+                           FROM quotation_items qi
+                           LEFT JOIN products p ON qi.product_id = p.id
+                           WHERE qi.opportunity_id = ?");
     $stmt->execute([$opportunityId]);
     $items = $stmt->fetchAll();
 
@@ -8150,24 +8207,44 @@ function allDocsSubmitted($pdo, $opportunityId) {
     $missing = [];
     foreach ($items as $it) {
         $pid = (int)$it['product_id'];
+        $qiId = (int)$it['quotation_item_id'];
         if (!$pid) continue;
         $required = parseRequiredDocsString($it['required_documents'] ?? '');
-        foreach ($required as $r) {
-            // upstream 类：由公司注册等上游任务交付后自动补充，不要求客户上传
-            if (($r['source'] ?? 'customer') === 'upstream') continue;
-            $found = false;
-            foreach ($docs as $d) {
-                if ((int)$d['product_id'] !== $pid) continue;
-                if ($d['doc_name'] !== $r['name']) continue;
-                if (($d['status'] ?? '') !== 'submitted') continue;
-                // check value
-                if ($r['type'] === 'file' && empty($d['file_path'])) continue;
-                if ($r['type'] === 'text' && trim((string)($d['text_value'] ?? '')) === '') continue;
-                $found = true;
-                break;
-            }
-            if (!$found) {
-                $missing[] = ['product_id' => $pid, 'doc_name' => $r['name'], 'type' => $r['type']];
+        // 判定 collection_mode
+        $mode = categoryToCollectionMode((string)($it['category'] ?? ''), $pdo);
+        $units = ['']; // 默认单实例：unit_key=''
+        if ($mode === 'per_unit' && (int)$it['quantity'] > 1) {
+            $units = [];
+            for ($u = 1; $u <= (int)$it['quantity']; $u++) $units[] = (string)$u;
+        }
+        foreach ($units as $unitKey) {
+            foreach ($required as $r) {
+                if (($r['source'] ?? 'customer') === 'upstream') continue;
+                $found = false;
+                foreach ($docs as $d) {
+                    if ((int)$d['product_id'] !== $pid) continue;
+                    if ($d['doc_name'] !== $r['name']) continue;
+                    if (($d['status'] ?? '') !== 'submitted') continue;
+                    // 命中当前报价项（或老数据 quotation_item_id=0 时兜底按 product_id 命中）
+                    $dQi = (int)($d['quotation_item_id'] ?? 0);
+                    if ($dQi !== 0 && $dQi !== $qiId) continue;
+                    $dUnit = (string)($d['unit_key'] ?? '');
+                    if ($dUnit !== $unitKey) continue;
+                    if ($r['type'] === 'file' && empty($d['file_path'])) continue;
+                    if ($r['type'] === 'text' && trim((string)($d['text_value'] ?? '')) === '') continue;
+                    $found = true;
+                    break;
+                }
+                if (!$found) {
+                    $missing[] = [
+                        'product_id' => $pid,
+                        'quotation_item_id' => $qiId,
+                        'unit_key' => $unitKey,
+                        'doc_name' => $r['name'],
+                        'type' => $r['type'],
+                        'service_name' => (string)($it['service_name'] ?? ($it['name_zh'] ?? '')),
+                    ];
+                }
             }
         }
     }

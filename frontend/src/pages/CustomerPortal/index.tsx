@@ -8,14 +8,19 @@ import type { ItkVerdict } from '@/components/ItkValidator';
 
 interface RequiredDoc { name: string; type: 'file' | 'text'; source?: 'customer' | 'upstream' }
 interface PortalItem {
+  quotation_item_id: number;
   product_id: number;
   service_name: string;
   name_zh: string;
   required_documents: string;
+  quantity?: number;
+  collection_mode?: 'single' | 'per_unit' | 'periodic';
 }
 interface PortalDoc {
   id: number;
   product_id: number;
+  quotation_item_id?: number;
+  unit_key?: string;
   doc_name: string;
   doc_type: string;
   file_name?: string;
@@ -129,12 +134,27 @@ const CustomerPortal: React.FC = () => {
     // eslint-disable-next-line
   }, []);
 
-  const docKey = (pid: number, name: string) => `${pid}|${name}`;
-  const findExisting = (pid: number, name: string) => info?.documents.find((d) => d.product_id === pid && d.doc_name === name);
+  // 用 (quotation_item_id, unit_key, doc_name) 作为唯一键，兼容历史数据（quotation_item_id=0）
+  const docKey = (qiId: number, unitKey: string, name: string) => `${qiId}|${unitKey}|${name}`;
+  const findExisting = (qiId: number, productId: number, unitKey: string, name: string) => {
+    if (!info) return undefined;
+    // 优先精确命中
+    return info.documents.find((d) =>
+      d.doc_name === name &&
+      (d.quotation_item_id ? d.quotation_item_id === qiId : d.product_id === productId) &&
+      (d.unit_key || '') === unitKey
+    );
+  };
 
-  const handleSubmitText = async (productId: number, docName: string) => {
-    const text = textInputs[docKey(productId, docName)] || '';
-    const data = await callApi('portalSubmitText', { product_id: productId, doc_name: docName, text_value: text });
+  const handleSubmitText = async (qiId: number, productId: number, unitKey: string, docName: string) => {
+    const text = textInputs[docKey(qiId, unitKey, docName)] || '';
+    const data = await callApi('portalSubmitText', {
+      product_id: productId,
+      quotation_item_id: qiId,
+      unit_key: unitKey,
+      doc_name: docName,
+      text_value: text,
+    });
     if (data.success) {
       message.success('提交成功');
       loadInfo();
@@ -261,16 +281,32 @@ const CustomerPortal: React.FC = () => {
 
         {info?.items?.map((item) => {
             const docs = parseRequiredDocs(item.required_documents || '');
+            const qty = Math.max(1, Number(item.quantity || 1));
+            const isPerUnit = item.collection_mode === 'per_unit' && qty > 1;
+            const units: string[] = isPerUnit ? Array.from({ length: qty }, (_, i) => String(i + 1)) : [''];
             return (
               <Card
-                key={item.product_id}
+                key={item.quotation_item_id || item.product_id}
                 type="inner"
-                title={<span><FileTextOutlined style={{ marginRight: 8, color: '#0052D9' }} />{item.service_name || item.name_zh}</span>}
+                title={
+                  <span>
+                    <FileTextOutlined style={{ marginRight: 8, color: '#0052D9' }} />
+                    {item.service_name || item.name_zh}
+                    {qty > 1 ? <Tag color="blue" style={{ marginLeft: 8 }}>数量 × {qty}</Tag> : null}
+                  </span>
+                }
                 style={{ marginTop: 16, borderRadius: 8 }}
               >
                 {docs.length === 0 && <div style={{ color: '#888' }}>（本服务暂无需要客户提交的资料）</div>}
+                {units.map((unitKey) => (
+                <div key={unitKey || 'one'} style={{ borderTop: unitKey ? '2px solid #eef3fc' : undefined, marginTop: unitKey ? 12 : 0, paddingTop: unitKey ? 8 : 0 }}>
+                {unitKey ? (
+                  <div style={{ fontSize: 13, fontWeight: 600, color: '#0052D9', marginBottom: 6 }}>
+                    申请人 / 单位 #{unitKey}
+                  </div>
+                ) : null}
                 {docs.map((doc) => {
-                  const existing = findExisting(item.product_id, doc.name);
+                  const existing = findExisting(item.quotation_item_id, item.product_id, unitKey, doc.name);
                   const submitted = existing?.status === 'submitted';
                   const isUpstream = doc.source === 'upstream';
                   // upstream 项已由公司注册自动补充时仍显示为已提交；否则显示「等待公司注册完成」
@@ -326,6 +362,8 @@ const CustomerPortal: React.FC = () => {
                                 fd.append('token', token);
                                 fd.append('password', password);
                                 fd.append('product_id', String(item.product_id));
+                                fd.append('quotation_item_id', String(item.quotation_item_id || 0));
+                                fd.append('unit_key', unitKey);
                                 fd.append('doc_name', doc.name);
                                 const res = await fetch(`${API_BASE_URL}?action=portalUpload`, {
                                   method: 'POST',
@@ -348,7 +386,7 @@ const CustomerPortal: React.FC = () => {
                                 customRequest={async ({ file, onSuccess, onError }) => {
                                   try {
                                     // ITK/ITAS 类：上传前本地识别有效期，存到 verdicts 供上方 Alert 显示
-                                    const key = docKey(item.product_id, doc.name);
+                                    const key = docKey(item.quotation_item_id, unitKey, doc.name);
                                     if (isItkDocument(doc.name, (file as any)?.name)) {
                                       try {
                                         const v = await validateItkFile(file as File);
@@ -389,9 +427,9 @@ const CustomerPortal: React.FC = () => {
                                   {submitted ? '重新上传' : '选择文件上传'}
                                 </Button>
                               </Upload>
-                              {isItkDocument(doc.name, existing?.file_name) && itkVerdicts[docKey(item.product_id, doc.name)] ? (
+                              {isItkDocument(doc.name, existing?.file_name) && itkVerdicts[docKey(item.quotation_item_id, unitKey, doc.name)] ? (
                                 (() => {
-                                  const v = itkVerdicts[docKey(item.product_id, doc.name)];
+                                  const v = itkVerdicts[docKey(item.quotation_item_id, unitKey, doc.name)];
                                   const type = v.level === 'ok' ? 'success' :
                                     v.level === 'warn' ? 'warning' :
                                     (v.level === 'danger' || v.level === 'expired') ? 'error' : 'info';
@@ -423,11 +461,11 @@ const CustomerPortal: React.FC = () => {
                           <Input
                             placeholder="请输入内容"
                             defaultValue={existing?.text_value || ''}
-                            value={textInputs[docKey(item.product_id, doc.name)] ?? existing?.text_value ?? ''}
-                            onChange={(e) => setTextInputs((prev) => ({ ...prev, [docKey(item.product_id, doc.name)]: e.target.value }))}
+                            value={textInputs[docKey(item.quotation_item_id, unitKey, doc.name)] ?? existing?.text_value ?? ''}
+                            onChange={(e) => setTextInputs((prev) => ({ ...prev, [docKey(item.quotation_item_id, unitKey, doc.name)]: e.target.value }))}
                             style={{ flex: 1 }}
                           />
-                          <Button type="primary" onClick={() => handleSubmitText(item.product_id, doc.name)}>
+                          <Button type="primary" onClick={() => handleSubmitText(item.quotation_item_id, item.product_id, unitKey, doc.name)}>
                             提交
                           </Button>
                         </div>
@@ -435,6 +473,8 @@ const CustomerPortal: React.FC = () => {
                     </div>
                   );
                 })}
+                </div>
+                ))}
               </Card>
             );
           })}
