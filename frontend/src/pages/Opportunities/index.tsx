@@ -199,7 +199,9 @@ const Opportunities: React.FC = () => {
 
   // Documents state
   const [oppDocuments, setOppDocuments] = useState<API.OpportunityDocument[]>([]);
-  const [docEditingId, setDocEditingId] = useState<number | null>(null);
+  // 原来是数字 id，但未提交的 doc 没 id 时用负数派生；数量 > 1 拆 unit 后派生键
+  // 会在不同 unit 之间冲突。改成 string key "itemId|unitKey|docName"。
+  const [docEditingId, setDocEditingId] = useState<string | null>(null);
   const [docEditText, setDocEditText] = useState('');
   const [editingProductDocs, setEditingProductDocs] = useState<{ productId: number; docs: string } | null>(null);
 
@@ -1928,8 +1930,9 @@ const Opportunities: React.FC = () => {
                                             <Button icon={<UploadOutlined />} size="small">{t('pages.opportunities.docs.uploadFile')}</Button>
                                           </Upload>
                                         )
-                                      ) : (
-                                        docEditingId === (existing?.id || -product.id * 1000 - requiredDocs.indexOf(doc)) ? (
+                                      ) : (() => {
+                                        const editKey = existing?.id ? `id:${existing.id}` : `new:${item.id}|${unitKey}|${doc.name}`;
+                                        return docEditingId === editKey ? (
                                           <Space.Compact style={{ width: '100%' }}>
                                             <Input
                                               value={docEditText}
@@ -1964,15 +1967,15 @@ const Opportunities: React.FC = () => {
                                               type="link"
                                               size="small"
                                               onClick={() => {
-                                                setDocEditingId(existing?.id || -product.id * 1000 - requiredDocs.indexOf(doc));
+                                                setDocEditingId(editKey);
                                                 setDocEditText(existing?.text_value || '');
                                               }}
                                             >
                                               {existing?.text_value ? t('pages.opportunities.docs.modify') : t('pages.opportunities.docs.fill')}
                                             </Button>
                                           </div>
-                                        )
-                                      )}
+                                        );
+                                      })()}
                                     </div>
                                   </List.Item>
                                 );
