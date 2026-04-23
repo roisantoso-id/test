@@ -2500,6 +2500,11 @@ const Opportunities: React.FC = () => {
             const L = quotLang;
             const esc = (s: any) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
             const title = L === 'zh' ? '斑兔企服 报价单' : L === 'en' ? 'PT BANTU - Quotation' : 'PT BANTU - Penawaran Harga';
+            // 轻量翻译：只用 autoTrans 缓存（后端已翻译存库），没命中则原样返回
+            const translateCN = (text: string): string => {
+              if (!text || L === 'zh') return text || '';
+              return autoTrans[`${L}|${text}`] || text;
+            };
             const labels = {
               companyName: L === 'zh' ? '斑兔企服' : 'PT BANTU',
               docTitle: L === 'zh' ? '服务报价单' : L === 'en' ? 'QUOTATION' : 'PENAWARAN HARGA',
