@@ -1763,6 +1763,7 @@ export default {
   'pages.settings.notification.triggers.type.payment_confirmed': 'Payment confirmed',
   'pages.settings.notification.triggers.type.payment_revoked': 'Payment confirmation revoked',
   'pages.settings.notification.triggers.type.payment_proof_pending': 'Payment proof pending (overdue)',
+  'pages.settings.notification.triggers.type.payment_proof_uploaded': 'Payment proof uploaded (notify finance immediately)',
   'pages.settings.notification.triggers.type.invoice_request_created': 'New invoice request',
   'pages.settings.notification.triggers.type.invoice_issued': 'Invoice issued',
   'pages.settings.notification.triggers.type.tail_payment_overdue': 'Tail payment overdue 30+ days',

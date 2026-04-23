@@ -1763,6 +1763,7 @@ export default {
   'pages.settings.notification.triggers.type.payment_confirmed': 'Pembayaran dikonfirmasi',
   'pages.settings.notification.triggers.type.payment_revoked': 'Konfirmasi pembayaran dibatalkan',
   'pages.settings.notification.triggers.type.payment_proof_pending': 'Bukti pembayaran belum diunggah (jatuh tempo)',
+  'pages.settings.notification.triggers.type.payment_proof_uploaded': 'Bukti pembayaran diunggah (notifikasi keuangan segera)',
   'pages.settings.notification.triggers.type.invoice_request_created': 'Permintaan faktur baru',
   'pages.settings.notification.triggers.type.invoice_issued': 'Faktur diterbitkan',
   'pages.settings.notification.triggers.type.tail_payment_overdue': 'Sisa pembayaran terlambat 30+ hari',
