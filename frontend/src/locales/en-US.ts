@@ -1399,6 +1399,7 @@ export default {
   'pages.opportunities.docs.notConfigured': 'No required documents configured. Click "Configure Required Docs" at top right to add',
   'pages.opportunities.docs.preview': 'Preview',
   'pages.opportunities.docs.uploadFile': 'Upload File (drag supported)',
+  'pages.opportunities.docs.typeFile': 'File',
   'pages.opportunities.docs.fillText': 'Fill Text',
   'pages.opportunities.docs.submitted': 'Submitted',
   'pages.opportunities.docs.uploadPassport': 'Upload Passport (drag supported)',

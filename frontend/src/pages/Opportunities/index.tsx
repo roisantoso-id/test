@@ -268,7 +268,30 @@ const Opportunities: React.FC = () => {
 
   const isImageFile = (name: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name);
   const isPdfFile = (name: string) => /\.pdf$/i.test(name);
-  const isOfficeFile = (name: string) => /\.(xlsx?|docx?|pptx?|csv)$/i.test(name);
+
+  // 通过 fetch → blob → a[download] 强制下载，绕过浏览器对 xlsx 的"打不开"提示
+  const triggerDownload = async (url: string, fileName: string) => {
+    try {
+      const token = localStorage.getItem('token') || '';
+      const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = fileName || 'download';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        URL.revokeObjectURL(blobUrl);
+        a.remove();
+      }, 1000);
+    } catch (e: any) {
+      message.error('下载失败: ' + (e?.message || e));
+      // 兜底：直接新标签打开
+      window.open(url, '_blank');
+    }
+  };
 
   const handlePreviewFile = (file: API.OpportunityFile) => {
     const url = getFileUrl(file);
@@ -283,14 +306,8 @@ const Opportunities: React.FC = () => {
       setPreviewFileVisible(true);
       return;
     }
-    if (isOfficeFile(name)) {
-      // Office 类文件通过浏览器新标签打开（serveFile 会按扩展名返回 inline/attachment）
-      // 由于 serveFile 需要 JWT，用 view.officeapps 不可达；直接 window.open 触发浏览器下载/系统应用打开
-      window.open(url, '_blank');
-      return;
-    }
-    // 其他未知类型：一律新标签打开，由浏览器决定
-    window.open(url, '_blank');
+    // 其他（xlsx/doc/ppt/csv/zip/...) 一律强制下载
+    triggerDownload(url, name);
   };
 
   // Pre-load logo as base64 for printing
@@ -1854,7 +1871,16 @@ const Opportunities: React.FC = () => {
                                                   const url = fp.startsWith('http')
                                                     ? fp
                                                     : `${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(fp)}`;
-                                                  window.open(url, '_blank', 'noopener,noreferrer');
+                                                  const fname = existing.file_name || fp.split('/').pop() || 'download';
+                                                  if (isImageFile(fname)) {
+                                                    setPreviewFileUrl(url);
+                                                    setPreviewFileName(fname);
+                                                    setPreviewFileVisible(true);
+                                                  } else if (isPdfFile(fname)) {
+                                                    window.open(url, '_blank', 'noopener,noreferrer');
+                                                  } else {
+                                                    triggerDownload(url, fname);
+                                                  }
                                                 }}
                                               >
                                                 {t('pages.opportunities.docs.preview')}
@@ -1882,7 +1908,7 @@ const Opportunities: React.FC = () => {
                                         )}
                                         <Text strong>{doc.name}</Text>
                                         <Tag color={doc.type === 'file' ? 'blue' : 'green'}>
-                                          {doc.type === 'file' ? t('pages.opportunities.docs.uploadFile') : t('pages.opportunities.docs.fillText')}
+                                          {doc.type === 'file' ? t('pages.opportunities.docs.typeFile') : t('pages.opportunities.docs.fillText')}
                                         </Tag>
                                         {isUpstream && !isSubmitted && (
                                           <Tag color="default">公司注册完成后自动补充</Tag>

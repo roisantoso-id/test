@@ -1399,6 +1399,7 @@ export default {
   'pages.opportunities.docs.notConfigured': '暂未配置所需办理资料，请点击右上角「配置所需资料」添加',
   'pages.opportunities.docs.preview': '预览',
   'pages.opportunities.docs.uploadFile': '上传文件 (支持拖拽)',
+  'pages.opportunities.docs.typeFile': '文件',
   'pages.opportunities.docs.fillText': '填写文本',
   'pages.opportunities.docs.submitted': '已提交',
   'pages.opportunities.docs.uploadPassport': '上传护照 (支持拖拽)',

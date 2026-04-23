@@ -5017,7 +5017,7 @@ function handleUploadFile($pdo, $input) {
 
     $fileId = (int)$pdo->lastInsertId();
 
-    // 付款凭证上传：即时通知财务 + 该商机负责人的销售经理（由当前上传用户排除）
+    // 付款凭证上传：即时通知财务/管理员 + 该商机负责人的销售经理（由当前上传用户排除）
     if ($fileType === 'payment_proof') {
         try {
             $row = $pdo->prepare("SELECT o.id, o.customer_id, o.owner_id, c.name AS customer_name FROM opportunities o LEFT JOIN customers c ON o.customer_id=c.id WHERE o.id=?");
@@ -5030,8 +5030,9 @@ function handleUploadFile($pdo, $input) {
             $title = '付款凭证待审核';
             $content = ($cust !== '' ? ('客户「' . $cust . '」') : '客户') . '已上传付款凭证' . $amtStr . '，请尽快在「付款管理」中确认。';
             $link = '/opportunities?opportunity_id=' . (int)$opportunityId;
-            // 1) 全部财务
-            notifyByRoles($pdo, ['finance_team'], 'payment_proof_uploaded', $title, $content, $link, 'opportunity', (int)$opportunityId, $uploader);
+            // 1) 财务 + 管理员（兜底：没有 finance_team 用户时至少 admin 能收到）
+            $sent = notifyByRoles($pdo, ['finance_team', 'admin'], 'payment_proof_uploaded', $title, $content, $link, 'opportunity', (int)$opportunityId, $uploader);
+            error_log('[payment_proof] opp=' . (int)$opportunityId . ' uploader=' . $uploader . ' notified=' . $sent);
             // 2) 该商机所属销售团队的经理
             if ($ownerId > 0) {
                 $mgr = $pdo->prepare("SELECT u2.id FROM users u1 JOIN sales_teams st ON st.id=u1.team_id JOIN users u2 ON u2.id=st.manager_id WHERE u1.id=? AND u2.status='active'");
@@ -8955,6 +8956,27 @@ function createNotification($pdo, $userId, $type, $title, $content = '', $linkUr
         error_log('createNotification failed: ' . $e->getMessage());
         return false;
     }
+    // 写入系统日志（operation_logs），方便在「系统日志」里审计所有通知
+    try {
+        $uname = '';
+        try {
+            $us = $pdo->prepare("SELECT username FROM users WHERE id=?");
+            $us->execute([(int)$userId]);
+            $uname = (string)($us->fetchColumn() ?: '');
+        } catch (Exception $e) {}
+        $detail = json_encode([
+            'type' => $type,
+            'title' => $title,
+            'content' => mb_substr((string)$content, 0, 500),
+            'link' => $linkUrl,
+            'ref' => $refType,
+            'ref_id' => (int)$refId,
+            'notif_id' => $newId,
+        ], JSON_UNESCAPED_UNICODE);
+        $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+        $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        $ls->execute([(int)$userId, $uname, 'notification_sent', $refType ?: 'notification', (int)$refId, $detail, $ip]);
+    } catch (PDOException $e) { error_log('notification log failed: ' . $e->getMessage()); }
     // 同时推送到企业微信（失败不影响主流程）
     try { sendWecomMessage($pdo, (int)$userId, $title, $content, $linkUrl); } catch (Exception $e) {
         error_log('sendWecomMessage failed: ' . $e->getMessage());

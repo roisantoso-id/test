@@ -1399,6 +1399,7 @@ export default {
   'pages.opportunities.docs.notConfigured': 'Belum ada dokumen wajib dikonfigurasi. Klik "Atur Dokumen Wajib" di kanan atas untuk menambah',
   'pages.opportunities.docs.preview': 'Pratinjau',
   'pages.opportunities.docs.uploadFile': 'Unggah File (seret & letakkan)',
+  'pages.opportunities.docs.typeFile': 'File',
   'pages.opportunities.docs.fillText': 'Isi Teks',
   'pages.opportunities.docs.submitted': 'Dikirim',
   'pages.opportunities.docs.uploadPassport': 'Unggah Paspor (seret & letakkan)',
