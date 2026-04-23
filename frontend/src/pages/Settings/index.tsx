@@ -1169,25 +1169,40 @@ const OperationLogsSubTab: React.FC = () => {
 
   const actionRef = useRef<ActionType>();
   const columns: ProColumns[] = [
-    { title: 'ID', dataIndex: 'id', width: 60, search: false },
-    { title: t('pages.settings.logs.col.operator'), dataIndex: 'username', width: 100 },
+    { title: 'ID', dataIndex: 'id', width: 70, search: false, fixed: 'left' },
+    { title: t('pages.settings.logs.col.operator'), dataIndex: 'username', width: 110, ellipsis: true },
     {
-      title: t('pages.settings.logs.col.action'), dataIndex: 'action', width: 120,
+      title: t('pages.settings.logs.col.action'), dataIndex: 'action', width: 220, ellipsis: true,
       // 注意：URL 里已有 action=getOperationLogs，搜索字段改 key 避免撞名
       search: { transform: (value: any) => ({ action_like: value }) },
       render: (_, record: any) => {
         const color = actionColorMap[record.action] || getActionColor(record.action);
-        return <Tag color={color}>{translateAction(record.action)}</Tag>;
+        return (
+          <Tag color={color} style={{ maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {translateAction(record.action)}
+          </Tag>
+        );
       },
     },
     {
-      title: t('pages.settings.logs.col.targetType'), dataIndex: 'target_type', width: 90, search: false,
+      title: t('pages.settings.logs.col.targetType'), dataIndex: 'target_type', width: 90, search: false, ellipsis: true,
       render: (_, record: any) => translateTarget(record.target_type),
     },
-    { title: t('pages.settings.logs.col.targetId'), dataIndex: 'target_id', width: 70, search: false },
-    { title: t('pages.settings.logs.col.detail'), dataIndex: 'detail', ellipsis: true, search: false },
+    { title: t('pages.settings.logs.col.targetId'), dataIndex: 'target_id', width: 80, search: false },
+    {
+      title: t('pages.settings.logs.col.detail'), dataIndex: 'detail', ellipsis: true, search: false, minWidth: 260,
+      render: (_, record: any) => {
+        const d = record.detail || '-';
+        if (d === '-') return d;
+        return (
+          <Tooltip title={<div style={{ maxWidth: 520, wordBreak: 'break-all' }}>{d}</div>}>
+            <span style={{ display: 'inline-block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d}</span>
+          </Tooltip>
+        );
+      },
+    },
     { title: t('pages.settings.logs.col.ip'), dataIndex: 'ip', width: 140, search: false },
-    { title: t('pages.settings.logs.col.time'), dataIndex: 'created_at', width: 170, valueType: 'dateTime', search: false },
+    { title: t('pages.settings.logs.col.time'), dataIndex: 'created_at', width: 170, valueType: 'dateTime', search: false, fixed: 'right' },
     {
       title: t('pages.settings.logs.col.dateRange'), dataIndex: 'dateRange', valueType: 'dateRange', hideInTable: true,
       search: { transform: (value: any) => ({ startDate: value[0], endDate: value[1] }) },
@@ -1199,6 +1214,7 @@ const OperationLogsSubTab: React.FC = () => {
       actionRef={actionRef}
       rowKey="id"
       columns={columns}
+      scroll={{ x: 1200 }}
       search={{ labelWidth: 100, defaultCollapsed: false }}
       request={async (params) => {
         const res = await getOperationLogs(params);
@@ -1230,7 +1246,18 @@ const NotificationLogsSubTab: React.FC = () => {
       title: '标题', dataIndex: 'title', width: 280, ellipsis: true,
       search: { transform: (v: any) => ({ title_like: v }) },
     },
-    { title: '内容', dataIndex: 'content', ellipsis: true, search: false },
+    {
+      title: '内容', dataIndex: 'content', ellipsis: true, search: false, minWidth: 240,
+      render: (_, r: any) => {
+        const c = r.content || '-';
+        if (c === '-') return c;
+        return (
+          <Tooltip title={<div style={{ maxWidth: 520, wordBreak: 'break-all' }}>{c}</div>}>
+            <span style={{ display: 'inline-block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c}</span>
+          </Tooltip>
+        );
+      },
+    },
     {
       title: '关联', dataIndex: 'ref', width: 150, search: false,
       render: (_, r: any) => r.ref_type ? `${r.ref_type}#${r.ref_id}` : '-',
@@ -1252,6 +1279,7 @@ const NotificationLogsSubTab: React.FC = () => {
       actionRef={actionRef}
       rowKey="id"
       columns={columns}
+      scroll={{ x: 1400 }}
       search={{ labelWidth: 90, defaultCollapsed: false }}
       request={async (params) => {
         const res = await getNotificationLogs(params);
