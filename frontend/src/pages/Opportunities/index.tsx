@@ -2496,43 +2496,57 @@ const Opportunities: React.FC = () => {
             win.document.close();
             win.print();
           }}>{quotLang === 'zh' ? '打印' : quotLang === 'en' ? 'Print' : 'Cetak'}</Button>,
-          <Button key="word" onClick={() => {
+          <Button key="word" onClick={async () => {
             const el = document.getElementById('quotation-preview');
             if (!el) return;
-            let html = el.innerHTML.replace(/src="\/bantu_logo\.png"/g, `src="${logoBase64 || '/bantu_logo.png'}"`);
-            // Word 不认 inline CSS 的 height/width，必须加 HTML 属性；先把 img 的 style height 抽出来转成 height=".." 属性
-            html = html.replace(/<img([^>]*?)style="([^"]*)"([^>]*)>/g, (m, pre, style, post) => {
-              const hMatch = style.match(/height\s*:\s*(\d+)(px)?/i);
-              const wMatch = style.match(/width\s*:\s*(\d+)(px)?/i);
-              const attrs: string[] = [];
-              if (hMatch) attrs.push(`height="${hMatch[1]}"`);
-              if (wMatch) attrs.push(`width="${wMatch[1]}"`);
-              return `<img${pre}style="${style}" ${attrs.join(' ')}${post}>`;
-            });
-            // 给所有没有 height/width 属性的 img 兜底宽度，避免 Word 用原图尺寸撑爆
-            html = html.replace(/<img(?![^>]*\bheight=)([^>]*)>/g, '<img height="50"$1>');
             const title = quotLang === 'zh' ? '斑兔企服 报价单' : quotLang === 'en' ? 'PT BANTU - Quotation' : 'PT BANTU - Penawaran Harga';
-            // Word 能直接打开 MHTML 风格的 html，关键是 xmlns + word mso 标记
-            const docHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+            try {
+              setAutoTransLoading(true);
+              // 用 html2canvas 把预览整体截成图，再按 A4 宽度切成多段塞进 Word —— 样式 100% 保真
+              const { default: html2canvas } = await import('html2canvas');
+              const canvas = await html2canvas(el as HTMLElement, {
+                scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false,
+              });
+              // A4: 21cm x 29.7cm, 扣 2cm 页边距 -> 17cm 内容宽；按 96dpi 算约 642px
+              // Word 用 CSS px 等同 1/96 inch，所以 A4 17cm 约 643px 对齐较佳
+              const pageWidthPx = 640;
+              const pageHeightPx = Math.round(pageWidthPx * 29.7 / 21 * (29.7 - 4) / 29.7); // 约 750
+              const scale = pageWidthPx / canvas.width;
+              const totalHeightPx = Math.round(canvas.height * scale);
+              // 切片：每片高度 = pageHeightPx
+              const slices: string[] = [];
+              for (let yPx = 0; yPx < totalHeightPx; yPx += pageHeightPx) {
+                const srcY = Math.round(yPx / scale);
+                const srcH = Math.min(canvas.height - srcY, Math.round(pageHeightPx / scale));
+                const sliceCanvas = document.createElement('canvas');
+                sliceCanvas.width = canvas.width;
+                sliceCanvas.height = srcH;
+                const ctx = sliceCanvas.getContext('2d');
+                if (ctx) {
+                  ctx.drawImage(canvas, 0, srcY, canvas.width, srcH, 0, 0, canvas.width, srcH);
+                  const dataUrl = sliceCanvas.toDataURL('image/jpeg', 0.9);
+                  const dispH = Math.round(srcH * scale);
+                  slices.push(`<div style="page-break-after:always;"><img src="${dataUrl}" width="${pageWidthPx}" height="${dispH}" style="display:block;" /></div>`);
+                }
+              }
+              const docHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
 <head><meta charset="utf-8"><title>${title}</title>
 <xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom><w:DoNotOptimizeForBrowser/></w:WordDocument></xml>
-<style>
-  @page { size: A4; margin: 2cm; }
-  body { font-family: '微软雅黑','Microsoft YaHei',Arial,sans-serif; color:#333; font-size:12px; }
-  img { max-height: 60px; width: auto; }
-  table { width:100%; border-collapse:collapse; margin:12px 0; }
-  th,td { border:1px solid #333; padding:6px 8px; text-align:left; font-size:12px; vertical-align:top; }
-  th { background:#f5f5f5; font-weight:bold; }
-  h1,h2,h3 { margin: 8px 0; }
-</style></head><body>${html}</body></html>`;
-            const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `${title}.doc`;
-            document.body.appendChild(a);
-            a.click();
-            setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 500);
+<style>@page{size:A4;margin:2cm;} body{margin:0;padding:0;}</style>
+</head><body>${slices.join('')}</body></html>`;
+              const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `${title}.doc`;
+              document.body.appendChild(a);
+              a.click();
+              setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 500);
+            } catch (e: any) {
+              message.error('Word 生成失败: ' + (e?.message || e));
+            } finally {
+              setAutoTransLoading(false);
+            }
           }}>{quotLang === 'zh' ? '导出 Word' : quotLang === 'en' ? 'Export Word' : 'Ekspor Word'}</Button>,
           <Button key="close" onClick={() => setPreviewOpen(false)}>{quotLang === 'zh' ? '关闭' : 'Close'}</Button>,
         ]}
