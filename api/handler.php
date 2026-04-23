@@ -1837,22 +1837,31 @@ function handleGetAnalytics($pdo) {
     $exclOpp = analyticsExcludedOppSubquery();
 
     // ---- 按销售聚合（全部排除代缴美金单商机）----
-    $newOpp = $pdo->prepare("SELECT owner, COUNT(*) c, SUM(total_amount) amt
+    // 所有金额按 currency 分桶：map[owner][CNY|IDR] = amount；数量 map[owner] = count（不分币种）
+    $newOpp = $pdo->prepare("SELECT owner, UPPER(COALESCE(currency,'IDR')) ccy, COUNT(*) c, SUM(total_amount) amt
                              FROM opportunities WHERE created_at BETWEEN ? AND ?
                                AND id NOT IN ($exclOpp)
-                             GROUP BY owner");
+                             GROUP BY owner, UPPER(COALESCE(currency,'IDR'))");
     $newOpp->execute([$startFull, $endPlus]);
-    $mapNew = [];
-    foreach ($newOpp->fetchAll() as $r) $mapNew[(string)$r['owner']] = ['count' => (int)$r['c'], 'amount' => (float)$r['amt']];
+    $mapNewCount = []; $mapNewAmt = [];
+    foreach ($newOpp->fetchAll() as $r) {
+        $o = (string)$r['owner']; $c = (string)$r['ccy'];
+        $mapNewCount[$o] = ($mapNewCount[$o] ?? 0) + (int)$r['c'];
+        $mapNewAmt[$o][$c] = (float)$r['amt'];
+    }
 
-    $wonOpp = $pdo->prepare("SELECT owner, COUNT(*) c, SUM(total_amount) amt
+    $wonOpp = $pdo->prepare("SELECT owner, UPPER(COALESCE(currency,'IDR')) ccy, COUNT(*) c, SUM(total_amount) amt
                              FROM opportunities
                              WHERE status='completed' AND status_changed_at BETWEEN ? AND ?
                                AND id NOT IN ($exclOpp)
-                             GROUP BY owner");
+                             GROUP BY owner, UPPER(COALESCE(currency,'IDR'))");
     $wonOpp->execute([$startFull, $endPlus]);
-    $mapWon = [];
-    foreach ($wonOpp->fetchAll() as $r) $mapWon[(string)$r['owner']] = ['count' => (int)$r['c'], 'amount' => (float)$r['amt']];
+    $mapWonCount = []; $mapWonAmt = [];
+    foreach ($wonOpp->fetchAll() as $r) {
+        $o = (string)$r['owner']; $c = (string)$r['ccy'];
+        $mapWonCount[$o] = ($mapWonCount[$o] ?? 0) + (int)$r['c'];
+        $mapWonAmt[$o][$c] = (float)$r['amt'];
+    }
 
     $hasConfirmedAt = false;
     try {
@@ -1860,34 +1869,35 @@ function handleGetAnalytics($pdo) {
         foreach ($col as $c) if ($c['name'] === 'confirmed_at') { $hasConfirmedAt = true; break; }
     } catch (PDOException $e) {}
     $dateCol = $hasConfirmedAt ? 'confirmed_at' : 'paid_at';
-    $rev = $pdo->prepare("SELECT o.owner, SUM(op.amount) amt
+    $rev = $pdo->prepare("SELECT o.owner, UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR')) ccy, SUM(op.amount) amt
                           FROM opportunity_payments op JOIN opportunities o ON op.opportunity_id=o.id
                           WHERE op.$dateCol BETWEEN ? AND ?
                             AND o.id NOT IN ($exclOpp)
-                          GROUP BY o.owner");
+                          GROUP BY o.owner, UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR'))");
     $rev->execute([$startFull, $endPlus]);
     $mapRev = [];
-    foreach ($rev->fetchAll() as $r) $mapRev[(string)$r['owner']] = (float)$r['amt'];
+    foreach ($rev->fetchAll() as $r) $mapRev[(string)$r['owner']][(string)$r['ccy']] = (float)$r['amt'];
 
-    $commLocked = $pdo->prepare("SELECT owner, SUM(commission) amt
+    $commLocked = $pdo->prepare("SELECT owner, UPPER(COALESCE(currency,'IDR')) ccy, SUM(commission) amt
                                  FROM opportunity_profits WHERE locked_at BETWEEN ? AND ?
                                    AND opportunity_id NOT IN ($exclOpp)
-                                 GROUP BY owner");
+                                 GROUP BY owner, UPPER(COALESCE(currency,'IDR'))");
     $commLocked->execute([$startFull, $endPlus]);
     $mapCommLocked = [];
-    foreach ($commLocked->fetchAll() as $r) $mapCommLocked[(string)$r['owner']] = (float)$r['amt'];
+    foreach ($commLocked->fetchAll() as $r) $mapCommLocked[(string)$r['owner']][(string)$r['ccy']] = (float)$r['amt'];
 
-    $commReleased = $pdo->prepare("SELECT owner, SUM(commission) amt
+    $commReleased = $pdo->prepare("SELECT owner, UPPER(COALESCE(currency,'IDR')) ccy, SUM(commission) amt
                                    FROM opportunity_profits WHERE released_at BETWEEN ? AND ?
                                      AND opportunity_id NOT IN ($exclOpp)
-                                   GROUP BY owner");
+                                   GROUP BY owner, UPPER(COALESCE(currency,'IDR'))");
     $commReleased->execute([$startFull, $endPlus]);
     $mapCommReleased = [];
-    foreach ($commReleased->fetchAll() as $r) $mapCommReleased[(string)$r['owner']] = (float)$r['amt'];
+    foreach ($commReleased->fetchAll() as $r) $mapCommReleased[(string)$r['owner']][(string)$r['ccy']] = (float)$r['amt'];
 
-    // 合成 by_sales + by_sales_team
+    // 合成 by_sales + by_sales_team：金额字段拆成 _cny / _idr 两份
     $bySales = [];
     $teamAgg = [];
+    $amtKeys = ['new_opps_amount', 'won_opps_amount', 'revenue', 'commission_locked', 'commission_released'];
     foreach ($salesUsers as $u) {
         if ($onlySelf && (string)$u['name'] !== $myName) continue;
         $n = (string)$u['name'];
@@ -1897,14 +1907,21 @@ function handleGetAnalytics($pdo) {
             'role' => (string)$u['role'],
             'team_id' => (int)$u['team_id'],
             'team_name' => (string)($u['team_name'] ?? ''),
-            'new_opps_count' => $mapNew[$n]['count'] ?? 0,
-            'new_opps_amount' => $mapNew[$n]['amount'] ?? 0,
-            'won_opps_count' => $mapWon[$n]['count'] ?? 0,
-            'won_opps_amount' => $mapWon[$n]['amount'] ?? 0,
-            'revenue' => $mapRev[$n] ?? 0,
-            'commission_locked' => $mapCommLocked[$n] ?? 0,
-            'commission_released' => $mapCommReleased[$n] ?? 0,
+            'new_opps_count' => $mapNewCount[$n] ?? 0,
+            'new_opps_amount_cny' => $mapNewAmt[$n]['CNY'] ?? 0,
+            'new_opps_amount_idr' => $mapNewAmt[$n]['IDR'] ?? 0,
+            'won_opps_count' => $mapWonCount[$n] ?? 0,
+            'won_opps_amount_cny' => $mapWonAmt[$n]['CNY'] ?? 0,
+            'won_opps_amount_idr' => $mapWonAmt[$n]['IDR'] ?? 0,
+            'revenue_cny' => $mapRev[$n]['CNY'] ?? 0,
+            'revenue_idr' => $mapRev[$n]['IDR'] ?? 0,
+            'commission_locked_cny' => $mapCommLocked[$n]['CNY'] ?? 0,
+            'commission_locked_idr' => $mapCommLocked[$n]['IDR'] ?? 0,
+            'commission_released_cny' => $mapCommReleased[$n]['CNY'] ?? 0,
+            'commission_released_idr' => $mapCommReleased[$n]['IDR'] ?? 0,
         ];
+        // 向后兼容（旧前端仍读 *_amount / revenue）：用 cny + idr 合计
+        foreach ($amtKeys as $k) $row[$k] = ($row[$k . '_cny'] ?? 0) + ($row[$k . '_idr'] ?? 0);
         $bySales[] = $row;
         $tkey = $row['team_id'] ?: 0;
         if (!isset($teamAgg[$tkey])) {
@@ -1913,13 +1930,20 @@ function handleGetAnalytics($pdo) {
                 'team_name' => $row['team_name'] ?: '（未分组）',
                 'manager_name' => '',
                 'members' => 0,
-                'new_opps_count' => 0, 'new_opps_amount' => 0,
-                'won_opps_count' => 0, 'won_opps_amount' => 0,
-                'revenue' => 0, 'commission_locked' => 0, 'commission_released' => 0,
+                'new_opps_count' => 0, 'won_opps_count' => 0,
             ];
+            foreach ($amtKeys as $k) {
+                $teamAgg[$tkey][$k.'_cny'] = 0;
+                $teamAgg[$tkey][$k.'_idr'] = 0;
+                $teamAgg[$tkey][$k] = 0;
+            }
         }
         $teamAgg[$tkey]['members']++;
-        foreach (['new_opps_count','new_opps_amount','won_opps_count','won_opps_amount','revenue','commission_locked','commission_released'] as $k) {
+        $teamAgg[$tkey]['new_opps_count'] += $row['new_opps_count'];
+        $teamAgg[$tkey]['won_opps_count'] += $row['won_opps_count'];
+        foreach ($amtKeys as $k) {
+            $teamAgg[$tkey][$k.'_cny'] += $row[$k.'_cny'];
+            $teamAgg[$tkey][$k.'_idr'] += $row[$k.'_idr'];
             $teamAgg[$tkey][$k] += $row[$k];
         }
     }

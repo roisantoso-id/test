@@ -79,9 +79,32 @@ function presetRange(preset: Preset): [Dayjs, Dayjs] {
 
 // 全局主币种（由顶层组件通过 setPrimaryCurrency 写入）
 let __analyticsPrimaryCcy: 'IDR' | 'CNY' = 'IDR';
+const nfmt = (v: number) => Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
 const fmtIdr = (v: number) => {
   const sym = __analyticsPrimaryCcy === 'CNY' ? '¥' : 'Rp';
-  return `${sym} ${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+  return `${sym} ${nfmt(v)}`;
+};
+
+// 多币种渲染：同时有 CNY + IDR 则两行；都 0 显示 "-"；只一种则该种一行
+const renderMulti = (rec: any, key: string) => {
+  const cny = Number(rec?.[`${key}_cny`] || 0);
+  const idr = Number(rec?.[`${key}_idr`] || 0);
+  if (cny === 0 && idr === 0) return <span style={{ color: '#bbb' }}>-</span>;
+  return (
+    <div style={{ lineHeight: 1.35 }}>
+      {cny > 0 ? <div>¥ {nfmt(cny)}</div> : null}
+      {idr > 0 ? <div>Rp {nfmt(idr)}</div> : null}
+    </div>
+  );
+};
+// 文本版本（用于 sorter / tooltip）
+const multiTotalText = (rec: any, key: string) => {
+  const cny = Number(rec?.[`${key}_cny`] || 0);
+  const idr = Number(rec?.[`${key}_idr`] || 0);
+  const parts = [];
+  if (cny > 0) parts.push(`¥ ${nfmt(cny)}`);
+  if (idr > 0) parts.push(`Rp ${nfmt(idr)}`);
+  return parts.join(' / ') || '-';
 };
 
 const Analytics: React.FC = () => {
@@ -169,9 +192,9 @@ const Analytics: React.FC = () => {
         {
           title: t('pages.analytics.sales.col.amount'),
           dataIndex: 'new_opps_amount',
-          width: 140,
+          width: 160,
           align: 'right',
-          render: (_, r) => fmtIdr(r.new_opps_amount),
+          render: (_, r) => renderMulti(r, 'new_opps_amount'),
           sorter: (a, b) => a.new_opps_amount - b.new_opps_amount,
         },
       ],
@@ -183,11 +206,9 @@ const Analytics: React.FC = () => {
         {
           title: t('pages.analytics.sales.col.wonAmount'),
           dataIndex: 'won_opps_amount',
-          width: 160,
+          width: 180,
           align: 'right',
-          render: (_, r) => (
-            <Text strong style={{ color: '#52c41a' }}>{fmtIdr(r.won_opps_amount)}</Text>
-          ),
+          render: (_, r) => <span style={{ color: '#52c41a', fontWeight: 500 }}>{renderMulti(r, 'won_opps_amount')}</span>,
           sorter: (a, b) => a.won_opps_amount - b.won_opps_amount,
         },
       ],
@@ -195,11 +216,9 @@ const Analytics: React.FC = () => {
     {
       title: t('pages.analytics.sales.col.revenue'),
       dataIndex: 'revenue',
-      width: 140,
+      width: 160,
       align: 'right',
-      render: (_, r) => (
-        <Text strong style={{ color: '#1677ff' }}>{fmtIdr(r.revenue)}</Text>
-      ),
+      render: (_, r) => <span style={{ color: '#1677ff', fontWeight: 500 }}>{renderMulti(r, 'revenue')}</span>,
       sorter: (a, b) => a.revenue - b.revenue,
     },
     {
@@ -208,13 +227,13 @@ const Analytics: React.FC = () => {
           {t('pages.analytics.sales.col.commissionTitle')}
         </Tooltip>
       ),
-      width: 220,
+      width: 240,
       align: 'right',
       render: (_, r) => (
         <div>
-          <div>{fmtIdr(r.commission_locked)}</div>
-          <div style={{ color: '#888', fontSize: 12 }}>
-            {t('pages.analytics.sales.col.commissionReleased', { amount: fmtIdr(r.commission_released) })}
+          <div>{renderMulti(r, 'commission_locked')}</div>
+          <div style={{ color: '#888', fontSize: 12, marginTop: 2 }}>
+            已发 {multiTotalText(r, 'commission_released')}
           </div>
         </div>
       ),
@@ -229,33 +248,31 @@ const Analytics: React.FC = () => {
     {
       title: t('pages.analytics.salesTeam.col.newAmount'),
       dataIndex: 'new_opps_amount',
-      width: 150,
+      width: 160,
       align: 'right',
-      render: (_, r) => fmtIdr(r.new_opps_amount),
+      render: (_, r) => renderMulti(r, 'new_opps_amount'),
     },
     { title: t('pages.analytics.salesTeam.col.wonCount'), dataIndex: 'won_opps_count', width: 80, align: 'right' },
     {
       title: t('pages.analytics.salesTeam.col.wonAmount'),
       dataIndex: 'won_opps_amount',
-      width: 150,
+      width: 180,
       align: 'right',
-      render: (_, r) => (
-        <Text strong style={{ color: '#52c41a' }}>{fmtIdr(r.won_opps_amount)}</Text>
-      ),
+      render: (_, r) => <span style={{ color: '#52c41a', fontWeight: 500 }}>{renderMulti(r, 'won_opps_amount')}</span>,
     },
     {
       title: t('pages.analytics.salesTeam.col.revenue'),
       dataIndex: 'revenue',
-      width: 150,
+      width: 180,
       align: 'right',
-      render: (_, r) => <Text strong style={{ color: '#1677ff' }}>{fmtIdr(r.revenue)}</Text>,
+      render: (_, r) => <span style={{ color: '#1677ff', fontWeight: 500 }}>{renderMulti(r, 'revenue')}</span>,
     },
     {
       title: t('pages.analytics.salesTeam.col.commissionLocked'),
       dataIndex: 'commission_locked',
-      width: 150,
+      width: 160,
       align: 'right',
-      render: (_, r) => fmtIdr(r.commission_locked),
+      render: (_, r) => renderMulti(r, 'commission_locked'),
     },
   ];
 
