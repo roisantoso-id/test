@@ -5030,9 +5030,33 @@ function handleUploadFile($pdo, $input) {
             $title = '付款凭证待审核';
             $content = ($cust !== '' ? ('客户「' . $cust . '」') : '客户') . '已上传付款凭证' . $amtStr . '，请尽快在「付款管理」中确认。';
             $link = '/opportunities?opportunity_id=' . (int)$opportunityId;
+            // 预扫描：看看有哪些候选收件人（用于排查"没人收到"）
+            $candidates = [];
+            try {
+                $cs = $pdo->prepare("SELECT id, username, role FROM users WHERE status='active' AND role IN ('finance_team','admin')");
+                $cs->execute();
+                $candidates = $cs->fetchAll() ?: [];
+            } catch (Exception $e) {}
+            try {
+                $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
+                $ls->execute([$uploader, '', 'payment_proof_notify_start', 'opportunity', (int)$opportunityId,
+                    json_encode([
+                        'opp_id' => (int)$opportunityId,
+                        'customer' => $cust,
+                        'owner_id' => $ownerId,
+                        'candidates' => $candidates,
+                    ], JSON_UNESCAPED_UNICODE),
+                    $_SERVER['REMOTE_ADDR'] ?? '']);
+            } catch (Exception $e) {}
             // 1) 财务 + 管理员（兜底：没有 finance_team 用户时至少 admin 能收到）
             $sent = notifyByRoles($pdo, ['finance_team', 'admin'], 'payment_proof_uploaded', $title, $content, $link, 'opportunity', (int)$opportunityId, $uploader);
             error_log('[payment_proof] opp=' . (int)$opportunityId . ' uploader=' . $uploader . ' notified=' . $sent);
+            try {
+                $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
+                $ls->execute([$uploader, '', 'payment_proof_notify_done', 'opportunity', (int)$opportunityId,
+                    json_encode(['sent' => $sent, 'candidates_count' => count($candidates)], JSON_UNESCAPED_UNICODE),
+                    $_SERVER['REMOTE_ADDR'] ?? '']);
+            } catch (Exception $e) {}
             // 2) 该商机所属销售团队的经理
             if ($ownerId > 0) {
                 $mgr = $pdo->prepare("SELECT u2.id FROM users u1 JOIN sales_teams st ON st.id=u1.team_id JOIN users u2 ON u2.id=st.manager_id WHERE u1.id=? AND u2.status='active'");
@@ -8935,9 +8959,26 @@ function resolveCustomerGroupName($pdo, string $refType, int $refId): string {
 }
 
 function createNotification($pdo, $userId, $type, $title, $content = '', $linkUrl = '', $refType = '', $refId = 0) {
-    if (!$userId) return false;
-    // 类型被禁用 → 直接跳过
-    if (!isNotifEnabled($pdo, $type)) return false;
+    if (!$userId) {
+        // 记录无用户 ID 的丢弃日志，方便排查
+        try {
+            $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            $ls->execute([0, '', 'notification_skipped', $refType ?: 'notification', (int)$refId,
+                json_encode(['reason' => 'no_user_id', 'type' => $type, 'title' => $title], JSON_UNESCAPED_UNICODE),
+                $_SERVER['REMOTE_ADDR'] ?? '']);
+        } catch (Exception $e) {}
+        return false;
+    }
+    // 类型被禁用 → 跳过但记日志
+    if (!isNotifEnabled($pdo, $type)) {
+        try {
+            $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            $ls->execute([(int)$userId, '', 'notification_skipped', $refType ?: 'notification', (int)$refId,
+                json_encode(['reason' => 'type_disabled', 'type' => $type, 'title' => $title], JSON_UNESCAPED_UNICODE),
+                $_SERVER['REMOTE_ADDR'] ?? '']);
+        } catch (Exception $e) {}
+        return false;
+    }
 
     // 商机/任务类通知：自动在标题前加【群名】前缀（避免商机同名难区分）
     if (in_array($refType, ['opportunity', 'delivery_task'], true) && $refId > 0) {
