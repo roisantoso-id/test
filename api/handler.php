@@ -5096,54 +5096,77 @@ function handleUploadFile($pdo, $input) {
 
     // 付款凭证上传：即时通知财务/管理员 + 该商机负责人的销售经理（由当前上传用户排除）
     if ($fileType === 'payment_proof') {
+        $uploader = (int)(function_exists('currentUserIdSafe') ? currentUserIdSafe() : 0);
+
+        // ★ 先无条件写一条"已进入 payment_proof 分支"的日志
         try {
-            $row = $pdo->prepare("SELECT o.id, o.customer_id, o.owner_id, c.name AS customer_name FROM opportunities o LEFT JOIN customers c ON o.customer_id=c.id WHERE o.id=?");
+            $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            $ls->execute([$uploader, '', 'payment_proof_branch_entered', 'opportunity', (int)$opportunityId,
+                json_encode(['opp_id' => (int)$opportunityId, 'uploader' => $uploader], JSON_UNESCAPED_UNICODE),
+                $_SERVER['REMOTE_ADDR'] ?? '']);
+        } catch (Exception $e) { error_log('branch_entered log failed: ' . $e->getMessage()); }
+
+        // 查候选收件人（每一段独立 try，避免一错全崩）
+        $candidates = [];
+        try {
+            $cs = $pdo->prepare("SELECT id, username, role FROM users WHERE status='active' AND role IN ('finance_team','admin')");
+            $cs->execute();
+            $candidates = $cs->fetchAll() ?: [];
+        } catch (Exception $e) { error_log('candidates scan failed: ' . $e->getMessage()); }
+
+        // 查商机/客户/负责人（容忍查不到）
+        $cust = ''; $ownerId = 0;
+        try {
+            $row = $pdo->prepare("SELECT o.owner_id, c.name AS customer_name FROM opportunities o LEFT JOIN customers c ON o.customer_id=c.id WHERE o.id=?");
             $row->execute([(int)$opportunityId]);
             $info = $row->fetch();
-            $cust = (string)($info['customer_name'] ?? '');
-            $ownerId = (int)($info['owner_id'] ?? 0);
-            $uploader = (int)(function_exists('currentUserIdSafe') ? currentUserIdSafe() : 0);
-            $amtStr = ((float)$amount > 0) ? ('，金额 ' . number_format((float)$amount, 2)) : '';
-            $title = '付款凭证待审核';
-            $content = ($cust !== '' ? ('客户「' . $cust . '」') : '客户') . '已上传付款凭证' . $amtStr . '，请尽快在「付款管理」中确认。';
-            $link = '/opportunities?opportunity_id=' . (int)$opportunityId;
-            // 预扫描：看看有哪些候选收件人（用于排查"没人收到"）
-            $candidates = [];
-            try {
-                $cs = $pdo->prepare("SELECT id, username, role FROM users WHERE status='active' AND role IN ('finance_team','admin')");
-                $cs->execute();
-                $candidates = $cs->fetchAll() ?: [];
-            } catch (Exception $e) {}
-            try {
-                $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
-                $ls->execute([$uploader, '', 'payment_proof_notify_start', 'opportunity', (int)$opportunityId,
-                    json_encode([
-                        'opp_id' => (int)$opportunityId,
-                        'customer' => $cust,
-                        'owner_id' => $ownerId,
-                        'candidates' => $candidates,
-                    ], JSON_UNESCAPED_UNICODE),
-                    $_SERVER['REMOTE_ADDR'] ?? '']);
-            } catch (Exception $e) {}
-            // 1) 财务 + 管理员（兜底：没有 finance_team 用户时至少 admin 能收到）
+            if (is_array($info)) {
+                $cust = (string)($info['customer_name'] ?? '');
+                $ownerId = (int)($info['owner_id'] ?? 0);
+            }
+        } catch (Exception $e) { error_log('opportunity lookup failed: ' . $e->getMessage()); }
+
+        try {
+            $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            $ls->execute([$uploader, '', 'payment_proof_notify_start', 'opportunity', (int)$opportunityId,
+                json_encode([
+                    'opp_id' => (int)$opportunityId,
+                    'customer' => $cust,
+                    'owner_id' => $ownerId,
+                    'candidates' => $candidates,
+                ], JSON_UNESCAPED_UNICODE),
+                $_SERVER['REMOTE_ADDR'] ?? '']);
+        } catch (Exception $e) { error_log('notify_start log failed: ' . $e->getMessage()); }
+
+        $amtStr = ((float)$amount > 0) ? ('，金额 ' . number_format((float)$amount, 2)) : '';
+        $title = '付款凭证待审核';
+        $content = ($cust !== '' ? ('客户「' . $cust . '」') : '客户') . '已上传付款凭证' . $amtStr . '，请尽快在「付款管理」中确认。';
+        $link = '/opportunities?opportunity_id=' . (int)$opportunityId;
+
+        $sent = 0;
+        try {
             $sent = notifyByRoles($pdo, ['finance_team', 'admin'], 'payment_proof_uploaded', $title, $content, $link, 'opportunity', (int)$opportunityId, $uploader);
-            error_log('[payment_proof] opp=' . (int)$opportunityId . ' uploader=' . $uploader . ' notified=' . $sent);
+        } catch (Exception $e) { error_log('notifyByRoles failed: ' . $e->getMessage()); }
+        error_log('[payment_proof] opp=' . (int)$opportunityId . ' uploader=' . $uploader . ' notified=' . $sent);
+
+        try {
+            $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            $ls->execute([$uploader, '', 'payment_proof_notify_done', 'opportunity', (int)$opportunityId,
+                json_encode(['sent' => $sent, 'candidates_count' => count($candidates)], JSON_UNESCAPED_UNICODE),
+                $_SERVER['REMOTE_ADDR'] ?? '']);
+        } catch (Exception $e) { error_log('notify_done log failed: ' . $e->getMessage()); }
+
+        // 2) 该商机所属销售团队的经理
+        if ($ownerId > 0) {
             try {
-                $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
-                $ls->execute([$uploader, '', 'payment_proof_notify_done', 'opportunity', (int)$opportunityId,
-                    json_encode(['sent' => $sent, 'candidates_count' => count($candidates)], JSON_UNESCAPED_UNICODE),
-                    $_SERVER['REMOTE_ADDR'] ?? '']);
-            } catch (Exception $e) {}
-            // 2) 该商机所属销售团队的经理
-            if ($ownerId > 0) {
                 $mgr = $pdo->prepare("SELECT u2.id FROM users u1 JOIN sales_teams st ON st.id=u1.team_id JOIN users u2 ON u2.id=st.manager_id WHERE u1.id=? AND u2.status='active'");
                 $mgr->execute([$ownerId]);
                 $mid = (int)($mgr->fetchColumn() ?: 0);
                 if ($mid && $mid !== $uploader) {
                     createNotification($pdo, $mid, 'payment_proof_uploaded', $title, $content, $link, 'opportunity', (int)$opportunityId);
                 }
-            }
-        } catch (Exception $e) { error_log('payment_proof notify failed: ' . $e->getMessage()); }
+            } catch (Exception $e) { error_log('mgr notify failed: ' . $e->getMessage()); }
+        }
     }
 
     jsonResponse([
