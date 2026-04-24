@@ -183,48 +183,52 @@ function ossStreamToClient($pdo, string $ossPath, ?string $downloadFilename = nu
         echo 'Invalid OSS path';
         return;
     }
-    // 用公网 endpoint 的 client 给浏览器签（上传时用内网 client 走免费内网流量）
     $client = ossPublicClient($pdo);
     if (!$client) {
         http_response_code(500);
         echo 'OSS client unavailable';
         return;
     }
+    $ext = strtolower(pathinfo($key, PATHINFO_EXTENSION));
+    $mimeMap = [
+        'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg',
+        'gif' => 'image/gif', 'webp' => 'image/webp', 'bmp' => 'image/bmp',
+        'heic' => 'image/heic', 'pdf' => 'application/pdf', 'svg' => 'image/svg+xml',
+        'doc' => 'application/msword',
+        'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'xls' => 'application/vnd.ms-excel',
+        'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'ppt' => 'application/vnd.ms-powerpoint',
+        'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'csv' => 'text/csv', 'txt' => 'text/plain', 'zip' => 'application/zip',
+    ];
+    $mime = $mimeMap[$ext] ?? 'application/octet-stream';
+    $baseName = $downloadFilename ?: basename($key);
+    $safeName = rawurlencode($baseName);
+    $inlineExts = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'heic', 'pdf', 'svg'];
+    $dispoType = ($downloadFilename || !in_array($ext, $inlineExts, true)) ? 'attachment' : 'inline';
+
     try {
-        // 签名 URL + 302：浏览器直连 OSS，避免流量过 PHP 服务器造成慢加载
-        // 隐私：bucket 保持私有读，签名服务端生成，5 分钟有效
-        $ext = strtolower(pathinfo($key, PATHINFO_EXTENSION));
-        $mimeMap = [
-            'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg',
-            'gif' => 'image/gif', 'webp' => 'image/webp', 'bmp' => 'image/bmp',
-            'heic' => 'image/heic', 'pdf' => 'application/pdf',
-            'doc' => 'application/msword',
-            'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            'xls' => 'application/vnd.ms-excel',
-            'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        ];
-        $mime = $mimeMap[$ext] ?? 'application/octet-stream';
-        $safeName = rawurlencode($downloadFilename ?: basename($key));
-        // 图片/PDF 默认 inline 方便预览；Office/压缩包等浏览器无法渲染的类型强制 attachment 触发下载
-        $inlineExts = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'heic', 'pdf', 'svg'];
-        $dispoType = ($downloadFilename || !in_array($ext, $inlineExts, true)) ? 'attachment' : 'inline';
-        $dispo = "$dispoType; filename=\"$safeName\"";
-        // 通过 response-* 让 OSS 在响应里强制指定 Content-Type / Content-Disposition，
-        // 便于浏览器 inline 预览 PDF/图片；这些参数是签名的一部分，
-        // 由 SDK generateQueryString 读取并参与签名计算
-        $options = [
-            'response-content-type' => $mime,
-            'response-content-disposition' => $dispo,
-        ];
-        $signed = $client->signUrl($bucket, $key, 600, OssClient::OSS_HTTP_GET, $options);
-        header('Location: ' . $signed, true, 302);
+        // 改用服务端代理：PHP 从 OSS 拉对象再转给浏览器，彻底避免 302 + 跨域签名问题
+        // 小文件 CRM 场景流量可接受；真正大对象可以将来再做分片 Range 透传
+        $obj = $client->getObject($bucket, $key);
+        $size = strlen($obj);
+        while (ob_get_level() > 0) { @ob_end_clean(); }
+        header('Content-Type: ' . $mime);
+        header('Content-Length: ' . $size);
+        header('Content-Disposition: ' . $dispoType . '; filename="' . $baseName . '"; filename*=UTF-8\'\'' . $safeName);
+        header('Cache-Control: private, max-age=300');
+        header('X-Accel-Buffering: no');
+        echo $obj;
     } catch (OssException $e) {
-        error_log('ossStreamToClient failed for ' . $ossPath . ': ' . $e->getMessage());
+        error_log('ossStreamToClient OSS fetch failed for ' . $ossPath . ': ' . $e->getMessage());
         http_response_code(500);
+        header('Content-Type: text/plain; charset=utf-8');
         echo 'OSS fetch failed: ' . $e->getMessage();
     } catch (Exception $e) {
         error_log('ossStreamToClient error: ' . $e->getMessage());
         http_response_code(500);
+        header('Content-Type: text/plain; charset=utf-8');
         echo 'OSS error: ' . $e->getMessage();
     }
 }
