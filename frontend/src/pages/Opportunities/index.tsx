@@ -382,8 +382,16 @@ const Opportunities: React.FC = () => {
       const res = await getOpportunityFiles(detailOpp.id, 'payment_proof');
       setProofFiles(res.data || []);
     } else if (tab === 'documents') {
-      const res = await getOpportunityDocuments(detailOpp.id);
-      setOppDocuments(res.data || []);
+      // 办理资料页的"开始交付"按钮需要 payments 判断付款是否确认，
+      // 直接加载 documents + payments + proofFiles，避免用户必须先点别的 tab 才能刷新
+      const [docRes, payRes, proofRes] = await Promise.all([
+        getOpportunityDocuments(detailOpp.id),
+        getOpportunityPayments(detailOpp.id),
+        getOpportunityFiles(detailOpp.id, 'payment_proof'),
+      ]);
+      setOppDocuments(docRes.data || []);
+      setPayments(payRes.data || []);
+      setProofFiles(proofRes.data || []);
     }
   }, [detailOpp]);
 
