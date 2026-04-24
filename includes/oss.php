@@ -205,7 +205,10 @@ function ossStreamToClient($pdo, string $ossPath, ?string $downloadFilename = nu
         ];
         $mime = $mimeMap[$ext] ?? 'application/octet-stream';
         $safeName = rawurlencode($downloadFilename ?: basename($key));
-        $dispo = ($downloadFilename ? 'attachment' : 'inline') . "; filename=\"$safeName\"";
+        // 图片/PDF 默认 inline 方便预览；Office/压缩包等浏览器无法渲染的类型强制 attachment 触发下载
+        $inlineExts = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'heic', 'pdf', 'svg'];
+        $dispoType = ($downloadFilename || !in_array($ext, $inlineExts, true)) ? 'attachment' : 'inline';
+        $dispo = "$dispoType; filename=\"$safeName\"";
         // 通过 response-* 让 OSS 在响应里强制指定 Content-Type / Content-Disposition，
         // 便于浏览器 inline 预览 PDF/图片；这些参数是签名的一部分，
         // 由 SDK generateQueryString 读取并参与签名计算

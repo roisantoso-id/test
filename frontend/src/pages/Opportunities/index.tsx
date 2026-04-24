@@ -272,26 +272,20 @@ const Opportunities: React.FC = () => {
   const isImageFile = (name: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name);
   const isPdfFile = (name: string) => /\.pdf$/i.test(name);
 
-  // 通过 fetch → blob → a[download] 强制下载，绕过浏览器对 xlsx 的"打不开"提示
-  const triggerDownload = async (url: string, fileName: string) => {
+  // 下载非图片/PDF 文件：优先用 <a download> 同源直链（serveFile 已送 Content-Disposition: attachment），
+  // 避免对 OSS 302 目标 URL 做 fetch 时触发 CORS 导致 "Failed to fetch"。
+  const triggerDownload = (url: string, fileName: string) => {
     try {
-      const token = localStorage.getItem('token') || '';
-      const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const blob = await res.blob();
-      const blobUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = blobUrl;
+      a.href = url;
       a.download = fileName || 'download';
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
       document.body.appendChild(a);
       a.click();
-      setTimeout(() => {
-        URL.revokeObjectURL(blobUrl);
-        a.remove();
-      }, 1000);
+      setTimeout(() => a.remove(), 1000);
     } catch (e: any) {
       message.error('下载失败: ' + (e?.message || e));
-      // 兜底：直接新标签打开
       window.open(url, '_blank');
     }
   };
