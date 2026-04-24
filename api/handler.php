@@ -2832,27 +2832,47 @@ function handleBackfillGroupIds($pdo) {
 }
 
 function handleUpdateCustomer($pdo, $input) {
-    $id = $input['id'] ?? 0;
+    $id = (int)($input['id'] ?? 0);
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
 
-    // Check if short_name changed to regenerate group_name
     $shortName = $input['short_name'] ?? '';
-    $groupName = $input['group_name'] ?? '';
-    $groupId = $input['group_id'] ?? '';
+    $inputGroupId = trim((string)($input['group_id'] ?? ''));
 
-    // If short_name provided, regenerate group_name using existing group_id
-    if ($shortName !== '') {
-        // Get existing group_id
-        $existing = $pdo->prepare("SELECT group_id FROM customers WHERE id = ?");
-        $existing->execute([$id]);
-        $row = $existing->fetch();
-        if ($row && $row['group_id']) {
-            $groupId = $row['group_id'];
-            $groupName = '[斑兔企服' . $groupId . '] ' . $shortName;
+    // 读现有客户的 group_id 作为基准
+    $existStmt = $pdo->prepare("SELECT group_id FROM customers WHERE id = ?");
+    $existStmt->execute([$id]);
+    $existRow = $existStmt->fetch();
+    $currentGroupId = (string)($existRow['group_id'] ?? '');
+    $groupId = $currentGroupId;
+
+    // 如果前端显式传了 group_id 且与现值不同 → 认为是销售要改群编号，做格式 + 查重校验
+    if ($inputGroupId !== '' && $inputGroupId !== $currentGroupId) {
+        // 格式：纯数字，且不能包含数字 4（内部规范）
+        if (!ctype_digit($inputGroupId)) {
+            jsonResponse(['success' => false, 'errorCode' => 'invalid_group_id', 'errorMessage' => '群编号必须是纯数字'], 400);
         }
+        if (strpos($inputGroupId, '4') !== false) {
+            jsonResponse(['success' => false, 'errorCode' => 'invalid_group_id', 'errorMessage' => '群编号不能包含数字 4'], 400);
+        }
+        // 查重：同 group_id 但不是当前客户
+        $dup = $pdo->prepare("SELECT id, name, short_name, group_name FROM customers WHERE group_id = ? AND id <> ? LIMIT 1");
+        $dup->execute([$inputGroupId, $id]);
+        $dupRow = $dup->fetch();
+        if ($dupRow) {
+            jsonResponse([
+                'success' => false,
+                'errorCode' => 'duplicate_group_id',
+                'errorMessage' => "群编号 {$inputGroupId} 已被客户「{$dupRow['name']}」占用",
+                'existing' => $dupRow,
+            ], 409);
+        }
+        $groupId = $inputGroupId;
     }
+
+    // group_name 总是用最新 short_name + 最新 group_id 重建（保持一致性）
+    $groupName = '[斑兔企服' . $groupId . '] ' . $shortName;
 
     // 渠道归属自动回填（同创建）
     $autoChannelId = (int)($input['channel_id'] ?? 0);

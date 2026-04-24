@@ -192,6 +192,10 @@ class Database {
         } catch (PDOException $e) {
             // Column already exists, ignore
         }
+        // 群编号唯一索引（仅约束非空，允许多个空串 —— 历史数据兼容）
+        try {
+            $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_customers_group_id_unique ON customers(group_id) WHERE group_id != ''");
+        } catch (PDOException $e) { /* 历史重复数据会让索引创建失败，忽略 */ }
         try {
             $pdo->exec("ALTER TABLE customers ADD COLUMN level TEXT DEFAULT 'L5'");
         } catch (PDOException $e) {

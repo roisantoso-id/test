@@ -261,6 +261,30 @@ const Customers: React.FC = () => {
             await saveCustomer({ ...values, id: currentRow?.id });
           } catch (e: any) {
             const body = e?.response?.data || e?.data || {};
+            if (body.errorCode === 'duplicate_group_id') {
+              const ex = body.existing || {};
+              Modal.error({
+                title: '群编号冲突',
+                content: (
+                  <div style={{ lineHeight: 1.8 }}>
+                    <div>该群编号已被以下客户占用：</div>
+                    <div style={{ marginTop: 6 }}>
+                      <strong>客户名：</strong>{ex.name || '-'}
+                    </div>
+                    {ex.group_name ? <div><strong>完整群名：</strong>{ex.group_name}</div> : null}
+                    <div style={{ color: '#888', fontSize: 12, marginTop: 8 }}>
+                      请更换一个未被占用的编号后再保存
+                    </div>
+                  </div>
+                ),
+                okText: '知道了',
+              });
+              return false;
+            }
+            if (body.errorCode === 'invalid_group_id') {
+              message.error(body.errorMessage || '群编号格式不合法');
+              return false;
+            }
             if (body.errorCode === 'duplicate_customer') {
               const ex = body.existing || {};
               Modal.error({
@@ -304,6 +328,17 @@ const Customers: React.FC = () => {
       >
         <ProFormText name="short_name" label={t('customers.shortName')} rules={[{ required: true }]} />
         <ProFormText name="name" label={t('customers.companyName')} rules={[{ required: true }]} />
+        {currentRow ? (
+          <ProFormText
+            name="group_id"
+            label="群编号"
+            tooltip="纯数字，不能含 4；保存时会自动查重，占用则弹窗提示"
+            rules={[
+              { pattern: /^\d+$/, message: '群编号必须是纯数字' },
+              { validator: (_, v) => (v && String(v).includes('4') ? Promise.reject('群编号不能包含数字 4') : Promise.resolve()) },
+            ]}
+          />
+        ) : null}
         <ProFormText name="contact_person" label={t('leads.contact')} />
         <ProFormText name="phone" label={t('leads.phone')} />
         <ProFormText name="wechat" label={t('pages.customers.form.wechat')} />
