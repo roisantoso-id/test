@@ -272,21 +272,19 @@ const Opportunities: React.FC = () => {
   const isImageFile = (name: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name);
   const isPdfFile = (name: string) => /\.pdf$/i.test(name);
 
-  // 下载非图片/PDF 文件：优先用 <a download> 同源直链（serveFile 已送 Content-Disposition: attachment），
-  // 避免对 OSS 302 目标 URL 做 fetch 时触发 CORS 导致 "Failed to fetch"。
+  // 下载非图片/PDF 文件：直接跳 serveFile，后端已送 Content-Disposition: attachment
+  // → 浏览器只会下载不会跳页；无需 fetch、无需 _blank，最稳。
   const triggerDownload = (url: string, fileName: string) => {
     try {
       const a = document.createElement('a');
       a.href = url;
-      a.download = fileName || 'download';
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
+      if (fileName) a.download = fileName;
       document.body.appendChild(a);
       a.click();
       setTimeout(() => a.remove(), 1000);
     } catch (e: any) {
       message.error('下载失败: ' + (e?.message || e));
-      window.open(url, '_blank');
+      window.location.href = url;
     }
   };
 
