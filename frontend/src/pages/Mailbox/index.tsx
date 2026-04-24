@@ -376,6 +376,49 @@ const Mailbox: React.FC = () => {
                         </a>
                       ) : null,
                       a.status !== 'linked' && a.status !== 'ignored' ? (
+                        <a key="manual" onClick={() => {
+                          let pn = a.passport_number || '';
+                          Modal.confirm({
+                            title: '手动输入护照号',
+                            content: (
+                              <div>
+                                <div style={{ color: '#666', marginBottom: 8, fontSize: 12 }}>
+                                  自动识别失败时，销售可从 PDF 里复制护照号贴进来，系统会按护照号自动匹配申请人/商机。
+                                </div>
+                                <Input
+                                  defaultValue={pn}
+                                  placeholder="例：EA5329086"
+                                  onChange={(e) => { pn = e.target.value.trim().toUpperCase(); }}
+                                />
+                              </div>
+                            ),
+                            okText: '保存并匹配',
+                            onOk: async () => {
+                              if (!pn) { message.warning('请输入护照号'); return Promise.reject(); }
+                              const r: any = await updateMailboxAttachment({
+                                id: a.id,
+                                passport_number: pn,
+                                kind: a.kind || 'evisa',
+                              });
+                              if (!r?.success) { message.error(r?.errorMessage || '保存失败'); return; }
+                              if (r.matched_task_id && r.matched_applicant_idx) {
+                                const link: any = await linkMailboxAttachment({
+                                  id: a.id,
+                                  task_id: r.matched_task_id,
+                                  applicant_idx: r.matched_applicant_idx,
+                                  kind: a.kind || 'evisa',
+                                });
+                                if (link?.success) { message.success('已保存并自动归档到申请人'); load(); return; }
+                              }
+                              message.success('已保存护照号，请在列表点「归档」选择目标商机');
+                              load();
+                            },
+                          });
+                        }}>
+                          手填护照号
+                        </a>
+                      ) : null,
+                      a.status !== 'linked' && a.status !== 'ignored' ? (
                         <a key="link" onClick={() => openLink(a)}>
                           <LinkOutlined /> 归档
                         </a>

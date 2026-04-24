@@ -87,12 +87,30 @@ export function parseItkText(raw: string): ItkFields {
   const idxMatch = text.match(/STAY\s*PERMIT\s*INDEX[^\n]*\n?\s*([A-Z0-9]{3,})/i);
   if (idxMatch) result.permitIndex = idxMatch[1];
 
-  // Passport Number : EA5329086
-  const pn = text.match(/Passport\s*Number[\s\S]{0,60}?[:：]\s*([A-Z0-9]{6,12})/i);
-  if (pn) result.passportNumber = pn[1];
+  // 多套模式依次尝试，任一命中即用
+  // 1) ITK/ITAS 标准：Passport Number : EA5329086
+  let pn = text.match(/Passport\s*Number[\s\S]{0,60}?[:：]\s*([A-Z0-9]{6,12})/i);
+  // 2) 印尼 eVISA：Nomor Paspor : EA5329086
+  if (!pn) pn = text.match(/Nomor\s*Paspor[\s\S]{0,60}?[:：]\s*([A-Z0-9]{6,12})/i);
+  // 3) 混合标签：Paspor / Passport : EA5329086 或单独 Paspor : XXX
+  if (!pn) pn = text.match(/\bPaspor\b[^\n]{0,80}?[:：]\s*([A-Z]{1,2}[0-9]{6,9})/i);
+  // 4) 泛匹配：护照号标签后跟常见格式
+  if (!pn) pn = text.match(/(?:Passport|Paspor|Nomor\s*Paspor)[\s\S]{0,80}?\b([A-Z]{1,2}\d{6,9})\b/i);
+  // 5) MRZ 行：P<IDN... 或 P<CHN... 的第二段起始那 9 位
+  if (!pn) pn = text.match(/\n\s*([A-Z]{1,2}\d{7,8})\d[A-Z]{3}\d{7}/);
+  // 6) 纯字母数字护照格式（1-2 大写字母 + 7-8 位数字），旁边有 paspor/passport 上下文
+  if (!pn) {
+    const m = text.match(/\b([A-Z]{1,2}\d{7,8})\b/g);
+    if (m && /pasp|passport/i.test(text)) {
+      // 第一个符合格式的视为护照号
+      pn = [m[0], m[0]] as any;
+    }
+  }
+  if (pn) result.passportNumber = (pn[1] || '').toUpperCase();
 
-  // Passport Expiry : 02-07-2027
-  const pe = text.match(/Passport\s*Expiry[\s\S]{0,80}?[:：]\s*([0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{4})/i);
+  // Passport Expiry / Tanggal Habis Berlaku Paspor : 02-07-2027
+  let pe = text.match(/Passport\s*Expiry[\s\S]{0,80}?[:：]\s*([0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{4})/i);
+  if (!pe) pe = text.match(/(?:Tanggal\s*Habis\s*Berlaku(?:\s*Paspor)?|Masa\s*Berlaku\s*Paspor)[\s\S]{0,80}?[:：]\s*([0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{4})/i);
   if (pe) result.passportExpiry = parseFlexibleDate(pe[1]);
 
   // Name: first line before "PERMIT NUMBER"
