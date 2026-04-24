@@ -11,6 +11,7 @@ import {
   Space,
   Tabs,
   Tag,
+  Tooltip,
   Typography,
   Upload,
   message,
@@ -50,6 +51,12 @@ interface Row {
   billing_address: string;
   billing_phone: string;
   billing_bank_info: string;
+  account_id?: number;
+  account_company_name?: string;
+  account_bank_name?: string;
+  account_number?: string;
+  account_holder_name?: string;
+  account_type?: string;
   created_at: string;
   invoice_status: 'pending' | 'issued' | '';
   invoice_files: InvoiceFile[];
@@ -167,6 +174,27 @@ const Invoices: React.FC = () => {
       dataIndex: 'billing_company',
       ellipsis: true,
       width: 220,
+    },
+    {
+      title: '收款主体',
+      dataIndex: 'account_company_name',
+      width: 200,
+      ellipsis: true,
+      render: (_, r) => {
+        if (!r.account_company_name) return <span style={{ color: '#bbb' }}>-</span>;
+        return (
+          <Tooltip title={
+            <div style={{ lineHeight: 1.8 }}>
+              <div><b>主体：</b>{r.account_company_name}</div>
+              <div><b>开户行：</b>{r.account_bank_name || '-'}</div>
+              <div><b>账号：</b>{r.account_number || '-'}</div>
+              <div><b>户名：</b>{r.account_holder_name || '-'}</div>
+            </div>
+          }>
+            <Tag color="blue">{r.account_company_name}</Tag>
+          </Tooltip>
+        );
+      },
     },
     {
       title: '金额',
@@ -493,6 +521,12 @@ const Invoices: React.FC = () => {
             <div>
               <strong>销售：</strong>
               {infoRow.opportunity_owner}
+            </div>
+            <div style={{ padding: '6px 10px', background: '#e6f4ff', border: '1px solid #91caff', borderRadius: 4, margin: '6px 0' }}>
+              <div><strong>收款主体：</strong>{infoRow.account_company_name || <span style={{ color: '#999' }}>未记录（老数据）</span>}</div>
+              {infoRow.account_bank_name ? <div><strong>开户行：</strong>{infoRow.account_bank_name}</div> : null}
+              {infoRow.account_number ? <div><strong>账号：</strong>{infoRow.account_number}</div> : null}
+              {infoRow.account_holder_name ? <div><strong>账号户名：</strong>{infoRow.account_holder_name}</div> : null}
             </div>
             <div>
               <strong>抬头：</strong>

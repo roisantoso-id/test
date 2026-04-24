@@ -6039,11 +6039,18 @@ function handleGetInvoiceRequests($pdo) {
                    op.billing_phone, op.billing_bank_info, op.created_at,
                    op.invoice_status, op.invoice_files, op.invoice_issued_at,
                    op.invoice_issued_by_name, op.invoice_notes,
+                   op.account_id,
+                   pa.company_name as account_company_name,
+                   pa.bank_name as account_bank_name,
+                   pa.account_number as account_number,
+                   pa.account_name as account_holder_name,
+                   pa.type as account_type,
                    o.name as opportunity_name, o.owner as opportunity_owner,
                    c.name as customer_name
             FROM opportunity_payments op
             JOIN opportunities o ON op.opportunity_id=o.id
             LEFT JOIN customers c ON o.customer_id=c.id
+            LEFT JOIN payment_accounts pa ON op.account_id=pa.id
             WHERE $where
             ORDER BY op.created_at DESC LIMIT 500";
     $stmt = $pdo->prepare($sql);
