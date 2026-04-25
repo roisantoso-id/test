@@ -37,10 +37,15 @@ const FieldRenderer: React.FC<FieldRendererProps> = ({ field, value, onChange, r
       return <DatePicker {...common} value={value ? dayjs(value) : null} onChange={(d) => onChange(d ? d.format('YYYY-MM-DD') : '')} style={{ width: '100%' }} />;
     case 'radio':
       return (
-        <Radio.Group {...common} value={value} onChange={(e) => onChange(e.target.value)}>
-          <Space direction="vertical">
-            {(field.options || []).map((o) => <Radio key={o.value} value={o.value}>{o.label}{o.hint ? <span style={{ color: '#999', marginLeft: 6, fontSize: 12 }}>· {o.hint}</span> : ''}</Radio>)}
-          </Space>
+        <Radio.Group {...common} value={value} onChange={(e) => onChange(e.target.value)} style={{ width: '100%' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px' }}>
+            {(field.options || []).map((o) => (
+              <Radio key={o.value} value={o.value} style={{ marginRight: 0 }}>
+                {o.label}
+                {o.hint ? <span style={{ color: '#999', marginLeft: 6, fontSize: 12 }}>· {o.hint}</span> : ''}
+              </Radio>
+            ))}
+          </div>
         </Radio.Group>
       );
     case 'select':
