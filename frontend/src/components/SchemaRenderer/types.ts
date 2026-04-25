@@ -37,6 +37,7 @@ export interface Field {
   // file 专用
   accept?: string;
   multiple?: boolean;
+  ocr?: { model: 'indonesian_ktp' | 'indonesian_npwp' | 'passport_mrz'; extractsTo?: string[] };
   // list 专用
   min?: number;
   max?: number;

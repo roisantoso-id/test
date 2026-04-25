@@ -112,8 +112,10 @@
           "label": "个人 · 印尼人 (WNI)",
           "allowedFor": ["pma", "pmdn"],
           "primaryDocs": [
-            { "key": "ktp_doc",  "label": "身份证 (KTP) 彩色扫描件", "type": "file", "required": true, "accept": "image/*,application/pdf" },
-            { "key": "npwp_doc", "label": "税卡 (NPWP) 彩色扫描件",  "type": "file", "required": true, "accept": "image/*,application/pdf" }
+            { "key": "ktp_doc",  "label": "身份证 (KTP) 彩色扫描件", "type": "file", "required": true, "accept": "image/*,application/pdf",
+              "ocr": { "model": "indonesian_ktp",  "extractsTo": ["name", "ktp_no"] } },
+            { "key": "npwp_doc", "label": "税卡 (NPWP) 彩色扫描件",  "type": "file", "required": true, "accept": "image/*,application/pdf",
+              "ocr": { "model": "indonesian_npwp", "extractsTo": ["npwp_no"] } }
           ],
           "fields": [
             { "key": "name",     "label": "姓名 (拼音 / 英文)", "type": "text", "required": true },
@@ -128,7 +130,8 @@
           "label": "个人 · 非印尼人 (WNA)",
           "allowedFor": ["pma"],
           "primaryDocs": [
-            { "key": "passport_doc", "label": "护照彩色扫描件", "type": "file", "required": true, "accept": "image/*,application/pdf" }
+            { "key": "passport_doc", "label": "护照彩色扫描件", "type": "file", "required": true, "accept": "image/*,application/pdf",
+              "ocr": { "model": "passport_mrz", "extractsTo": ["name", "passport_no", "passport_expiry", "nationality"] } }
           ],
           "fields": [
             { "key": "name",            "label": "姓名 (护照拼写)", "type": "text", "required": true },

@@ -12,6 +12,7 @@ import {
   evalVisible, setIn, genSubjectId, companyFileKey, subjectFileKey,
   findFile, findFiles, getSubjects, withSubjects, subjectDisplayName,
 } from './utils';
+import { runOCR } from './ocr';
 
 const { TextArea } = Input;
 
@@ -245,16 +246,45 @@ const SubjectsPhase: React.FC<{
                 style={{ marginBottom: 12 }}
               >
                 <Form layout="vertical">
-                  {/* primaryDocs：主证件文件上传 */}
+                  {/* primaryDocs：主证件文件上传，配 ocr 时上传后自动识别填字段 */}
                   {(st.primaryDocs || []).map((pd) => (
-                    <Form.Item key={pd.key} label={<>{pd.label}{pd.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={pd.help}>
+                    <Form.Item key={pd.key} label={<>{pd.label}{pd.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}{pd.ocr ? <Tag color="purple" style={{ marginLeft: 6 }}>AI 识别</Tag> : null}</>} extra={pd.help || (pd.ocr ? '上传后系统会尝试自动识别字段，请核对结果' : '')}>
                       <FileSlot
                         field={pd}
                         docName={subjectFileKey(subj.id, pd.key)}
                         files={files}
-                        onUpload={onUpload}
-                        onDeleteFile={onDeleteFile}
                         readOnly={readOnly}
+                        onUpload={async (file, docName) => {
+                          const uploaded = await onUpload(file, docName);
+                          // 上传成功 + 配了 OCR + 是图片 → 跑识别
+                          if (uploaded && pd.ocr && file.type.startsWith('image/')) {
+                            try {
+                              message.loading({ content: 'AI 识别中...', key: 'ocr_' + subj.id, duration: 0 });
+                              const r = await runOCR(file, pd.ocr);
+                              message.destroy('ocr_' + subj.id);
+                              if (r && Object.keys(r.extracted).length > 0) {
+                                // 只填空字段，避免覆盖用户已手填的内容
+                                const patch: any = {};
+                                for (const [k, v] of Object.entries(r.extracted)) {
+                                  if (subj[k] === undefined || subj[k] === '') patch[k] = v;
+                                }
+                                if (Object.keys(patch).length > 0) {
+                                  updateSubject(subj.id, patch);
+                                  message.success(`AI 自动填充 ${Object.keys(patch).length} 个字段，请核对`);
+                                } else {
+                                  message.info(r.summary || '字段已存在，跳过自动填充');
+                                }
+                              } else if (r) {
+                                message.warning(r.summary);
+                              }
+                            } catch (e: any) {
+                              message.destroy('ocr_' + subj.id);
+                              message.warning('OCR 识别失败：' + (e?.message || e));
+                            }
+                          }
+                          return uploaded;
+                        }}
+                        onDeleteFile={onDeleteFile}
                       />
                     </Form.Item>
                   ))}
