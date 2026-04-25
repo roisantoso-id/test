@@ -2380,8 +2380,9 @@ const Opportunities: React.FC = () => {
               <div style={{ marginBottom: 8 }}>
                 <div style={{ color: '#666', fontSize: 12, marginBottom: 6 }}>{t('pages.opportunities.portal.combinedLabel')}</div>
                 <Input.Group compact>
-                  <Input value={urlWithPwd} readOnly style={{ width: 'calc(100% - 80px)' }} />
+                  <Input value={urlWithPwd} readOnly style={{ width: 'calc(100% - 160px)' }} />
                   <Button onClick={() => copy(urlWithPwd, t('pages.opportunities.portal.combinedCopy'))} style={{ width: 80 }}>{t('pages.opportunities.portal.copy')}</Button>
+                  <Button type="primary" onClick={() => window.open(urlWithPwd, '_blank')} style={{ width: 80 }}>一键访问</Button>
                 </Input.Group>
               </div>
               <div style={{ marginTop: 12, padding: 8, background: '#fffbe6', border: '1px solid #ffe58f', borderRadius: 4, fontSize: 12, color: '#876800' }}>

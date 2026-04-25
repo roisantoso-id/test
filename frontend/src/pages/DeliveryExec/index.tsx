@@ -16,7 +16,7 @@ import { useModel, useIntl } from '@umijs/max';
 import { API_BASE_URL } from '@/services/config';
 import { generateVendorPortal, getVendorPortal, updateVendorInstructions, listVendorUploads, approveVendorUpload, rejectVendorUpload, updateApplicants, deleteApplicantFile, saveOpportunityDocument } from '@/services/api';
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
-import SchemaTaskView from './SchemaTaskView';
+import SchemaTaskView from '@/components/SchemaRenderer/SchemaTaskView';
 import {
   Card,
   Tag,
@@ -1734,6 +1734,7 @@ const VendorPortalPanel: React.FC<{ taskId: number; onDelta?: () => void }> = ({
               <span style={{ fontSize: 12, color: '#999' }}>链接：</span>
               <Input value={portalUrl} readOnly style={{ flex: 1, fontFamily: 'monospace' }} />
               <Button onClick={() => { navigator.clipboard.writeText(portalUrl); message.success('已复制链接'); }}>复制链接</Button>
+              <Button type="primary" onClick={() => window.open(`${portalUrl}&p=${encodeURIComponent(password)}`, '_blank')}>一键访问</Button>
             </div>
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 8 }}>
               <span style={{ fontSize: 12, color: '#999' }}>密码：</span>

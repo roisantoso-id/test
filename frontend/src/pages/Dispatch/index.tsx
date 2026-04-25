@@ -5,7 +5,10 @@ import {
   getTeamMembers,
   assignDeliveryTask,
   getDeliveryTaskDetail,
+  generateVendorPortal,
+  getVendorPortal,
 } from '@/services/api';
+import SchemaTaskView from '@/components/SchemaRenderer/SchemaTaskView';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
 import {
@@ -574,7 +577,13 @@ const Dispatch: React.FC = () => {
                 </Tooltip>
               ) : null}
             </Typography.Title>
-            {(detail.customer_docs || []).length === 0 ? (
+            {detail.document_schema_code ? (
+              <SchemaTaskView
+                schemaCode={detail.document_schema_code}
+                formData={detail.form_data || {}}
+                customerDocs={detail.customer_docs || []}
+              />
+            ) : (detail.customer_docs || []).length === 0 ? (
               <Empty description={t('pages.dispatch.detail.customerDocsEmpty')} />
             ) : (
               <List
@@ -692,10 +701,91 @@ const Dispatch: React.FC = () => {
                 )}
               />
             )}
+
+            {/* 供应商门户：中控也能直接生成 / 一键访问，外包协作 */}
+            <Typography.Title level={5} style={{ marginTop: 24 }}>供应商门户（外包协作）</Typography.Title>
+            <DispatchVendorPortalBlock taskId={detail.data.id} />
           </>
         )}
       </Drawer>
     </>
+  );
+};
+
+// 中控用的供应商门户精简版：生成 / 复制 / 一键访问 / 重新生成（不带审核 / 上传列表 / 说明编辑）
+import { Input as AntInput } from 'antd';
+const DispatchVendorPortalBlock: React.FC<{ taskId: number }> = ({ taskId }) => {
+  const [token, setToken] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const r: any = await getVendorPortal(taskId);
+        if (!cancelled && r?.success) {
+          setToken(r.token || '');
+          setPassword(r.password || '');
+        }
+      } catch {}
+    })();
+    return () => { cancelled = true; };
+  }, [taskId]);
+
+  const generate = async (regen = false) => {
+    setLoading(true);
+    try {
+      const r: any = await generateVendorPortal(taskId, regen);
+      if (r?.success) {
+        setToken(r.token);
+        setPassword(r.password);
+        message.success(regen ? '已重新生成（旧链接失效）' : '已生成供应商链接');
+      } else {
+        message.error(r?.errorMessage || '生成失败');
+      }
+    } finally { setLoading(false); }
+  };
+
+  const url = token ? `${window.location.origin}/supplier-portal?token=${token}` : '';
+  const urlWithPwd = token && password ? `${url}&p=${encodeURIComponent(password)}` : '';
+
+  if (!token) {
+    return (
+      <Card size="small" bordered style={{ background: '#fafbff' }}>
+        <div style={{ color: '#666', marginBottom: 8, fontSize: 12 }}>
+          没外包时不用动。如果需要把办理交给外部供应商，可以生成一个专属链接发给对方。
+        </div>
+        <Button type="primary" onClick={() => generate(false)} loading={loading}>生成供应商门户链接</Button>
+      </Card>
+    );
+  }
+
+  const copy = (text: string, label: string) => {
+    navigator.clipboard?.writeText(text).then(
+      () => message.success(`已复制${label}`),
+      () => message.error('复制失败'),
+    );
+  };
+
+  return (
+    <Card size="small" bordered style={{ background: '#fafbff' }}>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+        <span style={{ fontSize: 12, color: '#999', width: 50 }}>链接：</span>
+        <AntInput value={url} readOnly style={{ flex: 1, fontFamily: 'monospace' }} />
+        <Button onClick={() => copy(url, '链接')}>复制</Button>
+        <Button type="primary" onClick={() => window.open(urlWithPwd, '_blank')}>一键访问</Button>
+      </div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 4 }}>
+        <span style={{ fontSize: 12, color: '#999', width: 50 }}>密码：</span>
+        <AntInput value={password} readOnly style={{ width: 180, fontFamily: 'monospace' }} />
+        <Button onClick={() => copy(password, '密码')}>复制</Button>
+        <Button danger size="small" onClick={() => generate(true)}>重新生成</Button>
+      </div>
+      <div style={{ marginTop: 8, fontSize: 12, color: '#876800', background: '#fffbe6', padding: '6px 10px', border: '1px solid #ffe58f', borderRadius: 4 }}>
+        提示：供应商办理说明、上传文件审核等更详细操作，请打开「交付执行」页处理。
+      </div>
+    </Card>
   );
 };
 
