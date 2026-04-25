@@ -17,6 +17,7 @@ import { API_BASE_URL } from '@/services/config';
 import { generateVendorPortal, getVendorPortal, updateVendorInstructions, listVendorUploads, approveVendorUpload, rejectVendorUpload, updateApplicants, deleteApplicantFile, saveOpportunityDocument } from '@/services/api';
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
 import SchemaTaskView from '@/components/SchemaRenderer/SchemaTaskView';
+import { intlLocaleToLang } from '@/components/SchemaRenderer';
 import {
   Card,
   Tag,
@@ -758,6 +759,7 @@ const DeliveryExec: React.FC = () => {
                 schemaCode={(detail as any).document_schema_code}
                 formData={(detail as any).form_data || {}}
                 customerDocs={customerDocs as any}
+                lang={intlLocaleToLang(intl.locale)}
               />
             ) : (
               <CustomerDocsCard

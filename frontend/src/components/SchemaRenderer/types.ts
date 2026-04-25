@@ -13,9 +13,13 @@ export type FieldType =
   | 'subjectRef'     // 引用一个已登记的 subject
   | 'subjectList';   // 引用多个已登记的 subjects
 
+export type Lang = 'zh' | 'en' | 'id';
+
 export interface FieldOption {
   value: string;
   label: string;
+  label_en?: string;
+  label_id?: string;
   hint?: string;
 }
 
@@ -28,11 +32,15 @@ export interface VisibleWhen {
 export interface Field {
   key: string;
   label: string;
+  label_en?: string;
+  label_id?: string;
   type: FieldType | string;
   required?: boolean;
   pattern?: string;
   help?: string;
-  hidden?: boolean; // true = 字段不渲染但保留数据（如 company_kind 由产品自动填）
+  help_en?: string;
+  help_id?: string;
+  hidden?: boolean;
   options?: FieldOption[];
   visibleWhen?: VisibleWhen;
   // file 专用
@@ -52,35 +60,45 @@ export interface Field {
 export interface Section {
   id: string;
   title: string;
+  title_en?: string;
+  title_id?: string;
   fields: Field[];
-  type?: string; // 'roleHolderList' 等
+  type?: string;
   subjectTypes?: string[];
   minItems?: number;
   addLabel?: string;
+  addLabel_en?: string;
+  addLabel_id?: string;
   extraFields?: Field[];
 }
 
 export interface SubjectType {
   type: string;
   label: string;
-  allowedFor: string[]; // ['pma', 'pmdn']
-  primaryDocs?: Field[]; // file 字段，挂在 subject 下
+  label_en?: string;
+  label_id?: string;
+  allowedFor: string[];
+  primaryDocs?: Field[];
   fields: Field[];
 }
 
 export interface Phase {
   id: string;
   title: string;
+  title_en?: string;
+  title_id?: string;
   description?: string;
-  renderAs?: string; // 'subjectRegistry'
+  description_en?: string;
+  description_id?: string;
+  renderAs?: string;
   sections?: Section[];
-  // phase_subjects 专用
   subjectTypes?: SubjectType[];
-  // phase_kbli 专用
   type?: string;
   minItems?: number;
   maxItems?: number;
   addLabel?: string;
+  addLabel_en?: string;
+  addLabel_id?: string;
   itemFields?: Field[];
 }
 
@@ -88,6 +106,8 @@ export interface Schema {
   code: string;
   version: string;
   title: string;
+  title_en?: string;
+  title_id?: string;
   description?: string;
   phases: Phase[];
 }
@@ -125,4 +145,5 @@ export interface SchemaRendererProps {
   onDeleteFile: (file: DocFile) => Promise<void>;
   readOnly?: boolean;
   mode?: 'internal' | 'portal';
+  lang?: Lang;
 }

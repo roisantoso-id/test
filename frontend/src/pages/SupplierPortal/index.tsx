@@ -527,6 +527,7 @@ const SupplierPortal: React.FC = () => {
               schemaCode={info.document_schema_code}
               formData={info.form_data || {}}
               customerDocs={info.customer_docs as any}
+              lang={lang}
             />
           ) : info.customer_docs.length === 0 ? (
             <Empty description={t('noCustomerDocs')} />

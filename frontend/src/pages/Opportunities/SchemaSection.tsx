@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Card, Spin, Tag, Space, Typography, Empty, Button, message } from 'antd';
 import { FileTextOutlined, SaveOutlined, ReloadOutlined } from '@ant-design/icons';
-import SchemaRenderer, { computeProgress, validateBusinessRules } from '@/components/SchemaRenderer';
+import SchemaRenderer, { computeProgress, validateBusinessRules, intlLocaleToLang } from '@/components/SchemaRenderer';
 import AktaExport from '@/components/SchemaRenderer/AktaExport';
+import { useIntl } from '@umijs/max';
 import type { Schema, FormData, DocFile } from '@/components/SchemaRenderer/types';
 import {
   getDocSchema,
@@ -46,6 +47,8 @@ function filterFiles(docs: API.OpportunityDocument[], item: API.QuotationItem, p
 }
 
 const SchemaSection: React.FC<Props> = ({ opportunityId, quotationItem, product, oppDocuments, reloadDocuments }) => {
+  const intl = useIntl();
+  const lang = intlLocaleToLang(intl.locale);
   const schemaCode = product.document_schema_code || '';
   const [schema, setSchema] = useState<Schema | null>(null);
   const [data, setData] = useState<FormData>({});
@@ -265,9 +268,10 @@ const SchemaSection: React.FC<Props> = ({ opportunityId, quotationItem, product,
         onDeleteFile={handleDeleteFile}
         readOnly={false}
         mode="internal"
+        lang={lang}
       />
       <div style={{ marginTop: 16 }}>
-        <AktaExport data={data} />
+        <AktaExport data={data} lang={lang} />
       </div>
     </Card>
   );

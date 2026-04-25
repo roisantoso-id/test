@@ -1,4 +1,22 @@
-import type { Field, VisibleWhen, FormData, Subject, DocFile } from './types';
+import type { Field, VisibleWhen, FormData, Subject, DocFile, Lang } from './types';
+
+// 取本地化 label / title / addLabel / help
+// 优先级：obj[key + '_' + lang] → obj[key]（zh 或兜底）
+export function pickLabel(obj: any, baseKey: string = 'label', lang: Lang = 'zh'): string {
+  if (!obj) return '';
+  if (lang === 'zh') return String(obj[baseKey] || '');
+  const candidate = obj[`${baseKey}_${lang}`];
+  return String(candidate || obj[baseKey] || '');
+}
+
+// umi intl.locale → schema Lang
+export function intlLocaleToLang(locale: string | undefined): Lang {
+  if (!locale) return 'zh';
+  if (locale.startsWith('zh')) return 'zh';
+  if (locale.startsWith('en')) return 'en';
+  if (locale.startsWith('id')) return 'id';
+  return 'zh';
+}
 
 // 短 UUID：base32 6 位（足够 PT 注册场景几十个主体不重复）
 export function genSubjectId(): string {

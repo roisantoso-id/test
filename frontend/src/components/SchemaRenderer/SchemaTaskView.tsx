@@ -3,7 +3,7 @@ import { Card, Tag, Space, Descriptions, Table, Empty, Spin, Collapse, Typograph
 import { FileTextOutlined, EyeOutlined, DownOutlined } from '@ant-design/icons';
 import SchemaRenderer from '@/components/SchemaRenderer';
 import AktaExport from '@/components/SchemaRenderer/AktaExport';
-import type { Schema, FormData, DocFile } from '@/components/SchemaRenderer/types';
+import type { Schema, FormData, DocFile, Lang } from '@/components/SchemaRenderer/types';
 import { getDocSchema } from '@/services/api';
 import { API_BASE_URL } from '@/services/config';
 
@@ -20,10 +20,10 @@ interface CustomerDoc {
 interface Props {
   schemaCode: string;
   formData: FormData | null;
-  customerDocs: CustomerDoc[]; // 直接来自 detail.customer_docs（含 schema 文件）
+  customerDocs: CustomerDoc[];
+  lang?: Lang;
 }
 
-// schema 文件名识别：subject.{id}.{key} / phase_company.{section}.{key}
 function isSchemaDocName(name: string): boolean {
   return name.startsWith('subject.') || name.startsWith('phase_company.');
 }
@@ -38,29 +38,79 @@ function buildFiles(docs: CustomerDoc[]): DocFile[] {
   }));
 }
 
-const TYPE_LABEL: Record<string, string> = {
-  individual_id: '印尼人',
-  individual_foreign: '外籍',
-  foreign_company: '外国公司',
-  local_company: '本地公司',
+const TYPE_LABEL: Record<string, Record<Lang, string>> = {
+  individual_id:      { zh: '印尼人',     en: 'WNI',          id: 'WNI' },
+  individual_foreign: { zh: '外籍',       en: 'WNA',          id: 'WNA' },
+  foreign_company:    { zh: '外国公司',   en: 'Foreign Co.',   id: 'PT Asing' },
+  local_company:      { zh: '本地公司',   en: 'Local PT',      id: 'PT Lokal' },
 };
 
-// schema field key → 中文短标签
-const FILE_LABEL: Record<string, string> = {
-  passport_doc: '护照',
-  ktp_doc: 'KTP',
-  npwp_doc: 'NPWP',
-  articles: '章程',
-  license: '营业执照',
-  articles_amended: '章程及变更',
-  sk_doc: 'SK 批文',
-  nib_doc: 'NIB',
-  tax_docs: '税卡',
-  lease_contract: '租赁合同',
-  ownership_cert: '所有权证书',
+const FILE_LABEL: Record<string, Record<Lang, string>> = {
+  passport_doc:    { zh: '护照',       en: 'Passport',      id: 'Paspor' },
+  ktp_doc:         { zh: 'KTP',        en: 'KTP',           id: 'KTP' },
+  npwp_doc:        { zh: 'NPWP',       en: 'NPWP',          id: 'NPWP' },
+  articles:        { zh: '章程',       en: 'Articles',      id: 'Anggaran Dasar' },
+  license:         { zh: '营业执照',   en: 'License',       id: 'Izin Usaha' },
+  articles_amended:{ zh: '章程及变更', en: 'Articles+Amend',id: 'AD & Perubahan' },
+  sk_doc:          { zh: 'SK 批文',    en: 'SK',            id: 'SK' },
+  nib_doc:         { zh: 'NIB',        en: 'NIB',           id: 'NIB' },
+  tax_docs:        { zh: '税卡',       en: 'NPWP+Tax',      id: 'NPWP+Pajak' },
+  lease_contract:  { zh: '租赁合同',   en: 'Lease',         id: 'Sewa' },
+  ownership_cert:  { zh: '所有权证书', en: 'Ownership',     id: 'Sertifikat' },
 };
 
-const SchemaTaskView: React.FC<Props> = ({ schemaCode, formData, customerDocs }) => {
+// UI 文案字典
+const UI: Record<string, Record<Lang, string>> = {
+  loadingSchema:        { zh: '加载 Schema...',          en: 'Loading schema...',           id: 'Memuat skema...' },
+  schemaLoadFail:       { zh: 'Schema 加载失败',         en: 'Schema load failed',          id: 'Gagal memuat skema' },
+  companyBasic:         { zh: '公司基础信息',            en: 'Company Basics',              id: 'Info Perusahaan' },
+  companyType:          { zh: '公司性质',                en: 'Company Type',                id: 'Jenis Perusahaan' },
+  pmaLabel:             { zh: 'PT PMA (外资)',           en: 'PT PMA (Foreign)',            id: 'PT PMA (Asing)' },
+  pmdnLabel:            { zh: 'PT PMDN (内资)',          en: 'PT PMDN (Domestic)',          id: 'PT PMDN (Lokal)' },
+  industryType:         { zh: '行业类型',                en: 'Industry',                    id: 'Industri' },
+  companyNames:         { zh: '公司名称（备选）',        en: 'Company Names (alternatives)',id: 'Nama Perusahaan (alternatif)' },
+  registeredCapital:    { zh: '注册资本',                en: 'Registered Capital',          id: 'Modal Dasar' },
+  paidCapital:          { zh: '实缴资本',                en: 'Paid-up Capital',             id: 'Modal Ditempatkan' },
+  companyPhone:         { zh: '公司电话',                en: 'Phone',                       id: 'Telepon' },
+  companyEmail:         { zh: '公司邮箱',                en: 'Email',                       id: 'Email' },
+  address:              { zh: '地址',                    en: 'Address',                     id: 'Alamat' },
+  virtual:              { zh: '虚拟办公室',              en: 'Virtual',                     id: 'Virtual' },
+  rented:               { zh: '租赁',                    en: 'Rented',                      id: 'Sewa' },
+  owned:                { zh: '自有',                    en: 'Owned',                       id: 'Milik' },
+  leaseContract:        { zh: '租赁合同',                en: 'Lease Contract',              id: 'Kontrak Sewa' },
+  ownershipCert:        { zh: '所有权证书',              en: 'Ownership Certificate',       id: 'Sertifikat Kepemilikan' },
+  subjectsTitle:        { zh: '主体清单',                en: 'Subjects',                    id: 'Daftar Subjek' },
+  noSubjects:           { zh: '尚未登记主体',            en: 'No subjects registered',      id: 'Belum ada subjek terdaftar' },
+  colType:              { zh: '类型',                    en: 'Type',                        id: 'Tipe' },
+  colName:              { zh: '姓名 / 公司名',           en: 'Name / Company',              id: 'Nama / Perusahaan' },
+  colDocs:              { zh: '关键证件 / 编号',         en: 'Key Documents / IDs',         id: 'Dokumen Kunci / ID' },
+  colRoles:             { zh: '角色',                    en: 'Roles',                       id: 'Peran' },
+  colContact:           { zh: '联系方式',                en: 'Contact',                     id: 'Kontak' },
+  colFiles:             { zh: '文件',                    en: 'Files',                       id: 'Berkas' },
+  expiresOn:            { zh: '至',                      en: 'until',                       id: 'sampai' },
+  registrationNo:       { zh: '注册',                    en: 'Reg.',                        id: 'Reg.' },
+  shareholderRole:      { zh: '股东',                    en: 'Shareholder',                 id: 'Pemegang Saham' },
+  chairmanRole:         { zh: '董事长',                  en: 'Chairman',                    id: 'Direktur Utama' },
+  directorRole:         { zh: '董事',                    en: 'Director',                    id: 'Direksi' },
+  chiefRole:            { zh: '监事长',                  en: 'Chief Commissioner',          id: 'Komisaris Utama' },
+  supervisorRole:       { zh: '监事',                    en: 'Commissioner',                id: 'Komisaris' },
+  beneficiaryRole:      { zh: '受益人',                  en: 'Beneficial Owner',            id: 'Pemilik Manfaat' },
+  kbliTitle:            { zh: 'KBLI 经营范围',           en: 'KBLI Business Scope',         id: 'Bidang Usaha KBLI' },
+  noKbli:               { zh: '尚未填写 KBLI',           en: 'No KBLI entries',             id: 'Belum ada KBLI' },
+  colCode:              { zh: '编码',                    en: 'Code',                        id: 'Kode' },
+  mainShort:            { zh: '主',                      en: 'Main',                        id: 'Utama' },
+  supportShort:         { zh: '支持',                    en: 'Support',                     id: 'Pendukung' },
+  colTitleZh:           { zh: '中文',                    en: 'Chinese',                     id: 'Mandarin' },
+  colTitleId:           { zh: '印尼文',                  en: 'Indonesian',                  id: 'B. Indonesia' },
+  colRisk:              { zh: '风险',                    en: 'Risk',                        id: 'Risiko' },
+  expandFull:           { zh: '展开完整表单（只读，4 阶段全部字段）', en: 'Expand full form (read-only, 4 phases)', id: 'Lihat formulir lengkap (hanya-baca, 4 tahap)' },
+};
+
+const tt = (key: string, lang: Lang = 'zh'): string => UI[key]?.[lang] || UI[key]?.zh || key;
+const typeLbl = (t: string, lang: Lang) => TYPE_LABEL[t]?.[lang] || TYPE_LABEL[t]?.zh || t;
+const fileLbl = (k: string, lang: Lang) => FILE_LABEL[k]?.[lang] || FILE_LABEL[k]?.zh || k;
+
+const SchemaTaskView: React.FC<Props> = ({ schemaCode, formData, customerDocs, lang = 'zh' }) => {
   const [schema, setSchema] = useState<Schema | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -78,8 +128,8 @@ const SchemaTaskView: React.FC<Props> = ({ schemaCode, formData, customerDocs })
   }, [schemaCode]);
 
   if (!schemaCode || !formData) return null;
-  if (loading) return <Card><Spin /> 加载 Schema...</Card>;
-  if (!schema) return <Card><Empty description="Schema 加载失败" /></Card>;
+  if (loading) return <Card><Spin /> {tt('loadingSchema', lang)}</Card>;
+  if (!schema) return <Card><Empty description={tt('schemaLoadFail', lang)} /></Card>;
 
   const data = formData;
   const files = buildFiles(customerDocs);
@@ -89,26 +139,26 @@ const SchemaTaskView: React.FC<Props> = ({ schemaCode, formData, customerDocs })
   const roles = data?.phase_roles || {};
   const kbli = (data?.phase_kbli as any[]) || [];
 
-  // 主体 → 角色聚合
+  // 主体 → 角色聚合（按 lang 翻译角色名）
   const subjectRoles = new Map<string, string[]>();
   ((roles.shareholders as any[]) || []).forEach((sh: any) => {
     const arr = subjectRoles.get(sh.subject_id) || [];
-    arr.push(sh.percentage ? `股东 ${(sh.percentage * 100).toFixed(0)}%` : '股东');
+    arr.push(sh.percentage ? `${tt('shareholderRole', lang)} ${(sh.percentage * 100).toFixed(0)}%` : tt('shareholderRole', lang));
     subjectRoles.set(sh.subject_id, arr);
   });
   ((roles.directors as any[]) || []).forEach((d: any) => {
     const arr = subjectRoles.get(d.subject_id) || [];
-    arr.push(d.is_chairman ? '董事长' : '董事');
+    arr.push(d.is_chairman ? tt('chairmanRole', lang) : tt('directorRole', lang));
     subjectRoles.set(d.subject_id, arr);
   });
   ((roles.supervisors as any[]) || []).forEach((s: any) => {
     const arr = subjectRoles.get(s.subject_id) || [];
-    arr.push(s.is_chief ? '监事长' : '监事');
+    arr.push(s.is_chief ? tt('chiefRole', lang) : tt('supervisorRole', lang));
     subjectRoles.set(s.subject_id, arr);
   });
   ((roles.beneficiary as any[]) || []).forEach((b: any) => {
     const arr = subjectRoles.get(b.subject_id) || [];
-    arr.push('受益人');
+    arr.push(tt('beneficiaryRole', lang));
     subjectRoles.set(b.subject_id, arr);
   });
 
@@ -117,39 +167,39 @@ const SchemaTaskView: React.FC<Props> = ({ schemaCode, formData, customerDocs })
   return (
     <div>
       {/* ① 公司基础信息卡片 */}
-      <Card size="small" title={<><FileTextOutlined /> 公司基础信息</>} style={{ marginBottom: 12 }}>
+      <Card size="small" title={<><FileTextOutlined /> {tt('companyBasic', lang)}</>} style={{ marginBottom: 12 }}>
         <Descriptions column={2} size="small" bordered>
-          <Descriptions.Item label="公司性质">
+          <Descriptions.Item label={tt('companyType', lang)}>
             <Tag color={company.company_kind === 'pma' ? 'blue' : 'green'}>
-              {company.company_kind === 'pma' ? 'PT PMA (外资)' : company.company_kind === 'pmdn' ? 'PT PMDN (内资)' : '-'}
+              {company.company_kind === 'pma' ? tt('pmaLabel', lang) : company.company_kind === 'pmdn' ? tt('pmdnLabel', lang) : '-'}
             </Tag>
           </Descriptions.Item>
-          <Descriptions.Item label="行业类型">{company.industry_type || '-'}</Descriptions.Item>
-          <Descriptions.Item label="公司名称（备选）" span={2}>
+          <Descriptions.Item label={tt('industryType', lang)}>{company.industry_type || '-'}</Descriptions.Item>
+          <Descriptions.Item label={tt('companyNames', lang)} span={2}>
             {(company.company_names || []).join('  /  ') || '-'}
           </Descriptions.Item>
-          <Descriptions.Item label="注册资本">{company.registered_capital ? `${Number(company.registered_capital).toLocaleString()} IDR` : '-'}</Descriptions.Item>
-          <Descriptions.Item label="实缴资本">{company.paid_capital ? `${Number(company.paid_capital).toLocaleString()} IDR` : '-'}</Descriptions.Item>
-          <Descriptions.Item label="公司电话">{company.company_phone || '-'}</Descriptions.Item>
-          <Descriptions.Item label="公司邮箱">{company.company_email || '-'}</Descriptions.Item>
-          <Descriptions.Item label="地址" span={2}>
+          <Descriptions.Item label={tt('registeredCapital', lang)}>{company.registered_capital ? `${Number(company.registered_capital).toLocaleString()} IDR` : '-'}</Descriptions.Item>
+          <Descriptions.Item label={tt('paidCapital', lang)}>{company.paid_capital ? `${Number(company.paid_capital).toLocaleString()} IDR` : '-'}</Descriptions.Item>
+          <Descriptions.Item label={tt('companyPhone', lang)}>{company.company_phone || '-'}</Descriptions.Item>
+          <Descriptions.Item label={tt('companyEmail', lang)}>{company.company_email || '-'}</Descriptions.Item>
+          <Descriptions.Item label={tt('address', lang)} span={2}>
             <div>
-              {address.address_type === 'virtual' ? <Tag>虚拟办公室</Tag> :
-               address.address_type === 'rented' ? <Tag color="blue">租赁</Tag> :
-               address.address_type === 'owned' ? <Tag color="green">自有</Tag> : null}
+              {address.address_type === 'virtual' ? <Tag>{tt('virtual', lang)}</Tag> :
+               address.address_type === 'rented' ? <Tag color="blue">{tt('rented', lang)}</Tag> :
+               address.address_type === 'owned' ? <Tag color="green">{tt('owned', lang)}</Tag> : null}
               <span style={{ marginLeft: 8 }}>{address.address_text || '-'}</span>
             </div>
             {address.address_type === 'rented' && files.find((f) => f.doc_name === 'phase_company.company_address.lease_contract') ? (
               <div style={{ marginTop: 4 }}>
                 <a href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(files.find((f) => f.doc_name === 'phase_company.company_address.lease_contract')!.file_path || '')}`} target="_blank" rel="noreferrer">
-                  📎 租赁合同
+                  📎 {tt('leaseContract', lang)}
                 </a>
               </div>
             ) : null}
             {address.address_type === 'owned' && files.find((f) => f.doc_name === 'phase_company.company_address.ownership_cert') ? (
               <div style={{ marginTop: 4 }}>
                 <a href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(files.find((f) => f.doc_name === 'phase_company.company_address.ownership_cert')!.file_path || '')}`} target="_blank" rel="noreferrer">
-                  📎 所有权证书
+                  📎 {tt('ownershipCert', lang)}
                 </a>
               </div>
             ) : null}
@@ -158,8 +208,8 @@ const SchemaTaskView: React.FC<Props> = ({ schemaCode, formData, customerDocs })
       </Card>
 
       {/* ② 主体清单 */}
-      <Card size="small" title={<><FileTextOutlined /> 主体清单 <Tag>{subjects.length}</Tag></>} style={{ marginBottom: 12 }}>
-        {subjects.length === 0 ? <Empty description="尚未登记主体" image={Empty.PRESENTED_IMAGE_SIMPLE} /> : (
+      <Card size="small" title={<><FileTextOutlined /> {tt('subjectsTitle', lang)} <Tag>{subjects.length}</Tag></>} style={{ marginBottom: 12 }}>
+        {subjects.length === 0 ? <Empty description={tt('noSubjects', lang)} image={Empty.PRESENTED_IMAGE_SIMPLE} /> : (
           <Table
             size="small"
             pagination={false}
@@ -167,33 +217,36 @@ const SchemaTaskView: React.FC<Props> = ({ schemaCode, formData, customerDocs })
             dataSource={subjects}
             columns={[
               { title: '#', width: 36, render: (_: any, __: any, i: number) => i + 1 },
-              { title: '类型', dataIndex: 'type', width: 90, render: (t: string) => <Tag color="blue">{TYPE_LABEL[t] || t}</Tag> },
-              { title: '姓名 / 公司名', dataIndex: 'name', ellipsis: true, render: (v: string, r: any) => v || r.passport_no || r.ktp_no || '-' },
+              { title: tt('colType', lang), dataIndex: 'type', width: 90, render: (t: string) => <Tag color="blue">{typeLbl(t, lang)}</Tag> },
+              { title: tt('colName', lang), dataIndex: 'name', ellipsis: true, render: (v: string, r: any) => v || r.passport_no || r.ktp_no || '-' },
               {
-                title: '关键证件 / 编号', width: 280, ellipsis: true,
+                title: tt('colDocs', lang), width: 280, ellipsis: true,
                 render: (_: any, r: any) => (
                   <Space wrap size={[4, 2]}>
                     {r.ktp_no ? <Tag>KTP: {r.ktp_no}</Tag> : null}
                     {r.npwp_no ? <Tag>NPWP: {r.npwp_no}</Tag> : null}
-                    {r.passport_no ? <Tag>护照: {r.passport_no}</Tag> : null}
-                    {r.passport_expiry ? <Tag color={(new Date(r.passport_expiry).getTime() - Date.now()) / 86400000 < 180 ? 'orange' : 'default'}>至 {r.passport_expiry}</Tag> : null}
+                    {r.passport_no ? <Tag>{lang === 'zh' ? '护照' : 'Passport'}: {r.passport_no}</Tag> : null}
+                    {r.passport_expiry ? <Tag color={(new Date(r.passport_expiry).getTime() - Date.now()) / 86400000 < 180 ? 'orange' : 'default'}>{tt('expiresOn', lang)} {r.passport_expiry}</Tag> : null}
                     {r.nib ? <Tag>NIB: {r.nib}</Tag> : null}
-                    {r.registration_no ? <Tag>注册: {r.registration_no}</Tag> : null}
+                    {r.registration_no ? <Tag>{tt('registrationNo', lang)}: {r.registration_no}</Tag> : null}
                   </Space>
                 ),
               },
               {
-                title: '角色', width: 220,
+                title: tt('colRoles', lang), width: 220,
                 render: (_: any, r: any) => (
                   <Space wrap size={[4, 2]}>
-                    {(subjectRoles.get(r.id) || []).map((role, i) => (
-                      <Tag key={i} color={role.includes('长') ? 'gold' : (role.startsWith('股东') ? 'green' : 'default')}>{role}</Tag>
-                    ))}
+                    {(subjectRoles.get(r.id) || []).map((role, i) => {
+                      // 颜色判定：含 long-form 角色名（董事长/监事长/Chairman/Chief...）→ gold；股东/Shareholder → green
+                      const isChief = role.includes(tt('chairmanRole', lang)) || role.includes(tt('chiefRole', lang));
+                      const isShareholder = role.startsWith(tt('shareholderRole', lang));
+                      return <Tag key={i} color={isChief ? 'gold' : isShareholder ? 'green' : 'default'}>{role}</Tag>;
+                    })}
                   </Space>
                 ),
               },
               {
-                title: '联系方式', width: 180, ellipsis: true,
+                title: tt('colContact', lang), width: 180, ellipsis: true,
                 render: (_: any, r: any) => (
                   <div style={{ fontSize: 12 }}>
                     {r.email ? <div>📧 {r.email}</div> : null}
@@ -202,7 +255,7 @@ const SchemaTaskView: React.FC<Props> = ({ schemaCode, formData, customerDocs })
                 ),
               },
               {
-                title: '文件', width: 200,
+                title: tt('colFiles', lang), width: 200,
                 render: (_: any, r: any) => {
                   const fs = fileFor(r.id);
                   if (fs.length === 0) return <Text type="secondary">-</Text>;
@@ -210,10 +263,9 @@ const SchemaTaskView: React.FC<Props> = ({ schemaCode, formData, customerDocs })
                     <Space wrap size={[4, 2]}>
                       {fs.map((f) => {
                         const key = f.doc_name.split('.').pop() || '';
-                        const label = FILE_LABEL[key] || key;
                         return (
                           <a key={f.doc_name} href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(f.file_path || '')}`} target="_blank" rel="noreferrer" title={f.file_name || f.doc_name}>
-                            <EyeOutlined /> {label}
+                            <EyeOutlined /> {fileLbl(key, lang)}
                           </a>
                         );
                       })}
@@ -227,20 +279,20 @@ const SchemaTaskView: React.FC<Props> = ({ schemaCode, formData, customerDocs })
       </Card>
 
       {/* ③ KBLI */}
-      <Card size="small" title={<><FileTextOutlined /> KBLI 经营范围 <Tag>{kbli.length}</Tag></>} style={{ marginBottom: 12 }}>
-        {kbli.length === 0 ? <Empty description="尚未填写 KBLI" image={Empty.PRESENTED_IMAGE_SIMPLE} /> : (
+      <Card size="small" title={<><FileTextOutlined /> {tt('kbliTitle', lang)} <Tag>{kbli.length}</Tag></>} style={{ marginBottom: 12 }}>
+        {kbli.length === 0 ? <Empty description={tt('noKbli', lang)} image={Empty.PRESENTED_IMAGE_SIMPLE} /> : (
           <Table
             size="small"
             pagination={false}
             rowKey={(r) => r.code}
             dataSource={kbli}
             columns={[
-              { title: '编码', dataIndex: 'code', width: 80, render: (c: string) => <Tag color="blue">{c}</Tag> },
-              { title: '类型', dataIndex: 'type', width: 80, render: (t: string) => t === 'main' ? <Tag color="red">主</Tag> : <Tag>支持</Tag> },
-              { title: '中文', dataIndex: 'title_zh', ellipsis: true },
-              { title: '印尼文', dataIndex: 'title', ellipsis: true },
+              { title: tt('colCode', lang), dataIndex: 'code', width: 80, render: (c: string) => <Tag color="blue">{c}</Tag> },
+              { title: tt('colType', lang), dataIndex: 'type', width: 80, render: (t: string) => t === 'main' ? <Tag color="red">{tt('mainShort', lang)}</Tag> : <Tag>{tt('supportShort', lang)}</Tag> },
+              { title: tt('colTitleZh', lang), dataIndex: 'title_zh', ellipsis: true },
+              { title: tt('colTitleId', lang), dataIndex: 'title', ellipsis: true },
               {
-                title: '风险', dataIndex: 'risk_level', width: 100,
+                title: tt('colRisk', lang), dataIndex: 'risk_level', width: 100,
                 render: (r: string) => r ? (
                   <Tag color={r === 'tinggi' ? 'red' : r === 'menengah_tinggi' ? 'orange' : r === 'menengah' ? 'gold' : 'green'}>{r}</Tag>
                 ) : '-',
@@ -251,14 +303,14 @@ const SchemaTaskView: React.FC<Props> = ({ schemaCode, formData, customerDocs })
       </Card>
 
       {/* ④ AKTA 总表 */}
-      <AktaExport data={data} />
+      <AktaExport data={data} lang={lang} />
 
       {/* ⑤ 折叠完整表单（只读） */}
       <Collapse
         ghost
         items={[{
           key: 'full',
-          label: <span><DownOutlined style={{ marginRight: 6 }} />展开完整表单（只读，4 阶段全部字段）</span>,
+          label: <span><DownOutlined style={{ marginRight: 6 }} />{tt('expandFull', lang)}</span>,
           children: (
             <SchemaRenderer
               schema={schema}
@@ -269,6 +321,7 @@ const SchemaTaskView: React.FC<Props> = ({ schemaCode, formData, customerDocs })
               onDeleteFile={async () => { /* readonly */ }}
               readOnly
               mode="internal"
+              lang={lang}
             />
           ),
         }]}

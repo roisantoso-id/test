@@ -9,6 +9,7 @@ import {
   getVendorPortal,
 } from '@/services/api';
 import SchemaTaskView from '@/components/SchemaRenderer/SchemaTaskView';
+import { intlLocaleToLang } from '@/components/SchemaRenderer';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
 import {
@@ -582,6 +583,7 @@ const Dispatch: React.FC = () => {
                 schemaCode={detail.document_schema_code}
                 formData={detail.form_data || {}}
                 customerDocs={detail.customer_docs || []}
+                lang={intlLocaleToLang(intl.locale)}
               />
             ) : (detail.customer_docs || []).length === 0 ? (
               <Empty description={t('pages.dispatch.detail.customerDocsEmpty')} />

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Card, Spin, Tag, Space, Typography, Empty, Button, message } from 'antd';
 import { FileTextOutlined, SaveOutlined } from '@ant-design/icons';
 import SchemaRenderer, { computeProgress, validateBusinessRules } from '@/components/SchemaRenderer';
-import type { Schema, FormData, DocFile } from '@/components/SchemaRenderer/types';
+import type { Schema, FormData, DocFile, Lang } from '@/components/SchemaRenderer/types';
 import { getDocSchema, portalGetFormData, portalSaveFormData } from '@/services/api';
 import { API_BASE_URL } from '@/services/config';
 
@@ -32,7 +32,8 @@ interface Props {
   password: string;
   item: PortalItem;
   documents: PortalDoc[];
-  reload: () => void; // 重新拉取 portalInfo
+  reload: () => void;
+  lang?: Lang;
 }
 
 function filterFiles(docs: PortalDoc[], item: PortalItem): DocFile[] {
@@ -55,7 +56,7 @@ function filterFiles(docs: PortalDoc[], item: PortalItem): DocFile[] {
     }));
 }
 
-const PortalSchemaSection: React.FC<Props> = ({ token, password, item, documents, reload }) => {
+const PortalSchemaSection: React.FC<Props> = ({ token, password, item, documents, reload, lang = 'zh' }) => {
   const schemaCode = item.document_schema_code || '';
   const [schema, setSchema] = useState<Schema | null>(null);
   const [data, setData] = useState<FormData>({});
@@ -253,6 +254,7 @@ const PortalSchemaSection: React.FC<Props> = ({ token, password, item, documents
         onDeleteFile={handleDeleteFile}
         readOnly={false}
         mode="portal"
+        lang={lang}
       />
     </Card>
   );
