@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { Button, Input, message, Upload, Tag, Spin, Divider, Card, Empty, List, Typography, Segmented } from 'antd';
 import { UploadOutlined, LockOutlined, DownloadOutlined, ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, FileTextOutlined, GlobalOutlined } from '@ant-design/icons';
 import { API_BASE_URL } from '@/services/config';
+import SchemaTaskView from '@/components/SchemaRenderer/SchemaTaskView';
 
 interface CustomerDoc {
   id: number;
@@ -40,6 +41,8 @@ interface PortalInfo {
   };
   customer_docs: CustomerDoc[];
   uploads: VendorUpload[];
+  document_schema_code?: string;
+  form_data?: any;
 }
 
 type Lang = 'id' | 'zh' | 'en';
@@ -514,7 +517,13 @@ const SupplierPortal: React.FC = () => {
             </div>
           }
         >
-          {info.customer_docs.length === 0 ? (
+          {info.document_schema_code ? (
+            <SchemaTaskView
+              schemaCode={info.document_schema_code}
+              formData={info.form_data || {}}
+              customerDocs={info.customer_docs as any}
+            />
+          ) : info.customer_docs.length === 0 ? (
             <Empty description={t('noCustomerDocs')} />
           ) : (
             <List

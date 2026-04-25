@@ -4718,13 +4718,13 @@ function handleUpdateVendorInstructions($pdo, $input) {
 function handleVendorPortalInfo($pdo) {
     $task = vendorPortalAuth($pdo);
 
-    // 产品信息 + 当前有效的资料模板（products.required_documents 已改版）
-    $p = $pdo->prepare("SELECT name_zh, name_id, code, delivery_documents, required_documents FROM products WHERE id=?");
+    // 产品信息 + schema 标识
+    $p = $pdo->prepare("SELECT name_zh, name_id, code, delivery_documents, required_documents, document_schema_code FROM products WHERE id=?");
     $p->execute([$task['product_id']]);
     $prod = $p->fetch() ?: [];
 
     // 客户资料（供应商只读下载）—— 按当前模板过滤：
-    // 旧版模板里的孤儿 doc_name 不再返回，避免模板改版后旧文件名还出现
+    // 旧版模板里的孤儿 doc_name 不再返回；schema 风格文件名（subject.* / phase_company.*）始终放行
     $d = $pdo->prepare("SELECT id, doc_name, doc_type, file_path, file_name, text_value FROM opportunity_documents WHERE opportunity_id=? AND product_id=? ORDER BY id");
     $d->execute([$task['opportunity_id'], $task['product_id']]);
     $allDocs = $d->fetchAll();
@@ -4733,8 +4733,29 @@ function handleVendorPortalInfo($pdo) {
     $allowedNames = [];
     foreach ($tpl as $tDoc) { if (!empty($tDoc['name'])) $allowedNames[$tDoc['name']] = true; }
     $customerDocs = empty($allowedNames) ? $allDocs : array_values(array_filter($allDocs, function($row) use ($allowedNames) {
-        return isset($allowedNames[$row['doc_name'] ?? '']);
+        $n = (string)($row['doc_name'] ?? '');
+        if (strpos($n, 'subject.') === 0 || strpos($n, 'phase_company.') === 0) return true;
+        return isset($allowedNames[$n]);
     }));
+
+    // Schema 模式：从 opportunity_form_data 读结构化数据 + quotation_item_id
+    $schemaCode = (string)($prod['document_schema_code'] ?? '');
+    $formData = null;
+    if ($schemaCode !== '') {
+        try {
+            $q = $pdo->prepare("SELECT id FROM quotation_items WHERE opportunity_id=? AND product_id=? LIMIT 1");
+            $q->execute([$task['opportunity_id'], $task['product_id']]);
+            $qiId = (int)($q->fetchColumn() ?: 0);
+            if ($qiId) {
+                $f = $pdo->prepare("SELECT data_json FROM opportunity_form_data WHERE opportunity_id=? AND quotation_item_id=? AND unit_key='' LIMIT 1");
+                $f->execute([$task['opportunity_id'], $qiId]);
+                $row = $f->fetch();
+                if ($row) {
+                    $formData = json_decode((string)($row['data_json'] ?? '{}'), true) ?: new stdClass();
+                }
+            }
+        } catch (PDOException $e) {}
+    }
 
     // 已上传（该供应商看自己上传的记录）
     $u = $pdo->prepare("SELECT id, doc_name, file_name, file_path, file_size, uploader_note, status, uploaded_at, review_notes FROM vendor_portal_uploads WHERE task_id=? ORDER BY id DESC");
@@ -4760,6 +4781,8 @@ function handleVendorPortalInfo($pdo) {
         ],
         'customer_docs' => $customerDocs,
         'uploads' => $uploads,
+        'document_schema_code' => $schemaCode,
+        'form_data' => $formData,
     ]);
 }
 
