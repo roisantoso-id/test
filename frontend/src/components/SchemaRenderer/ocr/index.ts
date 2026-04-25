@@ -3,7 +3,8 @@
 
 import { runKtpOCR } from './ktp';
 import { runNpwpOCR } from './npwp';
-import { runPassportOCR } from '@/components/PassportValidator';
+import { getWorker, prepareImage } from './worker';
+import { parseMRZ, validateMRZ } from '@/components/PassportValidator/mrz';
 
 export interface OcrResult {
   // 字段名 → 值（与 schema subjectType.fields[].key 对应）
@@ -27,8 +28,10 @@ export const runOCR = async (
   file: File,
   ocrConfig: { model: OcrModel; extractsTo?: string[] },
 ): Promise<OcrResult | null> => {
-  if (!file.type.startsWith('image/')) {
-    return null; // PDF / 其他非图片跳过 OCR
+  const isImage = file.type.startsWith('image/');
+  const isPdf = file.type === 'application/pdf';
+  if (!isImage && !isPdf) {
+    return null; // 其他类型跳过 OCR
   }
 
   try {
@@ -68,21 +71,35 @@ export const runOCR = async (
       };
     }
     if (ocrConfig.model === 'passport_mrz') {
-      const verdict: any = await runPassportOCR(file);
-      const all: Record<string, any> = {
-        passport_no: verdict.passportNumber,
-        passport_expiry: verdict.expiryDateText,
-        nationality: verdict.countryLabel || verdict.countryCode,
-        // name MRZ 解析出来通常带 < 分隔，比较脏，留空让用户从护照首页手输
-      };
-      const extracted = filterExtracted(all, ocrConfig.extractsTo);
-      const filledCount = Object.values(extracted).filter((v) => v !== undefined && v !== '').length;
-      return {
-        extracted,
-        confidence: verdict.level === 'fail' ? 0.3 : 0.9,
-        summary: verdict.summary || (filledCount > 0 ? `识别到 ${filledCount} 个字段` : '护照 MRZ 识别失败，请手填'),
-        level: filledCount > 0 ? 'ok' : 'warn',
-      };
+      // 自己跑：图片 / PDF 都先用 prepareImage 转成 dataURL（PDF 第 1 页渲染）
+      // 然后用 eng 模型 + MRZ 字符白名单识别
+      const dataUrl = await prepareImage(file);
+      const Tesseract: any = await import('tesseract.js');
+      const worker: any = await Tesseract.createWorker('eng');
+      try {
+        await worker.setParameters({
+          tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
+        });
+        const { data } = await worker.recognize(dataUrl);
+        const text: string = data?.text || '';
+        const mrz = parseMRZ(text);
+        const verdict = validateMRZ(mrz);
+        const all: Record<string, any> = {
+          passport_no: verdict.passportNumber,
+          passport_expiry: verdict.expiryDateText,
+          nationality: verdict.countryLabel || verdict.countryCode,
+        };
+        const extracted = filterExtracted(all, ocrConfig.extractsTo);
+        const filledCount = Object.values(extracted).filter((v) => v !== undefined && v !== '').length;
+        return {
+          extracted,
+          confidence: verdict.level === 'fail' ? 0.3 : 0.9,
+          summary: verdict.summary || (filledCount > 0 ? `识别到 ${filledCount} 个字段` : '护照 MRZ 识别失败，请手填'),
+          level: filledCount > 0 ? 'ok' : 'warn',
+        };
+      } finally {
+        try { await worker.terminate(); } catch {}
+      }
     }
   } catch (e: any) {
     return {
