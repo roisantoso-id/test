@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import {
   Card, Form, Input, InputNumber, Radio, Select, DatePicker, Checkbox, Button, Space, Tag, Upload, message,
-  Divider, Popconfirm, Tabs, Empty, Tooltip, Row, Col, AutoComplete,
+  Divider, Popconfirm, Tabs, Empty, Tooltip, Row, Col, AutoComplete, Modal,
 } from 'antd';
 import { PlusOutlined, DeleteOutlined, UploadOutlined, EyeOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -32,7 +32,18 @@ const FieldRenderer: React.FC<FieldRendererProps> = ({ field, value, onChange, r
     case 'textarea':
       return <TextArea {...common} value={value || ''} onChange={(e) => onChange(e.target.value)} autoSize={{ minRows: 2, maxRows: 6 }} placeholder={field.help} />;
     case 'number':
-      return <InputNumber {...common} value={value} onChange={(v) => onChange(v)} style={{ width: '100%' }} placeholder={field.help} />;
+      return (
+        <InputNumber
+          {...common}
+          value={value}
+          onChange={(v) => onChange(v)}
+          style={{ width: '100%' }}
+          placeholder={field.help}
+          // 千位分隔符 + 解析输入时去掉逗号
+          formatter={(v) => (v === undefined || v === null || v === '') ? '' : `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+          parser={(v) => (v ? Number(v.replace(/[^\d.-]/g, '')) : '') as any}
+        />
+      );
     case 'date':
       return <DatePicker {...common} value={value ? dayjs(value) : null} onChange={(d) => onChange(d ? d.format('YYYY-MM-DD') : '')} style={{ width: '100%' }} />;
     case 'radio':
@@ -277,12 +288,58 @@ const SubjectsPhase: React.FC<{
                             files={files}
                             readOnly={readOnly}
                             onUpload={async (file, docName) => {
+                              // 护照专属：上传前先 OCR，检查有效期 < 180 天则弹确认
+                              let preOcrResult: any = null;
+                              if (pd.ocr?.model === 'passport_mrz' && file.type.startsWith('image/')) {
+                                try {
+                                  message.loading({ content: '正在识别护照有效期...', key: 'pre_ocr_' + subj.id, duration: 0 });
+                                  preOcrResult = await runOCR(file, pd.ocr);
+                                  message.destroy('pre_ocr_' + subj.id);
+                                } catch (e) { message.destroy('pre_ocr_' + subj.id); }
+
+                                const expiryStr = preOcrResult?.extracted?.passport_expiry;
+                                if (expiryStr) {
+                                  const expiryDate = new Date(expiryStr);
+                                  const days = Math.floor((expiryDate.getTime() - Date.now()) / 86400000);
+                                  if (days < 180) {
+                                    const ok = await new Promise<boolean>((resolve) => {
+                                      Modal.confirm({
+                                        title: days < 0 ? '⚠ 护照已过期' : '⚠ 护照有效期不足 180 天',
+                                        content: (
+                                          <div style={{ lineHeight: 1.8 }}>
+                                            <div>护照有效期：<b>{expiryStr}</b></div>
+                                            <div>距今：<b style={{ color: days < 0 ? '#cf1322' : '#fa8c16' }}>{days < 0 ? `已过期 ${-days} 天` : `还有 ${days} 天`}</b></div>
+                                            <div style={{ marginTop: 8, color: '#666', fontSize: 12 }}>
+                                              印尼公司注册要求护照有效期 ≥ 6 个月（180 天）。
+                                              {days < 0 ? '此护照已过期，无法用于注册。' : '此护照可能不被受理。'}
+                                            </div>
+                                          </div>
+                                        ),
+                                        okText: '仍然上传',
+                                        cancelText: '取消',
+                                        okButtonProps: { danger: true },
+                                        onOk: () => resolve(true),
+                                        onCancel: () => resolve(false),
+                                      });
+                                    });
+                                    if (!ok) {
+                                      message.info('已取消上传');
+                                      return null;
+                                    }
+                                  }
+                                }
+                              }
+
                               const uploaded = await onUpload(file, docName);
+                              // 上传成功后填字段（护照已经 OCR 过了，复用结果；其他类型现在跑）
                               if (uploaded && pd.ocr && file.type.startsWith('image/')) {
                                 try {
-                                  message.loading({ content: 'AI 识别中...', key: 'ocr_' + subj.id, duration: 0 });
-                                  const r = await runOCR(file, pd.ocr);
-                                  message.destroy('ocr_' + subj.id);
+                                  let r = preOcrResult;
+                                  if (!r) {
+                                    message.loading({ content: 'AI 识别中...', key: 'ocr_' + subj.id, duration: 0 });
+                                    r = await runOCR(file, pd.ocr);
+                                    message.destroy('ocr_' + subj.id);
+                                  }
                                   if (r && Object.keys(r.extracted).length > 0) {
                                     const patch: any = {};
                                     for (const [k, v] of Object.entries(r.extracted)) {

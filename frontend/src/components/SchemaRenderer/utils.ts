@@ -138,9 +138,10 @@ export function validateBusinessRules(data: FormData): ValidationIssue[] {
   const capital = Number(basic.registered_capital) || 0;
   if (capital > 0) {
     if (basic.company_kind === 'pma') {
+      // 普通行业 ≥ 10B IDR；建筑行业 ≥ 25B IDR
       const minCap = basic.industry_type === 'construction' ? 25_000_000_000 : 10_000_000_000;
       if (capital < minCap) {
-        issues.push({ level: 'warning', message: `PMA ${basic.industry_type === 'construction' ? '建筑' : ''}行业建议注册资本 ≥ ${minCap.toLocaleString()} IDR，当前 ${capital.toLocaleString()}` });
+        issues.push({ level: 'error', message: `PMA ${basic.industry_type === 'construction' ? '建筑' : ''}行业注册资本不能低于 ${minCap.toLocaleString()} IDR，当前 ${capital.toLocaleString()}` });
       }
     } else if (basic.company_kind === 'pmdn') {
       const minCap = 1_000_000_000;
@@ -150,7 +151,13 @@ export function validateBusinessRules(data: FormData): ValidationIssue[] {
     }
   }
 
-  // 8) KBLI 必须且仅 1 个 main
+  // 8) 实缴 ≤ 注册
+  const paid = Number(basic.paid_capital) || 0;
+  if (paid > 0 && capital > 0 && paid > capital) {
+    issues.push({ level: 'error', message: `实缴资本 ${paid.toLocaleString()} 超过注册资本 ${capital.toLocaleString()}` });
+  }
+
+  // 9) KBLI 必须且仅 1 个 main
   if (kbli.length > 0) {
     const mainCount = kbli.filter((k) => k.type === 'main').length;
     if (mainCount === 0) issues.push({ level: 'error', message: 'KBLI 必须有 1 个主要经营范围 (main)' });
