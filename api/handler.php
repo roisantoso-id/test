@@ -10107,8 +10107,8 @@ function handleGetDeliveryTaskDetail($pdo) {
     $task = $stmt->fetch();
     if (!$task) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
 
-    // Product required docs template
-    $p = $pdo->prepare("SELECT required_documents, delivery_documents FROM products WHERE id = ?");
+    // Product required docs template + schema 标识
+    $p = $pdo->prepare("SELECT required_documents, delivery_documents, document_schema_code FROM products WHERE id = ?");
     $p->execute([$task['product_id']]);
     $prod = $p->fetch() ?: [];
 
@@ -10137,6 +10137,20 @@ function handleGetDeliveryTaskDetail($pdo) {
         $mailUser = (string)($s->fetchColumn() ?: '');
     } catch (PDOException $e) {}
 
+    // Schema 模式下连同 form_data 一并返回（DeliveryExec 直接渲染只读视图，无需多次请求）
+    $schemaCode = (string)($prod['document_schema_code'] ?? '');
+    $formData = null;
+    if ($schemaCode !== '' && $quoteItem) {
+        try {
+            $f = $pdo->prepare("SELECT data_json FROM opportunity_form_data WHERE opportunity_id=? AND quotation_item_id=? AND unit_key='' LIMIT 1");
+            $f->execute([$task['opportunity_id'], $quoteItem['id']]);
+            $row = $f->fetch();
+            if ($row) {
+                $formData = json_decode((string)($row['data_json'] ?? '{}'), true) ?: new stdClass();
+            }
+        } catch (PDOException $e) {}
+    }
+
     jsonResponse([
         'success' => true,
         'data' => $task,
@@ -10144,6 +10158,8 @@ function handleGetDeliveryTaskDetail($pdo) {
         'quotation_item' => $quoteItem,
         'required_customer_documents' => $prod['required_documents'] ?? '',
         'required_delivery_documents' => $prod['delivery_documents'] ?? ($task['required_delivery_documents'] ?? ''),
+        'document_schema_code' => $schemaCode,
+        'form_data' => $formData,
         'system_mail_username' => $mailUser,
     ]);
 }

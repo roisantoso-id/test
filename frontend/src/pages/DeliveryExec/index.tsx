@@ -16,6 +16,7 @@ import { useModel, useIntl } from '@umijs/max';
 import { API_BASE_URL } from '@/services/config';
 import { generateVendorPortal, getVendorPortal, updateVendorInstructions, listVendorUploads, approveVendorUpload, rejectVendorUpload, updateApplicants, deleteApplicantFile, saveOpportunityDocument } from '@/services/api';
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
+import SchemaTaskView from './SchemaTaskView';
 import {
   Card,
   Tag,
@@ -752,19 +753,27 @@ const DeliveryExec: React.FC = () => {
             <Typography.Title level={5} style={{ marginTop: 24 }}>
               {intl.formatMessage({ id: 'deliveryExec.customerDocs' })}
             </Typography.Title>
-            <CustomerDocsCard
-              oppId={detail.data.opportunity_id}
-              productId={detail.data.product_id}
-              requiredRaw={detail.required_customer_documents || ''}
-              existing={customerDocs}
-              canEdit={(() => {
-                const r = (initialState as any)?.currentUser?.role;
-                const uid = (initialState as any)?.currentUser?.id;
-                const can = r === 'admin' || r === 'dispatcher' || Number(detail.data.assigned_to) === Number(uid);
-                return can && detail.data.status !== 'completed' && detail.data.status !== 'awaiting_assignment';
-              })()}
-              onChange={reloadDetail}
-            />
+            {(detail as any).document_schema_code ? (
+              <SchemaTaskView
+                schemaCode={(detail as any).document_schema_code}
+                formData={(detail as any).form_data || {}}
+                customerDocs={customerDocs as any}
+              />
+            ) : (
+              <CustomerDocsCard
+                oppId={detail.data.opportunity_id}
+                productId={detail.data.product_id}
+                requiredRaw={detail.required_customer_documents || ''}
+                existing={customerDocs}
+                canEdit={(() => {
+                  const r = (initialState as any)?.currentUser?.role;
+                  const uid = (initialState as any)?.currentUser?.id;
+                  const can = r === 'admin' || r === 'dispatcher' || Number(detail.data.assigned_to) === Number(uid);
+                  return can && detail.data.status !== 'completed' && detail.data.status !== 'awaiting_assignment';
+                })()}
+                onChange={reloadDetail}
+              />
+            )}
 
             <ApplicantsCard
               taskId={detail.data.id}
