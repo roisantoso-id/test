@@ -215,6 +215,7 @@ const SchemaTaskView: React.FC<Props> = ({ schemaCode, formData, customerDocs, l
             pagination={false}
             rowKey="id"
             dataSource={subjects}
+            scroll={{ x: 1200 }}
             columns={[
               { title: '#', width: 36, render: (_: any, __: any, i: number) => i + 1 },
               { title: tt('colType', lang), dataIndex: 'type', width: 90, render: (t: string) => <Tag color="blue">{typeLbl(t, lang)}</Tag> },
@@ -286,6 +287,7 @@ const SchemaTaskView: React.FC<Props> = ({ schemaCode, formData, customerDocs, l
             pagination={false}
             rowKey={(r) => r.code}
             dataSource={kbli}
+            scroll={{ x: 700 }}
             columns={[
               { title: tt('colCode', lang), dataIndex: 'code', width: 80, render: (c: string) => <Tag color="blue">{c}</Tag> },
               { title: tt('colType', lang), dataIndex: 'type', width: 80, render: (t: string) => t === 'main' ? <Tag color="red">{tt('mainShort', lang)}</Tag> : <Tag>{tt('supportShort', lang)}</Tag> },

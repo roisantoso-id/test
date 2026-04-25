@@ -222,6 +222,7 @@ const AktaExport: React.FC<Props> = ({ data, lang = 'zh' }) => {
         pagination={false}
         size="small"
         bordered
+        scroll={{ x: 1100 }}
         summary={() => (
           <Table.Summary.Row style={{ background: '#fafafa' }}>
             <Table.Summary.Cell index={0} colSpan={4}><b>{tt('shareholderTotal', lang)}</b></Table.Summary.Cell>

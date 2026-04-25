@@ -452,7 +452,7 @@ const SupplierPortal: React.FC = () => {
         borderBottom: '1px solid #edf2f7',
         boxShadow: BRAND.softShadow,
       }}>
-        <div style={{ maxWidth: 1040, margin: '0 auto', padding: '14px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+        <div style={{ maxWidth: 1240, margin: '0 auto', padding: '14px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
           {Brand('sm')}
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
             {LangSwitcher}
@@ -461,7 +461,7 @@ const SupplierPortal: React.FC = () => {
         </div>
       </div>
 
-      <div style={{ maxWidth: 1040, margin: '0 auto', padding: '24px 16px 48px' }}>
+      <div style={{ maxWidth: 1240, margin: '0 auto', padding: '24px 16px 48px' }}>
         {/* 任务主 Hero 卡 */}
         <Card
           bordered={false}
