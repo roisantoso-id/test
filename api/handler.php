@@ -4385,7 +4385,7 @@ function handlePortalInfo($pdo) {
 
     // Fetch quotation items + products；每条报价项独立暴露（同产品被选多次也是多条）
     $qs = $pdo->prepare("SELECT qi.id as quotation_item_id, qi.product_id, qi.service_name, qi.quantity,
-                                p.name_zh, p.category, p.required_documents
+                                p.name_zh, p.category, p.required_documents, p.document_schema_code
                          FROM quotation_items qi
                          LEFT JOIN products p ON qi.product_id = p.id
                          WHERE qi.opportunity_id = ?

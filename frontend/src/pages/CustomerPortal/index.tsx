@@ -5,6 +5,7 @@ import { API_BASE_URL } from '@/services/config';
 import { PassportUploadButton, PassportExampleButton, isPassportDoc } from '@/components/PassportValidator';
 import { ItkValidator, isItkDocument, validateItkFile } from '@/components/ItkValidator';
 import type { ItkVerdict } from '@/components/ItkValidator';
+import PortalSchemaSection from './SchemaSection';
 
 interface RequiredDoc { name: string; type: 'file' | 'text'; source?: 'customer' | 'upstream' }
 interface PortalItem {
@@ -15,6 +16,7 @@ interface PortalItem {
   required_documents: string;
   quantity?: number;
   collection_mode?: 'single' | 'per_unit' | 'periodic';
+  document_schema_code?: string;
 }
 interface PortalDoc {
   id: number;
@@ -280,6 +282,19 @@ const CustomerPortal: React.FC = () => {
         )}
 
         {info?.items?.map((item) => {
+            // PT PMA/PMDN 等启用了 schema 的服务走结构化表单
+            if (item.document_schema_code) {
+              return (
+                <PortalSchemaSection
+                  key={item.quotation_item_id || item.product_id}
+                  token={token}
+                  password={password}
+                  item={item}
+                  documents={info?.documents || []}
+                  reload={() => loadInfo()}
+                />
+              );
+            }
             const docs = parseRequiredDocs(item.required_documents || '');
             const qty = Math.max(1, Number(item.quantity || 1));
             const isPerUnit = item.collection_mode === 'per_unit' && qty > 1;

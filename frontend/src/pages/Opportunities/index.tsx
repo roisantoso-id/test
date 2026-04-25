@@ -21,6 +21,7 @@ import {
 import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined } from '@ant-design/icons';
 import { PassportUploadButton, PassportExampleButton, isPassportDoc } from '@/components/PassportValidator';
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
+import SchemaSection from './SchemaSection';
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 
 const { Dragger } = Upload;
@@ -1782,6 +1783,19 @@ const Opportunities: React.FC = () => {
                     }
 
                     return serviceProducts.map(({ item, product }) => {
+                      // 启用 schema 的服务（PT PMA/PMDN 等）走 SchemaSection 渲染，跳过老的 required_documents 列表
+                      if (product.document_schema_code) {
+                        return (
+                          <SchemaSection
+                            key={item.id}
+                            opportunityId={detailOpp?.id || 0}
+                            quotationItem={item}
+                            product={product}
+                            oppDocuments={oppDocuments}
+                            reloadDocuments={() => loadTabData('documents')}
+                          />
+                        );
+                      }
                       let requiredDocs: { name: string; type: string; source?: 'customer' | 'upstream' }[] = [];
                       const normSource = (v: string): 'customer' | 'upstream' => {
                         const n = (v || '').toLowerCase().trim();

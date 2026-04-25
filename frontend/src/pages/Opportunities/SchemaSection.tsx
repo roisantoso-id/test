@@ -1,0 +1,231 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Card, Spin, Tag, Space, Typography, Empty, Button, message } from 'antd';
+import { FileTextOutlined, SaveOutlined, ReloadOutlined } from '@ant-design/icons';
+import SchemaRenderer, { computeProgress } from '@/components/SchemaRenderer';
+import type { Schema, FormData, DocFile } from '@/components/SchemaRenderer/types';
+import {
+  getDocSchema,
+  getOpportunityFormData,
+  saveOpportunityFormData,
+  saveOpportunityDocument,
+  deleteOpportunityDocument,
+} from '@/services/api';
+import { API_BASE_URL } from '@/services/config';
+
+const { Text } = Typography;
+
+interface Props {
+  opportunityId: number;
+  quotationItem: API.QuotationItem;
+  product: API.Product;
+  oppDocuments: API.OpportunityDocument[];
+  reloadDocuments: () => Promise<void> | void;
+}
+
+// 把 oppDocuments 过滤出本商机条目相关的 schema 文件
+function filterFiles(docs: API.OpportunityDocument[], item: API.QuotationItem, product: API.Product): DocFile[] {
+  return docs
+    .filter((d) => d.product_id === product.id)
+    .filter((d) => {
+      const qi = (d as any).quotation_item_id || 0;
+      return qi === 0 || qi === item.id;
+    })
+    .filter((d) => {
+      // 只取 schema 用法的文件（doc_name 形如 phase_company.* 或 subject.*）
+      const n = d.doc_name || '';
+      return n.startsWith('phase_company.') || n.startsWith('subject.');
+    })
+    .map((d: any) => ({
+      id: d.id,
+      doc_name: d.doc_name,
+      file_path: d.file_path,
+      file_name: d.file_name,
+      status: d.status,
+    }));
+}
+
+const SchemaSection: React.FC<Props> = ({ opportunityId, quotationItem, product, oppDocuments, reloadDocuments }) => {
+  const schemaCode = product.document_schema_code || '';
+  const [schema, setSchema] = useState<Schema | null>(null);
+  const [data, setData] = useState<FormData>({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const lastDataRef = useRef<string>('{}');
+  const saveTimer = useRef<any>(null);
+
+  // 加载 schema + 现有数据
+  useEffect(() => {
+    if (!schemaCode || !opportunityId || !quotationItem.id) return;
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      try {
+        const [schemaRes, dataRes]: any[] = await Promise.all([
+          getDocSchema(schemaCode),
+          getOpportunityFormData(opportunityId, quotationItem.id, ''),
+        ]);
+        if (cancelled) return;
+        if (schemaRes?.success) setSchema(schemaRes.data);
+        const initial = dataRes?.data?.data || {};
+        setData(initial);
+        lastDataRef.current = JSON.stringify(initial);
+      } catch (e: any) {
+        message.error('加载 Schema 失败: ' + (e?.message || e));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [schemaCode, opportunityId, quotationItem.id]);
+
+  // 自动保存（debounce 1.5s）
+  const triggerAutoSave = useCallback((newData: FormData) => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(async () => {
+      try {
+        setSaving(true);
+        await saveOpportunityFormData({
+          opportunity_id: opportunityId,
+          quotation_item_id: quotationItem.id,
+          unit_key: '',
+          schema_code: schemaCode,
+          schema_version: schema?.version || '',
+          data: newData,
+        });
+        lastDataRef.current = JSON.stringify(newData);
+        setDirty(false);
+      } catch (e: any) {
+        message.error('保存失败: ' + (e?.message || e));
+      } finally {
+        setSaving(false);
+      }
+    }, 1500);
+  }, [opportunityId, quotationItem.id, schemaCode, schema?.version]);
+
+  const handleChange = (newData: FormData) => {
+    setData(newData);
+    setDirty(true);
+    triggerAutoSave(newData);
+  };
+
+  const handleManualSave = async () => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    try {
+      setSaving(true);
+      await saveOpportunityFormData({
+        opportunity_id: opportunityId,
+        quotation_item_id: quotationItem.id,
+        unit_key: '',
+        schema_code: schemaCode,
+        schema_version: schema?.version || '',
+        data,
+      });
+      lastDataRef.current = JSON.stringify(data);
+      setDirty(false);
+      message.success('已保存');
+    } catch (e: any) {
+      message.error('保存失败: ' + (e?.message || e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleUpload = async (file: File, docName: string): Promise<DocFile | null> => {
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('opportunity_id', String(opportunityId));
+    fd.append('file_type', 'document');
+    const res = await fetch(`${API_BASE_URL}?action=uploadFile`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` },
+      body: fd,
+    });
+    const json: any = await res.json();
+    if (!json?.success) {
+      message.error(json?.errorMessage || '上传失败');
+      return null;
+    }
+    // 写到 opportunity_documents（用 schema 约定的 doc_name）
+    await saveOpportunityDocument({
+      opportunity_id: opportunityId,
+      product_id: product.id,
+      quotation_item_id: quotationItem.id,
+      unit_key: '',
+      doc_name: docName,
+      doc_type: 'file',
+      file_path: json.data?.file_path || '',
+      file_name: file.name,
+      status: 'submitted',
+    });
+    await reloadDocuments();
+    return {
+      doc_name: docName,
+      file_path: json.data?.file_path || '',
+      file_name: file.name,
+      status: 'submitted',
+    };
+  };
+
+  const handleDeleteFile = async (file: DocFile) => {
+    if (!file.id) {
+      // 没 id 说明是 inline 创建的，找回真实记录
+      const real = oppDocuments.find((d: any) => d.doc_name === file.doc_name && d.file_path === file.file_path);
+      if (real) await deleteOpportunityDocument(real.id);
+    } else {
+      await deleteOpportunityDocument(file.id as number);
+    }
+    await reloadDocuments();
+  };
+
+  if (!schemaCode) return null;
+  if (loading) return <Card size="small" style={{ marginBottom: 16 }}><Spin /> 加载 Schema 中...</Card>;
+  if (!schema) return <Card size="small"><Empty description="Schema 加载失败" /></Card>;
+
+  const files = filterFiles(oppDocuments, quotationItem, product);
+  const progress = computeProgress(schema, data, files);
+
+  return (
+    <Card
+      title={
+        <Space>
+          <FileTextOutlined />
+          {quotationItem.service_name || product.name_zh}
+          <Tag color="purple">Schema · {schema.title}</Tag>
+        </Space>
+      }
+      extra={
+        <Space size="small">
+          {progress.total > 0 ? (
+            <Tag color={progress.filled === progress.total ? 'green' : 'orange'}>
+              完成 {progress.filled}/{progress.total}
+            </Tag>
+          ) : null}
+          {dirty ? <Tag color="orange">未保存</Tag> : (saving ? <Tag>保存中</Tag> : <Tag color="green">已保存</Tag>)}
+          <Button size="small" icon={<SaveOutlined />} onClick={handleManualSave} loading={saving}>立即保存</Button>
+          <Button size="small" icon={<ReloadOutlined />} onClick={() => window.location.reload()} />
+        </Space>
+      }
+      style={{ marginBottom: 16 }}
+    >
+      {progress.missingLabels.length > 0 ? (
+        <div style={{ marginBottom: 12, padding: '6px 10px', background: '#fffbe6', border: '1px solid #ffe58f', borderRadius: 4, fontSize: 12 }}>
+          <Text type="secondary">未填字段（仅提示，不影响启动交付）：</Text>
+          <span style={{ marginLeft: 6, color: '#d48806' }}>{progress.missingLabels.slice(0, 8).join(' / ')}{progress.missingLabels.length > 8 ? ` +${progress.missingLabels.length - 8}` : ''}</span>
+        </div>
+      ) : null}
+      <SchemaRenderer
+        schema={schema}
+        data={data}
+        files={files}
+        onChange={handleChange}
+        onUpload={handleUpload}
+        onDeleteFile={handleDeleteFile}
+        readOnly={false}
+        mode="internal"
+      />
+    </Card>
+  );
+};
+
+export default SchemaSection;
