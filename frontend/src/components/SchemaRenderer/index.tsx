@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Card, Form, Input, InputNumber, Radio, Select, DatePicker, Checkbox, Button, Space, Tag, Upload, message,
-  Divider, Popconfirm, Tabs, Empty, Tooltip, Row, Col,
+  Divider, Popconfirm, Tabs, Empty, Tooltip, Row, Col, AutoComplete,
 } from 'antd';
 import { PlusOutlined, DeleteOutlined, UploadOutlined, EyeOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -444,6 +444,68 @@ const RolesPhase: React.FC<{
   );
 };
 
+// KBLI 联动搜索：输入数字 / 印尼文 / 中文都能搜，选中即填表
+const KbliAutoComplete: React.FC<{
+  value: string;
+  onSelect: (row: any) => void;
+  onTextChange: (v: string) => void;
+  disabled?: boolean;
+}> = ({ value, onSelect, onTextChange, disabled }) => {
+  const [options, setOptions] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const debTimer = useRef<any>(null);
+
+  const search = (q: string) => {
+    if (debTimer.current) clearTimeout(debTimer.current);
+    if (!q) { setOptions([]); return; }
+    debTimer.current = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const { searchKbli } = await import('@/services/api');
+        const r: any = await searchKbli(q);
+        if (r?.success && Array.isArray(r.data)) setOptions(r.data);
+      } catch (e) { /* ignore */ }
+      finally { setLoading(false); }
+    }, 300);
+  };
+
+  return (
+    <AutoComplete
+      disabled={disabled}
+      value={value}
+      onChange={(v) => onTextChange((v || '').toString())}
+      onSearch={search}
+      style={{ width: '100%' }}
+      placeholder="输入 5 位编码 / 印尼文 / 中文搜索"
+      notFoundContent={loading ? '搜索中...' : '无结果（也可手填）'}
+      options={options.map((o) => ({
+        value: o.code,
+        label: (
+          <div style={{ lineHeight: 1.4 }}>
+            <div>
+              <Tag color="blue" style={{ marginRight: 4 }}>{o.code}</Tag>
+              <span style={{ fontWeight: 600 }}>{o.title_zh || o.title}</span>
+              {o.risk_level ? (
+                <Tag color={
+                  o.risk_level === 'tinggi' ? 'red' :
+                  o.risk_level === 'menengah_tinggi' ? 'orange' :
+                  o.risk_level === 'menengah' ? 'gold' : 'green'
+                } style={{ marginLeft: 6 }}>{o.risk_level}</Tag>
+              ) : null}
+            </div>
+            {o.title_zh && o.title ? <div style={{ fontSize: 12, color: '#999' }}>{o.title}</div> : null}
+          </div>
+        ),
+        rawData: o,
+      }))}
+      onSelect={(_, option: any) => {
+        if (option?.rawData) onSelect(option.rawData);
+      }}
+      filterOption={false}
+    />
+  );
+};
+
 // ========== Phase 4: KBLI ==========
 const KbliPhase: React.FC<{
   phase: Phase;
@@ -455,25 +517,28 @@ const KbliPhase: React.FC<{
   const update = (next: any[]) => onChange(setIn(data, [phase.id], next));
   const min = phase.minItems || 0, max = phase.maxItems || 99;
 
-  // KBLI code 失焦时反查字典自动填 title / risk_level
+  // 应用一条 KBLI 记录到表单项
+  const applyKbliRow = (row: any, idx: number, currentItem: any) => {
+    const next = [...items];
+    next[idx] = {
+      ...currentItem,
+      code: row.code,
+      title: row.title || currentItem.title || '',
+      title_zh: row.title_zh || '',
+      risk_level: row.risk_level || '',
+      description: row.description || currentItem.description || '',
+    };
+    update(next);
+  };
+
+  // 失焦精确查（5 位）
   const lookupKbli = async (code: string, idx: number, currentItem: any) => {
     if (!/^\d{5}$/.test(code)) return;
     try {
       const { getKbliEntry } = await import('@/services/api');
       const r: any = await getKbliEntry(code);
-      if (r?.success && r.data) {
-        const next = [...items];
-        next[idx] = {
-          ...currentItem,
-          code,
-          title: currentItem.title || r.data.title || '',
-          title_zh: r.data.title_zh || '',
-          risk_level: r.data.risk_level || '',
-          description: currentItem.description || r.data.description || '',
-        };
-        update(next);
-      }
-    } catch (e) { /* ignore lookup failure */ }
+      if (r?.success && r.data) applyKbliRow(r.data, idx, currentItem);
+    } catch (e) { /* ignore */ }
   };
 
   return (
@@ -504,19 +569,17 @@ const KbliPhase: React.FC<{
                 const span = colSpanFor(f);
                 if (f.key === 'code') {
                   return (
-                    <Col span={span} key={f.key}>
-                      <Form.Item label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
-                        <Input
+                    <Col span={24} key={f.key}>
+                      <Form.Item label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}<Tag color="purple" style={{ marginLeft: 6 }}>实时搜索</Tag></>} extra={f.help || '联动搜索：键入编码 / 印尼文 / 中文，命中后回填行业标题与风险等级'}>
+                        <KbliAutoComplete
                           disabled={readOnly}
                           value={it.code || ''}
-                          onChange={(e) => {
-                            const v = e.target.value.replace(/\D/g, '').slice(0, 5);
+                          onTextChange={(v) => {
                             const next = [...items];
                             next[idx] = { ...it, code: v };
                             update(next);
                           }}
-                          onBlur={(e) => lookupKbli(e.target.value, idx, it)}
-                          placeholder="例：47711"
+                          onSelect={(row) => applyKbliRow(row, idx, it)}
                         />
                       </Form.Item>
                     </Col>

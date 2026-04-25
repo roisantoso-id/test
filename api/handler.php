@@ -5541,7 +5541,12 @@ function handleGetOpportunityDocuments($pdo) {
 }
 
 // ==================== KBLI 字典 ====================
-function loadKbliDict(): array {
+// 数据源优先级：本地 SQLite kbli_cache → OSS / 第三方 API → 兜底 config/kbli/kbli.json
+// 缓存 TTL 7 天，命中即返回。中文翻译优先用缓存里的 title_zh，没有则按需调 Azure Translator
+
+const KBLI_CACHE_TTL_SECONDS = 7 * 86400;
+
+function loadKbliJsonFallback(): array {
     static $cache = null;
     if ($cache !== null) return $cache;
     $path = __DIR__ . '/../config/kbli/kbli.json';
@@ -5552,36 +5557,263 @@ function loadKbliDict(): array {
     return $cache;
 }
 
+// 从 OSS / 第三方源远程拉一条 5 位编码。失败返回 null
+// 当前使用 OSS 官方 proxy；实测可能需要 session 或不可用，失败就 null 进兜底
+function fetchKbliFromOSS(string $code): ?array {
+    if (!preg_match('/^\d{5}$/', $code)) return null;
+    // OSS 公开搜索接口（没有官方 OpenAPI；endpoint 可能变动，做异常保护）
+    $url = 'https://oss.go.id/api/proxy/v1/kbli/v1/kbli/search?term=' . urlencode($code) . '&limit=5';
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 6,
+        CURLOPT_CONNECTTIMEOUT => 3,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_HTTPHEADER => [
+            'Accept: application/json',
+            'User-Agent: BantuCRM/1.0 (KBLI sync)',
+        ],
+    ]);
+    $body = curl_exec($ch);
+    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if (!$body || $httpCode >= 400) return null;
+    $json = json_decode($body, true);
+    if (!is_array($json)) return null;
+    // OSS 响应结构假设：{ data: [{ kbli, judul, deskripsi, skala_resiko, ... }] }
+    $list = $json['data'] ?? $json['result'] ?? $json;
+    if (!is_array($list)) return null;
+    foreach ($list as $row) {
+        $rowCode = (string)($row['kbli'] ?? $row['code'] ?? '');
+        if ($rowCode === $code) {
+            return [
+                'code' => $code,
+                'title' => (string)($row['judul'] ?? $row['title'] ?? ''),
+                'description' => (string)($row['deskripsi'] ?? $row['description'] ?? ''),
+                'risk_level' => normalizeRiskLevel((string)($row['skala_resiko'] ?? $row['risk_level'] ?? '')),
+                'source' => 'oss',
+            ];
+        }
+    }
+    return null;
+}
+
+function normalizeRiskLevel(string $raw): string {
+    $s = mb_strtolower(trim($raw));
+    if ($s === '' ) return '';
+    if (strpos($s, 'rendah') !== false) return 'rendah';
+    if (strpos($s, 'menengah tinggi') !== false || strpos($s, 'menengah_tinggi') !== false) return 'menengah_tinggi';
+    if (strpos($s, 'menengah') !== false) return 'menengah';
+    if (strpos($s, 'tinggi') !== false) return 'tinggi';
+    return $s;
+}
+
+// 把 OSS 拉到的 title 调 Azure Translator 转中文（若已经配置 Key）
+function translateKbliTitleToZh($pdo, string $title): string {
+    if ($title === '') return '';
+    require_once __DIR__ . '/../api/handler.php'; // self
+    // 先查 translations 缓存
+    try {
+        $sel = $pdo->prepare("SELECT translated FROM translations WHERE source_text=? AND target_lang='zh' LIMIT 1");
+        $sel->execute([$title]);
+        $hit = $sel->fetchColumn();
+        if ($hit) return (string)$hit;
+    } catch (PDOException $e) {}
+    // 没缓存 → 跑一遍 Azure 单条翻译（复用 callAzureTranslator）
+    if (!function_exists('callAzureTranslator')) return '';
+    $apiKey = ''; $region = '';
+    try {
+        $s = $pdo->prepare("SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('azure_translator_key','azure_translator_region')");
+        $s->execute();
+        require_once __DIR__ . '/../includes/oss.php';
+        foreach ($s->fetchAll() as $r) {
+            $k = $r['setting_key']; $v = (string)($r['setting_value'] ?? '');
+            if ($v === '') continue;
+            if ($k === 'azure_translator_key') {
+                $apiKey = function_exists('decryptSecret') ? (@decryptSecret($v) ?: $v) : $v;
+            } elseif ($k === 'azure_translator_region') {
+                $region = trim($v);
+            }
+        }
+    } catch (Exception $e) {}
+    if ($apiKey === '') return '';
+    try {
+        $r = callAzureTranslator([$title], 'zh', $apiKey, $region);
+        $zh = $r[$title] ?? '';
+        if ($zh !== '') {
+            try {
+                $pdo->prepare("INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, CURRENT_TIMESTAMP)")
+                    ->execute([$title, $zh]);
+            } catch (PDOException $e) {}
+        }
+        return $zh;
+    } catch (Exception $e) { return ''; }
+}
+
+// 写一条记录到 kbli_cache（若已存在则更新）
+function upsertKbliCache($pdo, array $row): void {
+    if (empty($row['code']) || empty($row['title'])) return;
+    try {
+        $pdo->prepare("INSERT INTO kbli_cache (code, title, title_zh, description, risk_level, min_capital, source, fetched_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                       ON CONFLICT(code) DO UPDATE SET
+                           title=excluded.title,
+                           title_zh=CASE WHEN excluded.title_zh != '' THEN excluded.title_zh ELSE kbli_cache.title_zh END,
+                           description=excluded.description,
+                           risk_level=excluded.risk_level,
+                           min_capital=excluded.min_capital,
+                           source=excluded.source,
+                           fetched_at=CURRENT_TIMESTAMP")
+            ->execute([
+                $row['code'],
+                $row['title'],
+                $row['title_zh'] ?? '',
+                $row['description'] ?? '',
+                $row['risk_level'] ?? '',
+                (int)($row['min_capital'] ?? 0),
+                $row['source'] ?? '',
+            ]);
+    } catch (PDOException $e) { error_log('upsertKbliCache failed: ' . $e->getMessage()); }
+}
+
+// 查一条 KBLI：cache → OSS → JSON 兜底；返回时 title_zh 缺失则按需 Azure 翻译
+function lookupKbli($pdo, string $code): ?array {
+    if (!preg_match('/^\d{5}$/', $code)) return null;
+    // 1) cache
+    try {
+        $s = $pdo->prepare("SELECT * FROM kbli_cache WHERE code=? LIMIT 1");
+        $s->execute([$code]);
+        $row = $s->fetch();
+        if ($row) {
+            $age = time() - strtotime($row['fetched_at']);
+            // 已有中文 + 未过期 → 直接返回
+            if ($row['title_zh'] !== '' && $age < KBLI_CACHE_TTL_SECONDS) {
+                return $row;
+            }
+            // 缺中文 → 翻译并写回，返回最新
+            if ($row['title_zh'] === '' && $row['title'] !== '') {
+                $zh = translateKbliTitleToZh($pdo, (string)$row['title']);
+                if ($zh !== '') {
+                    $row['title_zh'] = $zh;
+                    upsertKbliCache($pdo, (array)$row);
+                }
+            }
+            // TTL 过期但有数据 → 返回旧值，异步可考虑刷新（这里同步简化）
+            if ($age >= KBLI_CACHE_TTL_SECONDS) {
+                $fresh = fetchKbliFromOSS($code);
+                if ($fresh) {
+                    $fresh['title_zh'] = $row['title_zh'] ?: translateKbliTitleToZh($pdo, $fresh['title']);
+                    upsertKbliCache($pdo, $fresh);
+                    return $fresh;
+                }
+            }
+            return $row;
+        }
+    } catch (PDOException $e) {}
+
+    // 2) OSS 实拉
+    $oss = fetchKbliFromOSS($code);
+    if ($oss) {
+        $oss['title_zh'] = translateKbliTitleToZh($pdo, $oss['title']);
+        upsertKbliCache($pdo, $oss);
+        return $oss;
+    }
+
+    // 3) JSON 兜底
+    foreach (loadKbliJsonFallback() as $row) {
+        if (($row['code'] ?? '') === $code) {
+            $row['source'] = 'json_fallback';
+            // 顺便写入 cache 以后免重读 JSON
+            upsertKbliCache($pdo, $row);
+            return $row;
+        }
+    }
+
+    return null;
+}
+
 function handleGetKbliEntry($pdo, $input) {
     $code = trim((string)($_GET['code'] ?? $input['code'] ?? ''));
     if (!preg_match('/^\d{5}$/', $code)) {
         jsonResponse(['success' => false, 'errorMessage' => 'code must be 5 digits'], 400);
     }
-    $dict = loadKbliDict();
-    foreach ($dict as $row) {
-        if (($row['code'] ?? '') === $code) {
-            jsonResponse(['success' => true, 'data' => $row]);
-        }
-    }
-    jsonResponse(['success' => true, 'data' => null]);
+    $row = lookupKbli($pdo, $code);
+    jsonResponse(['success' => true, 'data' => $row]);
 }
 
 function handleSearchKbli($pdo, $input) {
     $q = trim((string)($_GET['q'] ?? $input['q'] ?? ''));
     if ($q === '') jsonResponse(['success' => true, 'data' => []]);
-    $dict = loadKbliDict();
-    $needle = mb_strtolower($q);
+
     $hits = [];
-    foreach ($dict as $row) {
-        $code = (string)($row['code'] ?? '');
-        $title = mb_strtolower((string)($row['title'] ?? ''));
-        $titleZh = mb_strtolower((string)($row['title_zh'] ?? ''));
-        if (strpos($code, $q) !== false || mb_strpos($title, $needle) !== false || mb_strpos($titleZh, $needle) !== false) {
-            $hits[] = $row;
-            if (count($hits) >= 50) break;
+
+    // 5 位数字精确查（cache → OSS → JSON）
+    if (preg_match('/^\d{5}$/', $q)) {
+        $row = lookupKbli($pdo, $q);
+        if ($row) $hits[] = $row;
+    }
+
+    // 1-4 位数字前缀匹配 cache + JSON（不调 OSS，避免暴力扫）
+    if (preg_match('/^\d{1,4}$/', $q)) {
+        try {
+            $s = $pdo->prepare("SELECT * FROM kbli_cache WHERE code LIKE ? ORDER BY code LIMIT 30");
+            $s->execute([$q . '%']);
+            foreach ($s->fetchAll() as $r) {
+                if (!findInList($hits, $r['code'])) $hits[] = $r;
+            }
+        } catch (PDOException $e) {}
+        foreach (loadKbliJsonFallback() as $r) {
+            $code = (string)($r['code'] ?? '');
+            if (strpos($code, $q) === 0 && !findInList($hits, $code)) {
+                $hits[] = $r;
+                if (count($hits) >= 30) break;
+            }
         }
     }
+
+    // 文本搜索：cache + JSON 模糊匹配（中文/印尼文/英文都尝试）
+    if (!preg_match('/^\d+$/', $q)) {
+        $needle = '%' . $q . '%';
+        try {
+            $s = $pdo->prepare("SELECT * FROM kbli_cache WHERE title LIKE ? OR title_zh LIKE ? OR description LIKE ? LIMIT 30");
+            $s->execute([$needle, $needle, $needle]);
+            foreach ($s->fetchAll() as $r) {
+                if (!findInList($hits, $r['code'])) $hits[] = $r;
+            }
+        } catch (PDOException $e) {}
+        $needleLower = mb_strtolower($q);
+        foreach (loadKbliJsonFallback() as $r) {
+            $title = mb_strtolower((string)($r['title'] ?? ''));
+            $titleZh = mb_strtolower((string)($r['title_zh'] ?? ''));
+            if (mb_strpos($title, $needleLower) !== false || mb_strpos($titleZh, $needleLower) !== false) {
+                if (!findInList($hits, $r['code'] ?? '')) $hits[] = $r;
+                if (count($hits) >= 30) break;
+            }
+        }
+    }
+
+    // 给前 5 条没中文的补翻译（避免一次大批调 API）
+    $patched = 0;
+    foreach ($hits as &$h) {
+        if (empty($h['title_zh']) && !empty($h['title']) && $patched < 5) {
+            $zh = translateKbliTitleToZh($pdo, $h['title']);
+            if ($zh !== '') {
+                $h['title_zh'] = $zh;
+                upsertKbliCache($pdo, (array)$h);
+            }
+            $patched++;
+        }
+    }
+    unset($h);
+
     jsonResponse(['success' => true, 'data' => $hits]);
+}
+
+function findInList(array $list, string $code): bool {
+    foreach ($list as $r) {
+        if ((string)($r['code'] ?? '') === $code) return true;
+    }
+    return false;
 }
 
 // ==================== Document Schema (PT 公司注册等结构化表单) ====================

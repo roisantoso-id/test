@@ -92,6 +92,19 @@ class Database {
         // 文档 schema：仓库 config/doc_schemas/{code}.json 的文件名（不含扩展），空 = 不启用 schema 走老的 required_documents 列表
         try { $pdo->exec("ALTER TABLE products ADD COLUMN document_schema_code TEXT DEFAULT ''"); } catch (PDOException $e) {}
 
+        // KBLI 缓存：从 OSS / 第三方源拉取后落库，7 天过期重新取
+        $pdo->exec("CREATE TABLE IF NOT EXISTS kbli_cache (
+            code TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            title_zh TEXT DEFAULT '',
+            description TEXT DEFAULT '',
+            risk_level TEXT DEFAULT '',
+            min_capital INTEGER DEFAULT 0,
+            source TEXT DEFAULT '',
+            fetched_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_kbli_cache_title ON kbli_cache(title)"); } catch (PDOException $e) {}
+
         // 商机表单数据（schema 模式下结构化字段值，每商机+服务条目+申请单位 一行）
         // 文件字段不在这里，仍写到 opportunity_documents（doc_name 用 schema field key 或 subject.{id}.{key}）
         $pdo->exec("CREATE TABLE IF NOT EXISTS opportunity_form_data (
