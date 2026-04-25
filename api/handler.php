@@ -10114,6 +10114,7 @@ function handleGetDeliveryTaskDetail($pdo) {
 
     // Attach customer-submitted docs (opp + product)
     // 按当前模板过滤：旧版模板里的孤儿 doc_name 不再返回（产品改版后旧名字不再出现）
+    // Schema 模式下，schema 风格的文件名（subject.* / phase_company.*）始终保留
     $d = $pdo->prepare("SELECT od.*, p.required_documents FROM opportunity_documents od LEFT JOIN products p ON od.product_id = p.id WHERE od.opportunity_id = ? AND od.product_id = ? ORDER BY od.id");
     $d->execute([$task['opportunity_id'], $task['product_id']]);
     $allDocs = $d->fetchAll();
@@ -10121,7 +10122,10 @@ function handleGetDeliveryTaskDetail($pdo) {
     $allowedNames = [];
     foreach ($tpl as $tDoc) { if (!empty($tDoc['name'])) $allowedNames[$tDoc['name']] = true; }
     $customerDocs = empty($allowedNames) ? $allDocs : array_values(array_filter($allDocs, function($row) use ($allowedNames) {
-        return isset($allowedNames[$row['doc_name'] ?? '']);
+        $n = (string)($row['doc_name'] ?? '');
+        // schema 风格文件名直接放行
+        if (strpos($n, 'subject.') === 0 || strpos($n, 'phase_company.') === 0) return true;
+        return isset($allowedNames[$n]);
     }));
 
     // Quotation row for this product (service-specific notes / qty)

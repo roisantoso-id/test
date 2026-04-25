@@ -45,6 +45,21 @@ const TYPE_LABEL: Record<string, string> = {
   local_company: '本地公司',
 };
 
+// schema field key → 中文短标签
+const FILE_LABEL: Record<string, string> = {
+  passport_doc: '护照',
+  ktp_doc: 'KTP',
+  npwp_doc: 'NPWP',
+  articles: '章程',
+  license: '营业执照',
+  articles_amended: '章程及变更',
+  sk_doc: 'SK 批文',
+  nib_doc: 'NIB',
+  tax_docs: '税卡',
+  lease_contract: '租赁合同',
+  ownership_cert: '所有权证书',
+};
+
 const SchemaTaskView: React.FC<Props> = ({ schemaCode, formData, customerDocs }) => {
   const [schema, setSchema] = useState<Schema | null>(null);
   const [loading, setLoading] = useState(true);
@@ -187,17 +202,21 @@ const SchemaTaskView: React.FC<Props> = ({ schemaCode, formData, customerDocs })
                 ),
               },
               {
-                title: '文件', width: 140,
+                title: '文件', width: 200,
                 render: (_: any, r: any) => {
                   const fs = fileFor(r.id);
                   if (fs.length === 0) return <Text type="secondary">-</Text>;
                   return (
                     <Space wrap size={[4, 2]}>
-                      {fs.map((f) => (
-                        <a key={f.doc_name} href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(f.file_path || '')}`} target="_blank" rel="noreferrer" title={f.doc_name}>
-                          <EyeOutlined /> {f.doc_name.split('.').pop()}
-                        </a>
-                      ))}
+                      {fs.map((f) => {
+                        const key = f.doc_name.split('.').pop() || '';
+                        const label = FILE_LABEL[key] || key;
+                        return (
+                          <a key={f.doc_name} href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(f.file_path || '')}`} target="_blank" rel="noreferrer" title={f.file_name || f.doc_name}>
+                            <EyeOutlined /> {label}
+                          </a>
+                        );
+                      })}
                     </Space>
                   );
                 },
