@@ -545,10 +545,21 @@ const Pricing: React.FC = () => {
           fieldProps={{ defaultValue: 1 }}
           tooltip="为否时，该产品对应的交付任务完成后不会分配执行绩效提成"
         />
+        <ProFormSelect
+          colProps={{ span: 24 }}
+          name="document_schema_code"
+          label="结构化文档 Schema"
+          tooltip="选择后，办理资料和客户门户会用对应的多步表单代替下方的简易资料列表。仅 PT 公司注册等特定服务用得到。"
+          options={[
+            { label: '不启用（用下方简易资料列表）', value: '' },
+            { label: 'pt_company_v1（PT PMA / PMDN 公司注册）', value: 'pt_company_v1' },
+          ]}
+          fieldProps={{ allowClear: true }}
+        />
         <ProFormTextArea
           colProps={{ span: 24 }}
           name="required_documents"
-          label="所需资料（客户需提交）"
+          label="所需资料（客户需提交，启用 Schema 后此字段被忽略）"
           placeholder={`每行一条，格式：名称|类型（type = picture / file / text）
 如：
 护照首页照片|picture

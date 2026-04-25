@@ -544,6 +544,39 @@ export async function updateProductDocuments(data: { id: number; required_docume
   return request('', { method: 'POST', params: { action: 'updateProductDocuments' }, data });
 }
 
+// Document Schema (PT 公司注册等结构化表单)
+export async function getDocSchema(code: string) {
+  return request('', { params: { action: 'getDocSchema', code } });
+}
+export async function getOpportunityFormData(opportunity_id: number, quotation_item_id: number, unit_key: string = '') {
+  return request('', { params: { action: 'getOpportunityFormData', opportunity_id, quotation_item_id, unit_key } });
+}
+export async function saveOpportunityFormData(data: {
+  opportunity_id: number;
+  quotation_item_id: number;
+  unit_key?: string;
+  schema_code: string;
+  schema_version?: string;
+  data: any;
+}) {
+  return request('', { method: 'POST', params: { action: 'saveOpportunityFormData' }, data });
+}
+// Portal token-based 表单读写（客户端用）
+export async function portalGetFormData(params: { token: string; password: string; quotation_item_id: number; unit_key?: string }) {
+  return request('', { params: { action: 'portalGetFormData', ...params } });
+}
+export async function portalSaveFormData(data: {
+  token: string;
+  password: string;
+  quotation_item_id: number;
+  unit_key?: string;
+  schema_code: string;
+  schema_version?: string;
+  data: any;
+}) {
+  return request('', { method: 'POST', params: { action: 'portalSaveFormData' }, data });
+}
+
 // Customer Sources
 export async function getCustomerSources() {
   return request('', { params: { action: 'getCustomerSources' } });

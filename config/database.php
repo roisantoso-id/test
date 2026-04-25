@@ -89,6 +89,25 @@ class Database {
         try { $pdo->exec("ALTER TABLE products ADD COLUMN delivery_steps TEXT DEFAULT ''"); } catch (PDOException $e) {}
         // 服务排序编号：值越大越排前面；同值回退 code 字典序。默认 0 表示无优先级（排末尾）
         try { $pdo->exec("ALTER TABLE products ADD COLUMN sort_order INTEGER DEFAULT 0"); } catch (PDOException $e) {}
+        // 文档 schema：仓库 config/doc_schemas/{code}.json 的文件名（不含扩展），空 = 不启用 schema 走老的 required_documents 列表
+        try { $pdo->exec("ALTER TABLE products ADD COLUMN document_schema_code TEXT DEFAULT ''"); } catch (PDOException $e) {}
+
+        // 商机表单数据（schema 模式下结构化字段值，每商机+服务条目+申请单位 一行）
+        // 文件字段不在这里，仍写到 opportunity_documents（doc_name 用 schema field key 或 subject.{id}.{key}）
+        $pdo->exec("CREATE TABLE IF NOT EXISTS opportunity_form_data (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            opportunity_id INTEGER NOT NULL,
+            quotation_item_id INTEGER NOT NULL,
+            unit_key TEXT DEFAULT '',
+            schema_code TEXT NOT NULL,
+            schema_version TEXT DEFAULT '',
+            data_json TEXT NOT NULL DEFAULT '{}',
+            legacy_migrated INTEGER DEFAULT 0,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(opportunity_id, quotation_item_id, unit_key)
+        )");
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_opportunity_form_data_opp ON opportunity_form_data(opportunity_id)"); } catch (PDOException $e) {}
         // Quotation items: per-line unit config (applicants list for per_unit, start_month+period_count for periodic)
         try { $pdo->exec("ALTER TABLE quotation_items ADD COLUMN unit_config TEXT DEFAULT ''"); } catch (PDOException $e) {}
         // Opportunity documents: group key for per_unit (applicant name/index)

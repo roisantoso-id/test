@@ -450,7 +450,7 @@ function getUserRole($pdo, $userId) {
 // ==================== AUTH CHECK ====================
 
 // Public endpoints
-$publicActions = ['login', 'serveFile', 'portalInfo', 'portalUpload', 'portalSubmitText', 'vendorPortalInfo', 'vendorPortalUpload'];
+$publicActions = ['login', 'serveFile', 'portalInfo', 'portalUpload', 'portalSubmitText', 'vendorPortalInfo', 'vendorPortalUpload', 'getDocSchema', 'portalGetFormData', 'portalSaveFormData'];
 
 if (!in_array($action, $publicActions)) {
     $userId = verifyToken();
@@ -695,6 +695,15 @@ try {
         case 'getOpportunityDocuments':
             handleGetOpportunityDocuments($pdo);
             break;
+        case 'getDocSchema':
+            handleGetDocSchema($pdo, $input);
+            break;
+        case 'getOpportunityFormData':
+            handleGetOpportunityFormData($pdo);
+            break;
+        case 'saveOpportunityFormData':
+            handleSaveOpportunityFormData($pdo, $input);
+            break;
         case 'saveOpportunityDocument':
             handleSaveOpportunityDocument($pdo, $input);
             break;
@@ -818,6 +827,12 @@ try {
             break;
         case 'portalSubmitText':
             handlePortalSubmitText($pdo, $input);
+            break;
+        case 'portalGetFormData':
+            handlePortalGetFormData($pdo, $input);
+            break;
+        case 'portalSaveFormData':
+            handlePortalSaveFormData($pdo, $input);
             break;
         // --- Vendor Portal (public, no auth except the token+password) ---
         case 'vendorPortalInfo':
@@ -4088,7 +4103,7 @@ function handleCreateProduct($pdo, $input) {
         if ($err) jsonResponse(['success' => false, 'errorMessage' => $err], 400);
     }
     try {
-        $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, subcategory, delivery_time, channel_delivery_time, required_documents, delivery_documents, sla, commission_rate, has_executor_commission, cost_price, channel_price_idr, channel_price_cny, price_idr, price_cny, price, unit, status, description, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, subcategory, delivery_time, channel_delivery_time, required_documents, delivery_documents, sla, commission_rate, has_executor_commission, cost_price, channel_price_idr, channel_price_cny, price_idr, price_cny, price, unit, status, description, sort_order, document_schema_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         $stmt->execute([
             $input['code'] ?? '', $input['name_zh'] ?? '', $input['name_en'] ?? '', $input['name_id'] ?? '',
             $input['type'] ?? '', $input['category'] ?? '',
@@ -4100,6 +4115,7 @@ function handleCreateProduct($pdo, $input) {
             $input['price_idr'] ?? 0, $input['price_cny'] ?? 0, $input['price_idr'] ?? 0,
             'IDR', $input['status'] ?? 'active', $input['description'] ?? '',
             (int)($input['sort_order'] ?? 0),
+            trim((string)($input['document_schema_code'] ?? '')),
         ]);
     } catch (PDOException $e) {
         $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, cost_price, channel_price_idr, channel_price_cny, price_idr, price_cny, price, unit, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
@@ -4126,7 +4142,7 @@ function handleUpdateProduct($pdo, $input) {
         if ($err) jsonResponse(['success' => false, 'errorMessage' => $err], 400);
     }
     try {
-        $stmt = $pdo->prepare("UPDATE products SET code=?, name_zh=?, name_en=?, name_id=?, type=?, category=?, subcategory=?, delivery_time=?, channel_delivery_time=?, required_documents=?, delivery_documents=?, sla=?, commission_rate=?, has_executor_commission=?, cost_price=?, channel_price_idr=?, channel_price_cny=?, price_idr=?, price_cny=?, price=?, status=?, description=?, sort_order=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+        $stmt = $pdo->prepare("UPDATE products SET code=?, name_zh=?, name_en=?, name_id=?, type=?, category=?, subcategory=?, delivery_time=?, channel_delivery_time=?, required_documents=?, delivery_documents=?, sla=?, commission_rate=?, has_executor_commission=?, cost_price=?, channel_price_idr=?, channel_price_cny=?, price_idr=?, price_cny=?, price=?, status=?, description=?, sort_order=?, document_schema_code=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
         $stmt->execute([
             $input['code'] ?? '', $input['name_zh'] ?? '', $input['name_en'] ?? '', $input['name_id'] ?? '',
             $input['type'] ?? '', $input['category'] ?? '',
@@ -4138,6 +4154,7 @@ function handleUpdateProduct($pdo, $input) {
             $input['price_idr'] ?? 0, $input['price_cny'] ?? 0, $input['price_idr'] ?? 0,
             $input['status'] ?? '', $input['description'] ?? '',
             (int)($input['sort_order'] ?? 0),
+            trim((string)($input['document_schema_code'] ?? '')),
             $id,
         ]);
     } catch (PDOException $e) {
@@ -4555,6 +4572,65 @@ function handlePortalSubmitText($pdo, $input) {
             'opportunity', (int)$opp['id']);
     }
     jsonResponse(['success' => true, 'id' => $docId]);
+}
+
+// ==================== PORTAL: schema 表单数据读写 ====================
+// 复用 portalAuth 鉴权，让客户能通过专属链接读写结构化表单
+function handlePortalGetFormData($pdo, $input) {
+    $opp = portalAuth($pdo);
+    $qiId  = (int)($_GET['quotation_item_id'] ?? $input['quotation_item_id'] ?? 0);
+    $unitKey = (string)($_GET['unit_key'] ?? $input['unit_key'] ?? '');
+    if (!$qiId) {
+        jsonResponse(['success' => false, 'errorMessage' => 'quotation_item_id required'], 400);
+    }
+    $s = $pdo->prepare("SELECT * FROM opportunity_form_data WHERE opportunity_id=? AND quotation_item_id=? AND unit_key=? LIMIT 1");
+    $s->execute([(int)$opp['id'], $qiId, $unitKey]);
+    $row = $s->fetch();
+    if (!$row) jsonResponse(['success' => true, 'data' => null]);
+    $row['data'] = json_decode((string)($row['data_json'] ?? '{}'), true) ?: new stdClass();
+    unset($row['data_json']);
+    jsonResponse(['success' => true, 'data' => $row]);
+}
+
+function handlePortalSaveFormData($pdo, $input) {
+    $opp = portalAuth($pdo);
+    $qiId  = (int)($input['quotation_item_id'] ?? 0);
+    $unitKey = (string)($input['unit_key'] ?? '');
+    $schemaCode = trim((string)($input['schema_code'] ?? ''));
+    $schemaVersion = trim((string)($input['schema_version'] ?? ''));
+    $data = $input['data'] ?? null;
+    if (!$qiId || $schemaCode === '') {
+        jsonResponse(['success' => false, 'errorMessage' => 'quotation_item_id / schema_code required'], 400);
+    }
+    if (!is_array($data) && !is_object($data)) $data = [];
+    $dataJson = json_encode($data, JSON_UNESCAPED_UNICODE);
+
+    $exists = $pdo->prepare("SELECT id FROM opportunity_form_data WHERE opportunity_id=? AND quotation_item_id=? AND unit_key=? LIMIT 1");
+    $exists->execute([(int)$opp['id'], $qiId, $unitKey]);
+    $row = $exists->fetch();
+    if ($row) {
+        $pdo->prepare("UPDATE opportunity_form_data SET schema_code=?, schema_version=?, data_json=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+            ->execute([$schemaCode, $schemaVersion, $dataJson, (int)$row['id']]);
+        $newId = (int)$row['id'];
+    } else {
+        $pdo->prepare("INSERT INTO opportunity_form_data (opportunity_id, quotation_item_id, unit_key, schema_code, schema_version, data_json) VALUES (?, ?, ?, ?, ?, ?)")
+            ->execute([(int)$opp['id'], $qiId, $unitKey, $schemaCode, $schemaVersion, $dataJson]);
+        $newId = (int)$pdo->lastInsertId();
+    }
+
+    // 通知销售：客户更新了 schema 表单
+    try {
+        $ownerUserId = findUserIdByName($pdo, $opp['owner'] ?? '');
+        if ($ownerUserId) {
+            createNotification($pdo, $ownerUserId, 'portal_document_submitted',
+                '客户已更新办理资料表单',
+                "商机「" . ($opp['name'] ?? '') . "」的客户通过专属链接更新了结构化表单数据。",
+                '/opportunities?oppId=' . (int)$opp['id'] . '&tab=documents',
+                'opportunity', (int)$opp['id']);
+        }
+    } catch (Exception $e) {}
+
+    jsonResponse(['success' => true, 'data' => ['id' => $newId]]);
 }
 
 // ==================== VENDOR PORTAL ====================
@@ -5456,6 +5532,89 @@ function handleGetOpportunityDocuments($pdo) {
     $stmt = $pdo->prepare("SELECT * FROM opportunity_documents WHERE opportunity_id = ? ORDER BY product_id, id");
     $stmt->execute([$opportunityId]);
     jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+}
+
+// ==================== Document Schema (PT 公司注册等结构化表单) ====================
+
+/**
+ * 读 config/doc_schemas/{code}.json，code 由产品 document_schema_code 字段配
+ * 不需要鉴权（schema 本身没有敏感数据），但 code 必须是合法标识符防路径穿透
+ */
+function handleGetDocSchema($pdo, $input) {
+    $code = trim((string)($_GET['code'] ?? $input['code'] ?? ''));
+    if ($code === '') jsonResponse(['success' => false, 'errorMessage' => 'code required'], 400);
+    if (!preg_match('/^[a-z0-9_]+$/', $code)) {
+        jsonResponse(['success' => false, 'errorMessage' => 'invalid code'], 400);
+    }
+    $path = __DIR__ . '/../config/doc_schemas/' . $code . '.json';
+    if (!is_file($path)) {
+        jsonResponse(['success' => false, 'errorMessage' => 'schema not found'], 404);
+    }
+    $raw = file_get_contents($path);
+    $json = json_decode($raw, true);
+    if (!is_array($json)) {
+        jsonResponse(['success' => false, 'errorMessage' => 'schema json invalid'], 500);
+    }
+    jsonResponse(['success' => true, 'data' => $json]);
+}
+
+/**
+ * 读取某商机+服务条目+申请单位的结构化表单数据
+ * 入参：opportunity_id, quotation_item_id, unit_key (默认空串)
+ */
+function handleGetOpportunityFormData($pdo) {
+    verifyToken();
+    $oppId = (int)($_GET['opportunity_id'] ?? 0);
+    $qiId  = (int)($_GET['quotation_item_id'] ?? 0);
+    $unitKey = (string)($_GET['unit_key'] ?? '');
+    if (!$oppId || !$qiId) {
+        jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id and quotation_item_id required'], 400);
+    }
+    $s = $pdo->prepare("SELECT * FROM opportunity_form_data WHERE opportunity_id=? AND quotation_item_id=? AND unit_key=? LIMIT 1");
+    $s->execute([$oppId, $qiId, $unitKey]);
+    $row = $s->fetch();
+    if (!$row) {
+        jsonResponse(['success' => true, 'data' => null]);
+    }
+    $row['data'] = json_decode((string)($row['data_json'] ?? '{}'), true) ?: new stdClass();
+    unset($row['data_json']);
+    jsonResponse(['success' => true, 'data' => $row]);
+}
+
+/**
+ * 保存结构化表单数据 (upsert)
+ * 入参：opportunity_id, quotation_item_id, unit_key, schema_code, schema_version, data (object)
+ */
+function handleSaveOpportunityFormData($pdo, $input) {
+    verifyToken();
+    $oppId = (int)($input['opportunity_id'] ?? 0);
+    $qiId  = (int)($input['quotation_item_id'] ?? 0);
+    $unitKey = (string)($input['unit_key'] ?? '');
+    $schemaCode = trim((string)($input['schema_code'] ?? ''));
+    $schemaVersion = trim((string)($input['schema_version'] ?? ''));
+    $data = $input['data'] ?? null;
+    if (!$oppId || !$qiId || $schemaCode === '') {
+        jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id / quotation_item_id / schema_code required'], 400);
+    }
+    if (!is_array($data) && !is_object($data)) $data = [];
+    $dataJson = json_encode($data, JSON_UNESCAPED_UNICODE);
+
+    try {
+        $exists = $pdo->prepare("SELECT id FROM opportunity_form_data WHERE opportunity_id=? AND quotation_item_id=? AND unit_key=? LIMIT 1");
+        $exists->execute([$oppId, $qiId, $unitKey]);
+        $row = $exists->fetch();
+        if ($row) {
+            $pdo->prepare("UPDATE opportunity_form_data SET schema_code=?, schema_version=?, data_json=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+                ->execute([$schemaCode, $schemaVersion, $dataJson, (int)$row['id']]);
+            jsonResponse(['success' => true, 'data' => ['id' => (int)$row['id']]]);
+        } else {
+            $pdo->prepare("INSERT INTO opportunity_form_data (opportunity_id, quotation_item_id, unit_key, schema_code, schema_version, data_json) VALUES (?, ?, ?, ?, ?, ?)")
+                ->execute([$oppId, $qiId, $unitKey, $schemaCode, $schemaVersion, $dataJson]);
+            jsonResponse(['success' => true, 'data' => ['id' => (int)$pdo->lastInsertId()]]);
+        }
+    } catch (PDOException $e) {
+        jsonResponse(['success' => false, 'errorMessage' => 'save failed: ' . $e->getMessage()], 500);
+    }
 }
 
 function handleSaveOpportunityDocument($pdo, $input) {

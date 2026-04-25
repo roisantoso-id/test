@@ -1,0 +1,267 @@
+{
+  "code": "pt_company_v1",
+  "version": "1.0",
+  "title": "PT 公司注册（PMA / PMDN）",
+  "description": "v1：基础字段渲染。先选公司性质决定可用主体类型，OCR/跨字段规则后置。",
+
+  "phases": [
+    {
+      "id": "phase_company",
+      "title": "第一阶段 · 公司基础信息",
+      "sections": [
+        {
+          "id": "company_basic",
+          "title": "公司信息",
+          "fields": [
+            {
+              "key": "company_kind",
+              "label": "公司性质",
+              "type": "radio",
+              "required": true,
+              "options": [
+                { "value": "pma",  "label": "PT PMA · 外资公司（允许外籍 / 外国公司持股）" },
+                { "value": "pmdn", "label": "PT PMDN · 内资公司（仅限印尼自然人 / 印尼实体持股）" }
+              ]
+            },
+            {
+              "key": "company_names",
+              "label": "公司名称（备选 1-3 个）",
+              "type": "list",
+              "min": 1,
+              "max": 3,
+              "itemType": "text",
+              "required": true,
+              "help": "三个英文单词，每词≥3 字母，全大写。例：VIGOR ENERGY TECHNOLOGY"
+            },
+            {
+              "key": "industry_type",
+              "label": "行业类型",
+              "type": "radio",
+              "required": true,
+              "options": [
+                { "value": "trade",         "label": "贸易" },
+                { "value": "service",       "label": "服务" },
+                { "value": "manufacturing", "label": "制造业" },
+                { "value": "construction",  "label": "建筑" },
+                { "value": "general",       "label": "普通" }
+              ]
+            },
+            {
+              "key": "registered_capital",
+              "label": "注册资本 (Modal Dasar) - IDR",
+              "type": "number",
+              "required": true,
+              "help": "PMA 通常 ≥ 10,000,000,000 IDR；PMDN 通常 ≥ 1,000,000,000 IDR"
+            },
+            {
+              "key": "paid_capital",
+              "label": "实缴资本 (Modal Ditempatkan) - IDR",
+              "type": "number",
+              "required": true,
+              "help": "不能超过注册资本"
+            },
+            { "key": "company_phone", "label": "公司电话", "type": "text",  "required": true },
+            { "key": "company_email", "label": "公司邮箱", "type": "text",  "required": true }
+          ]
+        },
+        {
+          "id": "company_address",
+          "title": "公司地址",
+          "fields": [
+            {
+              "key": "address_type",
+              "label": "地址持有方式",
+              "type": "radio",
+              "required": true,
+              "options": [
+                { "value": "virtual", "label": "虚拟办公室（无需上传地址证明）" },
+                { "value": "rented",  "label": "租赁（需上传租赁合同）" },
+                { "value": "owned",   "label": "自有（需上传所有权证书）" }
+              ]
+            },
+            { "key": "address_text", "label": "详细地址 (Alamat)", "type": "textarea", "required": true },
+            {
+              "key": "lease_contract",
+              "label": "租赁合同",
+              "type": "file",
+              "required": true,
+              "accept": "application/pdf,image/*",
+              "visibleWhen": { "field": "address_type", "equals": "rented" }
+            },
+            {
+              "key": "ownership_cert",
+              "label": "所有权证书 (Sertifikat)",
+              "type": "file",
+              "required": true,
+              "accept": "application/pdf,image/*",
+              "visibleWhen": { "field": "address_type", "equals": "owned" }
+            }
+          ]
+        }
+      ]
+    },
+
+    {
+      "id": "phase_subjects",
+      "title": "第二阶段 · 主体登记",
+      "description": "登记本次注册涉及的所有人和公司。同一个人/公司既能当股东又能当董事，下一阶段可重复引用。",
+      "renderAs": "subjectRegistry",
+      "subjectTypes": [
+        {
+          "type": "individual_id",
+          "label": "个人 · 印尼人 (WNI)",
+          "allowedFor": ["pma", "pmdn"],
+          "primaryDocs": [
+            { "key": "ktp_doc",  "label": "身份证 (KTP) 彩色扫描件", "type": "file", "required": true, "accept": "image/*,application/pdf" },
+            { "key": "npwp_doc", "label": "税卡 (NPWP) 彩色扫描件",  "type": "file", "required": true, "accept": "image/*,application/pdf" }
+          ],
+          "fields": [
+            { "key": "name",     "label": "姓名 (拼音 / 英文)", "type": "text", "required": true },
+            { "key": "ktp_no",   "label": "KTP 号 (16 位)",    "type": "text", "required": true, "pattern": "^\\d{16}$" },
+            { "key": "npwp_no",  "label": "NPWP 号",          "type": "text", "required": true, "pattern": "^\\d{2}\\.\\d{3}\\.\\d{3}\\.\\d-\\d{3}\\.\\d{3}$" },
+            { "key": "email",    "label": "邮箱",              "type": "text", "required": true },
+            { "key": "phone",    "label": "手机号",            "type": "text", "required": true }
+          ]
+        },
+        {
+          "type": "individual_foreign",
+          "label": "个人 · 非印尼人 (WNA)",
+          "allowedFor": ["pma"],
+          "primaryDocs": [
+            { "key": "passport_doc", "label": "护照彩色扫描件", "type": "file", "required": true, "accept": "image/*,application/pdf" }
+          ],
+          "fields": [
+            { "key": "name",            "label": "姓名 (护照拼写)", "type": "text", "required": true },
+            { "key": "passport_no",     "label": "护照号",         "type": "text", "required": true },
+            { "key": "passport_expiry", "label": "护照有效期",      "type": "date", "required": true, "help": "需大于今天 + 6 个月" },
+            { "key": "nationality",     "label": "国籍",           "type": "text", "required": true },
+            { "key": "email",           "label": "邮箱",           "type": "text", "required": true },
+            { "key": "phone",           "label": "手机号",          "type": "text", "required": true }
+          ]
+        },
+        {
+          "type": "foreign_company",
+          "label": "外国公司",
+          "allowedFor": ["pma"],
+          "primaryDocs": [
+            { "key": "articles", "label": "公司章程（原版 + 翻译）", "type": "file", "required": true, "multiple": true, "accept": "application/pdf" },
+            { "key": "license",  "label": "营业执照（原版 + 翻译）", "type": "file", "required": true, "multiple": true, "accept": "application/pdf" }
+          ],
+          "fields": [
+            { "key": "name",            "label": "公司名称 (英文)", "type": "text",     "required": true },
+            { "key": "country",         "label": "注册国家",       "type": "text",     "required": true },
+            { "key": "registration_no", "label": "公司注册号",      "type": "text",     "required": true },
+            { "key": "address",         "label": "公司地址",       "type": "textarea", "required": true },
+            {
+              "key": "chair_subject_id",
+              "label": "外籍董事长 / 法人代表",
+              "type": "subjectRef",
+              "subjectTypes": ["individual_foreign"],
+              "required": true,
+              "help": "需先在主体登记里录入这位外籍负责人，再在此关联"
+            }
+          ]
+        },
+        {
+          "type": "local_company",
+          "label": "本地公司 (PT)",
+          "allowedFor": ["pma", "pmdn"],
+          "primaryDocs": [
+            { "key": "articles_amended", "label": "公司章程及变更",     "type": "file", "required": true, "multiple": true, "accept": "application/pdf" },
+            { "key": "sk_doc",           "label": "司法部批文 (SK)",   "type": "file", "required": true, "multiple": true, "accept": "application/pdf" },
+            { "key": "nib_doc",          "label": "商业登记号 (NIB)",  "type": "file", "required": true, "accept": "application/pdf,image/*" },
+            { "key": "tax_docs",         "label": "公司税卡 + 税务登记证", "type": "file", "required": true, "multiple": true, "accept": "application/pdf,image/*" }
+          ],
+          "fields": [
+            { "key": "name",            "label": "公司名称",   "type": "text",     "required": true },
+            { "key": "registration_no", "label": "PT 注册号",  "type": "text",     "required": true },
+            { "key": "nib",             "label": "NIB 号",     "type": "text",     "required": true, "pattern": "^\\d{13}$" },
+            { "key": "address",         "label": "公司地址",   "type": "textarea", "required": true },
+            {
+              "key": "members",
+              "label": "成员清单（股东 / 董事 / 监事）",
+              "type": "subjectList",
+              "subjectTypes": ["individual_id", "individual_foreign"],
+              "minItems": 1,
+              "help": "本地公司的所有相关自然人，须分别上传 KTP+税卡或护照"
+            }
+          ]
+        }
+      ]
+    },
+
+    {
+      "id": "phase_roles",
+      "title": "第三阶段 · 角色分配",
+      "description": "把已登记的主体分配到股东 / 董事 / 监事 / 受益人。同一主体可担任多个角色（董事监事互斥）。",
+      "sections": [
+        {
+          "id": "shareholders",
+          "title": "股东 (Pemegang Saham)",
+          "type": "roleHolderList",
+          "subjectTypes": ["individual_id", "individual_foreign", "foreign_company", "local_company"],
+          "minItems": 2,
+          "addLabel": "+ 添加股东",
+          "extraFields": [
+            { "key": "percentage", "label": "持股比例 (0-1，例 0.6 = 60%)", "type": "number", "required": true },
+            { "key": "amount",     "label": "出资金额 (IDR)",              "type": "number", "required": false, "help": "= 注册资本 × 持股比例，可手填覆盖" }
+          ]
+        },
+        {
+          "id": "directors",
+          "title": "董事 (Direksi)",
+          "type": "roleHolderList",
+          "subjectTypes": ["individual_id", "individual_foreign"],
+          "minItems": 1,
+          "addLabel": "+ 添加董事",
+          "extraFields": [
+            { "key": "is_chairman", "label": "董事长 (Direktur Utama)", "type": "boolean", "help": "整个董事会最多 1 位" }
+          ]
+        },
+        {
+          "id": "supervisors",
+          "title": "监事 (Komisaris)",
+          "type": "roleHolderList",
+          "subjectTypes": ["individual_id", "individual_foreign"],
+          "minItems": 1,
+          "addLabel": "+ 添加监事",
+          "extraFields": [
+            { "key": "is_chief", "label": "监事长 (Komisaris Utama)", "type": "boolean", "help": "整个监事会最多 1 位" }
+          ]
+        },
+        {
+          "id": "beneficiary",
+          "title": "实际受益人 (Pemilik Manfaat)",
+          "type": "roleHolderList",
+          "subjectTypes": ["individual_id", "individual_foreign"],
+          "minItems": 1,
+          "addLabel": "+ 添加受益人"
+        }
+      ]
+    },
+
+    {
+      "id": "phase_kbli",
+      "title": "第四阶段 · 经营范围 (KBLI)",
+      "type": "list",
+      "minItems": 1,
+      "maxItems": 20,
+      "addLabel": "+ 添加 KBLI",
+      "itemFields": [
+        { "key": "code",        "label": "KBLI 编码 (5 位)", "type": "text",     "required": true, "pattern": "^\\d{5}$" },
+        { "key": "title",       "label": "范围标题",          "type": "text",     "required": true, "help": "用印尼文填写" },
+        { "key": "description", "label": "范围描述",          "type": "textarea", "required": false },
+        {
+          "key": "type",
+          "label": "类型",
+          "type": "radio",
+          "required": true,
+          "options": [
+            { "value": "main",    "label": "主要 Utama（必须有且仅 1 个）" },
+            { "value": "support", "label": "支持 Pendukung" }
+          ]
+        }
+      ]
+    }
+  ]
+}

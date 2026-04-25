@@ -144,6 +144,7 @@ declare namespace API {
     delivery_time?: string;
     channel_delivery_time?: string;
     sla?: string;
+    document_schema_code?: string; // 'pt_company_v1' 等，空 = 不启用 schema
   }
 
   interface OpportunityDocument {
