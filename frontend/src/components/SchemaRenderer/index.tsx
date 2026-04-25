@@ -425,28 +425,84 @@ const KbliPhase: React.FC<{
   const update = (next: any[]) => onChange(setIn(data, [phase.id], next));
   const min = phase.minItems || 0, max = phase.maxItems || 99;
 
+  // KBLI code 失焦时反查字典自动填 title / risk_level
+  const lookupKbli = async (code: string, idx: number, currentItem: any) => {
+    if (!/^\d{5}$/.test(code)) return;
+    try {
+      const { getKbliEntry } = await import('@/services/api');
+      const r: any = await getKbliEntry(code);
+      if (r?.success && r.data) {
+        const next = [...items];
+        next[idx] = {
+          ...currentItem,
+          code,
+          title: currentItem.title || r.data.title || '',
+          title_zh: r.data.title_zh || '',
+          risk_level: r.data.risk_level || '',
+          description: currentItem.description || r.data.description || '',
+        };
+        update(next);
+      }
+    } catch (e) { /* ignore lookup failure */ }
+  };
+
   return (
     <div>
+      <div style={{ marginBottom: 8, padding: '6px 10px', background: '#e6f4ff', border: '1px solid #91caff', borderRadius: 4, fontSize: 12, color: '#0050b3' }}>
+        提示：填写 5 位 KBLI 编码后，系统会自动查字典反填行业标题和风险等级。
+        若字典里没有该编码，请手填 title 和 type。完整 KBLI 列表见 <a href="https://oss.go.id/informasi/kbli-berbasis-risiko" target="_blank" rel="noreferrer">OSS 官网</a>。
+      </div>
       {items.map((it, idx) => (
-        <Card key={idx} type="inner" size="small" title={`KBLI #${idx + 1}`}
+        <Card key={idx} type="inner" size="small"
+          title={
+            <Space>
+              <span>KBLI #{idx + 1}</span>
+              {it.risk_level ? <Tag color={
+                it.risk_level === 'tinggi' ? 'red' :
+                it.risk_level === 'menengah_tinggi' ? 'orange' :
+                it.risk_level === 'menengah' ? 'gold' : 'green'
+              }>{it.risk_level}</Tag> : null}
+              {it.title_zh ? <Tag color="cyan">{it.title_zh}</Tag> : null}
+            </Space>
+          }
           extra={!readOnly && items.length > min ? <Popconfirm title="删除？" onConfirm={() => update(items.filter((_, i) => i !== idx))}><Button danger size="small" icon={<DeleteOutlined />} /></Popconfirm> : null}
           style={{ marginBottom: 8 }}
         >
           <Form layout="vertical">
-            {(phase.itemFields || []).map((f) => (
-              <Form.Item key={f.key} label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
-                <FieldRenderer
-                  field={f}
-                  value={it[f.key]}
-                  onChange={(v) => {
-                    const next = [...items];
-                    next[idx] = { ...it, [f.key]: v };
-                    update(next);
-                  }}
-                  readOnly={readOnly}
-                />
-              </Form.Item>
-            ))}
+            {(phase.itemFields || []).map((f) => {
+              if (f.key === 'code') {
+                return (
+                  <Form.Item key={f.key} label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
+                    <Input
+                      disabled={readOnly}
+                      value={it.code || ''}
+                      onChange={(e) => {
+                        const v = e.target.value.replace(/\D/g, '').slice(0, 5);
+                        const next = [...items];
+                        next[idx] = { ...it, code: v };
+                        update(next);
+                      }}
+                      onBlur={(e) => lookupKbli(e.target.value, idx, it)}
+                      placeholder="例：47711"
+                    />
+                  </Form.Item>
+                );
+              }
+              return (
+                <Form.Item key={f.key} label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
+                  <FieldRenderer
+                    field={f}
+                    value={it[f.key]}
+                    onChange={(v) => {
+                      const next = [...items];
+                      next[idx] = { ...it, [f.key]: v };
+                      update(next);
+                    }}
+                    readOnly={readOnly}
+                  />
+                </Form.Item>
+              );
+            })}
           </Form>
         </Card>
       ))}
@@ -496,4 +552,4 @@ const SchemaRenderer: React.FC<SchemaRendererProps> = (props) => {
 
 export default SchemaRenderer;
 export type { Schema, FormData, DocFile } from './types';
-export { computeProgress } from './utils';
+export { computeProgress, validateBusinessRules } from './utils';

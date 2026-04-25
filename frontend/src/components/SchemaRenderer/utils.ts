@@ -74,6 +74,98 @@ export function subjectDisplayName(subject: Subject, subjectTypeLabel?: string):
   return `${t}${name}`;
 }
 
+// 业务校验：跨字段规则（PT 注册专用）
+// 返回 { errors: 阻塞性错误（必修）, warnings: 提示性问题 }
+export interface ValidationIssue {
+  level: 'error' | 'warning';
+  message: string;
+}
+
+export function validateBusinessRules(data: FormData): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const company = data?.phase_company || {};
+  const basic = company.company_basic || {};
+  const subjects = getSubjects(data);
+  const roles = data?.phase_roles || {};
+  const kbli = (data?.phase_kbli as any[]) || [];
+
+  // 1) PMDN 不允许外籍 / 外国公司股东
+  if (basic.company_kind === 'pmdn') {
+    const shareholders: any[] = roles.shareholders || [];
+    const foreignShareholder = shareholders.find((sh) => {
+      const subj = subjects.find((s) => s.id === sh.subject_id);
+      return subj && (subj.type === 'individual_foreign' || subj.type === 'foreign_company');
+    });
+    if (foreignShareholder) {
+      issues.push({ level: 'error', message: 'PMDN 内资公司不允许外籍自然人或外国公司作为股东' });
+    }
+  }
+
+  // 2) 股东 ≥ 2
+  const shCount = (roles.shareholders as any[])?.length || 0;
+  if (shCount > 0 && shCount < 2) {
+    issues.push({ level: 'error', message: `股东数量 ${shCount}，至少需要 2 位` });
+  }
+
+  // 3) 股东持股比例之和 ≈ 100%
+  if (shCount >= 2) {
+    const sum = (roles.shareholders as any[]).reduce((acc, s) => acc + (Number(s.percentage) || 0), 0);
+    if (Math.abs(sum - 1.0) > 0.0001) {
+      issues.push({ level: 'error', message: `股东持股比例之和 ${(sum * 100).toFixed(2)}%，必须为 100%` });
+    }
+  }
+
+  // 4) 董事 ≥ 1, 监事 ≥ 1
+  const dirIds: string[] = ((roles.directors as any[]) || []).map((d) => d.subject_id);
+  const supIds: string[] = ((roles.supervisors as any[]) || []).map((s) => s.subject_id);
+  if (dirIds.length === 0) issues.push({ level: 'warning', message: '至少需要 1 位董事' });
+  if (supIds.length === 0) issues.push({ level: 'warning', message: '至少需要 1 位监事' });
+
+  // 5) 董事 / 监事 不能是同一人
+  const overlap = dirIds.filter((id) => supIds.includes(id));
+  if (overlap.length > 0) {
+    const names = overlap.map((id) => subjects.find((s) => s.id === id)?.name || id).join(', ');
+    issues.push({ level: 'error', message: `以下主体同时是董事和监事，违反规则：${names}` });
+  }
+
+  // 6) 董事长 ≤ 1, 监事长 ≤ 1
+  const chairmanCount = ((roles.directors as any[]) || []).filter((d) => d.is_chairman).length;
+  if (chairmanCount > 1) issues.push({ level: 'error', message: `董事长有 ${chairmanCount} 位，最多只能 1 位` });
+  const chiefCount = ((roles.supervisors as any[]) || []).filter((s) => s.is_chief).length;
+  if (chiefCount > 1) issues.push({ level: 'error', message: `监事长有 ${chiefCount} 位，最多只能 1 位` });
+
+  // 7) 注册资本下限（按公司性质 + 行业）
+  const capital = Number(basic.registered_capital) || 0;
+  if (capital > 0) {
+    if (basic.company_kind === 'pma') {
+      const minCap = basic.industry_type === 'construction' ? 25_000_000_000 : 10_000_000_000;
+      if (capital < minCap) {
+        issues.push({ level: 'warning', message: `PMA ${basic.industry_type === 'construction' ? '建筑' : ''}行业建议注册资本 ≥ ${minCap.toLocaleString()} IDR，当前 ${capital.toLocaleString()}` });
+      }
+    } else if (basic.company_kind === 'pmdn') {
+      const minCap = 1_000_000_000;
+      if (capital < minCap) {
+        issues.push({ level: 'warning', message: `PMDN 建议注册资本 ≥ ${minCap.toLocaleString()} IDR，当前 ${capital.toLocaleString()}` });
+      }
+    }
+  }
+
+  // 8) 实缴 ≤ 注册
+  const paid = Number(basic.paid_capital) || 0;
+  if (paid > 0 && capital > 0 && paid > capital) {
+    issues.push({ level: 'error', message: `实缴资本 ${paid.toLocaleString()} 超过注册资本 ${capital.toLocaleString()}` });
+  }
+
+  // 9) KBLI 必须且仅 1 个 main
+  if (kbli.length > 0) {
+    const mainCount = kbli.filter((k) => k.type === 'main').length;
+    if (mainCount === 0) issues.push({ level: 'error', message: 'KBLI 必须有 1 个主要经营范围 (main)' });
+    if (mainCount > 1) issues.push({ level: 'error', message: `KBLI 只能有 1 个主要经营范围，当前 ${mainCount} 个` });
+  }
+
+  return issues;
+}
+
 // 计算 schema 必填完成度（仅检查文本类字段，文件单独处理）
 // 返回 { total, filled, missingLabels }
 export function computeProgress(schema: any, data: FormData, files: DocFile[]): { total: number; filled: number; missingLabels: string[] } {

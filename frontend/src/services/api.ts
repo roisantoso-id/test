@@ -548,6 +548,13 @@ export async function updateProductDocuments(data: { id: number; required_docume
 export async function getDocSchema(code: string) {
   return request('', { params: { action: 'getDocSchema', code } });
 }
+// KBLI 字典
+export async function getKbliEntry(code: string) {
+  return request('', { params: { action: 'getKbliEntry', code } });
+}
+export async function searchKbli(q: string) {
+  return request('', { params: { action: 'searchKbli', q } });
+}
 export async function getOpportunityFormData(opportunity_id: number, quotation_item_id: number, unit_key: string = '') {
   return request('', { params: { action: 'getOpportunityFormData', opportunity_id, quotation_item_id, unit_key } });
 }

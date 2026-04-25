@@ -450,7 +450,7 @@ function getUserRole($pdo, $userId) {
 // ==================== AUTH CHECK ====================
 
 // Public endpoints
-$publicActions = ['login', 'serveFile', 'portalInfo', 'portalUpload', 'portalSubmitText', 'vendorPortalInfo', 'vendorPortalUpload', 'getDocSchema', 'portalGetFormData', 'portalSaveFormData'];
+$publicActions = ['login', 'serveFile', 'portalInfo', 'portalUpload', 'portalSubmitText', 'vendorPortalInfo', 'vendorPortalUpload', 'getDocSchema', 'portalGetFormData', 'portalSaveFormData', 'getKbliEntry', 'searchKbli'];
 
 if (!in_array($action, $publicActions)) {
     $userId = verifyToken();
@@ -697,6 +697,12 @@ try {
             break;
         case 'getDocSchema':
             handleGetDocSchema($pdo, $input);
+            break;
+        case 'getKbliEntry':
+            handleGetKbliEntry($pdo, $input);
+            break;
+        case 'searchKbli':
+            handleSearchKbli($pdo, $input);
             break;
         case 'getOpportunityFormData':
             handleGetOpportunityFormData($pdo);
@@ -5532,6 +5538,50 @@ function handleGetOpportunityDocuments($pdo) {
     $stmt = $pdo->prepare("SELECT * FROM opportunity_documents WHERE opportunity_id = ? ORDER BY product_id, id");
     $stmt->execute([$opportunityId]);
     jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+}
+
+// ==================== KBLI 字典 ====================
+function loadKbliDict(): array {
+    static $cache = null;
+    if ($cache !== null) return $cache;
+    $path = __DIR__ . '/../config/kbli/kbli.json';
+    if (!is_file($path)) { $cache = []; return $cache; }
+    $raw = file_get_contents($path);
+    $arr = json_decode($raw, true);
+    $cache = is_array($arr) ? $arr : [];
+    return $cache;
+}
+
+function handleGetKbliEntry($pdo, $input) {
+    $code = trim((string)($_GET['code'] ?? $input['code'] ?? ''));
+    if (!preg_match('/^\d{5}$/', $code)) {
+        jsonResponse(['success' => false, 'errorMessage' => 'code must be 5 digits'], 400);
+    }
+    $dict = loadKbliDict();
+    foreach ($dict as $row) {
+        if (($row['code'] ?? '') === $code) {
+            jsonResponse(['success' => true, 'data' => $row]);
+        }
+    }
+    jsonResponse(['success' => true, 'data' => null]);
+}
+
+function handleSearchKbli($pdo, $input) {
+    $q = trim((string)($_GET['q'] ?? $input['q'] ?? ''));
+    if ($q === '') jsonResponse(['success' => true, 'data' => []]);
+    $dict = loadKbliDict();
+    $needle = mb_strtolower($q);
+    $hits = [];
+    foreach ($dict as $row) {
+        $code = (string)($row['code'] ?? '');
+        $title = mb_strtolower((string)($row['title'] ?? ''));
+        $titleZh = mb_strtolower((string)($row['title_zh'] ?? ''));
+        if (strpos($code, $q) !== false || mb_strpos($title, $needle) !== false || mb_strpos($titleZh, $needle) !== false) {
+            $hits[] = $row;
+            if (count($hits) >= 50) break;
+        }
+    }
+    jsonResponse(['success' => true, 'data' => $hits]);
 }
 
 // ==================== Document Schema (PT 公司注册等结构化表单) ====================

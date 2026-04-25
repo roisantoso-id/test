@@ -1,0 +1,79 @@
+[
+  { "code": "46100", "title": "Perdagangan Besar atas Dasar Balas Jasa (Fee) atau Kontrak", "title_zh": "代理批发业（佣金 / 合同）", "risk_level": "rendah" },
+  { "code": "46201", "title": "Perdagangan Besar Padi dan Palawija", "title_zh": "粮食批发", "risk_level": "rendah" },
+  { "code": "46339", "title": "Perdagangan Besar Makanan dan Minuman Lainnya", "title_zh": "食品饮料批发（其他）", "risk_level": "rendah" },
+  { "code": "46412", "title": "Perdagangan Besar Pakaian", "title_zh": "服装批发", "risk_level": "rendah" },
+  { "code": "46419", "title": "Perdagangan Besar Tekstil", "title_zh": "纺织品批发", "risk_level": "rendah" },
+  { "code": "46421", "title": "Perdagangan Besar Alas Kaki", "title_zh": "鞋类批发", "risk_level": "rendah" },
+  { "code": "46431", "title": "Perdagangan Besar Peralatan Rumah Tangga", "title_zh": "家用器具批发", "risk_level": "rendah" },
+  { "code": "46491", "title": "Perdagangan Besar Alat Tulis dan Gambar", "title_zh": "文具图册批发", "risk_level": "rendah" },
+  { "code": "46492", "title": "Perdagangan Besar Buku, Surat Kabar, Majalah", "title_zh": "书籍报刊杂志批发", "risk_level": "rendah" },
+  { "code": "46499", "title": "Perdagangan Besar Berbagai Macam Barang Lainnya YDTL", "title_zh": "其他各类商品批发", "risk_level": "rendah" },
+  { "code": "46510", "title": "Perdagangan Besar Komputer dan Perlengkapan Komputer", "title_zh": "计算机及配件批发", "risk_level": "rendah" },
+  { "code": "46521", "title": "Perdagangan Besar Suku Cadang Elektronik", "title_zh": "电子零件批发", "risk_level": "rendah" },
+  { "code": "46591", "title": "Perdagangan Besar Mesin Kantor dan Industri Pengolahan", "title_zh": "办公及加工机械批发", "risk_level": "rendah" },
+  { "code": "46692", "title": "Perdagangan Besar Bahan dan Barang Kimia Dasar", "title_zh": "基础化工原料批发", "risk_level": "menengah" },
+  { "code": "46900", "title": "Perdagangan Besar Berbagai Macam Barang", "title_zh": "综合商品批发", "risk_level": "rendah" },
+
+  { "code": "47711", "title": "Perdagangan Eceran Pakaian", "title_zh": "服装零售", "risk_level": "rendah" },
+  { "code": "47713", "title": "Perdagangan Eceran Alas Kaki", "title_zh": "鞋类零售", "risk_level": "rendah" },
+  { "code": "47723", "title": "Perdagangan Eceran Kosmetik", "title_zh": "化妆品零售", "risk_level": "rendah" },
+  { "code": "47743", "title": "Perdagangan Eceran Alat Olahraga", "title_zh": "体育用品零售", "risk_level": "rendah" },
+  { "code": "47913", "title": "Perdagangan Eceran Melalui Media Untuk Pakaian", "title_zh": "服装电子商务", "risk_level": "rendah" },
+  { "code": "47914", "title": "Perdagangan Eceran Melalui Media Untuk Komputer dan Peralatannya", "title_zh": "电子商务（计算机及配件）", "risk_level": "rendah" },
+  { "code": "47919", "title": "Perdagangan Eceran Melalui Media Untuk Berbagai Macam Barang Lainnya", "title_zh": "电子商务（其他商品）", "risk_level": "rendah" },
+
+  { "code": "55101", "title": "Hotel Bintang", "title_zh": "星级酒店", "risk_level": "menengah_tinggi" },
+  { "code": "55110", "title": "Hotel Bintang Lima", "title_zh": "五星级酒店", "risk_level": "menengah_tinggi" },
+  { "code": "55120", "title": "Hotel Bintang Empat", "title_zh": "四星级酒店", "risk_level": "menengah_tinggi" },
+  { "code": "55130", "title": "Hotel Bintang Tiga", "title_zh": "三星级酒店", "risk_level": "menengah" },
+  { "code": "55140", "title": "Hotel Bintang Dua", "title_zh": "二星级酒店", "risk_level": "menengah" },
+  { "code": "55150", "title": "Hotel Bintang Satu", "title_zh": "一星级酒店", "risk_level": "menengah" },
+  { "code": "55193", "title": "Penginapan Remaja (Youth Hostel)", "title_zh": "青年旅舍", "risk_level": "rendah" },
+
+  { "code": "56101", "title": "Restoran", "title_zh": "餐厅", "risk_level": "menengah" },
+  { "code": "56102", "title": "Warung Makan", "title_zh": "小吃店", "risk_level": "rendah" },
+  { "code": "56103", "title": "Kedai Makanan", "title_zh": "食品摊档", "risk_level": "rendah" },
+  { "code": "56210", "title": "Jasa Boga untuk Suatu Event Tertentu (Event Catering)", "title_zh": "活动餐饮服务", "risk_level": "rendah" },
+  { "code": "56301", "title": "Bar", "title_zh": "酒吧", "risk_level": "menengah" },
+  { "code": "56303", "title": "Rumah Minum / Kafe", "title_zh": "咖啡馆", "risk_level": "rendah" },
+
+  { "code": "62010", "title": "Aktivitas Pemrograman Komputer", "title_zh": "软件开发与编程", "risk_level": "rendah" },
+  { "code": "62020", "title": "Aktivitas Konsultasi Komputer dan Manajemen Fasilitas Komputer", "title_zh": "IT 咨询与系统集成", "risk_level": "rendah" },
+  { "code": "62090", "title": "Aktivitas Teknologi Informasi dan Jasa Komputer Lainnya YDTL", "title_zh": "其他 IT 服务", "risk_level": "rendah" },
+  { "code": "63111", "title": "Aktivitas Pengolahan Data", "title_zh": "数据处理服务", "risk_level": "rendah" },
+  { "code": "63112", "title": "Aktivitas Hosting dan YBDI", "title_zh": "托管 / 主机服务", "risk_level": "rendah" },
+  { "code": "63121", "title": "Portal Web dan/atau Platform Digital dengan Tujuan Komersial", "title_zh": "门户 / 商业平台", "risk_level": "rendah" },
+  { "code": "63122", "title": "Aktivitas Hosting dan YBDI", "title_zh": "Web 托管", "risk_level": "rendah" },
+
+  { "code": "70100", "title": "Aktivitas Kantor Pusat", "title_zh": "总部管理活动", "risk_level": "rendah" },
+  { "code": "70201", "title": "Konsultasi Manajemen", "title_zh": "管理咨询", "risk_level": "rendah" },
+  { "code": "70209", "title": "Aktivitas Konsultasi Manajemen Lainnya", "title_zh": "其他管理咨询", "risk_level": "rendah" },
+
+  { "code": "71101", "title": "Jasa Arsitektur", "title_zh": "建筑设计服务", "risk_level": "menengah" },
+  { "code": "71102", "title": "Jasa Arsitektur Lansekap", "title_zh": "园林景观设计", "risk_level": "menengah" },
+  { "code": "71202", "title": "Jasa Pengujian dan Inspeksi", "title_zh": "检测与检验服务", "risk_level": "menengah" },
+
+  { "code": "73100", "title": "Periklanan", "title_zh": "广告业", "risk_level": "rendah" },
+  { "code": "73200", "title": "Penelitian Pasar dan Survey Pendapat Umum", "title_zh": "市场调研", "risk_level": "rendah" },
+
+  { "code": "74100", "title": "Aktivitas Perancangan Khusus", "title_zh": "专业设计服务", "risk_level": "rendah" },
+  { "code": "74201", "title": "Aktivitas Fotografi", "title_zh": "摄影服务", "risk_level": "rendah" },
+  { "code": "74202", "title": "Aktivitas Desain Grafis", "title_zh": "平面设计", "risk_level": "rendah" },
+  { "code": "74909", "title": "Aktivitas Profesional, Ilmiah dan Teknis Lainnya YDTL", "title_zh": "其他专业服务", "risk_level": "rendah" },
+
+  { "code": "78100", "title": "Aktivitas Penyalur Tenaga Kerja", "title_zh": "人力资源/招聘", "risk_level": "menengah" },
+  { "code": "78200", "title": "Aktivitas Penyediaan Tenaga Kerja Sementara", "title_zh": "临时人力派遣", "risk_level": "menengah" },
+
+  { "code": "82110", "title": "Aktivitas Penunjang Kantor", "title_zh": "办公室综合服务", "risk_level": "rendah" },
+  { "code": "82301", "title": "Penyelenggara Pertemuan dan Pameran (MICE)", "title_zh": "会议展览 (MICE)", "risk_level": "rendah" },
+  { "code": "82920", "title": "Aktivitas Pengepakan", "title_zh": "包装服务", "risk_level": "rendah" },
+
+  { "code": "85499", "title": "Pendidikan Lainnya YDTL", "title_zh": "其他教育培训", "risk_level": "rendah" },
+
+  { "code": "41011", "title": "Konstruksi Gedung Tempat Tinggal", "title_zh": "住宅建筑施工", "risk_level": "menengah_tinggi", "min_capital": 25000000000 },
+  { "code": "41012", "title": "Konstruksi Gedung Perkantoran", "title_zh": "办公楼施工", "risk_level": "menengah_tinggi", "min_capital": 25000000000 },
+  { "code": "41013", "title": "Konstruksi Gedung Industri", "title_zh": "工业建筑施工", "risk_level": "tinggi", "min_capital": 25000000000 },
+  { "code": "41014", "title": "Konstruksi Gedung Perbelanjaan", "title_zh": "商业建筑施工", "risk_level": "menengah_tinggi", "min_capital": 25000000000 },
+  { "code": "42101", "title": "Konstruksi Jalan Raya", "title_zh": "公路施工", "risk_level": "tinggi", "min_capital": 25000000000 }
+]

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Card, Spin, Tag, Space, Typography, Empty, Button, message } from 'antd';
 import { FileTextOutlined, SaveOutlined, ReloadOutlined } from '@ant-design/icons';
-import SchemaRenderer, { computeProgress } from '@/components/SchemaRenderer';
+import SchemaRenderer, { computeProgress, validateBusinessRules } from '@/components/SchemaRenderer';
+import AktaExport from '@/components/SchemaRenderer/AktaExport';
 import type { Schema, FormData, DocFile } from '@/components/SchemaRenderer/types';
 import {
   getDocSchema,
@@ -184,6 +185,9 @@ const SchemaSection: React.FC<Props> = ({ opportunityId, quotationItem, product,
 
   const files = filterFiles(oppDocuments, quotationItem, product);
   const progress = computeProgress(schema, data, files);
+  const issues = validateBusinessRules(data);
+  const errors = issues.filter((i) => i.level === 'error');
+  const warnings = issues.filter((i) => i.level === 'warning');
 
   return (
     <Card
@@ -208,10 +212,26 @@ const SchemaSection: React.FC<Props> = ({ opportunityId, quotationItem, product,
       }
       style={{ marginBottom: 16 }}
     >
-      {progress.missingLabels.length > 0 ? (
+      {errors.length > 0 ? (
+        <div style={{ marginBottom: 12, padding: '8px 12px', background: '#fff1f0', border: '1px solid #ffa39e', borderRadius: 4, fontSize: 12 }}>
+          <Text style={{ color: '#cf1322', fontWeight: 600 }}>⚠ 业务规则错误（{errors.length}）</Text>
+          <ul style={{ margin: '4px 0 0 16px', padding: 0, color: '#cf1322' }}>
+            {errors.map((e, i) => <li key={i}>{e.message}</li>)}
+          </ul>
+        </div>
+      ) : null}
+      {warnings.length > 0 ? (
         <div style={{ marginBottom: 12, padding: '6px 10px', background: '#fffbe6', border: '1px solid #ffe58f', borderRadius: 4, fontSize: 12 }}>
+          <Text type="secondary" style={{ color: '#d48806' }}>提示：</Text>
+          <ul style={{ margin: '4px 0 0 16px', padding: 0, color: '#d48806' }}>
+            {warnings.map((w, i) => <li key={i}>{w.message}</li>)}
+          </ul>
+        </div>
+      ) : null}
+      {progress.missingLabels.length > 0 ? (
+        <div style={{ marginBottom: 12, padding: '6px 10px', background: '#fafafa', border: '1px solid #d9d9d9', borderRadius: 4, fontSize: 12 }}>
           <Text type="secondary">未填字段（仅提示，不影响启动交付）：</Text>
-          <span style={{ marginLeft: 6, color: '#d48806' }}>{progress.missingLabels.slice(0, 8).join(' / ')}{progress.missingLabels.length > 8 ? ` +${progress.missingLabels.length - 8}` : ''}</span>
+          <span style={{ marginLeft: 6, color: '#666' }}>{progress.missingLabels.slice(0, 8).join(' / ')}{progress.missingLabels.length > 8 ? ` +${progress.missingLabels.length - 8}` : ''}</span>
         </div>
       ) : null}
       <SchemaRenderer
@@ -224,6 +244,9 @@ const SchemaSection: React.FC<Props> = ({ opportunityId, quotationItem, product,
         readOnly={false}
         mode="internal"
       />
+      <div style={{ marginTop: 16 }}>
+        <AktaExport data={data} />
+      </div>
     </Card>
   );
 };
