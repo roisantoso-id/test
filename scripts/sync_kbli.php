@@ -34,17 +34,12 @@ if ($SECTION) echo "限定部门: " . $SECTION . "xx\n";
 echo "\n";
 
 // 候选 endpoint：[url, queryBuilder]
-// queryBuilder 接收 search term（5位部门或单个码），返回 query 数组
+// 实测仅 gw.autocomplete 可用，每次返回 5 条相邻码字符串
 $ENDPOINTS = [
     [
         'name' => 'oss.gw.autocomplete',
         'url' => 'https://gw.oss.go.id/v2/portal/autocomplete',
         'qb' => fn($term) => ['kategori' => 'kbli', 'search' => $term, 'lang' => 'id', 'localization' => 'id'],
-    ],
-    [
-        'name' => 'oss.proxy.search',
-        'url' => 'https://oss.go.id/api/proxy/v1/kbli/v1/kbli/search',
-        'qb' => fn($term) => ['term' => $term, 'limit' => 500],
     ],
 ];
 
@@ -96,26 +91,33 @@ function normalizeRiskLevel(string $raw): string {
 }
 
 // 把响应统一抽成 [{code,title,description,risk_level}, ...]
-// 兼容 autocomplete (label/value) 和 完整记录 (kbli/judul) 两种格式
+// 兼容 字符串 / autocomplete 对象 / 完整记录 三种格式
 function parseRows(array $list): array {
     $out = [];
     foreach ($list as $row) {
-        if (!is_array($row)) continue;
-        $code = (string)($row['kbli'] ?? $row['code'] ?? $row['kode'] ?? $row['value'] ?? '');
-        $title = (string)($row['judul'] ?? $row['title'] ?? $row['nama'] ?? $row['name'] ?? '');
-        // autocomplete 形态：label = "46442 - Perdagangan Besar..."
-        if (($code === '' || $title === '') && isset($row['label'])) {
-            if (preg_match('/^(\d{5})\b\s*[-–\s]\s*(.+)$/', (string)$row['label'], $m)) {
-                if ($code === '') $code = $m[1];
-                if ($title === '') $title = trim($m[2]);
+        $code = ''; $title = ''; $description = ''; $riskRaw = '';
+        if (is_string($row)) {
+            if (preg_match('/^(\d{5})\b\s*[-–]\s*(.+)$/u', $row, $m)) {
+                $code = $m[1]; $title = trim($m[2]);
             }
+        } elseif (is_array($row)) {
+            $code = (string)($row['kbli'] ?? $row['code'] ?? $row['kode'] ?? $row['value'] ?? '');
+            $title = (string)($row['judul'] ?? $row['title'] ?? $row['nama'] ?? $row['name'] ?? '');
+            if (($code === '' || $title === '') && isset($row['label'])) {
+                if (preg_match('/^(\d{5})\b\s*[-–]\s*(.+)$/u', (string)$row['label'], $m)) {
+                    if ($code === '') $code = $m[1];
+                    if ($title === '') $title = trim($m[2]);
+                }
+            }
+            $description = (string)($row['deskripsi'] ?? $row['description'] ?? '');
+            $riskRaw = (string)($row['skala_resiko'] ?? $row['risk_level'] ?? $row['tingkat_resiko'] ?? '');
         }
         if (!preg_match('/^\d{5}$/', $code)) continue;
         $out[] = [
             'code' => $code,
             'title' => $title,
-            'description' => (string)($row['deskripsi'] ?? $row['description'] ?? ''),
-            'risk_level' => normalizeRiskLevel((string)($row['skala_resiko'] ?? $row['risk_level'] ?? $row['tingkat_resiko'] ?? '')),
+            'description' => $description,
+            'risk_level' => normalizeRiskLevel($riskRaw),
             'source' => 'oss',
         ];
     }
@@ -197,32 +199,40 @@ if ($ENDPOINT === null) {
 }
 echo "  使用: {$ENDPOINT['name']}\n\n";
 
-echo "[2/3] 按部门前缀拉取\n";
-$sectionsToScan = $SECTION ? [$SECTION] : range(1, 99);
+echo "[2/3] 按 3 位前缀扫描（autocomplete 是模糊匹配，每次返回 5 条相邻码）\n";
+// 全部 3 位前缀 000-999；KBLI 实际不会全占用，但模糊匹配能扩散到相邻码
+// 如指定 --section 则仅扫该 2 位前缀的 10 个 3 位子前缀（如 46 → 460-469）
+$prefixes = [];
+if ($SECTION) {
+    $secStr = str_pad((string)$SECTION, 2, '0', STR_PAD_LEFT);
+    for ($i = 0; $i <= 9; $i++) $prefixes[] = $secStr . $i;
+} else {
+    for ($i = 0; $i <= 999; $i++) $prefixes[] = str_pad((string)$i, 3, '0', STR_PAD_LEFT);
+}
+
 $totalNew = 0;
 $totalSkipped = 0;
 $totalErrors = 0;
+$progress = 0;
 
-foreach ($sectionsToScan as $sec) {
-    $secStr = str_pad((string)$sec, 2, '0', STR_PAD_LEFT);
-    echo "  部门 {$secStr}xx ... ";
-    $body = httpGet($ENDPOINT['url'], ($ENDPOINT['qb'])($secStr));
-    if (!$body) { echo "拉取失败\n"; $totalErrors++; usleep(500000); continue; }
+foreach ($prefixes as $prefix) {
+    $progress++;
+    if ($progress % 50 === 0) {
+        echo "  进度 {$progress}/" . count($prefixes) . " · 新增 {$totalNew} · 跳过 {$totalSkipped}\n";
+    }
+    $body = httpGet($ENDPOINT['url'], ($ENDPOINT['qb'])($prefix));
+    if (!$body) { $totalErrors++; usleep(500000); continue; }
     $json = json_decode($body, true);
-    if (!is_array($json)) { echo "JSON 解析失败\n"; $totalErrors++; continue; }
+    if (!is_array($json)) { $totalErrors++; continue; }
     $list = $json['data'] ?? $json['result'] ?? $json;
-    if (!is_array($list)) { echo "结构不识别\n"; $totalErrors++; continue; }
+    if (!is_array($list)) { $totalErrors++; continue; }
     $rows = parseRows($list);
-    $secNew = 0; $secSkipped = 0;
     foreach ($rows as $row) {
-        // 部门匹配（容错：API 可能返回跨部门的）
-        if (substr($row['code'], 0, 2) !== $secStr) continue;
         // 检查是否已存在
         $exists = $pdo->prepare("SELECT title_zh FROM kbli_cache WHERE code = ?");
         $exists->execute([$row['code']]);
         $existRow = $exists->fetch();
-        if ($existRow && !$REFRESH) { $secSkipped++; continue; }
-        // upsert
+        if ($existRow && !$REFRESH) { $totalSkipped++; continue; }
         try {
             $pdo->prepare("INSERT INTO kbli_cache (code, title, title_zh, description, risk_level, source, fetched_at)
                            VALUES (?, ?, '', ?, ?, ?, CURRENT_TIMESTAMP)
@@ -233,16 +243,12 @@ foreach ($sectionsToScan as $sec) {
                                source=excluded.source,
                                fetched_at=CURRENT_TIMESTAMP")
                 ->execute([$row['code'], $row['title'], $row['description'], $row['risk_level'], $row['source']]);
-            $secNew++;
+            $totalNew++;
         } catch (PDOException $e) {
-            echo "\n    插入失败 {$row['code']}: " . $e->getMessage();
             $totalErrors++;
         }
     }
-    echo "新增 {$secNew}，跳过 {$secSkipped}\n";
-    $totalNew += $secNew;
-    $totalSkipped += $secSkipped;
-    usleep(300000); // 节流 300ms 避免被风控
+    usleep(150000); // 节流 150ms，1000 个前缀约 2.5 分钟
 }
 
 echo "\n  汇总：新增 {$totalNew}，跳过已存在 {$totalSkipped}，失败 {$totalErrors}\n\n";

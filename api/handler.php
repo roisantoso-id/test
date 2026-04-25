@@ -5564,10 +5564,9 @@ function fetchKbliFromOSS(string $code): ?array {
     if (!preg_match('/^\d{5}$/', $code)) return null;
 
     $endpoints = [
-        // ✅ 已知能用：OSS gateway autocomplete (lang=id 拿印尼原文)
+        // ✅ 已实测能用：OSS gateway autocomplete，返回 ["CODE - Title", ...] 字符串数组
+        // 注意它是模糊匹配，搜 46642 会一并返回 46442/46641/46692 等相邻码
         ['url' => 'https://gw.oss.go.id/v2/portal/autocomplete', 'params' => ['kategori' => 'kbli', 'search' => $code, 'lang' => 'id', 'localization' => 'id']],
-        // 其他保留，OSS 改了能继续探测
-        ['url' => 'https://oss.go.id/api/proxy/v1/kbli/v1/kbli/search', 'params' => ['term' => $code, 'limit' => 5]],
     ];
 
     foreach ($endpoints as $ep) {
@@ -5589,42 +5588,85 @@ function fetchKbliFromOSS(string $code): ?array {
         if (!$body || $httpCode >= 400) continue;
         $json = json_decode($body, true);
         if (!is_array($json)) continue;
-        $row = parseOssKbliRow($json, $code);
-        if ($row) return $row;
+        // 顺便把所有相邻码全部解析并缓存到 kbli_cache（autocomplete 一次返回 5 条，不浪费）
+        return $row = parseOssKbliRow($json, $code);
     }
     return null;
 }
 
+// 把 OSS 一次响应里的所有相邻码全部解出（用于批量缓存）
+function parseAllOssKbliRows(array $json): array {
+    $list = $json['data'] ?? $json['result'] ?? $json['hits'] ?? $json;
+    if (!is_array($list)) return [];
+    $out = [];
+    foreach ($list as $row) {
+        $code = ''; $title = ''; $description = ''; $riskRaw = '';
+        if (is_string($row)) {
+            if (preg_match('/^(\d{5})\b\s*[-–]\s*(.+)$/u', $row, $m)) { $code = $m[1]; $title = trim($m[2]); }
+        } elseif (is_array($row)) {
+            $code = (string)($row['kbli'] ?? $row['code'] ?? $row['kode'] ?? $row['value'] ?? '');
+            $title = (string)($row['judul'] ?? $row['title'] ?? $row['nama'] ?? $row['name'] ?? '');
+            if (($code === '' || $title === '') && isset($row['label'])) {
+                if (preg_match('/^(\d{5})\b\s*[-–]\s*(.+)$/u', (string)$row['label'], $m)) {
+                    if ($code === '') $code = $m[1];
+                    if ($title === '') $title = trim($m[2]);
+                }
+            }
+            $description = (string)($row['deskripsi'] ?? $row['description'] ?? '');
+            $riskRaw = (string)($row['skala_resiko'] ?? $row['risk_level'] ?? $row['tingkat_resiko'] ?? '');
+        }
+        if (!preg_match('/^\d{5}$/', $code)) continue;
+        $out[] = [
+            'code' => $code, 'title' => $title, 'description' => $description,
+            'risk_level' => normalizeRiskLevel($riskRaw), 'source' => 'oss',
+        ];
+    }
+    return $out;
+}
+
 // 把 OSS 各种响应结构里抽出指定 code 的字段
-// 兼容：autocomplete (label/value) / 完整记录 (kbli + judul + deskripsi + skala_resiko)
+// 兼容三种格式：
+//   1. autocomplete 字符串数组：data=["46442 - Title...", "46642 - ..."]
+//   2. autocomplete 对象数组：data=[{value, label}, ...]
+//   3. 完整记录数组：data=[{kbli, judul, deskripsi, skala_resiko}, ...]
 function parseOssKbliRow(array $json, string $wantCode): ?array {
     $list = $json['data'] ?? $json['result'] ?? $json['hits'] ?? $json;
     if (!is_array($list)) return null;
     foreach ($list as $row) {
-        if (!is_array($row)) continue;
-        // 1) 完整记录
-        $rowCode = (string)($row['kbli'] ?? $row['code'] ?? $row['kode'] ?? $row['value'] ?? '');
-        // 2) autocomplete: label = "46442 - Perdagangan Besar..."；从 label 抽 code
-        if ($rowCode === '' && isset($row['label'])) {
-            if (preg_match('/^(\d{5})\b\s*[-–\s]\s*(.+)$/', (string)$row['label'], $m)) {
+        $rowCode = '';
+        $title = '';
+        $description = '';
+        $riskRaw = '';
+
+        // 字符串形态："46442 - Title..."
+        if (is_string($row)) {
+            if (preg_match('/^(\d{5})\b\s*[-–]\s*(.+)$/u', $row, $m)) {
                 $rowCode = $m[1];
+                $title = trim($m[2]);
             }
         }
+        // 对象形态
+        elseif (is_array($row)) {
+            $rowCode = (string)($row['kbli'] ?? $row['code'] ?? $row['kode'] ?? $row['value'] ?? '');
+            $title = (string)($row['judul'] ?? $row['title'] ?? $row['nama'] ?? $row['name'] ?? '');
+            // label 兜底
+            if (($rowCode === '' || $title === '') && isset($row['label'])) {
+                if (preg_match('/^(\d{5})\b\s*[-–]\s*(.+)$/u', (string)$row['label'], $m)) {
+                    if ($rowCode === '') $rowCode = $m[1];
+                    if ($title === '') $title = trim($m[2]);
+                }
+            }
+            $description = (string)($row['deskripsi'] ?? $row['description'] ?? '');
+            $riskRaw = (string)($row['skala_resiko'] ?? $row['risk_level'] ?? $row['tingkat_resiko'] ?? '');
+        }
+
         if ($rowCode !== $wantCode) continue;
 
-        // title 多种字段名兼容
-        $title = (string)($row['judul'] ?? $row['title'] ?? $row['nama'] ?? $row['name'] ?? '');
-        if ($title === '' && isset($row['label'])) {
-            // 从 "46442 - 标题" 截标题
-            if (preg_match('/^\d{5}\b\s*[-–\s]\s*(.+)$/', (string)$row['label'], $m)) {
-                $title = trim($m[1]);
-            }
-        }
         return [
             'code' => $wantCode,
             'title' => $title,
-            'description' => (string)($row['deskripsi'] ?? $row['description'] ?? ''),
-            'risk_level' => normalizeRiskLevel((string)($row['skala_resiko'] ?? $row['risk_level'] ?? $row['tingkat_resiko'] ?? '')),
+            'description' => $description,
+            'risk_level' => normalizeRiskLevel($riskRaw),
             'source' => 'oss',
         ];
     }
@@ -5745,9 +5787,45 @@ function lookupKbli($pdo, string $code): ?array {
         }
     } catch (PDOException $e) {}
 
-    // 2) OSS 实拉
+    // 2) OSS 实拉 + 把同响应里的相邻码也一并缓存（autocomplete 一次返回 5 条不浪费）
     $oss = fetchKbliFromOSS($code);
     if ($oss) {
+        // 用同一个 endpoint 再请求一次拿全部 5 条入库（虽然有点啰嗦但避免重构 fetchKbliFromOSS）
+        $url = 'https://gw.oss.go.id/v2/portal/autocomplete?' . http_build_query([
+            'kategori' => 'kbli', 'search' => $code, 'lang' => 'id', 'localization' => 'id'
+        ]);
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 6, CURLOPT_CONNECTTIMEOUT => 3,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_HTTPHEADER => ['Accept: application/json', 'User-Agent: Mozilla/5.0 (BantuCRM)'],
+        ]);
+        $body = curl_exec($ch); curl_close($ch);
+        if ($body) {
+            $json = json_decode($body, true);
+            if (is_array($json)) {
+                $allRows = parseAllOssKbliRows($json);
+                foreach ($allRows as $r) {
+                    // 看缓存里有没有，没有就译 + 存
+                    $check = $pdo->prepare("SELECT title_zh FROM kbli_cache WHERE code=?");
+                    $check->execute([$r['code']]);
+                    $existed = $check->fetch();
+                    if (!$existed) {
+                        $r['title_zh'] = translateKbliTitleToZh($pdo, $r['title']);
+                        upsertKbliCache($pdo, $r);
+                    } elseif (empty($existed['title_zh']) && !empty($r['title'])) {
+                        $r['title_zh'] = translateKbliTitleToZh($pdo, $r['title']);
+                        upsertKbliCache($pdo, $r);
+                    }
+                }
+                // 重新查目标码（带最新中文）
+                $reload = $pdo->prepare("SELECT * FROM kbli_cache WHERE code=?");
+                $reload->execute([$code]);
+                $row = $reload->fetch();
+                if ($row) return $row;
+            }
+        }
+        // fallback：只翻译目标码
         $oss['title_zh'] = translateKbliTitleToZh($pdo, $oss['title']);
         upsertKbliCache($pdo, $oss);
         return $oss;
