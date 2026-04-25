@@ -5558,40 +5558,44 @@ function loadKbliJsonFallback(): array {
     return $cache;
 }
 
-// 从 OSS / 第三方源远程拉一条 5 位编码。失败返回 null
-// 优先用 OSS gateway 的 autocomplete endpoint（社区已知能返回 JSON）；其他保留为 fallback
-function fetchKbliFromOSS(string $code): ?array {
-    if (!preg_match('/^\d{5}$/', $code)) return null;
+// 从 OSS autocomplete 拉单条 + 顺便返回响应里所有 5 条相邻码
+// 失败返回 [null, []]；成功返回 [target_row, all_5_rows]
+function fetchKbliFromOSSWithNeighbors(string $code): array {
+    if (!preg_match('/^\d{5}$/', $code)) return [null, []];
 
-    $endpoints = [
-        // ✅ 已实测能用：OSS gateway autocomplete，返回 ["CODE - Title", ...] 字符串数组
-        // 注意它是模糊匹配，搜 46642 会一并返回 46442/46641/46692 等相邻码
-        ['url' => 'https://gw.oss.go.id/v2/portal/autocomplete', 'params' => ['kategori' => 'kbli', 'search' => $code, 'lang' => 'id', 'localization' => 'id']],
-    ];
+    $url = 'https://gw.oss.go.id/v2/portal/autocomplete?' . http_build_query([
+        'kategori' => 'kbli', 'search' => $code, 'lang' => 'id', 'localization' => 'id',
+    ]);
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 6,
+        CURLOPT_CONNECTTIMEOUT => 3,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_HTTPHEADER => [
+            'Accept: application/json',
+            'User-Agent: Mozilla/5.0 (BantuCRM KBLI lookup)',
+        ],
+    ]);
+    $body = curl_exec($ch);
+    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if (!$body || $httpCode >= 400) return [null, []];
+    $json = json_decode($body, true);
+    if (!is_array($json)) return [null, []];
 
-    foreach ($endpoints as $ep) {
-        $url = $ep['url'] . '?' . http_build_query($ep['params']);
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 6,
-            CURLOPT_CONNECTTIMEOUT => 3,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_HTTPHEADER => [
-                'Accept: application/json',
-                'User-Agent: Mozilla/5.0 (BantuCRM KBLI lookup)',
-            ],
-        ]);
-        $body = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-        if (!$body || $httpCode >= 400) continue;
-        $json = json_decode($body, true);
-        if (!is_array($json)) continue;
-        // 顺便把所有相邻码全部解析并缓存到 kbli_cache（autocomplete 一次返回 5 条，不浪费）
-        return $row = parseOssKbliRow($json, $code);
+    $allRows = parseAllOssKbliRows($json);
+    $target = null;
+    foreach ($allRows as $r) {
+        if ($r['code'] === $code) { $target = $r; break; }
     }
-    return null;
+    return [$target, $allRows];
+}
+
+// 单条 wrapper，保留向后兼容
+function fetchKbliFromOSS(string $code): ?array {
+    [$target] = fetchKbliFromOSSWithNeighbors($code);
+    return $target;
 }
 
 // 把 OSS 一次响应里的所有相邻码全部解出（用于批量缓存）
@@ -5686,7 +5690,6 @@ function normalizeRiskLevel(string $raw): string {
 // 把 OSS 拉到的 title 调 Azure Translator 转中文（若已经配置 Key）
 function translateKbliTitleToZh($pdo, string $title): string {
     if ($title === '') return '';
-    require_once __DIR__ . '/../api/handler.php'; // self
     // 先查 translations 缓存
     try {
         $sel = $pdo->prepare("SELECT translated FROM translations WHERE source_text=? AND target_lang='zh' LIMIT 1");
@@ -5787,48 +5790,25 @@ function lookupKbli($pdo, string $code): ?array {
         }
     } catch (PDOException $e) {}
 
-    // 2) OSS 实拉 + 把同响应里的相邻码也一并缓存（autocomplete 一次返回 5 条不浪费）
-    $oss = fetchKbliFromOSS($code);
-    if ($oss) {
-        // 用同一个 endpoint 再请求一次拿全部 5 条入库（虽然有点啰嗦但避免重构 fetchKbliFromOSS）
-        $url = 'https://gw.oss.go.id/v2/portal/autocomplete?' . http_build_query([
-            'kategori' => 'kbli', 'search' => $code, 'lang' => 'id', 'localization' => 'id'
-        ]);
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 6, CURLOPT_CONNECTTIMEOUT => 3,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_HTTPHEADER => ['Accept: application/json', 'User-Agent: Mozilla/5.0 (BantuCRM)'],
-        ]);
-        $body = curl_exec($ch); curl_close($ch);
-        if ($body) {
-            $json = json_decode($body, true);
-            if (is_array($json)) {
-                $allRows = parseAllOssKbliRows($json);
-                foreach ($allRows as $r) {
-                    // 看缓存里有没有，没有就译 + 存
-                    $check = $pdo->prepare("SELECT title_zh FROM kbli_cache WHERE code=?");
-                    $check->execute([$r['code']]);
-                    $existed = $check->fetch();
-                    if (!$existed) {
-                        $r['title_zh'] = translateKbliTitleToZh($pdo, $r['title']);
-                        upsertKbliCache($pdo, $r);
-                    } elseif (empty($existed['title_zh']) && !empty($r['title'])) {
-                        $r['title_zh'] = translateKbliTitleToZh($pdo, $r['title']);
-                        upsertKbliCache($pdo, $r);
-                    }
+    // 2) OSS 实拉（一次请求拿目标码 + 4 个相邻码一起入库，不重复 curl）
+    [$target, $allRows] = fetchKbliFromOSSWithNeighbors($code);
+    if ($target) {
+        // 目标码立即翻译并入库（用户当下要看的）
+        $target['title_zh'] = translateKbliTitleToZh($pdo, $target['title']);
+        upsertKbliCache($pdo, $target);
+        // 相邻码先入库不翻译（避免连续 4 次 Azure 调用拖慢响应；下次用户搜到时按需翻）
+        foreach ($allRows as $r) {
+            if ($r['code'] === $code) continue;
+            try {
+                $exists = $pdo->prepare("SELECT 1 FROM kbli_cache WHERE code=?");
+                $exists->execute([$r['code']]);
+                if (!$exists->fetchColumn()) {
+                    $r['title_zh'] = '';
+                    upsertKbliCache($pdo, $r);
                 }
-                // 重新查目标码（带最新中文）
-                $reload = $pdo->prepare("SELECT * FROM kbli_cache WHERE code=?");
-                $reload->execute([$code]);
-                $row = $reload->fetch();
-                if ($row) return $row;
-            }
+            } catch (Exception $e) {}
         }
-        // fallback：只翻译目标码
-        $oss['title_zh'] = translateKbliTitleToZh($pdo, $oss['title']);
-        upsertKbliCache($pdo, $oss);
-        return $oss;
+        return $target;
     }
 
     // 3) JSON 兜底
