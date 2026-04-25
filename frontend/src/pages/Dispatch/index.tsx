@@ -777,7 +777,7 @@ const DispatchVendorPortalBlock: React.FC<{ taskId: number }> = ({ taskId }) => 
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
         <span style={{ fontSize: 12, color: '#999', width: 50 }}>链接：</span>
         <AntInput value={url} readOnly style={{ flex: 1, fontFamily: 'monospace' }} />
-        <Button onClick={() => copy(url, '链接')}>复制</Button>
+        <Button onClick={() => window.open(urlWithPwd, '_blank')}>打开页面</Button>
         <Button type="primary" onClick={() => copy(urlWithPwd, '免密访问链接')}>一键复制访问链接</Button>
       </div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 4 }}>
