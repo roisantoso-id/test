@@ -505,7 +505,9 @@ const Pricing: React.FC = () => {
         colProps={{ span: 12 }}
         onFinish={async (values) => {
           if (!values.name_id && values.name_zh) values.name_id = translateToId(values.name_zh);
-          await saveProduct({ ...values, id: currentRow?.id });
+          // 把 currentRow 现有值打底（sort_order、has_executor_commission 等非 modal 字段不应被重置为默认值）
+          const merged = { ...(currentRow || {}), ...values, id: currentRow?.id };
+          await saveProduct(merged);
           message.success('保存成功');
           setModalOpen(false);
           actionRef.current?.reload();
