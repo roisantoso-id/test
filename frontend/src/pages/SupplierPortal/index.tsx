@@ -259,7 +259,7 @@ const SupplierPortal: React.FC = () => {
   const t = useMemo(() => (k: string) => DICT[lang][k] ?? DICT.id[k] ?? k, [lang]);
 
   const [token, setToken] = useState(() => new URLSearchParams(window.location.search).get('token') || '');
-  const [password, setPassword] = useState('');
+  const [password, setPassword] = useState(() => new URLSearchParams(window.location.search).get('p') || '');
   const [verified, setVerified] = useState(false);
   const [info, setInfo] = useState<PortalInfo | null>(null);
   const [loading, setLoading] = useState(false);
@@ -293,10 +293,15 @@ const SupplierPortal: React.FC = () => {
 
   useEffect(() => {
     if (token) {
-      const cached = localStorage.getItem(`vendor_portal_pwd_${token}`);
+      // 优先用 URL 上的 ?p= （一键免密链接），其次用 localStorage 缓存
+      const fromUrl = new URLSearchParams(window.location.search).get('p') || '';
+      const cached = fromUrl || localStorage.getItem(`vendor_portal_pwd_${token}`);
       if (cached) {
         setPassword(cached);
-        load(token, cached).then((ok) => { if (!ok) localStorage.removeItem(`vendor_portal_pwd_${token}`); });
+        load(token, cached).then((ok) => {
+          if (ok) localStorage.setItem(`vendor_portal_pwd_${token}`, cached);
+          else if (!fromUrl) localStorage.removeItem(`vendor_portal_pwd_${token}`);
+        });
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
