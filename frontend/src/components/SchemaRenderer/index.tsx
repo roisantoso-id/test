@@ -478,28 +478,36 @@ const KbliAutoComplete: React.FC<{
       style={{ width: '100%' }}
       placeholder="输入 5 位编码 / 印尼文 / 中文搜索"
       notFoundContent={loading ? '搜索中...' : '无结果（也可手填）'}
-      options={options.map((o) => ({
-        value: o.code,
-        label: (
-          <div style={{ lineHeight: 1.4 }}>
-            <div>
-              <Tag color="blue" style={{ marginRight: 4 }}>{o.code}</Tag>
-              <span style={{ fontWeight: 600 }}>{o.title_zh || o.title}</span>
-              {o.risk_level ? (
-                <Tag color={
-                  o.risk_level === 'tinggi' ? 'red' :
-                  o.risk_level === 'menengah_tinggi' ? 'orange' :
-                  o.risk_level === 'menengah' ? 'gold' : 'green'
-                } style={{ marginLeft: 6 }}>{o.risk_level}</Tag>
-              ) : null}
+      options={options.map((o) => {
+        const isCategory = (o.code || '').length < 5;
+        return {
+          value: o.code,
+          label: (
+            <div style={{ lineHeight: 1.4 }}>
+              <div>
+                <Tag color={isCategory ? 'default' : 'blue'} style={{ marginRight: 4 }}>{o.code}</Tag>
+                <span style={{ fontWeight: 600 }}>{o.title_zh || o.title}</span>
+                {isCategory ? (
+                  <Tag color="purple" style={{ marginLeft: 6 }}>类别（{o.code.length} 位）</Tag>
+                ) : null}
+                {!isCategory && o.risk_level ? (
+                  <Tag color={
+                    o.risk_level === 'tinggi' ? 'red' :
+                    o.risk_level === 'menengah_tinggi' ? 'orange' :
+                    o.risk_level === 'menengah' ? 'gold' : 'green'
+                  } style={{ marginLeft: 6 }}>{o.risk_level}</Tag>
+                ) : null}
+              </div>
+              {o.title_zh && o.title ? <div style={{ fontSize: 12, color: '#999' }}>{o.title}</div> : null}
+              {isCategory ? <div style={{ fontSize: 11, color: '#722ed1' }}>提示：仅 5 位 leaf 码可填入注册表，请继续输入更具体编号</div> : null}
             </div>
-            {o.title_zh && o.title ? <div style={{ fontSize: 12, color: '#999' }}>{o.title}</div> : null}
-          </div>
-        ),
-        rawData: o,
-      }))}
+          ),
+          rawData: o,
+          disabled: isCategory,
+        };
+      })}
       onSelect={(_, option: any) => {
-        if (option?.rawData) onSelect(option.rawData);
+        if (option?.rawData && !option.disabled) onSelect(option.rawData);
       }}
       filterOption={false}
     />

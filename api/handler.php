@@ -5606,12 +5606,12 @@ function parseAllOssKbliRows(array $json): array {
     foreach ($list as $row) {
         $code = ''; $title = ''; $description = ''; $riskRaw = '';
         if (is_string($row)) {
-            if (preg_match('/^(\d{5})\b\s*[-–]\s*(.+)$/u', $row, $m)) { $code = $m[1]; $title = trim($m[2]); }
+            if (preg_match('/^(\d{2,5})\b\s*[-–]\s*(.+)$/u', $row, $m)) { $code = $m[1]; $title = trim($m[2]); }
         } elseif (is_array($row)) {
             $code = (string)($row['kbli'] ?? $row['code'] ?? $row['kode'] ?? $row['value'] ?? '');
             $title = (string)($row['judul'] ?? $row['title'] ?? $row['nama'] ?? $row['name'] ?? '');
             if (($code === '' || $title === '') && isset($row['label'])) {
-                if (preg_match('/^(\d{5})\b\s*[-–]\s*(.+)$/u', (string)$row['label'], $m)) {
+                if (preg_match('/^(\d{2,5})\b\s*[-–]\s*(.+)$/u', (string)$row['label'], $m)) {
                     if ($code === '') $code = $m[1];
                     if ($title === '') $title = trim($m[2]);
                 }
@@ -5619,10 +5619,12 @@ function parseAllOssKbliRows(array $json): array {
             $description = (string)($row['deskripsi'] ?? $row['description'] ?? '');
             $riskRaw = (string)($row['skala_resiko'] ?? $row['risk_level'] ?? $row['tingkat_resiko'] ?? '');
         }
-        if (!preg_match('/^\d{5}$/', $code)) continue;
+        // 接受 2-5 位（OSS 会返回类别 / 子类别码作为提示，5 位才是 leaf 详细码）
+        if (!preg_match('/^\d{2,5}$/', $code)) continue;
         $out[] = [
             'code' => $code, 'title' => $title, 'description' => $description,
             'risk_level' => normalizeRiskLevel($riskRaw), 'source' => 'oss',
+            'is_category' => strlen($code) < 5,
         ];
     }
     return $out;
@@ -5644,7 +5646,7 @@ function parseOssKbliRow(array $json, string $wantCode): ?array {
 
         // 字符串形态："46442 - Title..."
         if (is_string($row)) {
-            if (preg_match('/^(\d{5})\b\s*[-–]\s*(.+)$/u', $row, $m)) {
+            if (preg_match('/^(\d{2,5})\b\s*[-–]\s*(.+)$/u', $row, $m)) {
                 $rowCode = $m[1];
                 $title = trim($m[2]);
             }
@@ -5655,7 +5657,7 @@ function parseOssKbliRow(array $json, string $wantCode): ?array {
             $title = (string)($row['judul'] ?? $row['title'] ?? $row['nama'] ?? $row['name'] ?? '');
             // label 兜底
             if (($rowCode === '' || $title === '') && isset($row['label'])) {
-                if (preg_match('/^(\d{5})\b\s*[-–]\s*(.+)$/u', (string)$row['label'], $m)) {
+                if (preg_match('/^(\d{2,5})\b\s*[-–]\s*(.+)$/u', (string)$row['label'], $m)) {
                     if ($rowCode === '') $rowCode = $m[1];
                     if ($title === '') $title = trim($m[2]);
                 }
@@ -5876,15 +5878,18 @@ function handleSearchKbli($pdo, $input) {
     }
 
     // ② 本地结果 < 5 条 → 调 OSS autocomplete 补充（任何位数都行，模糊匹配）
+    // OSS 会按层级返回：2-3 位 divisi/golongan、4 位 subgolongan、5 位 leaf
     if (count($hits) < 5) {
         $allRows = fetchKbliSearchOSS($q);
         foreach ($allRows as $r) {
             if (findInList($hits, $r['code'])) continue;
-            // 入库（先不翻译，下面统一批译前几条）
-            try {
-                $r['title_zh'] = '';
-                upsertKbliCache($pdo, $r);
-            } catch (Exception $e) {}
+            // 只把 5 位 leaf 码入库；类别码只作为搜索提示返回给前端
+            if (strlen($r['code']) === 5) {
+                try {
+                    $r['title_zh'] = '';
+                    upsertKbliCache($pdo, $r);
+                } catch (Exception $e) {}
+            }
             $hits[] = $r;
         }
     }
