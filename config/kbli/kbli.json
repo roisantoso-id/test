@@ -12,8 +12,88 @@
   { "code": "46510", "title": "Perdagangan Besar Komputer dan Perlengkapan Komputer", "title_zh": "计算机及配件批发", "risk_level": "rendah" },
   { "code": "46521", "title": "Perdagangan Besar Suku Cadang Elektronik", "title_zh": "电子零件批发", "risk_level": "rendah" },
   { "code": "46591", "title": "Perdagangan Besar Mesin Kantor dan Industri Pengolahan", "title_zh": "办公及加工机械批发", "risk_level": "rendah" },
+  { "code": "46441", "title": "Perdagangan Besar Obat Farmasi Untuk Manusia", "title_zh": "人用药品批发", "risk_level": "menengah_tinggi" },
+  { "code": "46442", "title": "Perdagangan Besar Alat Laboratorium, Farmasi dan Kedokteran", "title_zh": "实验室、制药及医疗器械批发", "risk_level": "menengah_tinggi" },
+  { "code": "46449", "title": "Perdagangan Besar Barang Bekas dan Sisa-Sisa Tak Terpakai (Scrap) Lainnya", "title_zh": "其他废旧物资批发", "risk_level": "menengah" },
   { "code": "46692", "title": "Perdagangan Besar Bahan dan Barang Kimia Dasar", "title_zh": "基础化工原料批发", "risk_level": "menengah" },
   { "code": "46900", "title": "Perdagangan Besar Berbagai Macam Barang", "title_zh": "综合商品批发", "risk_level": "rendah" },
+
+  { "code": "01111", "title": "Pertanian Jagung", "title_zh": "玉米种植", "risk_level": "rendah" },
+  { "code": "01112", "title": "Pertanian Gandum", "title_zh": "小麦种植", "risk_level": "rendah" },
+  { "code": "01140", "title": "Pertanian Tebu", "title_zh": "甘蔗种植", "risk_level": "rendah" },
+  { "code": "01262", "title": "Pertanian Kelapa Sawit", "title_zh": "棕榈种植", "risk_level": "menengah" },
+  { "code": "01471", "title": "Peternakan Ayam Ras Petelur", "title_zh": "蛋鸡养殖", "risk_level": "rendah" },
+
+  { "code": "10110", "title": "Kegiatan Rumah Pemotongan Hewan", "title_zh": "屠宰业", "risk_level": "menengah" },
+  { "code": "10610", "title": "Industri Penggilingan Padi-padian", "title_zh": "粮食加工", "risk_level": "menengah" },
+  { "code": "10750", "title": "Industri Makanan dan Masakan Olahan", "title_zh": "成品食品加工", "risk_level": "menengah" },
+  { "code": "11050", "title": "Industri Bir", "title_zh": "啤酒酿造", "risk_level": "tinggi" },
+  { "code": "11090", "title": "Industri Minuman Lainnya", "title_zh": "其他饮料制造", "risk_level": "menengah" },
+
+  { "code": "13111", "title": "Industri Persiapan Serat Tekstil", "title_zh": "纺织纤维准备", "risk_level": "menengah" },
+  { "code": "14101", "title": "Industri Pakaian Jadi (Konveksi) dari Tekstil", "title_zh": "成衣制造（纺织）", "risk_level": "menengah" },
+
+  { "code": "20114", "title": "Industri Kimia Dasar Anorganik Lainnya YDTL", "title_zh": "基础无机化工", "risk_level": "tinggi" },
+  { "code": "20211", "title": "Industri Pestisida", "title_zh": "农药制造", "risk_level": "tinggi" },
+  { "code": "21011", "title": "Industri Bahan Farmasi", "title_zh": "原料药制造", "risk_level": "tinggi" },
+  { "code": "21012", "title": "Industri Produk Farmasi Untuk Manusia", "title_zh": "人用药品制造", "risk_level": "tinggi" },
+
+  { "code": "23929", "title": "Industri Barang dari Tanah Liat / Keramik Lainnya", "title_zh": "其他陶瓷制品", "risk_level": "menengah" },
+  { "code": "24102", "title": "Industri Pembuatan Logam Dasar Bukan Besi", "title_zh": "有色金属制造", "risk_level": "tinggi" },
+  { "code": "27110", "title": "Industri Motor Listrik, Generator dan Transformator", "title_zh": "电机/发电机/变压器制造", "risk_level": "menengah_tinggi" },
+
+  { "code": "30911", "title": "Industri Sepeda Motor Roda Dua dan Tiga", "title_zh": "摩托车制造", "risk_level": "menengah_tinggi" },
+
+  { "code": "35101", "title": "Pembangkitan Tenaga Listrik", "title_zh": "电力生产", "risk_level": "tinggi" },
+  { "code": "36001", "title": "Pengelolaan dan Penyaluran Air Minum", "title_zh": "自来水生产与分配", "risk_level": "menengah_tinggi" },
+
+  { "code": "45101", "title": "Perdagangan Besar Mobil Baru", "title_zh": "新车批发", "risk_level": "rendah" },
+  { "code": "45102", "title": "Perdagangan Besar Mobil Bekas", "title_zh": "二手车批发", "risk_level": "rendah" },
+  { "code": "45301", "title": "Perdagangan Besar Suku Cadang dan Aksesori Mobil", "title_zh": "汽车配件批发", "risk_level": "rendah" },
+
+  { "code": "47111", "title": "Perdagangan Eceran Berbagai Macam Barang Yang Utamanya Makanan", "title_zh": "食品综合零售", "risk_level": "rendah" },
+  { "code": "47192", "title": "Perdagangan Eceran di Toko Serba Ada (Department Store)", "title_zh": "百货商店零售", "risk_level": "rendah" },
+
+  { "code": "49321", "title": "Angkutan Bus Pariwisata", "title_zh": "旅游巴士运输", "risk_level": "menengah" },
+  { "code": "49431", "title": "Angkutan Darat Lainnya untuk Penumpang", "title_zh": "其他陆路客运", "risk_level": "menengah" },
+
+  { "code": "52101", "title": "Pergudangan dan Penyimpanan Lainnya", "title_zh": "仓储服务", "risk_level": "menengah" },
+  { "code": "53201", "title": "Aktivitas Pos Komersial", "title_zh": "商业邮政", "risk_level": "rendah" },
+
+  { "code": "58110", "title": "Penerbitan Buku", "title_zh": "图书出版", "risk_level": "rendah" },
+  { "code": "58120", "title": "Penerbitan Direktori dan Daftar Alamat", "title_zh": "名录及地址簿出版", "risk_level": "rendah" },
+  { "code": "58200", "title": "Penerbitan Piranti Lunak (Software)", "title_zh": "软件发行", "risk_level": "rendah" },
+
+  { "code": "60201", "title": "Aktivitas Penyiaran dan Pemrograman Televisi", "title_zh": "电视广播", "risk_level": "menengah" },
+
+  { "code": "61100", "title": "Aktivitas Telekomunikasi dengan Kabel", "title_zh": "有线电信", "risk_level": "menengah" },
+  { "code": "61200", "title": "Aktivitas Telekomunikasi Tanpa Kabel", "title_zh": "无线电信", "risk_level": "menengah" },
+
+  { "code": "64190", "title": "Bank Lainnya", "title_zh": "其他银行业", "risk_level": "tinggi" },
+  { "code": "65111", "title": "Asuransi Jiwa Konvensional", "title_zh": "传统寿险", "risk_level": "tinggi" },
+
+  { "code": "68110", "title": "Real Estate yang Dimiliki Sendiri atau Disewa", "title_zh": "自有 / 租赁房地产", "risk_level": "menengah" },
+  { "code": "68200", "title": "Real Estate Atas Dasar Balas Jasa (Fee) atau Kontrak", "title_zh": "房地产代理服务", "risk_level": "rendah" },
+
+  { "code": "69100", "title": "Aktivitas Hukum", "title_zh": "法律服务", "risk_level": "rendah" },
+  { "code": "69201", "title": "Jasa Akuntansi, Pembukuan dan Pemeriksa", "title_zh": "会计审计服务", "risk_level": "rendah" },
+
+  { "code": "75000", "title": "Aktivitas Kesehatan Hewan", "title_zh": "兽医服务", "risk_level": "menengah" },
+  { "code": "77100", "title": "Aktivitas Penyewaan dan Sewa Guna Usaha Tanpa Hak Opsi Mobil", "title_zh": "汽车租赁", "risk_level": "rendah" },
+
+  { "code": "79111", "title": "Aktivitas Agen Perjalanan Wisata", "title_zh": "旅行社", "risk_level": "rendah" },
+  { "code": "79121", "title": "Aktivitas Biro Perjalanan Wisata", "title_zh": "旅游运营商", "risk_level": "rendah" },
+
+  { "code": "80100", "title": "Aktivitas Keamanan Swasta", "title_zh": "私人安保", "risk_level": "menengah" },
+
+  { "code": "85420", "title": "Pendidikan Tinggi", "title_zh": "高等教育", "risk_level": "menengah" },
+  { "code": "85430", "title": "Pendidikan Lainnya YDTL Pemerintah", "title_zh": "其他公立教育", "risk_level": "rendah" },
+
+  { "code": "86101", "title": "Aktivitas Rumah Sakit Pemerintah", "title_zh": "公立医院", "risk_level": "tinggi" },
+  { "code": "86103", "title": "Aktivitas Rumah Sakit Swasta", "title_zh": "私立医院", "risk_level": "tinggi" },
+
+  { "code": "93210", "title": "Aktivitas Taman Bertema atau Taman Hiburan", "title_zh": "主题公园/游乐园", "risk_level": "menengah_tinggi" },
+  { "code": "93291", "title": "Aktivitas Wisata Alam dan Permainan Outdoor", "title_zh": "自然旅游/户外活动", "risk_level": "menengah" },
 
   { "code": "47711", "title": "Perdagangan Eceran Pakaian", "title_zh": "服装零售", "risk_level": "rendah" },
   { "code": "47713", "title": "Perdagangan Eceran Alas Kaki", "title_zh": "鞋类零售", "risk_level": "rendah" },
