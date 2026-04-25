@@ -150,13 +150,7 @@ export function validateBusinessRules(data: FormData): ValidationIssue[] {
     }
   }
 
-  // 8) 实缴 ≤ 注册
-  const paid = Number(basic.paid_capital) || 0;
-  if (paid > 0 && capital > 0 && paid > capital) {
-    issues.push({ level: 'error', message: `实缴资本 ${paid.toLocaleString()} 超过注册资本 ${capital.toLocaleString()}` });
-  }
-
-  // 9) KBLI 必须且仅 1 个 main
+  // 8) KBLI 必须且仅 1 个 main
   if (kbli.length > 0) {
     const mainCount = kbli.filter((k) => k.type === 'main').length;
     if (mainCount === 0) issues.push({ level: 'error', message: 'KBLI 必须有 1 个主要经营范围 (main)' });
@@ -174,6 +168,7 @@ export function computeProgress(schema: any, data: FormData, files: DocFile[]): 
 
   const checkField = (f: Field, scopeValues: any, parentLabel = '') => {
     if (!f.required) return;
+    if (f.hidden) return;
     if (!evalVisible(f, scopeValues)) return;
     total++;
     const v = scopeValues?.[f.key];

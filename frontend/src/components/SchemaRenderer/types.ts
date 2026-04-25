@@ -32,6 +32,7 @@ export interface Field {
   required?: boolean;
   pattern?: string;
   help?: string;
+  hidden?: boolean; // true = 字段不渲染但保留数据（如 company_kind 由产品自动填）
   options?: FieldOption[];
   visibleWhen?: VisibleWhen;
   // file 专用

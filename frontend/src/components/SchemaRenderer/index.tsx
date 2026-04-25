@@ -174,6 +174,7 @@ const CompanyPhase: React.FC<{
             <Form layout="vertical">
               <Row gutter={[16, 0]}>
                 {sec.fields.map((f) => {
+                  if (f.hidden) return null;
                   if (!evalVisible(f, sectionData)) return null;
                   const span = colSpanFor(f);
                   if (f.type === 'file') {
