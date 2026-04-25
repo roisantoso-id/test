@@ -5839,14 +5839,9 @@ function handleSearchKbli($pdo, $input) {
 
     $hits = [];
 
-    // 5 位数字精确查（cache → OSS → JSON）
-    if (preg_match('/^\d{5}$/', $q)) {
-        $row = lookupKbli($pdo, $q);
-        if ($row) $hits[] = $row;
-    }
-
-    // 1-4 位数字前缀匹配 cache + JSON（不调 OSS，避免暴力扫）
-    if (preg_match('/^\d{1,4}$/', $q)) {
+    // ① 任意搜索都先查本地 cache + JSON（不需要联网，立刻返回）
+    if (preg_match('/^\d{1,5}$/', $q)) {
+        // 数字前缀
         try {
             $s = $pdo->prepare("SELECT * FROM kbli_cache WHERE code LIKE ? ORDER BY code LIMIT 30");
             $s->execute([$q . '%']);
@@ -5856,15 +5851,11 @@ function handleSearchKbli($pdo, $input) {
         } catch (PDOException $e) {}
         foreach (loadKbliJsonFallback() as $r) {
             $code = (string)($r['code'] ?? '');
-            if (strpos($code, $q) === 0 && !findInList($hits, $code)) {
-                $hits[] = $r;
-                if (count($hits) >= 30) break;
-            }
+            if (strpos($code, $q) === 0 && !findInList($hits, $code)) $hits[] = $r;
+            if (count($hits) >= 30) break;
         }
-    }
-
-    // 文本搜索：cache + JSON 模糊匹配（中文/印尼文/英文都尝试）
-    if (!preg_match('/^\d+$/', $q)) {
+    } else {
+        // 文本搜索（中/印尼/英文）
         $needle = '%' . $q . '%';
         try {
             $s = $pdo->prepare("SELECT * FROM kbli_cache WHERE title LIKE ? OR title_zh LIKE ? OR description LIKE ? LIMIT 30");
@@ -5884,7 +5875,21 @@ function handleSearchKbli($pdo, $input) {
         }
     }
 
-    // 给前 5 条没中文的补翻译（避免一次大批调 API）
+    // ② 本地结果 < 5 条 → 调 OSS autocomplete 补充（任何位数都行，模糊匹配）
+    if (count($hits) < 5) {
+        $allRows = fetchKbliSearchOSS($q);
+        foreach ($allRows as $r) {
+            if (findInList($hits, $r['code'])) continue;
+            // 入库（先不翻译，下面统一批译前几条）
+            try {
+                $r['title_zh'] = '';
+                upsertKbliCache($pdo, $r);
+            } catch (Exception $e) {}
+            $hits[] = $r;
+        }
+    }
+
+    // ③ 给前 5 条没中文的补翻译（避免一次大批调 API）
     $patched = 0;
     foreach ($hits as &$h) {
         if (empty($h['title_zh']) && !empty($h['title']) && $patched < 5) {
@@ -5899,6 +5904,32 @@ function handleSearchKbli($pdo, $input) {
     unset($h);
 
     jsonResponse(['success' => true, 'data' => $hits]);
+}
+
+// 用任意搜索词调 OSS autocomplete，返回解析后的所有码（最多 5 条）
+function fetchKbliSearchOSS(string $q): array {
+    if ($q === '') return [];
+    $url = 'https://gw.oss.go.id/v2/portal/autocomplete?' . http_build_query([
+        'kategori' => 'kbli', 'search' => $q, 'lang' => 'id', 'localization' => 'id',
+    ]);
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 5,
+        CURLOPT_CONNECTTIMEOUT => 3,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_HTTPHEADER => [
+            'Accept: application/json',
+            'User-Agent: Mozilla/5.0 (BantuCRM KBLI search)',
+        ],
+    ]);
+    $body = curl_exec($ch);
+    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if (!$body || $httpCode >= 400) return [];
+    $json = json_decode($body, true);
+    if (!is_array($json)) return [];
+    return parseAllOssKbliRows($json);
 }
 
 function findInList(array $list, string $code): bool {
