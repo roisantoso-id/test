@@ -156,6 +156,8 @@
             { "key": "country",         "label": "注册国家",       "type": "text",     "required": true },
             { "key": "registration_no", "label": "公司注册号",      "type": "text",     "required": true },
             { "key": "address",         "label": "公司地址",       "type": "textarea", "required": true },
+            { "key": "email",           "label": "公司邮箱",       "type": "text",     "required": true },
+            { "key": "phone",           "label": "联系电话",       "type": "text",     "required": true },
             {
               "key": "chair_subject_id",
               "label": "外籍董事长 / 法人代表",
@@ -181,6 +183,8 @@
             { "key": "registration_no", "label": "PT 注册号",  "type": "text",     "required": true },
             { "key": "nib",             "label": "NIB 号",     "type": "text",     "required": true, "pattern": "^\\d{13}$" },
             { "key": "address",         "label": "公司地址",   "type": "textarea", "required": true },
+            { "key": "email",           "label": "公司邮箱",   "type": "text",     "required": true },
+            { "key": "phone",           "label": "联系电话",   "type": "text",     "required": true },
             {
               "key": "members",
               "label": "成员清单（股东 / 董事 / 监事）",
