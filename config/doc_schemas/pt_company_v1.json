@@ -258,7 +258,7 @@
       "itemFields": [
         { "key": "code",        "label": "KBLI 编码 (5 位)", "type": "text",     "required": true, "pattern": "^\\d{5}$" },
         { "key": "title",       "label": "范围标题",          "type": "text",     "required": true, "help": "用印尼文填写" },
-        { "key": "description", "label": "范围描述",          "type": "textarea", "required": false },
+        { "key": "description", "label": "范围描述",          "type": "textarea", "required": false, "hidden": true },
         {
           "key": "type",
           "label": "类型",

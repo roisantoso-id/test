@@ -631,7 +631,7 @@ const KbliPhase: React.FC<{
           <Form layout="vertical">
             <Row gutter={[16, 0]}>
               {(phase.itemFields || []).map((f) => {
-                const span = colSpanFor(f);
+                if (f.hidden) return null;
                 if (f.key === 'code') {
                   return (
                     <Col span={24} key={f.key}>
@@ -650,8 +650,9 @@ const KbliPhase: React.FC<{
                     </Col>
                   );
                 }
+                // KBLI 子字段统一两列（title + type 一行排），radio 也强制 12
                 return (
-                  <Col span={span} key={f.key}>
+                  <Col span={12} key={f.key}>
                     <Form.Item label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
                       <FieldRenderer
                         field={f}
