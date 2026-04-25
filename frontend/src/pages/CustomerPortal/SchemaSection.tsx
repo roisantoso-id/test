@@ -64,6 +64,13 @@ const PortalSchemaSection: React.FC<Props> = ({ token, password, item, documents
   const [dirty, setDirty] = useState(false);
   const saveTimer = useRef<any>(null);
 
+  const inferDefaultCompanyKind = (): 'pma' | 'pmdn' | '' => {
+    const haystack = `${item.service_name || ''} ${item.name_zh || ''}`.toUpperCase();
+    if (haystack.includes('PMDN')) return 'pmdn';
+    if (haystack.includes('PMA')) return 'pma';
+    return '';
+  };
+
   useEffect(() => {
     if (!schemaCode || !token || !item.quotation_item_id) return;
     let cancelled = false;
@@ -76,7 +83,20 @@ const PortalSchemaSection: React.FC<Props> = ({ token, password, item, documents
         ]);
         if (cancelled) return;
         if (schemaRes?.success) setSchema(schemaRes.data);
-        const initial = dataRes?.data?.data || {};
+        let initial = dataRes?.data?.data || {};
+        const defaultKind = inferDefaultCompanyKind();
+        if (defaultKind && !initial?.phase_company?.company_basic?.company_kind) {
+          initial = {
+            ...initial,
+            phase_company: {
+              ...(initial.phase_company || {}),
+              company_basic: {
+                ...(initial?.phase_company?.company_basic || {}),
+                company_kind: defaultKind,
+              },
+            },
+          };
+        }
         setData(initial);
       } catch (e: any) {
         message.error('加载失败：' + (e?.message || e));

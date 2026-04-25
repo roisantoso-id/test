@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   Card, Form, Input, InputNumber, Radio, Select, DatePicker, Checkbox, Button, Space, Tag, Upload, message,
-  Divider, Popconfirm, Tabs, Empty, Tooltip,
+  Divider, Popconfirm, Tabs, Empty, Tooltip, Row, Col,
 } from 'antd';
 import { PlusOutlined, DeleteOutlined, UploadOutlined, EyeOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -143,6 +143,12 @@ const FileSlot: React.FC<FileSlotProps> = ({ field, docName, files, onUpload, on
   );
 };
 
+// 决定字段在两列布局里占几列：宽控件占满 24，紧凑控件占 12
+const colSpanFor = (f: Field): number => {
+  if (['textarea', 'list', 'radio', 'file'].includes(f.type)) return 24;
+  return 12;
+};
+
 // ========== Phase 1: 公司基础信息 ==========
 const CompanyPhase: React.FC<{
   phase: Phase;
@@ -161,34 +167,41 @@ const CompanyPhase: React.FC<{
         return (
           <Card key={sec.id} title={sec.title} size="small" style={{ marginBottom: 16 }}>
             <Form layout="vertical">
-              {sec.fields.map((f) => {
-                if (!evalVisible(f, sectionData)) return null;
-                if (f.type === 'file') {
+              <Row gutter={[16, 0]}>
+                {sec.fields.map((f) => {
+                  if (!evalVisible(f, sectionData)) return null;
+                  const span = colSpanFor(f);
+                  if (f.type === 'file') {
+                    return (
+                      <Col span={span} key={f.key}>
+                        <Form.Item label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
+                          <FileSlot
+                            field={f}
+                            docName={companyFileKey(sec.id, f.key)}
+                            files={files}
+                            onUpload={onUpload}
+                            onDeleteFile={onDeleteFile}
+                            readOnly={readOnly}
+                          />
+                        </Form.Item>
+                      </Col>
+                    );
+                  }
                   return (
-                    <Form.Item key={f.key} label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
-                      <FileSlot
-                        field={f}
-                        docName={companyFileKey(sec.id, f.key)}
-                        files={files}
-                        onUpload={onUpload}
-                        onDeleteFile={onDeleteFile}
-                        readOnly={readOnly}
-                      />
-                    </Form.Item>
+                    <Col span={span} key={f.key}>
+                      <Form.Item label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
+                        <FieldRenderer
+                          field={f}
+                          value={sectionData[f.key]}
+                          onChange={(v) => onChange(setIn(data, [phase.id, sec.id, f.key], v))}
+                          scopeData={sectionData}
+                          readOnly={readOnly}
+                        />
+                      </Form.Item>
+                    </Col>
                   );
-                }
-                return (
-                  <Form.Item key={f.key} label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
-                    <FieldRenderer
-                      field={f}
-                      value={sectionData[f.key]}
-                      onChange={(v) => onChange(setIn(data, [phase.id, sec.id, f.key], v))}
-                      scopeData={sectionData}
-                      readOnly={readOnly}
-                    />
-                  </Form.Item>
-                );
-              })}
+                })}
+              </Row>
             </Form>
           </Card>
         );
@@ -231,110 +244,121 @@ const SubjectsPhase: React.FC<{
       ) : null}
       {allowedTypes.map((st) => {
         const items = subjects.filter((s) => s.type === st.type);
+        const isEmpty = items.length === 0;
         return (
           <Card
             key={st.type}
-            title={<span>{st.label} <Tag color="blue">{items.length}</Tag></span>}
+            title={<span>{st.label} <Tag color={isEmpty ? 'default' : 'blue'}>{items.length}</Tag></span>}
             size="small"
-            style={{ marginBottom: 16 }}
+            style={{ marginBottom: 8 }}
+            bodyStyle={isEmpty ? { display: 'none' } : undefined}
             extra={!readOnly && companyKind ? <Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => addSubject(st.type)}>添加</Button> : null}
           >
-            {items.length === 0 ? <Empty description="尚未登记" image={Empty.PRESENTED_IMAGE_SIMPLE} /> : null}
             {items.map((subj, idx) => (
               <Card key={subj.id} type="inner" size="small" title={`#${idx + 1} ${subjectDisplayName(subj)}`}
                 extra={!readOnly ? <Popconfirm title="删除该主体？" onConfirm={() => removeSubject(subj.id)}><Button danger size="small" icon={<DeleteOutlined />} /></Popconfirm> : null}
                 style={{ marginBottom: 12 }}
               >
                 <Form layout="vertical">
-                  {/* primaryDocs：主证件文件上传，配 ocr 时上传后自动识别填字段 */}
-                  {(st.primaryDocs || []).map((pd) => (
-                    <Form.Item key={pd.key} label={<>{pd.label}{pd.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}{pd.ocr ? <Tag color="purple" style={{ marginLeft: 6 }}>AI 识别</Tag> : null}</>} extra={pd.help || (pd.ocr ? '上传后系统会尝试自动识别字段，请核对结果' : '')}>
-                      <FileSlot
-                        field={pd}
-                        docName={subjectFileKey(subj.id, pd.key)}
-                        files={files}
-                        readOnly={readOnly}
-                        onUpload={async (file, docName) => {
-                          const uploaded = await onUpload(file, docName);
-                          // 上传成功 + 配了 OCR + 是图片 → 跑识别
-                          if (uploaded && pd.ocr && file.type.startsWith('image/')) {
-                            try {
-                              message.loading({ content: 'AI 识别中...', key: 'ocr_' + subj.id, duration: 0 });
-                              const r = await runOCR(file, pd.ocr);
-                              message.destroy('ocr_' + subj.id);
-                              if (r && Object.keys(r.extracted).length > 0) {
-                                // 只填空字段，避免覆盖用户已手填的内容
-                                const patch: any = {};
-                                for (const [k, v] of Object.entries(r.extracted)) {
-                                  if (subj[k] === undefined || subj[k] === '') patch[k] = v;
+                  <Row gutter={[16, 0]}>
+                    {/* primaryDocs：主证件文件上传，配 ocr 时上传后自动识别填字段（占满 24） */}
+                    {(st.primaryDocs || []).map((pd) => (
+                      <Col span={24} key={pd.key}>
+                        <Form.Item label={<>{pd.label}{pd.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}{pd.ocr ? <Tag color="purple" style={{ marginLeft: 6 }}>AI 识别</Tag> : null}</>} extra={pd.help || (pd.ocr ? '上传后系统会尝试自动识别字段，请核对结果' : '')}>
+                          <FileSlot
+                            field={pd}
+                            docName={subjectFileKey(subj.id, pd.key)}
+                            files={files}
+                            readOnly={readOnly}
+                            onUpload={async (file, docName) => {
+                              const uploaded = await onUpload(file, docName);
+                              if (uploaded && pd.ocr && file.type.startsWith('image/')) {
+                                try {
+                                  message.loading({ content: 'AI 识别中...', key: 'ocr_' + subj.id, duration: 0 });
+                                  const r = await runOCR(file, pd.ocr);
+                                  message.destroy('ocr_' + subj.id);
+                                  if (r && Object.keys(r.extracted).length > 0) {
+                                    const patch: any = {};
+                                    for (const [k, v] of Object.entries(r.extracted)) {
+                                      if (subj[k] === undefined || subj[k] === '') patch[k] = v;
+                                    }
+                                    if (Object.keys(patch).length > 0) {
+                                      updateSubject(subj.id, patch);
+                                      message.success(`AI 自动填充 ${Object.keys(patch).length} 个字段，请核对`);
+                                    } else {
+                                      message.info(r.summary || '字段已存在，跳过自动填充');
+                                    }
+                                  } else if (r) {
+                                    message.warning(r.summary);
+                                  }
+                                } catch (e: any) {
+                                  message.destroy('ocr_' + subj.id);
+                                  message.warning('OCR 识别失败：' + (e?.message || e));
                                 }
-                                if (Object.keys(patch).length > 0) {
-                                  updateSubject(subj.id, patch);
-                                  message.success(`AI 自动填充 ${Object.keys(patch).length} 个字段，请核对`);
-                                } else {
-                                  message.info(r.summary || '字段已存在，跳过自动填充');
-                                }
-                              } else if (r) {
-                                message.warning(r.summary);
                               }
-                            } catch (e: any) {
-                              message.destroy('ocr_' + subj.id);
-                              message.warning('OCR 识别失败：' + (e?.message || e));
-                            }
-                          }
-                          return uploaded;
-                        }}
-                        onDeleteFile={onDeleteFile}
-                      />
-                    </Form.Item>
-                  ))}
-                  {/* 普通字段 */}
-                  {(st.fields || []).map((f) => {
-                    if (!evalVisible(f, subj)) return null;
-                    if (f.type === 'subjectRef') {
-                      const candidates = subjects.filter((s) => (f.subjectTypes || []).includes(s.type));
-                      return (
-                        <Form.Item key={f.key} label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
-                          <Select
-                            disabled={readOnly}
-                            value={subj[f.key]}
-                            onChange={(v) => updateSubject(subj.id, { [f.key]: v })}
-                            options={candidates.map((c) => ({ label: subjectDisplayName(c, allowedTypes.find((t) => t.type === c.type)?.label), value: c.id }))}
-                            placeholder="从已登记主体中选择"
-                            style={{ width: '100%' }}
-                            allowClear
+                              return uploaded;
+                            }}
+                            onDeleteFile={onDeleteFile}
                           />
                         </Form.Item>
-                      );
-                    }
-                    if (f.type === 'subjectList') {
-                      const candidates = subjects.filter((s) => (f.subjectTypes || []).includes(s.type));
-                      const selected: string[] = subj[f.key] || [];
+                      </Col>
+                    ))}
+                    {/* 普通字段两列布局 */}
+                    {(st.fields || []).map((f) => {
+                      if (!evalVisible(f, subj)) return null;
+                      // subjectRef / subjectList 占满 24
+                      const span = (f.type === 'subjectRef' || f.type === 'subjectList') ? 24 : colSpanFor(f);
+                      if (f.type === 'subjectRef') {
+                        const candidates = subjects.filter((s) => (f.subjectTypes || []).includes(s.type));
+                        return (
+                          <Col span={span} key={f.key}>
+                            <Form.Item label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
+                              <Select
+                                disabled={readOnly}
+                                value={subj[f.key]}
+                                onChange={(v) => updateSubject(subj.id, { [f.key]: v })}
+                                options={candidates.map((c) => ({ label: subjectDisplayName(c, allowedTypes.find((t) => t.type === c.type)?.label), value: c.id }))}
+                                placeholder="从已登记主体中选择"
+                                style={{ width: '100%' }}
+                                allowClear
+                              />
+                            </Form.Item>
+                          </Col>
+                        );
+                      }
+                      if (f.type === 'subjectList') {
+                        const candidates = subjects.filter((s) => (f.subjectTypes || []).includes(s.type));
+                        const selected: string[] = subj[f.key] || [];
+                        return (
+                          <Col span={span} key={f.key}>
+                            <Form.Item label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
+                              <Select
+                                disabled={readOnly}
+                                mode="multiple"
+                                value={selected}
+                                onChange={(vs) => updateSubject(subj.id, { [f.key]: vs })}
+                                options={candidates.map((c) => ({ label: subjectDisplayName(c, allowedTypes.find((t) => t.type === c.type)?.label), value: c.id }))}
+                                placeholder="多选已登记主体"
+                                style={{ width: '100%' }}
+                              />
+                            </Form.Item>
+                          </Col>
+                        );
+                      }
                       return (
-                        <Form.Item key={f.key} label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
-                          <Select
-                            disabled={readOnly}
-                            mode="multiple"
-                            value={selected}
-                            onChange={(vs) => updateSubject(subj.id, { [f.key]: vs })}
-                            options={candidates.map((c) => ({ label: subjectDisplayName(c, allowedTypes.find((t) => t.type === c.type)?.label), value: c.id }))}
-                            placeholder="多选已登记主体"
-                            style={{ width: '100%' }}
-                          />
-                        </Form.Item>
+                        <Col span={span} key={f.key}>
+                          <Form.Item label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
+                            <FieldRenderer
+                              field={f}
+                              value={subj[f.key]}
+                              onChange={(v) => updateSubject(subj.id, { [f.key]: v })}
+                              readOnly={readOnly}
+                            />
+                          </Form.Item>
+                        </Col>
                       );
-                    }
-                    return (
-                      <Form.Item key={f.key} label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
-                        <FieldRenderer
-                          field={f}
-                          value={subj[f.key]}
-                          onChange={(v) => updateSubject(subj.id, { [f.key]: v })}
-                          readOnly={readOnly}
-                        />
-                      </Form.Item>
-                    );
-                  })}
+                    })}
+                  </Row>
                 </Form>
               </Card>
             ))}
@@ -469,40 +493,47 @@ const KbliPhase: React.FC<{
           style={{ marginBottom: 8 }}
         >
           <Form layout="vertical">
-            {(phase.itemFields || []).map((f) => {
-              if (f.key === 'code') {
+            <Row gutter={[16, 0]}>
+              {(phase.itemFields || []).map((f) => {
+                const span = colSpanFor(f);
+                if (f.key === 'code') {
+                  return (
+                    <Col span={span} key={f.key}>
+                      <Form.Item label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
+                        <Input
+                          disabled={readOnly}
+                          value={it.code || ''}
+                          onChange={(e) => {
+                            const v = e.target.value.replace(/\D/g, '').slice(0, 5);
+                            const next = [...items];
+                            next[idx] = { ...it, code: v };
+                            update(next);
+                          }}
+                          onBlur={(e) => lookupKbli(e.target.value, idx, it)}
+                          placeholder="例：47711"
+                        />
+                      </Form.Item>
+                    </Col>
+                  );
+                }
                 return (
-                  <Form.Item key={f.key} label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
-                    <Input
-                      disabled={readOnly}
-                      value={it.code || ''}
-                      onChange={(e) => {
-                        const v = e.target.value.replace(/\D/g, '').slice(0, 5);
-                        const next = [...items];
-                        next[idx] = { ...it, code: v };
-                        update(next);
-                      }}
-                      onBlur={(e) => lookupKbli(e.target.value, idx, it)}
-                      placeholder="例：47711"
-                    />
-                  </Form.Item>
+                  <Col span={span} key={f.key}>
+                    <Form.Item label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
+                      <FieldRenderer
+                        field={f}
+                        value={it[f.key]}
+                        onChange={(v) => {
+                          const next = [...items];
+                          next[idx] = { ...it, [f.key]: v };
+                          update(next);
+                        }}
+                        readOnly={readOnly}
+                      />
+                    </Form.Item>
+                  </Col>
                 );
-              }
-              return (
-                <Form.Item key={f.key} label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
-                  <FieldRenderer
-                    field={f}
-                    value={it[f.key]}
-                    onChange={(v) => {
-                      const next = [...items];
-                      next[idx] = { ...it, [f.key]: v };
-                      update(next);
-                    }}
-                    readOnly={readOnly}
-                  />
-                </Form.Item>
-              );
-            })}
+              })}
+            </Row>
           </Form>
         </Card>
       ))}

@@ -55,6 +55,14 @@ const SchemaSection: React.FC<Props> = ({ opportunityId, quotationItem, product,
   const lastDataRef = useRef<string>('{}');
   const saveTimer = useRef<any>(null);
 
+  // 根据产品名/code 推断 PMA / PMDN 的默认值
+  const inferDefaultCompanyKind = (): 'pma' | 'pmdn' | '' => {
+    const haystack = `${product.name_zh || ''} ${product.name_en || ''} ${product.code || ''}`.toUpperCase();
+    if (haystack.includes('PMDN')) return 'pmdn';
+    if (haystack.includes('PMA')) return 'pma';
+    return '';
+  };
+
   // 加载 schema + 现有数据
   useEffect(() => {
     if (!schemaCode || !opportunityId || !quotationItem.id) return;
@@ -68,7 +76,21 @@ const SchemaSection: React.FC<Props> = ({ opportunityId, quotationItem, product,
         ]);
         if (cancelled) return;
         if (schemaRes?.success) setSchema(schemaRes.data);
-        const initial = dataRes?.data?.data || {};
+        let initial = dataRes?.data?.data || {};
+        // 若 company_kind 还没填，根据产品名预填默认值
+        const defaultKind = inferDefaultCompanyKind();
+        if (defaultKind && !initial?.phase_company?.company_basic?.company_kind) {
+          initial = {
+            ...initial,
+            phase_company: {
+              ...(initial.phase_company || {}),
+              company_basic: {
+                ...(initial?.phase_company?.company_basic || {}),
+                company_kind: defaultKind,
+              },
+            },
+          };
+        }
         setData(initial);
         lastDataRef.current = JSON.stringify(initial);
       } catch (e: any) {
