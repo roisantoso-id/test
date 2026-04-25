@@ -33,25 +33,32 @@ if ($NO_TRANSLATE) echo "翻译: 关闭\n"; else echo "翻译: 开启（Azure，
 if ($SECTION) echo "限定部门: " . $SECTION . "xx\n";
 echo "\n";
 
-// 候选 endpoint：按优先级试，每个 endpoint 用同一种 query string 形态
+// 候选 endpoint：[url, queryBuilder]
+// queryBuilder 接收 search term（5位部门或单个码），返回 query 数组
 $ENDPOINTS = [
-    'https://oss.go.id/api/proxy/v1/kbli/v1/kbli/search',
-    'https://oss.go.id/api/proxy/kbli/v1/search',
-    'https://oss.go.id/api/v2/risk/kbli',
+    [
+        'name' => 'oss.gw.autocomplete',
+        'url' => 'https://gw.oss.go.id/v2/portal/autocomplete',
+        'qb' => fn($term) => ['kategori' => 'kbli', 'search' => $term, 'lang' => 'id', 'localization' => 'id'],
+    ],
+    [
+        'name' => 'oss.proxy.search',
+        'url' => 'https://oss.go.id/api/proxy/v1/kbli/v1/kbli/search',
+        'qb' => fn($term) => ['term' => $term, 'limit' => 500],
+    ],
 ];
 
 // 找到第一个能返回非空数据的 endpoint（用 47711 这条公认存在的码探测）
-function probeEndpoint(array $endpoints): ?string {
-    global $argv;
-    foreach ($endpoints as $url) {
-        echo "  探测: $url ... ";
-        $body = httpGet($url, ['term' => '47711', 'limit' => 5, 'kbli' => '47711']);
+function probeEndpoint(array $endpoints): ?array {
+    foreach ($endpoints as $ep) {
+        echo "  探测: {$ep['name']} ({$ep['url']}) ... ";
+        $body = httpGet($ep['url'], ($ep['qb'])('47711'));
         if ($body === null) { echo "网络失败\n"; continue; }
         $json = json_decode($body, true);
         if (is_array($json)) {
-            $list = $json['data'] ?? $json['result'] ?? $json;
-            if (is_array($list) && count($list) > 0) { echo "OK\n"; return $url; }
-            echo "返回非空但解析失败\n"; continue;
+            $list = $json['data'] ?? $json['result'] ?? $json['hits'] ?? $json;
+            if (is_array($list) && count($list) > 0) { echo "OK (" . count($list) . " 条)\n"; return $ep; }
+            echo "返回结构未识别\n"; continue;
         }
         echo "非 JSON 响应\n";
     }
@@ -89,15 +96,24 @@ function normalizeRiskLevel(string $raw): string {
 }
 
 // 把响应统一抽成 [{code,title,description,risk_level}, ...]
+// 兼容 autocomplete (label/value) 和 完整记录 (kbli/judul) 两种格式
 function parseRows(array $list): array {
     $out = [];
     foreach ($list as $row) {
         if (!is_array($row)) continue;
-        $code = (string)($row['kbli'] ?? $row['code'] ?? $row['kode'] ?? '');
+        $code = (string)($row['kbli'] ?? $row['code'] ?? $row['kode'] ?? $row['value'] ?? '');
+        $title = (string)($row['judul'] ?? $row['title'] ?? $row['nama'] ?? $row['name'] ?? '');
+        // autocomplete 形态：label = "46442 - Perdagangan Besar..."
+        if (($code === '' || $title === '') && isset($row['label'])) {
+            if (preg_match('/^(\d{5})\b\s*[-–\s]\s*(.+)$/', (string)$row['label'], $m)) {
+                if ($code === '') $code = $m[1];
+                if ($title === '') $title = trim($m[2]);
+            }
+        }
         if (!preg_match('/^\d{5}$/', $code)) continue;
         $out[] = [
             'code' => $code,
-            'title' => (string)($row['judul'] ?? $row['title'] ?? $row['nama'] ?? ''),
+            'title' => $title,
             'description' => (string)($row['deskripsi'] ?? $row['description'] ?? ''),
             'risk_level' => normalizeRiskLevel((string)($row['skala_resiko'] ?? $row['risk_level'] ?? $row['tingkat_resiko'] ?? '')),
             'source' => 'oss',
@@ -142,12 +158,12 @@ function translateAndUpdate($pdo, array $codes): int {
     $codeByTitle = [];
     foreach ($todo as $r) $codeByTitle[$r['title']] = $r['code'];
 
-    // Azure 一次最多 100 条，分批
+    // Azure 一次最多 100 条，分批；KBLI title 是印尼文，from='id'
     $translated = 0;
     foreach (array_chunk($titles, 50) as $batchIdx => $chunk) {
         echo "  Azure 翻译第 " . ($batchIdx + 1) . " 批（" . count($chunk) . " 条）...\n";
         try {
-            $result = callAzureTranslator($chunk, 'zh', $apiKey, $region);
+            $result = callAzureTranslator($chunk, 'zh', $apiKey, $region, 'id');
             foreach ($result as $src => $tgt) {
                 if ($tgt === '' || $tgt === $src) continue;
                 $code = $codeByTitle[$src] ?? null;
@@ -179,7 +195,7 @@ if ($ENDPOINT === null) {
     echo "兜底建议：手工导出 OSS Excel，转 CSV 后用 import_kbli_csv.php 导入（待开发）\n";
     exit(1);
 }
-echo "  使用: $ENDPOINT\n\n";
+echo "  使用: {$ENDPOINT['name']}\n\n";
 
 echo "[2/3] 按部门前缀拉取\n";
 $sectionsToScan = $SECTION ? [$SECTION] : range(1, 99);
@@ -190,7 +206,7 @@ $totalErrors = 0;
 foreach ($sectionsToScan as $sec) {
     $secStr = str_pad((string)$sec, 2, '0', STR_PAD_LEFT);
     echo "  部门 {$secStr}xx ... ";
-    $body = httpGet($ENDPOINT, ['term' => $secStr, 'limit' => 500, 'kbli' => $secStr]);
+    $body = httpGet($ENDPOINT['url'], ($ENDPOINT['qb'])($secStr));
     if (!$body) { echo "拉取失败\n"; $totalErrors++; usleep(500000); continue; }
     $json = json_decode($body, true);
     if (!is_array($json)) { echo "JSON 解析失败\n"; $totalErrors++; continue; }

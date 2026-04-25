@@ -4861,11 +4861,12 @@ function handleRejectVendorUpload($pdo, $input) {
 }
 
 // ==================== TRANSLATE (Azure / Microsoft Translator + 本地缓存) ====================
-function callAzureTranslator(array $texts, string $target, string $apiKey, string $region = ''): array {
+function callAzureTranslator(array $texts, string $target, string $apiKey, string $region = '', string $from = 'zh-Hans'): array {
     if (empty($texts) || !$apiKey) return [];
-    // Azure target codes: 'en', 'id', 'zh-Hans'
+    // Azure language codes: 'en', 'id', 'zh-Hans'
     $tgt = $target === 'zh' ? 'zh-Hans' : $target;
-    $url = 'https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&from=zh-Hans&to=' . urlencode($tgt);
+    $src = $from === 'zh' ? 'zh-Hans' : $from;
+    $url = 'https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&from=' . urlencode($src) . '&to=' . urlencode($tgt);
     $payload = array_map(fn($t) => ['Text' => (string)$t], array_values($texts));
     $headers = [
         'Content-Type: application/json; charset=utf-8',
@@ -5558,42 +5559,74 @@ function loadKbliJsonFallback(): array {
 }
 
 // 从 OSS / 第三方源远程拉一条 5 位编码。失败返回 null
-// 当前使用 OSS 官方 proxy；实测可能需要 session 或不可用，失败就 null 进兜底
+// 优先用 OSS gateway 的 autocomplete endpoint（社区已知能返回 JSON）；其他保留为 fallback
 function fetchKbliFromOSS(string $code): ?array {
     if (!preg_match('/^\d{5}$/', $code)) return null;
-    // OSS 公开搜索接口（没有官方 OpenAPI；endpoint 可能变动，做异常保护）
-    $url = 'https://oss.go.id/api/proxy/v1/kbli/v1/kbli/search?term=' . urlencode($code) . '&limit=5';
-    $ch = curl_init($url);
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 6,
-        CURLOPT_CONNECTTIMEOUT => 3,
-        CURLOPT_FOLLOWLOCATION => true,
-        CURLOPT_HTTPHEADER => [
-            'Accept: application/json',
-            'User-Agent: BantuCRM/1.0 (KBLI sync)',
-        ],
-    ]);
-    $body = curl_exec($ch);
-    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-    if (!$body || $httpCode >= 400) return null;
-    $json = json_decode($body, true);
-    if (!is_array($json)) return null;
-    // OSS 响应结构假设：{ data: [{ kbli, judul, deskripsi, skala_resiko, ... }] }
-    $list = $json['data'] ?? $json['result'] ?? $json;
+
+    $endpoints = [
+        // ✅ 已知能用：OSS gateway autocomplete (lang=id 拿印尼原文)
+        ['url' => 'https://gw.oss.go.id/v2/portal/autocomplete', 'params' => ['kategori' => 'kbli', 'search' => $code, 'lang' => 'id', 'localization' => 'id']],
+        // 其他保留，OSS 改了能继续探测
+        ['url' => 'https://oss.go.id/api/proxy/v1/kbli/v1/kbli/search', 'params' => ['term' => $code, 'limit' => 5]],
+    ];
+
+    foreach ($endpoints as $ep) {
+        $url = $ep['url'] . '?' . http_build_query($ep['params']);
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 6,
+            CURLOPT_CONNECTTIMEOUT => 3,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_HTTPHEADER => [
+                'Accept: application/json',
+                'User-Agent: Mozilla/5.0 (BantuCRM KBLI lookup)',
+            ],
+        ]);
+        $body = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if (!$body || $httpCode >= 400) continue;
+        $json = json_decode($body, true);
+        if (!is_array($json)) continue;
+        $row = parseOssKbliRow($json, $code);
+        if ($row) return $row;
+    }
+    return null;
+}
+
+// 把 OSS 各种响应结构里抽出指定 code 的字段
+// 兼容：autocomplete (label/value) / 完整记录 (kbli + judul + deskripsi + skala_resiko)
+function parseOssKbliRow(array $json, string $wantCode): ?array {
+    $list = $json['data'] ?? $json['result'] ?? $json['hits'] ?? $json;
     if (!is_array($list)) return null;
     foreach ($list as $row) {
-        $rowCode = (string)($row['kbli'] ?? $row['code'] ?? '');
-        if ($rowCode === $code) {
-            return [
-                'code' => $code,
-                'title' => (string)($row['judul'] ?? $row['title'] ?? ''),
-                'description' => (string)($row['deskripsi'] ?? $row['description'] ?? ''),
-                'risk_level' => normalizeRiskLevel((string)($row['skala_resiko'] ?? $row['risk_level'] ?? '')),
-                'source' => 'oss',
-            ];
+        if (!is_array($row)) continue;
+        // 1) 完整记录
+        $rowCode = (string)($row['kbli'] ?? $row['code'] ?? $row['kode'] ?? $row['value'] ?? '');
+        // 2) autocomplete: label = "46442 - Perdagangan Besar..."；从 label 抽 code
+        if ($rowCode === '' && isset($row['label'])) {
+            if (preg_match('/^(\d{5})\b\s*[-–\s]\s*(.+)$/', (string)$row['label'], $m)) {
+                $rowCode = $m[1];
+            }
         }
+        if ($rowCode !== $wantCode) continue;
+
+        // title 多种字段名兼容
+        $title = (string)($row['judul'] ?? $row['title'] ?? $row['nama'] ?? $row['name'] ?? '');
+        if ($title === '' && isset($row['label'])) {
+            // 从 "46442 - 标题" 截标题
+            if (preg_match('/^\d{5}\b\s*[-–\s]\s*(.+)$/', (string)$row['label'], $m)) {
+                $title = trim($m[1]);
+            }
+        }
+        return [
+            'code' => $wantCode,
+            'title' => $title,
+            'description' => (string)($row['deskripsi'] ?? $row['description'] ?? ''),
+            'risk_level' => normalizeRiskLevel((string)($row['skala_resiko'] ?? $row['risk_level'] ?? $row['tingkat_resiko'] ?? '')),
+            'source' => 'oss',
+        ];
     }
     return null;
 }
@@ -5638,7 +5671,8 @@ function translateKbliTitleToZh($pdo, string $title): string {
     } catch (Exception $e) {}
     if ($apiKey === '') return '';
     try {
-        $r = callAzureTranslator([$title], 'zh', $apiKey, $region);
+        // KBLI title 是印尼文，from='id' to='zh-Hans'
+        $r = callAzureTranslator([$title], 'zh', $apiKey, $region, 'id');
         $zh = $r[$title] ?? '';
         if ($zh !== '') {
             try {
