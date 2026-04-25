@@ -514,7 +514,12 @@ const Dispatch: React.FC = () => {
             <div style={{ background: '#fff7e6', border: '1px solid #ffe7ba', borderRadius: 4, padding: '8px 12px', fontSize: 12, color: '#d46b08', marginBottom: 12 }}>
               本页是任务概览（只读）。要编辑申请人清单、上传交付件、更新步骤进度等，请点右上角「打开交付详情 / 编辑」进入交付执行页。
             </div>
-            <Descriptions column={2} size="small" bordered>
+
+            {/* 供应商门户：中控的高频操作，放在最前面 */}
+            <Typography.Title level={5} style={{ marginTop: 0, marginBottom: 8 }}>供应商门户（外包协作）</Typography.Title>
+            <DispatchVendorPortalBlock taskId={detail.data.id} />
+
+            <Descriptions column={2} size="small" bordered style={{ marginTop: 24 }}>
               <Descriptions.Item label={t('pages.dispatch.detail.opportunity')}>{detail.data.opportunity_name}</Descriptions.Item>
               <Descriptions.Item label={t('pages.dispatch.detail.customer')}>{detail.data.customer_name}</Descriptions.Item>
               <Descriptions.Item label={t('pages.dispatch.detail.service')}>{detail.data.service_name}</Descriptions.Item>
@@ -704,9 +709,6 @@ const Dispatch: React.FC = () => {
               />
             )}
 
-            {/* 供应商门户：中控也能直接生成 / 一键访问，外包协作 */}
-            <Typography.Title level={5} style={{ marginTop: 24 }}>供应商门户（外包协作）</Typography.Title>
-            <DispatchVendorPortalBlock taskId={detail.data.id} />
           </>
         )}
       </Drawer>
@@ -776,7 +778,7 @@ const DispatchVendorPortalBlock: React.FC<{ taskId: number }> = ({ taskId }) => 
         <span style={{ fontSize: 12, color: '#999', width: 50 }}>链接：</span>
         <AntInput value={url} readOnly style={{ flex: 1, fontFamily: 'monospace' }} />
         <Button onClick={() => copy(url, '链接')}>复制</Button>
-        <Button type="primary" onClick={() => window.open(urlWithPwd, '_blank')}>一键访问</Button>
+        <Button type="primary" onClick={() => copy(urlWithPwd, '免密访问链接')}>一键复制访问链接</Button>
       </div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 4 }}>
         <span style={{ fontSize: 12, color: '#999', width: 50 }}>密码：</span>
