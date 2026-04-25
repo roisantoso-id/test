@@ -1,0 +1,469 @@
+import React, { useState } from 'react';
+import {
+  Card, Form, Input, InputNumber, Radio, Select, DatePicker, Checkbox, Button, Space, Tag, Upload, message,
+  Divider, Popconfirm, Tabs, Empty, Tooltip,
+} from 'antd';
+import { PlusOutlined, DeleteOutlined, UploadOutlined, EyeOutlined } from '@ant-design/icons';
+import dayjs from 'dayjs';
+import type {
+  Schema, Phase, Section, Field, FormData, Subject, DocFile, SchemaRendererProps, SubjectType,
+} from './types';
+import {
+  evalVisible, setIn, genSubjectId, companyFileKey, subjectFileKey,
+  findFile, findFiles, getSubjects, withSubjects, subjectDisplayName,
+} from './utils';
+
+const { TextArea } = Input;
+
+// ========== 单字段渲染 ==========
+interface FieldRendererProps {
+  field: Field;
+  value: any;
+  onChange: (v: any) => void;
+  scopeData?: any; // 用于 visibleWhen
+  readOnly?: boolean;
+}
+const FieldRenderer: React.FC<FieldRendererProps> = ({ field, value, onChange, readOnly }) => {
+  const common = { disabled: readOnly };
+  switch (field.type) {
+    case 'text':
+      return <Input {...common} value={value || ''} onChange={(e) => onChange(e.target.value)} placeholder={field.help} />;
+    case 'textarea':
+      return <TextArea {...common} value={value || ''} onChange={(e) => onChange(e.target.value)} autoSize={{ minRows: 2, maxRows: 6 }} placeholder={field.help} />;
+    case 'number':
+      return <InputNumber {...common} value={value} onChange={(v) => onChange(v)} style={{ width: '100%' }} placeholder={field.help} />;
+    case 'date':
+      return <DatePicker {...common} value={value ? dayjs(value) : null} onChange={(d) => onChange(d ? d.format('YYYY-MM-DD') : '')} style={{ width: '100%' }} />;
+    case 'radio':
+      return (
+        <Radio.Group {...common} value={value} onChange={(e) => onChange(e.target.value)}>
+          <Space direction="vertical">
+            {(field.options || []).map((o) => <Radio key={o.value} value={o.value}>{o.label}{o.hint ? <span style={{ color: '#999', marginLeft: 6, fontSize: 12 }}>· {o.hint}</span> : ''}</Radio>)}
+          </Space>
+        </Radio.Group>
+      );
+    case 'select':
+      return <Select {...common} value={value} onChange={onChange} options={(field.options || []).map((o) => ({ label: o.label, value: o.value }))} style={{ width: '100%' }} />;
+    case 'boolean':
+      return <Checkbox {...common} checked={!!value} onChange={(e) => onChange(e.target.checked)}>{field.help || ''}</Checkbox>;
+    case 'list': {
+      // 简单值列表
+      const arr: any[] = Array.isArray(value) ? value : [];
+      const min = field.min || 0, max = field.max || 999;
+      return (
+        <Space direction="vertical" style={{ width: '100%' }}>
+          {arr.map((v, i) => (
+            <Space key={i}>
+              <Input
+                style={{ width: 320 }}
+                disabled={readOnly}
+                value={v || ''}
+                onChange={(e) => {
+                  const next = [...arr];
+                  next[i] = e.target.value;
+                  onChange(next);
+                }}
+              />
+              {!readOnly && arr.length > min ? (
+                <Button type="link" danger size="small" icon={<DeleteOutlined />} onClick={() => onChange(arr.filter((_, idx) => idx !== i))} />
+              ) : null}
+            </Space>
+          ))}
+          {!readOnly && arr.length < max ? (
+            <Button size="small" icon={<PlusOutlined />} onClick={() => onChange([...arr, ''])}>添加</Button>
+          ) : null}
+        </Space>
+      );
+    }
+    default:
+      return <Input {...common} value={value || ''} onChange={(e) => onChange(e.target.value)} />;
+  }
+};
+
+// ========== 文件字段渲染 ==========
+interface FileSlotProps {
+  field: Field;
+  docName: string;
+  files: DocFile[];
+  onUpload: (f: File, docName: string) => Promise<DocFile | null>;
+  onDeleteFile: (file: DocFile) => Promise<void>;
+  readOnly?: boolean;
+}
+const FileSlot: React.FC<FileSlotProps> = ({ field, docName, files, onUpload, onDeleteFile, readOnly }) => {
+  const [uploading, setUploading] = useState(false);
+  const matched = field.multiple ? findFiles(files, docName) : (findFile(files, docName) ? [findFile(files, docName)!] : []);
+  return (
+    <div>
+      <Upload
+        accept={field.accept}
+        multiple={!!field.multiple}
+        showUploadList={false}
+        disabled={readOnly || uploading}
+        beforeUpload={async (f) => {
+          setUploading(true);
+          try {
+            const r = await onUpload(f as File, docName);
+            if (r) message.success(`${(f as File).name} 上传成功`);
+            else message.error('上传失败');
+          } catch (e: any) {
+            message.error(e?.message || '上传失败');
+          } finally {
+            setUploading(false);
+          }
+          return false;
+        }}
+      >
+        <Button icon={<UploadOutlined />} loading={uploading} size="small">
+          {field.multiple ? '上传文件 (可多选)' : '上传文件'}
+        </Button>
+      </Upload>
+      <div style={{ marginTop: 6 }}>
+        {matched.length === 0 ? (
+          <span style={{ color: '#999', fontSize: 12 }}>未上传</span>
+        ) : (
+          matched.map((f) => (
+            <Tag key={f.id || f.doc_name + f.file_path} color="blue" style={{ marginBottom: 4 }}>
+              <a
+                href={`/api/handler.php?action=serveFile&path=${encodeURIComponent(f.file_path || '')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ marginRight: 4 }}
+              ><EyeOutlined /> {f.file_name || '已上传'}</a>
+              {!readOnly ? (
+                <Popconfirm title="删除？" onConfirm={() => onDeleteFile(f)}>
+                  <DeleteOutlined style={{ color: '#ff4d4f', cursor: 'pointer' }} />
+                </Popconfirm>
+              ) : null}
+            </Tag>
+          ))
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ========== Phase 1: 公司基础信息 ==========
+const CompanyPhase: React.FC<{
+  phase: Phase;
+  data: FormData;
+  files: DocFile[];
+  onChange: (d: FormData) => void;
+  onUpload: SchemaRendererProps['onUpload'];
+  onDeleteFile: SchemaRendererProps['onDeleteFile'];
+  readOnly?: boolean;
+}> = ({ phase, data, files, onChange, onUpload, onDeleteFile, readOnly }) => {
+  const phaseData = data?.[phase.id] || {};
+  return (
+    <div>
+      {(phase.sections || []).map((sec) => {
+        const sectionData = phaseData?.[sec.id] || {};
+        return (
+          <Card key={sec.id} title={sec.title} size="small" style={{ marginBottom: 16 }}>
+            <Form layout="vertical">
+              {sec.fields.map((f) => {
+                if (!evalVisible(f, sectionData)) return null;
+                if (f.type === 'file') {
+                  return (
+                    <Form.Item key={f.key} label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
+                      <FileSlot
+                        field={f}
+                        docName={companyFileKey(sec.id, f.key)}
+                        files={files}
+                        onUpload={onUpload}
+                        onDeleteFile={onDeleteFile}
+                        readOnly={readOnly}
+                      />
+                    </Form.Item>
+                  );
+                }
+                return (
+                  <Form.Item key={f.key} label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
+                    <FieldRenderer
+                      field={f}
+                      value={sectionData[f.key]}
+                      onChange={(v) => onChange(setIn(data, [phase.id, sec.id, f.key], v))}
+                      scopeData={sectionData}
+                      readOnly={readOnly}
+                    />
+                  </Form.Item>
+                );
+              })}
+            </Form>
+          </Card>
+        );
+      })}
+    </div>
+  );
+};
+
+// ========== Phase 2: 主体登记 ==========
+const SubjectsPhase: React.FC<{
+  phase: Phase;
+  data: FormData;
+  files: DocFile[];
+  onChange: (d: FormData) => void;
+  onUpload: SchemaRendererProps['onUpload'];
+  onDeleteFile: SchemaRendererProps['onDeleteFile'];
+  readOnly?: boolean;
+}> = ({ phase, data, files, onChange, onUpload, onDeleteFile, readOnly }) => {
+  const subjects = getSubjects(data);
+  const companyKind = data?.phase_company?.company_basic?.company_kind;
+  const allowedTypes = (phase.subjectTypes || []).filter((st) => !companyKind || st.allowedFor.includes(companyKind));
+
+  const updateSubject = (id: string, patch: Partial<Subject>) => {
+    onChange(withSubjects(data, subjects.map((s) => (s.id === id ? { ...s, ...patch } : s))));
+  };
+  const removeSubject = (id: string) => {
+    onChange(withSubjects(data, subjects.filter((s) => s.id !== id)));
+  };
+  const addSubject = (type: string) => {
+    const id = genSubjectId();
+    onChange(withSubjects(data, [...subjects, { id, type }]));
+  };
+
+  return (
+    <div>
+      {!companyKind ? (
+        <Card size="small" style={{ marginBottom: 16, background: '#fff7e6', borderColor: '#ffd591' }}>
+          <span style={{ color: '#d46b08' }}>请先在「第一阶段 · 公司基础信息」选择公司性质 (PMA / PMDN)，才能登记主体。</span>
+        </Card>
+      ) : null}
+      {allowedTypes.map((st) => {
+        const items = subjects.filter((s) => s.type === st.type);
+        return (
+          <Card
+            key={st.type}
+            title={<span>{st.label} <Tag color="blue">{items.length}</Tag></span>}
+            size="small"
+            style={{ marginBottom: 16 }}
+            extra={!readOnly && companyKind ? <Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => addSubject(st.type)}>添加</Button> : null}
+          >
+            {items.length === 0 ? <Empty description="尚未登记" image={Empty.PRESENTED_IMAGE_SIMPLE} /> : null}
+            {items.map((subj, idx) => (
+              <Card key={subj.id} type="inner" size="small" title={`#${idx + 1} ${subjectDisplayName(subj)}`}
+                extra={!readOnly ? <Popconfirm title="删除该主体？" onConfirm={() => removeSubject(subj.id)}><Button danger size="small" icon={<DeleteOutlined />} /></Popconfirm> : null}
+                style={{ marginBottom: 12 }}
+              >
+                <Form layout="vertical">
+                  {/* primaryDocs：主证件文件上传 */}
+                  {(st.primaryDocs || []).map((pd) => (
+                    <Form.Item key={pd.key} label={<>{pd.label}{pd.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={pd.help}>
+                      <FileSlot
+                        field={pd}
+                        docName={subjectFileKey(subj.id, pd.key)}
+                        files={files}
+                        onUpload={onUpload}
+                        onDeleteFile={onDeleteFile}
+                        readOnly={readOnly}
+                      />
+                    </Form.Item>
+                  ))}
+                  {/* 普通字段 */}
+                  {(st.fields || []).map((f) => {
+                    if (!evalVisible(f, subj)) return null;
+                    if (f.type === 'subjectRef') {
+                      const candidates = subjects.filter((s) => (f.subjectTypes || []).includes(s.type));
+                      return (
+                        <Form.Item key={f.key} label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
+                          <Select
+                            disabled={readOnly}
+                            value={subj[f.key]}
+                            onChange={(v) => updateSubject(subj.id, { [f.key]: v })}
+                            options={candidates.map((c) => ({ label: subjectDisplayName(c, allowedTypes.find((t) => t.type === c.type)?.label), value: c.id }))}
+                            placeholder="从已登记主体中选择"
+                            style={{ width: '100%' }}
+                            allowClear
+                          />
+                        </Form.Item>
+                      );
+                    }
+                    if (f.type === 'subjectList') {
+                      const candidates = subjects.filter((s) => (f.subjectTypes || []).includes(s.type));
+                      const selected: string[] = subj[f.key] || [];
+                      return (
+                        <Form.Item key={f.key} label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
+                          <Select
+                            disabled={readOnly}
+                            mode="multiple"
+                            value={selected}
+                            onChange={(vs) => updateSubject(subj.id, { [f.key]: vs })}
+                            options={candidates.map((c) => ({ label: subjectDisplayName(c, allowedTypes.find((t) => t.type === c.type)?.label), value: c.id }))}
+                            placeholder="多选已登记主体"
+                            style={{ width: '100%' }}
+                          />
+                        </Form.Item>
+                      );
+                    }
+                    return (
+                      <Form.Item key={f.key} label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
+                        <FieldRenderer
+                          field={f}
+                          value={subj[f.key]}
+                          onChange={(v) => updateSubject(subj.id, { [f.key]: v })}
+                          readOnly={readOnly}
+                        />
+                      </Form.Item>
+                    );
+                  })}
+                </Form>
+              </Card>
+            ))}
+          </Card>
+        );
+      })}
+    </div>
+  );
+};
+
+// ========== Phase 3: 角色分配 ==========
+const RolesPhase: React.FC<{
+  phase: Phase;
+  data: FormData;
+  onChange: (d: FormData) => void;
+  readOnly?: boolean;
+}> = ({ phase, data, onChange, readOnly }) => {
+  const subjects = getSubjects(data);
+  const phaseData = data?.[phase.id] || {};
+
+  return (
+    <div>
+      {(phase.sections || []).map((sec) => {
+        const items: any[] = phaseData?.[sec.id] || [];
+        const allowedSubjects = subjects.filter((s) => (sec.subjectTypes || []).includes(s.type));
+        const usedIds = new Set(items.map((i) => i.subject_id));
+        const candidatesNotUsed = allowedSubjects.filter((s) => !usedIds.has(s.id));
+
+        const update = (next: any[]) => onChange(setIn(data, [phase.id, sec.id], next));
+
+        return (
+          <Card key={sec.id} title={<span>{sec.title} <Tag>{items.length}</Tag>{sec.minItems ? <span style={{ color: '#999', fontSize: 12, marginLeft: 6 }}>至少 {sec.minItems} 项</span> : null}</span>}
+            size="small" style={{ marginBottom: 16 }}>
+            {items.length === 0 ? <Empty description="尚未分配" image={Empty.PRESENTED_IMAGE_SIMPLE} /> : null}
+            {items.map((it, idx) => {
+              const subj = subjects.find((s) => s.id === it.subject_id);
+              return (
+                <Card key={idx} type="inner" size="small" title={`#${idx + 1} ${subj ? subjectDisplayName(subj) : '(主体已删除)'}`}
+                  extra={!readOnly ? <Popconfirm title="移除？" onConfirm={() => update(items.filter((_, i) => i !== idx))}><Button danger size="small" icon={<DeleteOutlined />} /></Popconfirm> : null}
+                  style={{ marginBottom: 8 }}
+                >
+                  <Form layout="vertical">
+                    {(sec.extraFields || []).map((ef) => (
+                      <Form.Item key={ef.key} label={<>{ef.label}{ef.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={ef.help}>
+                        <FieldRenderer
+                          field={ef}
+                          value={it[ef.key]}
+                          onChange={(v) => {
+                            const next = [...items];
+                            next[idx] = { ...it, [ef.key]: v };
+                            update(next);
+                          }}
+                          readOnly={readOnly}
+                        />
+                      </Form.Item>
+                    ))}
+                  </Form>
+                </Card>
+              );
+            })}
+            {!readOnly ? (
+              <Space>
+                <Select
+                  placeholder={candidatesNotUsed.length === 0 ? '没有可添加的主体' : sec.addLabel || '+ 添加'}
+                  disabled={candidatesNotUsed.length === 0}
+                  value={undefined}
+                  style={{ width: 280 }}
+                  options={candidatesNotUsed.map((c) => ({ label: subjectDisplayName(c), value: c.id }))}
+                  onChange={(v) => update([...items, { subject_id: v }])}
+                />
+              </Space>
+            ) : null}
+          </Card>
+        );
+      })}
+    </div>
+  );
+};
+
+// ========== Phase 4: KBLI ==========
+const KbliPhase: React.FC<{
+  phase: Phase;
+  data: FormData;
+  onChange: (d: FormData) => void;
+  readOnly?: boolean;
+}> = ({ phase, data, onChange, readOnly }) => {
+  const items: any[] = data?.[phase.id] || [];
+  const update = (next: any[]) => onChange(setIn(data, [phase.id], next));
+  const min = phase.minItems || 0, max = phase.maxItems || 99;
+
+  return (
+    <div>
+      {items.map((it, idx) => (
+        <Card key={idx} type="inner" size="small" title={`KBLI #${idx + 1}`}
+          extra={!readOnly && items.length > min ? <Popconfirm title="删除？" onConfirm={() => update(items.filter((_, i) => i !== idx))}><Button danger size="small" icon={<DeleteOutlined />} /></Popconfirm> : null}
+          style={{ marginBottom: 8 }}
+        >
+          <Form layout="vertical">
+            {(phase.itemFields || []).map((f) => (
+              <Form.Item key={f.key} label={<>{f.label}{f.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>} extra={f.help}>
+                <FieldRenderer
+                  field={f}
+                  value={it[f.key]}
+                  onChange={(v) => {
+                    const next = [...items];
+                    next[idx] = { ...it, [f.key]: v };
+                    update(next);
+                  }}
+                  readOnly={readOnly}
+                />
+              </Form.Item>
+            ))}
+          </Form>
+        </Card>
+      ))}
+      {!readOnly && items.length < max ? (
+        <Button icon={<PlusOutlined />} onClick={() => update([...items, {}])}>{phase.addLabel || '+ 添加'}</Button>
+      ) : null}
+    </div>
+  );
+};
+
+// ========== 主入口 ==========
+const SchemaRenderer: React.FC<SchemaRendererProps> = (props) => {
+  const { schema, data, files, onChange, onUpload, onDeleteFile, readOnly } = props;
+  const [activePhase, setActivePhase] = useState(schema.phases?.[0]?.id || '');
+
+  return (
+    <div>
+      <Tabs
+        activeKey={activePhase}
+        onChange={setActivePhase}
+        items={schema.phases.map((phase) => ({
+          key: phase.id,
+          label: phase.title,
+          children: (
+            <div>
+              {phase.description ? <div style={{ color: '#666', fontSize: 12, marginBottom: 12 }}>{phase.description}</div> : null}
+              {phase.id === 'phase_company' || phase.sections ? (
+                phase.id === 'phase_roles' ? (
+                  <RolesPhase phase={phase} data={data} onChange={onChange} readOnly={readOnly} />
+                ) : (
+                  <CompanyPhase phase={phase} data={data} files={files} onChange={onChange} onUpload={onUpload} onDeleteFile={onDeleteFile} readOnly={readOnly} />
+                )
+              ) : null}
+              {phase.id === 'phase_subjects' ? (
+                <SubjectsPhase phase={phase} data={data} files={files} onChange={onChange} onUpload={onUpload} onDeleteFile={onDeleteFile} readOnly={readOnly} />
+              ) : null}
+              {phase.id === 'phase_kbli' ? (
+                <KbliPhase phase={phase} data={data} onChange={onChange} readOnly={readOnly} />
+              ) : null}
+            </div>
+          ),
+        }))}
+      />
+    </div>
+  );
+};
+
+export default SchemaRenderer;
+export type { Schema, FormData, DocFile } from './types';
+export { computeProgress } from './utils';

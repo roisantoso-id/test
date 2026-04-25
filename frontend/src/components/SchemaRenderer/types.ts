@@ -1,0 +1,126 @@
+// Schema 类型定义 —— 与 config/doc_schemas/*.json 对应
+
+export type FieldType =
+  | 'text'
+  | 'textarea'
+  | 'number'
+  | 'date'
+  | 'radio'
+  | 'select'
+  | 'boolean'
+  | 'file'
+  | 'list'           // 重复的简单值列表（itemType / itemFields）
+  | 'subjectRef'     // 引用一个已登记的 subject
+  | 'subjectList';   // 引用多个已登记的 subjects
+
+export interface FieldOption {
+  value: string;
+  label: string;
+  hint?: string;
+}
+
+export interface VisibleWhen {
+  field: string;
+  equals?: any;
+  in?: any[];
+}
+
+export interface Field {
+  key: string;
+  label: string;
+  type: FieldType | string;
+  required?: boolean;
+  pattern?: string;
+  help?: string;
+  options?: FieldOption[];
+  visibleWhen?: VisibleWhen;
+  // file 专用
+  accept?: string;
+  multiple?: boolean;
+  // list 专用
+  min?: number;
+  max?: number;
+  itemType?: string; // 'text' / 'number' 时简单值
+  itemFields?: Field[]; // 多字段子项
+  // subjectRef / subjectList 专用
+  subjectTypes?: string[];
+  minItems?: number;
+}
+
+export interface Section {
+  id: string;
+  title: string;
+  fields: Field[];
+  type?: string; // 'roleHolderList' 等
+  subjectTypes?: string[];
+  minItems?: number;
+  addLabel?: string;
+  extraFields?: Field[];
+}
+
+export interface SubjectType {
+  type: string;
+  label: string;
+  allowedFor: string[]; // ['pma', 'pmdn']
+  primaryDocs?: Field[]; // file 字段，挂在 subject 下
+  fields: Field[];
+}
+
+export interface Phase {
+  id: string;
+  title: string;
+  description?: string;
+  renderAs?: string; // 'subjectRegistry'
+  sections?: Section[];
+  // phase_subjects 专用
+  subjectTypes?: SubjectType[];
+  // phase_kbli 专用
+  type?: string;
+  minItems?: number;
+  maxItems?: number;
+  addLabel?: string;
+  itemFields?: Field[];
+}
+
+export interface Schema {
+  code: string;
+  version: string;
+  title: string;
+  description?: string;
+  phases: Phase[];
+}
+
+// data_json 的形状（运行时数据）
+export type FormData = {
+  [phaseId: string]: any; // phase 内部各 section 自由
+};
+
+// Subject 实例（运行时）
+export interface Subject {
+  id: string;        // 's_xxxxxx' UUID 短形式
+  type: string;      // subjectType.type
+  [k: string]: any;  // 其他字段值
+}
+
+// 文件 key 的约定
+//   公司级：'phase_company.<section_id>.<field_key>'
+//   主体级：'subject.<subject_id>.<primary_doc_key>'
+//   KBLI/list 级（暂不需要）
+export type DocFile = {
+  id?: number;
+  doc_name: string;       // 上述 key
+  file_path?: string;
+  file_name?: string;
+  status?: string;
+};
+
+export interface SchemaRendererProps {
+  schema: Schema;
+  data: FormData;
+  files: DocFile[]; // 已上传的所有文件，按 doc_name 索引
+  onChange: (newData: FormData) => void;
+  onUpload: (file: File, docName: string) => Promise<DocFile | null>;
+  onDeleteFile: (file: DocFile) => Promise<void>;
+  readOnly?: boolean;
+  mode?: 'internal' | 'portal';
+}
