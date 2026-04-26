@@ -63,47 +63,6 @@
               "required": true
             }
           ]
-        },
-        {
-          "id": "company_basic",
-          "title": "公司基础信息",
-          "title_en": "Company Basics",
-          "title_id": "Info Dasar Perusahaan",
-          "fields": [
-            {
-              "key": "company_name",
-              "label": "公司名称 (PT XXX)",
-              "label_en": "Company Name (PT XXX)",
-              "label_id": "Nama Perusahaan (PT XXX)",
-              "type": "text",
-              "required": true
-            },
-            {
-              "key": "nib",
-              "label": "NIB 商业登记号 (13 位)",
-              "label_en": "NIB (13 digits)",
-              "label_id": "NIB (13 digit)",
-              "type": "text",
-              "required": true,
-              "pattern": "^\\d{13}$"
-            },
-            {
-              "key": "contact_name",
-              "label": "联系人",
-              "label_en": "Contact Person",
-              "label_id": "Narahubung",
-              "type": "text",
-              "required": true
-            },
-            {
-              "key": "contact_email",
-              "label": "联系邮箱",
-              "label_en": "Contact Email",
-              "label_id": "Email Narahubung",
-              "type": "text",
-              "required": true
-            }
-          ]
         }
       ]
     },
