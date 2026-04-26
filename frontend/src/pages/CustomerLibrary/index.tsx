@@ -190,21 +190,10 @@ const CustomerLibrary: React.FC = () => {
     {
       title: t('pages.customerLibrary.col.customerDocs'),
       dataIndex: 'customer_docs',
-      width: 320,
+      width: 280,
       render: (_, r) => {
-        // Schema 任务：显示"查看完整资料"按钮 + 简短摘要
         if (r.document_schema_code) {
-          const expanded = expandedKeys.includes(r.task_id);
-          return (
-            <Button
-              type={expanded ? 'default' : 'primary'}
-              size="small"
-              icon={<ProfileOutlined />}
-              onClick={() => toggleExpand(r.task_id)}
-            >
-              {expanded ? '收起' : '查看完整资料'}
-            </Button>
-          );
+          return <Text type="secondary">-</Text>;
         }
         const docs = r.customer_docs || [];
         if (docs.length === 0) return <Text type="secondary">-</Text>;
@@ -266,6 +255,26 @@ const CustomerLibrary: React.FC = () => {
               </Tooltip>
             ))}
           </Space>
+        );
+      },
+    },
+    {
+      title: intl.formatMessage({ id: 'pages.customerLibrary.col.action', defaultMessage: '操作' }),
+      key: 'action',
+      width: 140,
+      fixed: 'right',
+      render: (_, r) => {
+        if (!r.document_schema_code) return <Text type="secondary">-</Text>;
+        const expanded = expandedKeys.includes(r.task_id);
+        return (
+          <Button
+            type={expanded ? 'default' : 'primary'}
+            size="small"
+            icon={<ProfileOutlined />}
+            onClick={() => toggleExpand(r.task_id)}
+          >
+            {expanded ? '收起' : '查看完整资料'}
+          </Button>
         );
       },
     },
