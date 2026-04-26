@@ -1110,8 +1110,25 @@ const Opportunities: React.FC = () => {
         destroyOnClose
         zIndex={1000}
       >
-        {detailOpp && (
+        {detailOpp && (() => {
+          const isDevStatus = (detailOpp.status || '') === 'developing';
+          const isPrivilegedRole = currentUser?.role && ['admin', 'dispatcher'].includes(currentUser.role);
+          const canEditOpp = isDevStatus || !!isPrivilegedRole;
+          return (
           <>
+          {!canEditOpp && (
+            <div style={{
+              marginBottom: 12,
+              padding: '8px 12px',
+              background: '#fff7e6',
+              border: '1px solid #ffd591',
+              borderRadius: 4,
+              color: '#d46b08',
+              fontSize: 13,
+            }}>
+              该商机已进入交付阶段，报价 / 签约 / 收款 / 付款凭证 / 办理资料 仅管理员或中台可修改；销售可继续维护跟进记录。
+            </div>
+          )}
           <Card
             size="small"
             style={{ marginBottom: 16 }}
@@ -1238,7 +1255,7 @@ const Opportunities: React.FC = () => {
                       />
                     </Space>
                     <Space>
-                      <Button type="primary" loading={saving} onClick={handleSaveQuotation}>{t('pages.opportunities.quot.save')}</Button>
+                      <Button type="primary" loading={saving} onClick={handleSaveQuotation} disabled={!canEditOpp}>{t('pages.opportunities.quot.save')}</Button>
                       <Button icon={<ClockCircleOutlined />} onClick={() => setPriceLogOpen(true)}>价格变更记录</Button>
                       {quotationItems.length > 0 && (
                         <Button onClick={() => setPreviewOpen(true)} icon={<FileTextOutlined />}>{t('pages.opportunities.quot.previewBtn')}</Button>
@@ -1315,6 +1332,7 @@ const Opportunities: React.FC = () => {
                   <Card title={t('pages.opportunities.contract.cardTitle')} style={{ marginBottom: 16 }}>
                     <Upload.Dragger
                       {...getUploadProps('contract')}
+                      disabled={!canEditOpp}
                       style={{ marginBottom: 16, background: '#fafbff' }}
                     >
                       <p className="ant-upload-drag-icon"><UploadOutlined style={{ color: '#1677ff' }} /></p>
@@ -1808,7 +1826,7 @@ const Opportunities: React.FC = () => {
                         </>
                       )}
                       <Form.Item>
-                        <Button type="primary" onClick={handleCreatePayment}>{t('pages.opportunities.invoice.createReceipt')}</Button>
+                        <Button type="primary" onClick={handleCreatePayment} disabled={!canEditOpp}>{t('pages.opportunities.invoice.createReceipt')}</Button>
                       </Form.Item>
                     </Form>
                   </Card>
@@ -1817,7 +1835,7 @@ const Opportunities: React.FC = () => {
           {activeTab === 'payment' && (
                 <div>
                   <Card title={t('pages.opportunities.payment.uploadCard')}>
-                    <Dragger {...getUploadProps('payment_proof')}>
+                    <Dragger {...getUploadProps('payment_proof')} disabled={!canEditOpp}>
                       <p className="ant-upload-drag-icon"><InboxOutlined /></p>
                       <p className="ant-upload-text">{t('pages.opportunities.payment.uploadText')}</p>
                       <p className="ant-upload-hint">{t('pages.opportunities.payment.uploadHint')}</p>
@@ -1930,6 +1948,7 @@ const Opportunities: React.FC = () => {
                             product={product}
                             oppDocuments={oppDocuments}
                             reloadDocuments={() => loadTabData('documents')}
+                            canEdit={canEditOpp}
                           />
                         );
                       }
@@ -2087,7 +2106,7 @@ const Opportunities: React.FC = () => {
                                         ) : isPassportDoc(doc.name) ? (
                                           <PassportUploadButton
                                             accept="image/*,application/pdf"
-                                            buttonProps={{ size: 'small' }}
+                                            buttonProps={{ size: 'small', disabled: !canEditOpp }}
                                             doUpload={async (f: File) => {
                                               const fd = new FormData();
                                               fd.append('file', f);
@@ -2125,6 +2144,7 @@ const Opportunities: React.FC = () => {
                                             headers={{ Authorization: `Bearer ${localStorage.getItem('token') || ''}` }}
                                             data={{ opportunity_id: detailOpp?.id, file_type: 'document' }}
                                             showUploadList={false}
+                                            disabled={!canEditOpp}
                                             accept={isItkDocument(doc.name, '') ? 'image/*,application/pdf' : undefined}
                                             beforeUpload={async (file) => {
                                               // ITK/ITAS 类文档：上传前本地识别有效期并用 Modal 提示
@@ -2172,7 +2192,7 @@ const Opportunities: React.FC = () => {
                                               }
                                             }}
                                           >
-                                            <Button icon={<UploadOutlined />} size="small">{t('pages.opportunities.docs.uploadFile')}</Button>
+                                            <Button icon={<UploadOutlined />} size="small" disabled={!canEditOpp}>{t('pages.opportunities.docs.uploadFile')}</Button>
                                           </Upload>
                                         )
                                       ) : (() => {
@@ -2200,7 +2220,7 @@ const Opportunities: React.FC = () => {
                                               setDocEditingId(null);
                                               setDocEditText('');
                                               loadTabData('documents');
-                                            }}>{t('pages.opportunities.notes.save')}</Button>
+                                            }} disabled={!canEditOpp}>{t('pages.opportunities.notes.save')}</Button>
                                             <Button onClick={() => { setDocEditingId(null); setDocEditText(''); }}>{t('pages.opportunities.notes.cancel')}</Button>
                                           </Space.Compact>
                                         ) : (
@@ -2211,6 +2231,7 @@ const Opportunities: React.FC = () => {
                                             <Button
                                               type="link"
                                               size="small"
+                                              disabled={!canEditOpp}
                                               onClick={() => {
                                                 setDocEditingId(editKey);
                                                 setDocEditText(existing?.text_value || '');
@@ -2398,7 +2419,8 @@ const Opportunities: React.FC = () => {
                 </div>
           )}
           </>
-        )}
+          );
+        })()}
       </Drawer>
 
       {/* File Preview Modal */}

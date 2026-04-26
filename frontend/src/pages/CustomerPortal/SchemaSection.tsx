@@ -34,6 +34,7 @@ interface Props {
   documents: PortalDoc[];
   reload: () => void;
   lang?: Lang;
+  canEdit?: boolean;
 }
 
 function filterFiles(docs: PortalDoc[], item: PortalItem): DocFile[] {
@@ -56,7 +57,7 @@ function filterFiles(docs: PortalDoc[], item: PortalItem): DocFile[] {
     }));
 }
 
-const PortalSchemaSection: React.FC<Props> = ({ token, password, item, documents, reload, lang = 'zh' }) => {
+const PortalSchemaSection: React.FC<Props> = ({ token, password, item, documents, reload, lang = 'zh', canEdit = true }) => {
   const schemaCode = item.document_schema_code || '';
   const [schema, setSchema] = useState<Schema | null>(null);
   const [data, setData] = useState<FormData>({});
@@ -252,7 +253,7 @@ const PortalSchemaSection: React.FC<Props> = ({ token, password, item, documents
         onChange={handleChange}
         onUpload={handleUpload}
         onDeleteFile={handleDeleteFile}
-        readOnly={false}
+        readOnly={!canEdit}
         mode="portal"
         lang={lang}
       />

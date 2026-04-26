@@ -22,6 +22,7 @@ interface Props {
   product: API.Product;
   oppDocuments: API.OpportunityDocument[];
   reloadDocuments: () => Promise<void> | void;
+  canEdit?: boolean;
 }
 
 // 把 oppDocuments 过滤出本商机条目相关的 schema 文件
@@ -46,7 +47,7 @@ function filterFiles(docs: API.OpportunityDocument[], item: API.QuotationItem, p
     }));
 }
 
-const SchemaSection: React.FC<Props> = ({ opportunityId, quotationItem, product, oppDocuments, reloadDocuments }) => {
+const SchemaSection: React.FC<Props> = ({ opportunityId, quotationItem, product, oppDocuments, reloadDocuments, canEdit = true }) => {
   const intl = useIntl();
   const lang = intlLocaleToLang(intl.locale);
   const schemaCode = product.document_schema_code || '';
@@ -110,6 +111,7 @@ const SchemaSection: React.FC<Props> = ({ opportunityId, quotationItem, product,
 
   // 自动保存（debounce 1.5s）
   const triggerAutoSave = useCallback((newData: FormData) => {
+    if (!canEdit) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(async () => {
       try {
@@ -130,7 +132,7 @@ const SchemaSection: React.FC<Props> = ({ opportunityId, quotationItem, product,
         setSaving(false);
       }
     }, 1500);
-  }, [opportunityId, quotationItem.id, schemaCode, schema?.version]);
+  }, [opportunityId, quotationItem.id, schemaCode, schema?.version, canEdit]);
 
   const handleChange = (newData: FormData) => {
     setData(newData);
@@ -234,7 +236,7 @@ const SchemaSection: React.FC<Props> = ({ opportunityId, quotationItem, product,
             </Tag>
           ) : null}
           {dirty ? <Tag color="orange">未保存</Tag> : (saving ? <Tag>保存中</Tag> : <Tag color="green">已保存</Tag>)}
-          <Button size="small" icon={<SaveOutlined />} onClick={handleManualSave} loading={saving}>立即保存</Button>
+          <Button size="small" icon={<SaveOutlined />} onClick={handleManualSave} loading={saving} disabled={!canEdit}>立即保存</Button>
           <Button size="small" icon={<ReloadOutlined />} onClick={() => window.location.reload()} />
         </Space>
       }
@@ -269,7 +271,7 @@ const SchemaSection: React.FC<Props> = ({ opportunityId, quotationItem, product,
         onChange={handleChange}
         onUpload={handleUpload}
         onDeleteFile={handleDeleteFile}
-        readOnly={false}
+        readOnly={!canEdit}
         mode="internal"
         lang={lang}
       />

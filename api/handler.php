@@ -344,6 +344,37 @@ function verifyToken() {
     return $payload['user_id'];
 }
 
+/**
+ * 商机进入交付（status != 'developing'）后限制可写人：
+ *   - 登录态：仅 admin / dispatcher 允许
+ *   - 客户门户（$isPortal=true）：禁止
+ * 不通过则直接 403 返回（不再继续执行调用方逻辑）。
+ *
+ * 注意：handleConfirm/RevokeOpportunityPayment、合同/付款的 admin 端确认操作走自己的流程，
+ *       不进入此守卫；这里只锁销售/销售经理的"业务侧编辑"。
+ */
+function enforceOpportunityEditable($pdo, $oppId, $isPortal = false) {
+    $oppId = (int)$oppId;
+    if (!$oppId) return;
+    $st = $pdo->prepare("SELECT status FROM opportunities WHERE id = ? LIMIT 1");
+    $st->execute([$oppId]);
+    $status = (string)($st->fetchColumn() ?: '');
+    if ($status === '' || $status === 'developing') return;
+    if ($isPortal) {
+        jsonResponse(['success' => false, 'errorMessage' => '商机已进入交付阶段，无法修改'], 403);
+    }
+    $userId = verifyToken();
+    if (!$userId) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Unauthorized'], 401);
+    }
+    $rs = $pdo->prepare("SELECT role FROM users WHERE id = ? LIMIT 1");
+    $rs->execute([$userId]);
+    $role = (string)($rs->fetchColumn() ?: '');
+    if (!in_array($role, ['admin', 'dispatcher'], true)) {
+        jsonResponse(['success' => false, 'errorMessage' => '商机已进入交付阶段，仅管理员/中台可修改'], 403);
+    }
+}
+
 function generateNo($prefix, $pdo, $table, $field) {
     $year = date('Y');
     $result = $pdo->query("SELECT MAX($field) as max_no FROM $table WHERE $field LIKE '{$prefix}-{$year}-%'")->fetch();
@@ -3747,6 +3778,7 @@ function handleSaveQuotationItems($pdo, $input) {
     if (!$opportunityId) {
         jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id is required'], 400);
     }
+    enforceOpportunityEditable($pdo, $opportunityId);
 
     // 先读旧 quotation_items，用于价格变更对比
     $oldStmt = $pdo->prepare("SELECT product_id, service_name, quantity, unit_price FROM quotation_items WHERE opportunity_id = ? ORDER BY id ASC");
@@ -4571,6 +4603,7 @@ function handlePortalInfo($pdo) {
             'id' => (int)$opp['id'],
             'opp_no' => $opp['opp_no'] ?? '',
             'customer_name' => $cName,
+            'status' => (string)($opp['status'] ?? ''),
         ],
         'items' => $items,
         'documents' => $existingDocs,
@@ -4580,6 +4613,7 @@ function handlePortalInfo($pdo) {
 
 function handlePortalUpload($pdo) {
     $opp = portalAuth($pdo);
+    enforceOpportunityEditable($pdo, (int)$opp['id'], true);
     if (empty($_FILES['file'])) {
         jsonResponse(['success' => false, 'errorMessage' => '未收到文件'], 400);
     }
@@ -4647,6 +4681,7 @@ function handlePortalUpload($pdo) {
 
 function handlePortalSubmitText($pdo, $input) {
     $opp = portalAuth($pdo);
+    enforceOpportunityEditable($pdo, (int)$opp['id'], true);
     $productId = (int)($input['product_id'] ?? 0);
     $docName = trim($input['doc_name'] ?? '');
     $textValue = trim($input['text_value'] ?? '');
@@ -4710,6 +4745,7 @@ function handlePortalGetFormData($pdo, $input) {
 
 function handlePortalSaveFormData($pdo, $input) {
     $opp = portalAuth($pdo);
+    enforceOpportunityEditable($pdo, (int)$opp['id'], true);
     $qiId  = (int)($input['quotation_item_id'] ?? 0);
     $unitKey = (string)($input['unit_key'] ?? '');
     $schemaCode = trim((string)($input['schema_code'] ?? ''));
@@ -5328,6 +5364,11 @@ function handleUploadFile($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id is required'], 400);
     }
 
+    // 仅 contract / payment_proof 走交付锁；schema 文件 / 其他业务文件不在此守卫范围
+    if (in_array((string)$fileType, ['contract', 'payment_proof'], true)) {
+        enforceOpportunityEditable($pdo, (int)$opportunityId);
+    }
+
     $file = $_FILES['file'];
     if ($file['error'] !== UPLOAD_ERR_OK) {
         jsonResponse(['success' => false, 'errorMessage' => 'File upload error: ' . $file['error']], 400);
@@ -5556,6 +5597,11 @@ function handleDeleteOpportunityFile($pdo, $input) {
 
     if (!$file) {
         jsonResponse(['success' => false, 'errorMessage' => 'File not found'], 404);
+    }
+
+    // 仅 contract / payment_proof 受交付锁；其他类型（schema 用的 portal 上传等）不在此守卫范围
+    if (in_array((string)($file['file_type'] ?? ''), ['contract', 'payment_proof'], true)) {
+        enforceOpportunityEditable($pdo, (int)$file['opportunity_id']);
     }
 
     // Delete the actual file
@@ -6254,6 +6300,7 @@ function handleGetOpportunityFormData($pdo) {
 function handleSaveOpportunityFormData($pdo, $input) {
     verifyToken();
     $oppId = (int)($input['opportunity_id'] ?? 0);
+    enforceOpportunityEditable($pdo, $oppId);
     $qiId  = (int)($input['quotation_item_id'] ?? 0);
     $unitKey = (string)($input['unit_key'] ?? '');
     $schemaCode = trim((string)($input['schema_code'] ?? ''));
@@ -6355,6 +6402,14 @@ function mergeSecretsFromOld(array $newData, array $oldData, array $paths): arra
 
 function handleSaveOpportunityDocument($pdo, $input) {
     $id = $input['id'] ?? 0;
+    // 取 oppId 用于交付锁守卫
+    $guardOppId = (int)($input['opportunity_id'] ?? 0);
+    if (!$guardOppId && $id) {
+        $s = $pdo->prepare("SELECT opportunity_id FROM opportunity_documents WHERE id=? LIMIT 1");
+        $s->execute([$id]);
+        $guardOppId = (int)($s->fetchColumn() ?: 0);
+    }
+    if ($guardOppId) enforceOpportunityEditable($pdo, $guardOppId);
     if ($id) {
         $stmt = $pdo->prepare("UPDATE opportunity_documents SET text_value = ?, file_path = ?, file_name = ?, status = ?, notes = ? WHERE id = ?");
         $stmt->execute([
@@ -6421,6 +6476,7 @@ function handleUploadOpportunityDocument($pdo) {
     $productId = (int)($_POST['product_id'] ?? 0);
     $docName = trim((string)($_POST['doc_name'] ?? ''));
     if (!$oppId || !$productId || $docName === '') jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id / product_id / doc_name required'], 400);
+    enforceOpportunityEditable($pdo, $oppId);
 
     $file = $_FILES['file'];
     if ($file['error'] !== UPLOAD_ERR_OK) jsonResponse(['success' => false, 'errorMessage' => 'Upload error: ' . $file['error']], 400);
@@ -6463,6 +6519,10 @@ function handleDeleteOpportunityDocument($pdo, $input) {
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'id is required'], 400);
     }
+    $s = $pdo->prepare("SELECT opportunity_id FROM opportunity_documents WHERE id=? LIMIT 1");
+    $s->execute([$id]);
+    $guardOppId = (int)($s->fetchColumn() ?: 0);
+    if ($guardOppId) enforceOpportunityEditable($pdo, $guardOppId);
     $stmt = $pdo->prepare("DELETE FROM opportunity_documents WHERE id = ?");
     $stmt->execute([$id]);
     jsonResponse(['success' => true]);
@@ -6486,6 +6546,7 @@ function handleCreateOpportunityPayment($pdo, $input) {
     if (!$opportunityId) {
         jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id is required'], 400);
     }
+    enforceOpportunityEditable($pdo, (int)$opportunityId);
 
     $paymentMethod = (string)($input['payment_method'] ?? '');
     $billingCompany = trim((string)($input['billing_company'] ?? ''));
@@ -6697,6 +6758,7 @@ function handleDeleteOpportunityPayment($pdo, $input) {
     $row->execute([$id]);
     $r = $row->fetch();
     if (!$r) jsonResponse(['success' => false, 'errorMessage' => '收款记录不存在'], 404);
+    enforceOpportunityEditable($pdo, (int)$r['opportunity_id']);
 
     // 已确认的收款（客户已付款）不允许销售删除，需先由财务撤销确认
     if (($r['status'] ?? '') === 'confirmed') {

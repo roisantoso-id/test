@@ -51,7 +51,7 @@ interface DeliveryGroup {
   applicants?: DeliveryApplicant[];
 }
 interface PortalInfo {
-  opportunity: { id: number; opp_no: string; customer_name: string };
+  opportunity: { id: number; opp_no: string; customer_name: string; status?: string };
   items: PortalItem[];
   documents: PortalDoc[];
   deliveries?: DeliveryGroup[];
@@ -268,6 +268,7 @@ const CustomerPortal: React.FC = () => {
   );
 
   function renderSubmitTab() {
+    const portalLocked = !!info?.opportunity?.status && info.opportunity.status !== 'developing';
     return (
       <>
         <div style={{ marginBottom: 12 }}>
@@ -276,6 +277,20 @@ const CustomerPortal: React.FC = () => {
             提交后我方会尽快处理。您可以反复提交以更新资料。
           </div>
         </div>
+        {portalLocked && (
+          <div style={{
+            marginBottom: 16,
+            padding: '10px 14px',
+            background: '#fff7e6',
+            border: '1px solid #ffd591',
+            borderRadius: 6,
+            color: '#d46b08',
+            fontSize: 13,
+          }}>
+            <LockOutlined style={{ marginRight: 6 }} />
+            您的项目已进入交付办理阶段，资料提交已封档。如需补充材料请联系您的对接经理。
+          </div>
+        )}
 
         {info?.items?.length === 0 && (
           <div style={{ color: '#888' }}>暂无需要提交的资料</div>
@@ -292,6 +307,7 @@ const CustomerPortal: React.FC = () => {
                   item={item}
                   documents={info?.documents || []}
                   reload={() => loadInfo()}
+                  canEdit={!portalLocked}
                 />
               );
             }
@@ -370,7 +386,7 @@ const CustomerPortal: React.FC = () => {
                           {isPassportDoc(doc.name) ? (
                             <PassportUploadButton
                               accept="image/*,application/pdf"
-                              buttonProps={{ type: submitted ? 'default' : 'primary' }}
+                              buttonProps={{ type: submitted ? 'default' : 'primary', disabled: portalLocked }}
                               doUpload={async (f: File) => {
                                 const fd = new FormData();
                                 fd.append('file', f);
@@ -397,6 +413,7 @@ const CustomerPortal: React.FC = () => {
                               <Upload
                                 name="file"
                                 showUploadList={false}
+                                disabled={portalLocked}
                                 accept={isItkDocument(doc.name, '') ? 'image/*,application/pdf' : undefined}
                                 customRequest={async ({ file, onSuccess, onError }) => {
                                   try {
@@ -438,7 +455,7 @@ const CustomerPortal: React.FC = () => {
                                   }
                                 }}
                               >
-                                <Button icon={<UploadOutlined />} type={submitted ? 'default' : 'primary'}>
+                                <Button icon={<UploadOutlined />} type={submitted ? 'default' : 'primary'} disabled={portalLocked}>
                                   {submitted ? '重新上传' : '选择文件上传'}
                                 </Button>
                               </Upload>
@@ -480,7 +497,7 @@ const CustomerPortal: React.FC = () => {
                             onChange={(e) => setTextInputs((prev) => ({ ...prev, [docKey(item.quotation_item_id, unitKey, doc.name)]: e.target.value }))}
                             style={{ flex: 1 }}
                           />
-                          <Button type="primary" onClick={() => handleSubmitText(item.quotation_item_id, item.product_id, unitKey, doc.name)}>
+                          <Button type="primary" disabled={portalLocked} onClick={() => handleSubmitText(item.quotation_item_id, item.product_id, unitKey, doc.name)}>
                             提交
                           </Button>
                         </div>
