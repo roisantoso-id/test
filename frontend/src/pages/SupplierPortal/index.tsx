@@ -261,6 +261,11 @@ const SupplierPortal: React.FC = () => {
   const [token, setToken] = useState(() => new URLSearchParams(window.location.search).get('token') || '');
   const [password, setPassword] = useState(() => new URLSearchParams(window.location.search).get('p') || '');
   const [verified, setVerified] = useState(false);
+  // URL 同时带 token + p 时，进入"自动验证中"，避免一瞬间闪现登录表单
+  const [autoVerifying, setAutoVerifying] = useState(() => {
+    const sp = new URLSearchParams(window.location.search);
+    return !!(sp.get('token') && sp.get('p'));
+  });
   const [info, setInfo] = useState<PortalInfo | null>(null);
   const [loading, setLoading] = useState(false);
   const [selectedDoc, setSelectedDoc] = useState<string>('');
@@ -293,7 +298,6 @@ const SupplierPortal: React.FC = () => {
 
   useEffect(() => {
     if (token) {
-      // 优先用 URL 上的 ?p= （一键免密链接），其次用 localStorage 缓存
       const fromUrl = new URLSearchParams(window.location.search).get('p') || '';
       const cached = fromUrl || localStorage.getItem(`vendor_portal_pwd_${token}`);
       if (cached) {
@@ -301,8 +305,13 @@ const SupplierPortal: React.FC = () => {
         load(token, cached).then((ok) => {
           if (ok) localStorage.setItem(`vendor_portal_pwd_${token}`, cached);
           else if (!fromUrl) localStorage.removeItem(`vendor_portal_pwd_${token}`);
+          setAutoVerifying(false);
         });
+      } else {
+        setAutoVerifying(false);
       }
+    } else {
+      setAutoVerifying(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -347,6 +356,17 @@ const SupplierPortal: React.FC = () => {
       </div>
     );
   };
+
+  // URL 自动登录中：渲染全屏 loading，避免登录表单闪现
+  if (autoVerifying) {
+    return (
+      <div style={{ minHeight: '100vh', background: BRAND.bgGradient, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 16 }}>
+        {Brand('lg')}
+        <Spin size="large" />
+        <div style={{ color: '#888', fontSize: 13 }}>{lang === 'zh' ? '正在验证免密链接...' : lang === 'en' ? 'Verifying access link...' : 'Memverifikasi tautan akses...'}</div>
+      </div>
+    );
+  }
 
   if (!verified) {
     return (
