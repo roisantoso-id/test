@@ -2,9 +2,9 @@ import { getProducts, saveProduct, importProducts, seedProducts, deleteProduct, 
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormDigit, ProFormTextArea } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
-import { Button, message, Tag, Popconfirm, Upload, Space, Modal, Input, Divider, Select, Form, Typography, InputNumber } from 'antd';
+import { Button, message, Tag, Popconfirm, Upload, Space, Modal, Input, Divider, Select, Form, Typography, InputNumber, Tooltip } from 'antd';
 const { Text } = Typography;
-import { PlusOutlined, DownloadOutlined, UploadOutlined, OrderedListOutlined, DeleteOutlined, ArrowUpOutlined, ArrowDownOutlined, SettingOutlined } from '@ant-design/icons';
+import { PlusOutlined, DownloadOutlined, UploadOutlined, OrderedListOutlined, DeleteOutlined, ArrowUpOutlined, ArrowDownOutlined, SettingOutlined, QuestionCircleOutlined } from '@ant-design/icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 const fmtPrice = (v: number) => v ? `Rp ${v.toLocaleString()}` : '-';
@@ -243,23 +243,35 @@ const Pricing: React.FC = () => {
     })();
   }, []);
   const subcategoryOptions = useMemo(() => {
-    const seen = new Set<string>();
-    const list: { label: string; value: string; category?: string }[] = [];
+    // 子类聚合该子类下产品的最大 sort_order，按降序排（大=前）
+    const map = new Map<string, { label: string; value: string; category?: string; maxSort: number }>();
     allProducts.forEach((p) => {
       const s = (p as any).subcategory?.trim();
-      if (s && !seen.has(s)) {
-        seen.add(s);
-        list.push({ label: s, value: s, category: (p as any).category });
+      if (!s) return;
+      const sort = Number((p as any).sort_order) || 0;
+      const exist = map.get(s);
+      if (!exist) {
+        map.set(s, { label: s, value: s, category: (p as any).category, maxSort: sort });
+      } else if (sort > exist.maxSort) {
+        exist.maxSort = sort;
       }
     });
-    return list.sort((a, b) => a.label.localeCompare(b.label, 'zh'));
+    return Array.from(map.values()).sort((a, b) => {
+      if (b.maxSort !== a.maxSort) return b.maxSort - a.maxSort;
+      return a.label.localeCompare(b.label, 'zh');
+    });
   }, [allProducts]);
 
   const columns: ProColumns<API.Product>[] = [
     { title: '编号', dataIndex: 'code', width: 80, fixed: 'left' },
     {
       title: (
-        <span>排序 <span style={{ color: '#999', fontWeight: 400, fontSize: 11 }}>（大=前）</span></span>
+        <span>
+          排序{' '}
+          <Tooltip title="数值越大越靠前">
+            <QuestionCircleOutlined style={{ color: '#999', fontSize: 12, cursor: 'help' }} />
+          </Tooltip>
+        </span>
       ),
       dataIndex: 'sort_order',
       width: 88,
