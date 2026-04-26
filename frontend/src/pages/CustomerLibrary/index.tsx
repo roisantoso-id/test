@@ -76,6 +76,10 @@ const CustomerLibrary: React.FC = () => {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(false);
   const [keyword, setKeyword] = useState('');
+  const [expandedKeys, setExpandedKeys] = useState<React.Key[]>([]);
+  const toggleExpand = (taskId: number) => {
+    setExpandedKeys((prev) => prev.includes(taskId) ? prev.filter((k) => k !== taskId) : [...prev, taskId]);
+  };
 
   const load = async () => {
     setLoading(true);
@@ -186,8 +190,22 @@ const CustomerLibrary: React.FC = () => {
     {
       title: t('pages.customerLibrary.col.customerDocs'),
       dataIndex: 'customer_docs',
-      width: 280,
+      width: 320,
       render: (_, r) => {
+        // Schema 任务：显示"查看完整资料"按钮 + 简短摘要
+        if (r.document_schema_code) {
+          const expanded = expandedKeys.includes(r.task_id);
+          return (
+            <Button
+              type={expanded ? 'default' : 'primary'}
+              size="small"
+              icon={<ProfileOutlined />}
+              onClick={() => toggleExpand(r.task_id)}
+            >
+              {expanded ? '收起' : '查看完整资料'}
+            </Button>
+          );
+        }
         const docs = r.customer_docs || [];
         if (docs.length === 0) return <Text type="secondary">-</Text>;
         return (
@@ -265,6 +283,9 @@ const CustomerLibrary: React.FC = () => {
       scroll={{ x: 1900 }}
       expandable={{
         rowExpandable: (r) => !!r.document_schema_code,
+        expandedRowKeys: expandedKeys,
+        onExpandedRowsChange: (keys) => setExpandedKeys([...keys]),
+        showExpandColumn: false,
         expandedRowRender: (r) => (
           <div style={{ padding: '8px 0' }}>
             <SchemaTaskView
@@ -275,20 +296,6 @@ const CustomerLibrary: React.FC = () => {
             />
           </div>
         ),
-        expandIcon: ({ expanded, onExpand, record }) => {
-          if (!record.document_schema_code) return null;
-          return (
-            <Button
-              type="text"
-              size="small"
-              icon={<ProfileOutlined />}
-              onClick={(e) => onExpand(record, e)}
-              title={expanded ? '收起' : '展开结构化资料'}
-            >
-              {expanded ? '收起' : '查看'}
-            </Button>
-          );
-        },
       }}
       toolBarRender={() => [
         <Input.Search
