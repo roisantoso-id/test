@@ -295,6 +295,7 @@ const CustomerLibrary: React.FC = () => {
         expandedRowKeys: expandedKeys,
         onExpandedRowsChange: (keys) => setExpandedKeys([...keys]),
         showExpandColumn: false,
+        expandIcon: () => null,
         expandedRowRender: (r) => (
           <div style={{ padding: '8px 0' }}>
             <SchemaTaskView
