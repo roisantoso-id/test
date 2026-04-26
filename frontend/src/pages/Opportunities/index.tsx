@@ -1,5 +1,5 @@
 import {
-  getOpportunities, saveOpportunity, deleteOpportunity, getQuotationItems, saveQuotationItems,
+  getOpportunities, saveOpportunity, deleteOpportunity, getQuotationItems, saveQuotationItems, getQuotationPriceLogs,
   getCustomers, getProducts, getOpportunityFiles, deleteOpportunityFile,
   getOpportunityPayments, createOpportunityPayment, deleteOpportunityPayment,
   getPaymentAccounts, updateOpportunityStage,
@@ -17,6 +17,7 @@ import { useIntl, useModel } from '@umijs/max';
 import {
   Button, message, Space, Tag, Drawer, Table, InputNumber, Input, Select, Modal, Steps,
   Popconfirm, Upload, Card, Descriptions, Form, Radio, Divider, List, Typography, Row, Col, Image, Cascader, Tooltip,
+  Timeline, Spin, Empty,
 } from 'antd';
 import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined } from '@ant-design/icons';
 import { PassportUploadButton, PassportExampleButton, isPassportDoc } from '@/components/PassportValidator';
@@ -119,6 +120,18 @@ const Opportunities: React.FC = () => {
   const [products, setProducts] = useState<API.Product[]>([]);
   const [quotationCurrency, setQuotationCurrency] = useState<'CNY' | 'IDR'>('CNY');
   const [customerType, setCustomerType] = useState<'direct' | 'channel'>('direct');
+  const [priceLogOpen, setPriceLogOpen] = useState(false);
+  const [priceLogs, setPriceLogs] = useState<any[]>([]);
+  const [priceLogLoading, setPriceLogLoading] = useState(false);
+
+  // Drawer 打开时拉日志
+  useEffect(() => {
+    if (!priceLogOpen || !detailOpp?.id) return;
+    setPriceLogLoading(true);
+    getQuotationPriceLogs(detailOpp.id).then((r: any) => {
+      if (r?.success) setPriceLogs(r.data || []);
+    }).finally(() => setPriceLogLoading(false));
+  }, [priceLogOpen, detailOpp?.id]);
   const [discountType, setDiscountType] = useState<'' | 'percent' | 'amount'>('');
   const [discountValue, setDiscountValue] = useState<number>(0);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -1212,6 +1225,7 @@ const Opportunities: React.FC = () => {
                     </Space>
                     <Space>
                       <Button type="primary" loading={saving} onClick={handleSaveQuotation}>{t('pages.opportunities.quot.save')}</Button>
+                      <Button icon={<ClockCircleOutlined />} onClick={() => setPriceLogOpen(true)}>价格变更记录</Button>
                       {quotationItems.length > 0 && (
                         <Button onClick={() => setPreviewOpen(true)} icon={<FileTextOutlined />}>{t('pages.opportunities.quot.previewBtn')}</Button>
                       )}
@@ -2548,6 +2562,60 @@ const Opportunities: React.FC = () => {
           </div>
         )}
       </Modal>
+
+      {/* 价格变更记录 Drawer */}
+      <Drawer
+        title="报价价格变更记录"
+        open={priceLogOpen}
+        onClose={() => setPriceLogOpen(false)}
+        width={720}
+        zIndex={1500}
+      >
+        {priceLogLoading ? (
+          <div style={{ textAlign: 'center', padding: 40 }}><Spin /></div>
+        ) : priceLogs.length === 0 ? (
+          <Empty description="暂无价格变更记录" />
+        ) : (
+          <Timeline
+            items={priceLogs.map((l) => {
+              const sym = l.currency === 'CNY' ? '¥' : 'Rp';
+              const fmt = (v: number) => `${sym} ${Number(v).toLocaleString()}`;
+              const color = l.change_kind === 'add' ? 'green' : l.change_kind === 'remove' ? 'red' : 'blue';
+              const kindLabel = l.change_kind === 'add' ? '新增' : l.change_kind === 'remove' ? '移除' : '变更';
+              const priceChanged = Number(l.old_price) !== Number(l.new_price);
+              const qtyChanged = Number(l.old_quantity) !== Number(l.new_quantity);
+              return {
+                key: l.id,
+                color,
+                children: (
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                      <span><Tag color={color}>{kindLabel}</Tag> <b>{l.service_name || '-'}</b></span>
+                      <span style={{ color: '#999', fontSize: 12 }}>{l.changed_at}</span>
+                    </div>
+                    <div style={{ marginTop: 6, fontSize: 13, lineHeight: 1.8 }}>
+                      {priceChanged ? (
+                        <div>
+                          单价：<span style={{ color: '#999', textDecoration: 'line-through' }}>{fmt(l.old_price)}</span>
+                          <span style={{ margin: '0 6px' }}>→</span>
+                          <b style={{ color: Number(l.new_price) > Number(l.old_price) ? '#fa8c16' : '#52c41a' }}>{fmt(l.new_price)}</b>
+                        </div>
+                      ) : null}
+                      {qtyChanged ? (
+                        <div>数量：{l.old_quantity} → <b>{l.new_quantity}</b></div>
+                      ) : null}
+                      <div style={{ color: '#666', fontSize: 12 }}>
+                        操作人：{l.changed_by_name || `用户#${l.changed_by_user_id}`}
+                        <Tag style={{ marginLeft: 8 }}>{l.customer_type === 'channel' ? '渠道' : '直客'}</Tag>
+                      </div>
+                    </div>
+                  </div>
+                ),
+              };
+            })}
+          />
+        )}
+      </Drawer>
 
       {/* Quotation Preview Modal */}
       <Modal

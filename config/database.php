@@ -520,6 +520,25 @@ class Database {
         // 客户属性：'direct' (直客) / 'channel' (渠道) — 决定取直客价/渠道价
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN customer_type TEXT DEFAULT 'direct'"); } catch (PDOException $e) {}
 
+        // 报价价格变更日志（审计）
+        $pdo->exec("CREATE TABLE IF NOT EXISTS quotation_price_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            opportunity_id INTEGER NOT NULL,
+            product_id INTEGER DEFAULT 0,
+            service_name TEXT DEFAULT '',
+            old_price REAL DEFAULT 0,
+            new_price REAL DEFAULT 0,
+            old_quantity INTEGER DEFAULT 0,
+            new_quantity INTEGER DEFAULT 0,
+            currency TEXT DEFAULT 'IDR',
+            customer_type TEXT DEFAULT 'direct',
+            change_kind TEXT DEFAULT 'update',
+            changed_by_user_id INTEGER DEFAULT 0,
+            changed_by_name TEXT DEFAULT '',
+            changed_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_qpl_opp ON quotation_price_logs(opportunity_id, changed_at DESC)"); } catch (PDOException $e) {}
+
         // Migration: customer self-service portal for document submission
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN customer_portal_token TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN customer_portal_password TEXT DEFAULT ''"); } catch (PDOException $e) {}

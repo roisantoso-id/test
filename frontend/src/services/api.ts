@@ -181,6 +181,9 @@ export async function getTransferLogs(opportunity_id: number) {
 export async function getSalesUsers() {
   return request('', { params: { action: 'getSalesUsers' } });
 }
+export async function getQuotationPriceLogs(opportunity_id: number) {
+  return request('', { params: { action: 'getQuotationPriceLogs', opportunity_id } });
+}
 export async function getQuotationItems(opportunity_id: number) {
   return request('', { params: { action: 'getQuotationItems', opportunity_id } });
 }

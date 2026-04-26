@@ -198,7 +198,7 @@ function getOperationLogSkipActions() {
         'getUsers', 'getCustomers', 'getLeads', 'getOpportunities', 'getContracts',
         'getProducts', 'getChannels', 'getSalesTeams', 'getSalesUsers',
         'getCustomerSources', 'getRolePermissions', 'getSystemSettings',
-        'getOperationLogs', 'getLoginLogs', 'getNotificationLogs', 'getDashboard', 'getDashboardStats',
+        'getOperationLogs', 'getLoginLogs', 'getNotificationLogs', 'getQuotationPriceLogs', 'getDashboard', 'getDashboardStats',
         'getPaymentAccounts', 'getOpportunityFiles', 'getOpportunityPayments',
         'getOpportunityDocuments', 'getOpportunityFollowups', 'getFollowups',
         'getDeliveryTasks', 'getDispatchTasks', 'getMyDeliveryTasks',
@@ -661,6 +661,9 @@ try {
             break;
         case 'getQuotationItems':
             handleGetQuotationItems($pdo);
+            break;
+        case 'getQuotationPriceLogs':
+            handleGetQuotationPriceLogs($pdo);
             break;
         case 'saveQuotationItems':
             handleSaveQuotationItems($pdo, $input);
@@ -3712,6 +3715,19 @@ function handleGetSalesUsers($pdo) {
     jsonResponse(['success' => true, 'data' => $data]);
 }
 
+function handleGetQuotationPriceLogs($pdo) {
+    verifyToken();
+    $oppId = (int)($_GET['opportunity_id'] ?? 0);
+    if (!$oppId) jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id required'], 400);
+    try {
+        $stmt = $pdo->prepare("SELECT * FROM quotation_price_logs WHERE opportunity_id=? ORDER BY changed_at DESC, id DESC LIMIT 200");
+        $stmt->execute([$oppId]);
+        jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+    } catch (PDOException $e) {
+        jsonResponse(['success' => true, 'data' => []]);
+    }
+}
+
 function handleGetQuotationItems($pdo) {
     $opportunityId = $_GET['opportunity_id'] ?? 0;
     if (!$opportunityId) {
@@ -3724,11 +3740,18 @@ function handleGetQuotationItems($pdo) {
 }
 
 function handleSaveQuotationItems($pdo, $input) {
+    $userId = (int)(function_exists('currentUserIdSafe') ? currentUserIdSafe() : 0);
+    $userName = (string)(function_exists('getCurrentUserName') ? (getCurrentUserName($pdo) ?: '') : '');
     $opportunityId = $input['opportunity_id'] ?? 0;
     $items = $input['items'] ?? [];
     if (!$opportunityId) {
         jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id is required'], 400);
     }
+
+    // 先读旧 quotation_items，用于价格变更对比
+    $oldStmt = $pdo->prepare("SELECT product_id, service_name, quantity, unit_price FROM quotation_items WHERE opportunity_id = ? ORDER BY id ASC");
+    $oldStmt->execute([$opportunityId]);
+    $oldItems = $oldStmt->fetchAll();
 
     // Delete existing items
     $stmt = $pdo->prepare("DELETE FROM quotation_items WHERE opportunity_id = ?");
@@ -3829,6 +3852,47 @@ function handleSaveQuotationItems($pdo, $input) {
             try { $pdo->prepare("UPDATE opportunities SET customer_type=? WHERE id=?")->execute([$custType, $opportunityId]); } catch (PDOException $e2) {}
         }
     }
+
+    // 价格变更日志：对比 oldItems vs items（按 product_id 配对，没 product_id 的按 service_name）
+    try {
+        $oldByKey = [];
+        foreach ($oldItems as $oi) {
+            $key = ((int)($oi['product_id'] ?? 0)) ?: ('name:' . (string)($oi['service_name'] ?? ''));
+            $oldByKey[$key] = $oi;
+        }
+        $newByKey = [];
+        foreach ($items as $ni) {
+            $key = ((int)($ni['product_id'] ?? 0)) ?: ('name:' . (string)($ni['service_name'] ?? ''));
+            $newByKey[$key] = $ni;
+        }
+        $logIns = $pdo->prepare("INSERT INTO quotation_price_logs
+            (opportunity_id, product_id, service_name, old_price, new_price, old_quantity, new_quantity, currency, customer_type, change_kind, changed_by_user_id, changed_by_name)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $allKeys = array_unique(array_merge(array_keys($oldByKey), array_keys($newByKey)));
+        foreach ($allKeys as $k) {
+            $o = $oldByKey[$k] ?? null;
+            $n = $newByKey[$k] ?? null;
+            $oldP = $o ? (float)($o['unit_price'] ?? 0) : 0;
+            $newP = $n ? (float)($n['unit_price'] ?? 0) : 0;
+            $oldQ = $o ? (int)($o['quantity'] ?? 0) : 0;
+            $newQ = $n ? (int)($n['quantity'] ?? 0) : 0;
+            $sname = (string)($n['service_name'] ?? ($o['service_name'] ?? ''));
+            $pid = (int)(($n['product_id'] ?? 0) ?: ($o['product_id'] ?? 0));
+            $kind = '';
+            if ($o && !$n) $kind = 'remove';
+            elseif (!$o && $n) $kind = 'add';
+            elseif ($oldP !== $newP || $oldQ !== $newQ) $kind = 'update';
+            // 价格 / 数量未变化的不记
+            if ($kind === '') continue;
+            $logIns->execute([
+                (int)$opportunityId, $pid, $sname,
+                $oldP, $newP, $oldQ, $newQ,
+                $ccyIn ?: $oppCurrency,
+                $custType ?: 'direct',
+                $kind, $userId, $userName,
+            ]);
+        }
+    } catch (Exception $e) { error_log('quotation_price_log failed: ' . $e->getMessage()); }
 
     // Update opportunity total_amount + discount (fallback if columns missing)
     try {
