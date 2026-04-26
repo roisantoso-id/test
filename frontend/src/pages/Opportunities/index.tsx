@@ -857,7 +857,21 @@ const Opportunities: React.FC = () => {
       },
       valueEnum: Object.fromEntries(statusOptions.map((o) => [o.value, { text: o.label }])),
     },
-    { title: t('pages.opportunities.col.owner'), dataIndex: 'owner', width: 100 },
+    {
+      title: t('pages.opportunities.col.owner'),
+      dataIndex: 'owner',
+      width: 100,
+      hideInSearch: currentUser?.role !== 'admin',
+      valueType: 'select',
+      fieldProps: {
+        showSearch: true,
+        allowClear: true,
+        placeholder: t('pages.opportunities.col.owner'),
+        filterOption: (input: string, option: any) =>
+          (option?.label as string)?.toLowerCase().includes(input.toLowerCase()),
+        options: salesUsers.map((u) => ({ label: u.name, value: u.name })),
+      },
+    },
     {
       title: t('pages.opportunities.col.createdAt'),
       dataIndex: 'created_at',
