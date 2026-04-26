@@ -96,19 +96,6 @@
           "required": true
         },
         {
-          "key": "request_type",
-          "label": "申请类型",
-          "label_en": "Request Type",
-          "label_id": "Jenis Permintaan",
-          "type": "radio",
-          "required": true,
-          "options": [
-            { "value": "add",    "label": "新增", "label_en": "Add",    "label_id": "Tambah" },
-            { "value": "modify", "label": "变更", "label_en": "Modify", "label_id": "Ubah" },
-            { "value": "delete", "label": "删除", "label_en": "Delete", "label_id": "Hapus" }
-          ]
-        },
-        {
           "key": "description",
           "label": "范围描述",
           "label_en": "Scope Description",

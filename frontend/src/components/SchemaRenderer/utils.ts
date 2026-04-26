@@ -175,8 +175,9 @@ export function validateBusinessRules(data: FormData): ValidationIssue[] {
     issues.push({ level: 'error', message: `实缴资本 ${paid.toLocaleString()} 超过注册资本 ${capital.toLocaleString()}` });
   }
 
-  // 9) KBLI 必须且仅 1 个 main
-  if (kbli.length > 0) {
+  // 9) KBLI 必须且仅 1 个 main —— 仅 PT 公司注册场景（有 phase_company）才校验
+  // KBLI 激活等场景没有"主要范围"概念，跳过此规则
+  if (kbli.length > 0 && data?.phase_company) {
     const mainCount = kbli.filter((k) => k.type === 'main').length;
     if (mainCount === 0) issues.push({ level: 'error', message: 'KBLI 必须有 1 个主要经营范围 (main)' });
     if (mainCount > 1) issues.push({ level: 'error', message: `KBLI 只能有 1 个主要经营范围，当前 ${mainCount} 个` });
