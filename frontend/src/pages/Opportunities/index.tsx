@@ -175,18 +175,27 @@ const Opportunities: React.FC = () => {
   };
   const clearAllRed = () => setNotesEditText((s) => stripRedMarkers(s));
 
+  // 取产品价：按客户属性优先，渠道价为空回退直客价
+  const pickProductPrice = useCallback((product: any, currency: 'CNY' | 'IDR', ct: 'direct' | 'channel'): number => {
+    const direct = currency === 'CNY' ? Number(product.price_cny || 0) : Number(product.price_idr || 0);
+    if (ct === 'channel') {
+      const channel = currency === 'CNY' ? Number(product.channel_price_cny || 0) : Number(product.channel_price_idr || 0);
+      // 渠道价没设 / 为 0 时回退直客价，避免变 0
+      return channel > 0 ? channel : direct;
+    }
+    return direct;
+  }, []);
+
   const handleCurrencyChange = useCallback((currency: 'CNY' | 'IDR') => {
     setQuotationCurrency(currency);
     setQuotationItems((prev) => prev.map((item) => {
       if (!item.product_id) return item;
       const product = products.find((p) => p.id === item.product_id);
       if (!product) return item;
-      const price = customerType === 'channel'
-        ? (currency === 'CNY' ? ((product as any).channel_price_cny || 0) : ((product as any).channel_price_idr || 0))
-        : (currency === 'CNY' ? (product.price_cny || 0) : (product.price_idr || 0));
+      const price = pickProductPrice(product, currency, customerType);
       return { ...item, unit_price: price, amount: (item.quantity || 1) * price };
     }));
-  }, [products, customerType]);
+  }, [products, customerType, pickProductPrice]);
 
   // 客户属性切换时也重新填价
   const handleCustomerTypeChange = useCallback((ct: 'direct' | 'channel') => {
@@ -195,12 +204,10 @@ const Opportunities: React.FC = () => {
       if (!item.product_id) return item;
       const product = products.find((p) => p.id === item.product_id);
       if (!product) return item;
-      const price = ct === 'channel'
-        ? (quotationCurrency === 'CNY' ? ((product as any).channel_price_cny || 0) : ((product as any).channel_price_idr || 0))
-        : (quotationCurrency === 'CNY' ? (product.price_cny || 0) : (product.price_idr || 0));
+      const price = pickProductPrice(product, quotationCurrency, ct);
       return { ...item, unit_price: price, amount: (item.quantity || 1) * price };
     }));
-  }, [products, quotationCurrency]);
+  }, [products, quotationCurrency, pickProductPrice]);
 
   // Contract files state
   const [contractFiles, setContractFiles] = useState<API.OpportunityFile[]>([]);
@@ -469,13 +476,7 @@ const Opportunities: React.FC = () => {
   const handleSelectProduct = useCallback((index: number, productId: number) => {
     const product = products.find((p) => p.id === productId);
     if (!product) return;
-    // 根据客户属性选择直客价 / 渠道价
-    let price = 0;
-    if (customerType === 'channel') {
-      price = quotationCurrency === 'CNY' ? ((product as any).channel_price_cny || 0) : ((product as any).channel_price_idr || 0);
-    } else {
-      price = quotationCurrency === 'CNY' ? (product.price_cny || 0) : (product.price_idr || 0);
-    }
+    const price = pickProductPrice(product, quotationCurrency, customerType);
     setQuotationItems((prev) => {
       const updated = [...prev];
       updated[index] = {
@@ -487,7 +488,7 @@ const Opportunities: React.FC = () => {
       };
       return updated;
     });
-  }, [products, quotationCurrency, customerType]);
+  }, [products, quotationCurrency, customerType, pickProductPrice]);
 
   const subtotalAmount = quotationItems.reduce((sum, item) => sum + (item.amount || 0), 0);
   const discountAmount = (() => {
@@ -1184,8 +1185,19 @@ const Opportunities: React.FC = () => {
           {activeTab === 'quotation' && (
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
-                    <Space>
+                    <Space size="middle">
                       <Text strong style={{ fontSize: 16 }}>{t('pages.opportunities.quot.title')}</Text>
+                      <Select
+                        value={quotationCurrency}
+                        onChange={(v) => handleCurrencyChange(v)}
+                        style={{ width: 120 }}
+                        options={[
+                          { label: t('pages.opportunities.quot.currency.cny'), value: 'CNY' },
+                          { label: t('pages.opportunities.quot.currency.idr'), value: 'IDR' },
+                        ]}
+                      />
+                      <span style={{ width: 12, display: 'inline-block' }} />
+                      <Text type="secondary" style={{ fontSize: 12 }}>客户属性</Text>
                       <Radio.Group
                         value={customerType}
                         onChange={(e) => handleCustomerTypeChange(e.target.value)}
@@ -1195,15 +1207,6 @@ const Opportunities: React.FC = () => {
                         options={[
                           { label: '直客', value: 'direct' },
                           { label: '渠道', value: 'channel' },
-                        ]}
-                      />
-                      <Select
-                        value={quotationCurrency}
-                        onChange={(v) => handleCurrencyChange(v)}
-                        style={{ width: 120 }}
-                        options={[
-                          { label: t('pages.opportunities.quot.currency.cny'), value: 'CNY' },
-                          { label: t('pages.opportunities.quot.currency.idr'), value: 'IDR' },
                         ]}
                       />
                     </Space>
