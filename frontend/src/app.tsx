@@ -46,7 +46,7 @@ export async function getInitialState(): Promise<{
   currentUser?: API.CurrentUser;
 }> {
   const { location } = history;
-  if (location.pathname !== '/user/login' && !location.pathname.startsWith('/customer-portal')) {
+  if (location.pathname !== '/user/login' && !location.pathname.startsWith('/customer-portal') && !location.pathname.startsWith('/supplier-portal')) {
     const currentUser = await fetchUserInfo();
     if (!currentUser) {
       history.push('/user/login');
@@ -265,7 +265,7 @@ export const layout: RunTimeLayoutConfig = ({ initialState, setInitialState }) =
     avatarProps: false as any,
     onPageChange: () => {
       const { location } = history;
-      if (!initialState?.currentUser && location.pathname !== '/user/login' && !location.pathname.startsWith('/customer-portal')) {
+      if (!initialState?.currentUser && location.pathname !== '/user/login' && !location.pathname.startsWith('/customer-portal') && !location.pathname.startsWith('/supplier-portal')) {
         history.push('/user/login');
         return;
       }
