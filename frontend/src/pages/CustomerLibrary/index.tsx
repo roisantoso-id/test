@@ -11,7 +11,10 @@ import {
   CalculatorOutlined,
   SafetyCertificateOutlined,
   AppstoreOutlined,
+  ProfileOutlined,
 } from '@ant-design/icons';
+import SchemaTaskView from '@/components/SchemaRenderer/SchemaTaskView';
+import { intlLocaleToLang } from '@/components/SchemaRenderer';
 
 // 服务分类 → Ant Design Pro 风格 icon + 主题色
 // 兼容新老两套分类名（老：签证办理 / 工商服务）
@@ -46,6 +49,8 @@ interface Row {
   product_name_zh: string;
   files: Array<{ id: string; name: string; path: string; url?: string; size?: number; uploaded_at?: string }>;
   customer_docs: Array<{ id: number; doc_name: string; doc_type: string; file_path?: string; file_name?: string; text_value?: string; status?: string; url?: string }>;
+  document_schema_code?: string;
+  form_data?: any;
 }
 
 const STATUS_KEY: Record<string, string> = {
@@ -258,6 +263,33 @@ const CustomerLibrary: React.FC = () => {
       rowKey="task_id"
       pagination={{ pageSize: 30 }}
       scroll={{ x: 1900 }}
+      expandable={{
+        rowExpandable: (r) => !!r.document_schema_code,
+        expandedRowRender: (r) => (
+          <div style={{ padding: '8px 0' }}>
+            <SchemaTaskView
+              schemaCode={r.document_schema_code || ''}
+              formData={r.form_data || {}}
+              customerDocs={r.customer_docs as any}
+              lang={intlLocaleToLang(intl.locale)}
+            />
+          </div>
+        ),
+        expandIcon: ({ expanded, onExpand, record }) => {
+          if (!record.document_schema_code) return null;
+          return (
+            <Button
+              type="text"
+              size="small"
+              icon={<ProfileOutlined />}
+              onClick={(e) => onExpand(record, e)}
+              title={expanded ? '收起' : '展开结构化资料'}
+            >
+              {expanded ? '收起' : '查看'}
+            </Button>
+          );
+        },
+      }}
       toolBarRender={() => [
         <Input.Search
           key="search"

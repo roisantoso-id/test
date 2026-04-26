@@ -2652,7 +2652,8 @@ function handleGetCustomerLibrary($pdo) {
                    dt.status, dt.completed_at, dt.delivery_files, dt.assigned_to_name,
                    o.name as opportunity_name,
                    c.id as customer_id, c.name as customer_name, c.short_name as customer_short, c.group_name as customer_group,
-                   p.category as product_category, p.subcategory as product_subcategory, p.name_zh as product_name_zh
+                   p.category as product_category, p.subcategory as product_subcategory, p.name_zh as product_name_zh,
+                   p.document_schema_code
             FROM delivery_tasks dt
             JOIN opportunities o ON dt.opportunity_id = o.id
             LEFT JOIN customers c ON o.customer_id = c.id
@@ -2707,6 +2708,33 @@ function handleGetCustomerLibrary($pdo) {
         }
         unset($d);
         $r['customer_docs'] = $cdocs;
+
+        // Schema 模式下补充 form_data（结构化字段值），客户资料库只读展示
+        $schemaCode = (string)($r['document_schema_code'] ?? '');
+        $r['document_schema_code'] = $schemaCode;
+        $r['form_data'] = null;
+        if ($schemaCode !== '') {
+            try {
+                // 按 (opportunity_id, product_id) 找对应 quotation_item，再读 form_data
+                $qStmt = $pdo->prepare("SELECT id FROM quotation_items WHERE opportunity_id=? AND product_id=? LIMIT 1");
+                $qStmt->execute([(int)$r['opportunity_id'], (int)$r['product_id']]);
+                $qiId = (int)($qStmt->fetchColumn() ?: 0);
+                if ($qiId) {
+                    $fStmt = $pdo->prepare("SELECT data_json FROM opportunity_form_data WHERE opportunity_id=? AND quotation_item_id=? AND unit_key='' LIMIT 1");
+                    $fStmt->execute([(int)$r['opportunity_id'], $qiId]);
+                    $fRow = $fStmt->fetch();
+                    if ($fRow) {
+                        $fd = json_decode((string)($fRow['data_json'] ?? '{}'), true) ?: [];
+                        // 客户资料库 → 通用浏览，secret 一律 mask 不解密
+                        if (is_array($fd)) {
+                            $secrets = findSecretFieldPaths($schemaCode);
+                            if (!empty($secrets)) $fd = maskSchemaSecrets($fd, $secrets);
+                        }
+                        $r['form_data'] = $fd;
+                    }
+                }
+            } catch (PDOException $e) {}
+        }
     }
     unset($r);
     jsonResponse(['success' => true, 'data' => $rows]);
