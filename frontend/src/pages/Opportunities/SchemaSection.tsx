@@ -68,7 +68,10 @@ const SchemaSection: React.FC<Props> = ({ opportunityId, quotationItem, product,
 
   // 加载 schema + 现有数据
   useEffect(() => {
-    if (!schemaCode || !opportunityId || !quotationItem.id) return;
+    if (!schemaCode || !opportunityId || !quotationItem.id) {
+      setLoading(false);  // 缺参数时直接退出 loading，避免永远转圈
+      return;
+    }
     let cancelled = false;
     (async () => {
       setLoading(true);
