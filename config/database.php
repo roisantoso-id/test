@@ -517,6 +517,8 @@ class Database {
         // Migration: quotation discount fields
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN quotation_discount_type TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN quotation_discount_value REAL DEFAULT 0"); } catch (PDOException $e) {}
+        // 客户属性：'direct' (直客) / 'channel' (渠道) — 决定取直客价/渠道价
+        try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN customer_type TEXT DEFAULT 'direct'"); } catch (PDOException $e) {}
 
         // Migration: customer self-service portal for document submission
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN customer_portal_token TEXT DEFAULT ''"); } catch (PDOException $e) {}

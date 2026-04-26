@@ -3792,6 +3792,16 @@ function handleSaveQuotationItems($pdo, $input) {
         catch (PDOException $e) {}
     }
 
+    // 客户属性持久化（direct / channel）
+    $custType = (string)($input['customer_type'] ?? '');
+    if ($custType === 'direct' || $custType === 'channel') {
+        try { $pdo->prepare("UPDATE opportunities SET customer_type=? WHERE id=?")->execute([$custType, $opportunityId]); }
+        catch (PDOException $e) {
+            try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN customer_type TEXT DEFAULT 'direct'"); } catch (PDOException $e2) {}
+            try { $pdo->prepare("UPDATE opportunities SET customer_type=? WHERE id=?")->execute([$custType, $opportunityId]); } catch (PDOException $e2) {}
+        }
+    }
+
     // Update opportunity total_amount + discount (fallback if columns missing)
     try {
         $stmt = $pdo->prepare("UPDATE opportunities SET total_amount=?, quotation_discount_type=?, quotation_discount_value=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");

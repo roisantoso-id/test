@@ -181,10 +181,26 @@ const Opportunities: React.FC = () => {
       if (!item.product_id) return item;
       const product = products.find((p) => p.id === item.product_id);
       if (!product) return item;
-      const price = currency === 'CNY' ? (product.price_cny || 0) : (product.price_idr || 0);
+      const price = customerType === 'channel'
+        ? (currency === 'CNY' ? ((product as any).channel_price_cny || 0) : ((product as any).channel_price_idr || 0))
+        : (currency === 'CNY' ? (product.price_cny || 0) : (product.price_idr || 0));
       return { ...item, unit_price: price, amount: (item.quantity || 1) * price };
     }));
-  }, [products]);
+  }, [products, customerType]);
+
+  // 客户属性切换时也重新填价
+  const handleCustomerTypeChange = useCallback((ct: 'direct' | 'channel') => {
+    setCustomerType(ct);
+    setQuotationItems((prev) => prev.map((item) => {
+      if (!item.product_id) return item;
+      const product = products.find((p) => p.id === item.product_id);
+      if (!product) return item;
+      const price = ct === 'channel'
+        ? (quotationCurrency === 'CNY' ? ((product as any).channel_price_cny || 0) : ((product as any).channel_price_idr || 0))
+        : (quotationCurrency === 'CNY' ? (product.price_cny || 0) : (product.price_idr || 0));
+      return { ...item, unit_price: price, amount: (item.quantity || 1) * price };
+    }));
+  }, [products, quotationCurrency]);
 
   // Contract files state
   const [contractFiles, setContractFiles] = useState<API.OpportunityFile[]>([]);
@@ -341,6 +357,9 @@ const Opportunities: React.FC = () => {
     setFollowupInput('');
     setFollowupsExpanded(false);
     loadFollowups(record.id);
+    // 客户属性持久化字段恢复
+    const ct = (record as any).customer_type === 'channel' ? 'channel' : 'direct';
+    setCustomerType(ct);
     // Set default receipt customer name
     paymentForm.setFieldValue('receipt_customer_name', (record as any).customer_full_name || record.customer_name || '');
     // Load quotation items
@@ -488,13 +507,14 @@ const Opportunities: React.FC = () => {
         discount_type: discountType,
         discount_value: discountValue,
         currency: quotationCurrency,
+        customer_type: customerType,
       } as any);
       message.success(t('pages.opportunities.msg.saveSuccess'));
       actionRef.current?.reload();
     } finally {
       setSaving(false);
     }
-  }, [detailOpp, quotationItems, discountType, discountValue]);
+  }, [detailOpp, quotationItems, discountType, discountValue, quotationCurrency, customerType]);
 
   const quotationColumns = [
     {
@@ -1168,7 +1188,7 @@ const Opportunities: React.FC = () => {
                       <Text strong style={{ fontSize: 16 }}>{t('pages.opportunities.quot.title')}</Text>
                       <Radio.Group
                         value={customerType}
-                        onChange={(e) => setCustomerType(e.target.value)}
+                        onChange={(e) => handleCustomerTypeChange(e.target.value)}
                         size="small"
                         optionType="button"
                         buttonStyle="solid"
