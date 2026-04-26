@@ -9,9 +9,10 @@ export type FieldType =
   | 'select'
   | 'boolean'
   | 'file'
-  | 'list'           // 重复的简单值列表（itemType / itemFields）
-  | 'subjectRef'     // 引用一个已登记的 subject
-  | 'subjectList';   // 引用多个已登记的 subjects
+  | 'secret'         // 加密存储的密码字段，DB 存密文
+  | 'list'           // 重复的简单值列表
+  | 'subjectRef'
+  | 'subjectList';
 
 export type Lang = 'zh' | 'en' | 'id';
 

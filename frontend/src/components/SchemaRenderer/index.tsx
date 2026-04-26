@@ -118,6 +118,27 @@ const FieldRenderer: React.FC<FieldRendererProps> = ({ field, value, onChange, r
       return <Select {...common} value={value} onChange={onChange} options={(field.options || []).map((o) => ({ label: pickLabel(o, 'label', lang), value: o.value }))} style={{ width: '100%' }} />;
     case 'boolean':
       return <Checkbox {...common} checked={!!value} onChange={(e) => onChange(e.target.checked)}>{helpText}</Checkbox>;
+    case 'secret': {
+      // 后端返回 '__SECRET_SET__' 表示已存储但不暴露明文（客户门户/无权限角色）
+      // 解密后的明文（admin/dispatcher/sales 等）直接显示
+      const isMasked = value === '__SECRET_SET__';
+      const v = isMasked ? '' : (value || '');
+      return (
+        <div>
+          <Input.Password
+            {...common}
+            value={v}
+            placeholder={isMasked ? (lang === 'en' ? 'Already saved (leave blank to keep)' : lang === 'id' ? 'Sudah tersimpan (kosongkan untuk pertahankan)' : '已保存（留空保持不变）') : helpText}
+            onChange={(e) => onChange(e.target.value)}
+          />
+          {isMasked ? (
+            <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>
+              {lang === 'en' ? '🔒 Password is encrypted. Type a new value to overwrite.' : lang === 'id' ? '🔒 Kata sandi terenkripsi. Ketik nilai baru untuk menimpa.' : '🔒 密码已加密保存。输入新值则覆盖，留空保持不变。'}
+            </div>
+          ) : null}
+        </div>
+      );
+    }
     case 'list': {
       const arr: any[] = Array.isArray(value) ? value : [];
       const min = field.min || 0, max = field.max || 999;
@@ -754,6 +775,31 @@ const SchemaRenderer: React.FC<SchemaRendererProps> = (props) => {
   const { schema, data, files, onChange, onUpload, onDeleteFile, readOnly, lang = 'zh' } = props;
   const [activePhase, setActivePhase] = useState(schema.phases?.[0]?.id || '');
 
+  // 渲染单个 phase 的内容
+  const renderPhase = (phase: Phase) => (
+    <div>
+      {pickLabel(phase, 'description', lang) ? <div style={{ color: '#666', fontSize: 12, marginBottom: 12 }}>{pickLabel(phase, 'description', lang)}</div> : null}
+      {phase.id === 'phase_company' || phase.sections ? (
+        phase.id === 'phase_roles' ? (
+          <RolesPhase phase={phase} data={data} onChange={onChange} readOnly={readOnly} lang={lang} />
+        ) : (
+          <CompanyPhase phase={phase} data={data} files={files} onChange={onChange} onUpload={onUpload} onDeleteFile={onDeleteFile} readOnly={readOnly} lang={lang} />
+        )
+      ) : null}
+      {phase.id === 'phase_subjects' ? (
+        <SubjectsPhase phase={phase} data={data} files={files} onChange={onChange} onUpload={onUpload} onDeleteFile={onDeleteFile} readOnly={readOnly} lang={lang} />
+      ) : null}
+      {phase.id === 'phase_kbli' || (phase as any).type === 'list' ? (
+        <KbliPhase phase={phase} data={data} onChange={onChange} readOnly={readOnly} lang={lang} />
+      ) : null}
+    </div>
+  );
+
+  // 单 phase 跳过 Tabs，避免孤零零一个 Tab
+  if (schema.phases.length === 1) {
+    return <div>{renderPhase(schema.phases[0])}</div>;
+  }
+
   return (
     <div>
       <Tabs
@@ -762,24 +808,7 @@ const SchemaRenderer: React.FC<SchemaRendererProps> = (props) => {
         items={schema.phases.map((phase) => ({
           key: phase.id,
           label: pickLabel(phase, 'title', lang),
-          children: (
-            <div>
-              {pickLabel(phase, 'description', lang) ? <div style={{ color: '#666', fontSize: 12, marginBottom: 12 }}>{pickLabel(phase, 'description', lang)}</div> : null}
-              {phase.id === 'phase_company' || phase.sections ? (
-                phase.id === 'phase_roles' ? (
-                  <RolesPhase phase={phase} data={data} onChange={onChange} readOnly={readOnly} lang={lang} />
-                ) : (
-                  <CompanyPhase phase={phase} data={data} files={files} onChange={onChange} onUpload={onUpload} onDeleteFile={onDeleteFile} readOnly={readOnly} lang={lang} />
-                )
-              ) : null}
-              {phase.id === 'phase_subjects' ? (
-                <SubjectsPhase phase={phase} data={data} files={files} onChange={onChange} onUpload={onUpload} onDeleteFile={onDeleteFile} readOnly={readOnly} lang={lang} />
-              ) : null}
-              {phase.id === 'phase_kbli' ? (
-                <KbliPhase phase={phase} data={data} onChange={onChange} readOnly={readOnly} lang={lang} />
-              ) : null}
-            </div>
-          ),
+          children: renderPhase(phase),
         }))}
       />
     </div>

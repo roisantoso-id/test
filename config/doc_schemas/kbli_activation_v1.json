@@ -1,0 +1,164 @@
+{
+  "code": "kbli_activation_v1",
+  "version": "1.0",
+  "title": "KBLI 激活",
+  "title_en": "KBLI Activation",
+  "title_id": "Aktivasi KBLI",
+  "description": "客户提供 OSS 账号 + 待激活 KBLI 列表，斑兔代办 OSS 提交",
+  "description_en": "Provide OSS credentials + KBLI list. PT BANTU will activate them via OSS portal.",
+  "description_id": "Berikan kredensial OSS + daftar KBLI. PT BANTU akan mengaktifkannya melalui portal OSS.",
+
+  "phases": [
+    {
+      "id": "phase_main",
+      "title": "KBLI 激活信息",
+      "title_en": "KBLI Activation Info",
+      "title_id": "Info Aktivasi KBLI",
+      "sections": [
+        {
+          "id": "oss_account",
+          "title": "OSS 账号（用于代办登录）",
+          "title_en": "OSS Account (for proxy login)",
+          "title_id": "Akun OSS (untuk login proksi)",
+          "fields": [
+            {
+              "key": "username",
+              "label": "OSS 用户名 / 注册邮箱",
+              "label_en": "OSS Username / Registered Email",
+              "label_id": "Nama Pengguna / Email Terdaftar OSS",
+              "type": "text",
+              "required": true,
+              "help": "通常是公司 NIB 注册时绑定的邮箱",
+              "help_en": "Usually the email used to register the NIB",
+              "help_id": "Biasanya email yang digunakan saat mendaftarkan NIB"
+            },
+            {
+              "key": "password",
+              "label": "OSS 密码",
+              "label_en": "OSS Password",
+              "label_id": "Kata Sandi OSS",
+              "type": "secret",
+              "required": true,
+              "help": "🔒 加密存储，仅授权办理人员可查看",
+              "help_en": "🔒 Encrypted storage, visible only to authorized staff",
+              "help_id": "🔒 Penyimpanan terenkripsi, hanya staf berwenang yang dapat melihat"
+            },
+            {
+              "key": "phone",
+              "label": "短信验证手机号",
+              "label_en": "SMS Verification Phone",
+              "label_id": "Nomor HP Verifikasi SMS",
+              "type": "text",
+              "required": false,
+              "help": "如开启 OSS 短信验证，办理时需向您索取验证码",
+              "help_en": "If OSS SMS verification is enabled, we will need to request OTP from you",
+              "help_id": "Jika verifikasi SMS OSS aktif, kami akan meminta OTP dari Anda"
+            },
+            {
+              "key": "consent",
+              "label": "我同意斑兔代我登录 OSS 办理本次 KBLI 激活",
+              "label_en": "I authorize PT BANTU to log in OSS on my behalf for this KBLI activation",
+              "label_id": "Saya menyetujui PT BANTU login OSS atas nama saya untuk aktivasi KBLI ini",
+              "type": "boolean",
+              "required": true
+            }
+          ]
+        },
+        {
+          "id": "company_basic",
+          "title": "公司基础信息",
+          "title_en": "Company Basics",
+          "title_id": "Info Dasar Perusahaan",
+          "fields": [
+            {
+              "key": "company_name",
+              "label": "公司名称 (PT XXX)",
+              "label_en": "Company Name (PT XXX)",
+              "label_id": "Nama Perusahaan (PT XXX)",
+              "type": "text",
+              "required": true
+            },
+            {
+              "key": "nib",
+              "label": "NIB 商业登记号 (13 位)",
+              "label_en": "NIB (13 digits)",
+              "label_id": "NIB (13 digit)",
+              "type": "text",
+              "required": true,
+              "pattern": "^\\d{13}$"
+            },
+            {
+              "key": "contact_name",
+              "label": "联系人",
+              "label_en": "Contact Person",
+              "label_id": "Narahubung",
+              "type": "text",
+              "required": true
+            },
+            {
+              "key": "contact_email",
+              "label": "联系邮箱",
+              "label_en": "Contact Email",
+              "label_id": "Email Narahubung",
+              "type": "text",
+              "required": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "phase_kbli",
+      "title": "待激活 KBLI 清单",
+      "title_en": "KBLI to Activate",
+      "title_id": "Daftar KBLI untuk Diaktifkan",
+      "type": "list",
+      "minItems": 1,
+      "maxItems": 30,
+      "addLabel": "+ 添加 KBLI",
+      "addLabel_en": "+ Add KBLI",
+      "addLabel_id": "+ Tambah KBLI",
+      "itemFields": [
+        {
+          "key": "code",
+          "label": "KBLI 编码 (5 位)",
+          "label_en": "KBLI Code (5 digits)",
+          "label_id": "Kode KBLI (5 digit)",
+          "type": "text",
+          "required": true,
+          "pattern": "^\\d{5}$"
+        },
+        {
+          "key": "title",
+          "label": "范围标题",
+          "label_en": "Scope Title",
+          "label_id": "Judul Bidang",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "request_type",
+          "label": "申请类型",
+          "label_en": "Request Type",
+          "label_id": "Jenis Permintaan",
+          "type": "radio",
+          "required": true,
+          "options": [
+            { "value": "add",    "label": "新增", "label_en": "Add",    "label_id": "Tambah" },
+            { "value": "modify", "label": "变更", "label_en": "Modify", "label_id": "Ubah" },
+            { "value": "delete", "label": "删除", "label_en": "Delete", "label_id": "Hapus" }
+          ]
+        },
+        {
+          "key": "description",
+          "label": "范围描述",
+          "label_en": "Scope Description",
+          "label_id": "Deskripsi Bidang",
+          "type": "textarea",
+          "required": false,
+          "hidden": true
+        }
+      ]
+    }
+  ]
+}

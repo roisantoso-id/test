@@ -555,6 +555,7 @@ const Pricing: React.FC = () => {
           options={[
             { label: '不启用（用下方简易资料列表）', value: '' },
             { label: 'pt_company_v1（PT PMA / PMDN 公司注册）', value: 'pt_company_v1' },
+            { label: 'kbli_activation_v1（KBLI 激活：OSS 账号 + KBLI 列表）', value: 'kbli_activation_v1' },
           ]}
           fieldProps={{ allowClear: true }}
         />

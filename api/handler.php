@@ -4593,7 +4593,13 @@ function handlePortalGetFormData($pdo, $input) {
     $s->execute([(int)$opp['id'], $qiId, $unitKey]);
     $row = $s->fetch();
     if (!$row) jsonResponse(['success' => true, 'data' => null]);
-    $row['data'] = json_decode((string)($row['data_json'] ?? '{}'), true) ?: new stdClass();
+    $data = json_decode((string)($row['data_json'] ?? '{}'), true) ?: [];
+    if (is_array($data)) {
+        // 客户门户：secret 字段一律 mask 为占位符，不回传明文
+        $secrets = findSecretFieldPaths((string)($row['schema_code'] ?? ''));
+        if (!empty($secrets)) $data = maskSchemaSecrets($data, $secrets);
+    }
+    $row['data'] = is_array($data) ? $data : new stdClass();
     unset($row['data_json']);
     jsonResponse(['success' => true, 'data' => $row]);
 }
@@ -4609,12 +4615,24 @@ function handlePortalSaveFormData($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => 'quotation_item_id / schema_code required'], 400);
     }
     if (!is_array($data) && !is_object($data)) $data = [];
+    if (is_object($data)) $data = json_decode(json_encode($data), true);
+
+    // secret 字段加密
+    $secrets = findSecretFieldPaths($schemaCode);
+    if (!empty($secrets)) {
+        $data = encryptSchemaSecretsKeepIfPlaceholder($data, $secrets);
+    }
     $dataJson = json_encode($data, JSON_UNESCAPED_UNICODE);
 
-    $exists = $pdo->prepare("SELECT id FROM opportunity_form_data WHERE opportunity_id=? AND quotation_item_id=? AND unit_key=? LIMIT 1");
+    $exists = $pdo->prepare("SELECT id, data_json FROM opportunity_form_data WHERE opportunity_id=? AND quotation_item_id=? AND unit_key=? LIMIT 1");
     $exists->execute([(int)$opp['id'], $qiId, $unitKey]);
     $row = $exists->fetch();
     if ($row) {
+        if (!empty($secrets)) {
+            $oldData = json_decode((string)($row['data_json'] ?? '{}'), true) ?: [];
+            $data = mergeSecretsFromOld($data, $oldData, $secrets);
+            $dataJson = json_encode($data, JSON_UNESCAPED_UNICODE);
+        }
         $pdo->prepare("UPDATE opportunity_form_data SET schema_code=?, schema_version=?, data_json=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
             ->execute([$schemaCode, $schemaVersion, $dataJson, (int)$row['id']]);
         $newId = (int)$row['id'];
@@ -4751,7 +4769,12 @@ function handleVendorPortalInfo($pdo) {
                 $f->execute([$task['opportunity_id'], $qiId]);
                 $row = $f->fetch();
                 if ($row) {
-                    $formData = json_decode((string)($row['data_json'] ?? '{}'), true) ?: new stdClass();
+                    $formData = json_decode((string)($row['data_json'] ?? '{}'), true) ?: [];
+                    // 供应商门户：secret 一律 mask，不让外包看到客户密码
+                    if (is_array($formData)) {
+                        $secrets = findSecretFieldPaths($schemaCode);
+                        if (!empty($secrets)) $formData = maskSchemaSecrets($formData, $secrets);
+                    }
                 }
             }
         } catch (PDOException $e) {}
@@ -5995,8 +6018,103 @@ function handleGetDocSchema($pdo, $input) {
  * 读取某商机+服务条目+申请单位的结构化表单数据
  * 入参：opportunity_id, quotation_item_id, unit_key (默认空串)
  */
+// ========== Schema secret 字段加密 / 解密辅助 ==========
+// 加载 schema 文件，遍历找到所有 type='secret' 字段路径
+// 路径格式：[ ['phase_main', 'oss_account', 'password'], ... ]
+// 注意：不支持嵌套在 list / subjects 内的 secret（业务上没需要）
+function findSecretFieldPaths(string $schemaCode): array {
+    if (!preg_match('/^[a-z0-9_]+$/', $schemaCode)) return [];
+    $path = __DIR__ . '/../config/doc_schemas/' . $schemaCode . '.json';
+    if (!is_file($path)) return [];
+    $schema = json_decode((string)file_get_contents($path), true);
+    if (!is_array($schema)) return [];
+    $paths = [];
+    foreach (($schema['phases'] ?? []) as $phase) {
+        $phaseId = (string)($phase['id'] ?? '');
+        if (!$phaseId) continue;
+        foreach (($phase['sections'] ?? []) as $sec) {
+            $secId = (string)($sec['id'] ?? '');
+            if (!$secId) continue;
+            foreach (($sec['fields'] ?? []) as $f) {
+                if (($f['type'] ?? '') === 'secret') {
+                    $paths[] = [$phaseId, $secId, (string)($f['key'] ?? '')];
+                }
+            }
+        }
+    }
+    return $paths;
+}
+
+// 在 data 上按 paths 加密所有 secret 字段
+function encryptSchemaSecrets(array $data, array $paths): array {
+    require_once __DIR__ . '/../includes/oss.php';
+    if (!function_exists('encryptSecret')) return $data;
+    foreach ($paths as $p) {
+        $cur = &$data;
+        for ($i = 0; $i < count($p) - 1; $i++) {
+            if (!isset($cur[$p[$i]]) || !is_array($cur[$p[$i]])) { $cur = null; break; }
+            $cur = &$cur[$p[$i]];
+        }
+        if ($cur === null) continue;
+        $key = $p[count($p) - 1];
+        $val = $cur[$key] ?? '';
+        if ($val === '' || $val === null) continue;
+        // 已经加密过的（enc: 前缀）跳过；客户端传 '__SECRET_KEEP__' 表示不变
+        if ($val === '__SECRET_KEEP__') {
+            unset($cur[$key]);
+            continue;
+        }
+        if (is_string($val) && strpos($val, 'enc:') === 0) continue;
+        $cur[$key] = encryptSecret((string)$val);
+    }
+    return $data;
+}
+
+// 在 data 上按 paths 解密所有 secret 字段
+function decryptSchemaSecrets(array $data, array $paths): array {
+    require_once __DIR__ . '/../includes/oss.php';
+    if (!function_exists('decryptSecret')) return $data;
+    foreach ($paths as $p) {
+        $cur = &$data;
+        for ($i = 0; $i < count($p) - 1; $i++) {
+            if (!isset($cur[$p[$i]]) || !is_array($cur[$p[$i]])) { $cur = null; break; }
+            $cur = &$cur[$p[$i]];
+        }
+        if ($cur === null) continue;
+        $key = $p[count($p) - 1];
+        $val = $cur[$key] ?? '';
+        if ($val === '' || !is_string($val)) continue;
+        if (strpos($val, 'enc:') === 0) {
+            $dec = @decryptSecret($val);
+            if ($dec !== false) $cur[$key] = $dec;
+        }
+    }
+    return $data;
+}
+
+// 把 data 上的 secret 字段替换为占位符（客户门户回读时用，避免泄露明文）
+function maskSchemaSecrets(array $data, array $paths): array {
+    foreach ($paths as $p) {
+        $cur = &$data;
+        for ($i = 0; $i < count($p) - 1; $i++) {
+            if (!isset($cur[$p[$i]]) || !is_array($cur[$p[$i]])) { $cur = null; break; }
+            $cur = &$cur[$p[$i]];
+        }
+        if ($cur === null) continue;
+        $key = $p[count($p) - 1];
+        $val = $cur[$key] ?? '';
+        if ($val !== '' && $val !== null) $cur[$key] = '__SECRET_SET__';
+    }
+    return $data;
+}
+
+// 内部接口（商机/中控/交付）：可解密哪些角色看？admin/dispatcher/sales_manager/sales/finance_team/executor 都允许
+function canSeeSecret(string $role): bool {
+    return in_array($role, ['admin', 'dispatcher', 'sales_manager', 'sales', 'finance_team', 'executor', 'visa_executor', 'company_executor', 'tax_executor'], true);
+}
+
 function handleGetOpportunityFormData($pdo) {
-    verifyToken();
+    $userId = verifyToken();
     $oppId = (int)($_GET['opportunity_id'] ?? 0);
     $qiId  = (int)($_GET['quotation_item_id'] ?? 0);
     $unitKey = (string)($_GET['unit_key'] ?? '');
@@ -6009,7 +6127,18 @@ function handleGetOpportunityFormData($pdo) {
     if (!$row) {
         jsonResponse(['success' => true, 'data' => null]);
     }
-    $row['data'] = json_decode((string)($row['data_json'] ?? '{}'), true) ?: new stdClass();
+    $data = json_decode((string)($row['data_json'] ?? '{}'), true) ?: [];
+    if (is_array($data)) {
+        // 内部用户按角色决定是否解密 secret
+        $r = $pdo->prepare("SELECT role FROM users WHERE id=?");
+        $r->execute([$userId]);
+        $role = (string)($r->fetchColumn() ?: '');
+        $secrets = findSecretFieldPaths((string)($row['schema_code'] ?? ''));
+        if (!empty($secrets)) {
+            $data = canSeeSecret($role) ? decryptSchemaSecrets($data, $secrets) : maskSchemaSecrets($data, $secrets);
+        }
+    }
+    $row['data'] = is_array($data) ? $data : new stdClass();
     unset($row['data_json']);
     jsonResponse(['success' => true, 'data' => $row]);
 }
@@ -6030,13 +6159,29 @@ function handleSaveOpportunityFormData($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id / quotation_item_id / schema_code required'], 400);
     }
     if (!is_array($data) && !is_object($data)) $data = [];
+    if (is_object($data)) $data = json_decode(json_encode($data), true);
+
+    // secret 字段加密
+    $secrets = findSecretFieldPaths($schemaCode);
+    if (!empty($secrets)) {
+        // 客户端如果传 '__SECRET_SET__' 占位符（之前 mask 给客户的），表示不变 → 从 data 移除避免覆盖
+        // 客户端如果传明文新值 → 加密
+        // 客户端如果传 '__SECRET_KEEP__'（同 SET 语义）→ 移除
+        $data = encryptSchemaSecretsKeepIfPlaceholder($data, $secrets);
+    }
     $dataJson = json_encode($data, JSON_UNESCAPED_UNICODE);
 
     try {
-        $exists = $pdo->prepare("SELECT id FROM opportunity_form_data WHERE opportunity_id=? AND quotation_item_id=? AND unit_key=? LIMIT 1");
+        $exists = $pdo->prepare("SELECT id, data_json FROM opportunity_form_data WHERE opportunity_id=? AND quotation_item_id=? AND unit_key=? LIMIT 1");
         $exists->execute([$oppId, $qiId, $unitKey]);
         $row = $exists->fetch();
         if ($row) {
+            // 如果某些 secret 在新 data 里被故意删除（前端送了占位符），合并旧值不丢
+            if (!empty($secrets)) {
+                $oldData = json_decode((string)($row['data_json'] ?? '{}'), true) ?: [];
+                $data = mergeSecretsFromOld($data, $oldData, $secrets);
+                $dataJson = json_encode($data, JSON_UNESCAPED_UNICODE);
+            }
             $pdo->prepare("UPDATE opportunity_form_data SET schema_code=?, schema_version=?, data_json=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
                 ->execute([$schemaCode, $schemaVersion, $dataJson, (int)$row['id']]);
             jsonResponse(['success' => true, 'data' => ['id' => (int)$row['id']]]);
@@ -6048,6 +6193,60 @@ function handleSaveOpportunityFormData($pdo, $input) {
     } catch (PDOException $e) {
         jsonResponse(['success' => false, 'errorMessage' => 'save failed: ' . $e->getMessage()], 500);
     }
+}
+
+// 加密但占位符 '__SECRET_SET__' / '__SECRET_KEEP__' 表示不变 → 删除该字段，让 mergeSecretsFromOld 用旧值
+function encryptSchemaSecretsKeepIfPlaceholder(array $data, array $paths): array {
+    require_once __DIR__ . '/../includes/oss.php';
+    foreach ($paths as $p) {
+        $cur = &$data;
+        for ($i = 0; $i < count($p) - 1; $i++) {
+            if (!isset($cur[$p[$i]]) || !is_array($cur[$p[$i]])) { $cur = null; break; }
+            $cur = &$cur[$p[$i]];
+        }
+        if ($cur === null) continue;
+        $key = $p[count($p) - 1];
+        $val = $cur[$key] ?? null;
+        if ($val === null) continue;
+        // 占位符 / 空串 → 删除该字段，等 mergeSecretsFromOld 用旧值（避免误清空）
+        if ($val === '' || in_array($val, ['__SECRET_SET__', '__SECRET_KEEP__'], true)) {
+            unset($cur[$key]);
+            continue;
+        }
+        if (is_string($val) && strpos($val, 'enc:') === 0) continue;
+        if (function_exists('encryptSecret')) {
+            $cur[$key] = encryptSecret((string)$val);
+        }
+    }
+    return $data;
+}
+
+// 把 oldData 里的 secret 字段补回 newData（仅当 newData 里没有该字段）
+function mergeSecretsFromOld(array $newData, array $oldData, array $paths): array {
+    foreach ($paths as $p) {
+        $newCur = &$newData;
+        $oldCur = $oldData;
+        $oldVal = null;
+        $exists = true;
+        foreach ($p as $k) {
+            if (is_array($oldCur) && isset($oldCur[$k])) {
+                $oldCur = $oldCur[$k];
+            } else { $exists = false; break; }
+        }
+        if ($exists) $oldVal = $oldCur;
+        // 走到 newData 末尾前一级
+        for ($i = 0; $i < count($p) - 1; $i++) {
+            if (!isset($newCur[$p[$i]]) || !is_array($newCur[$p[$i]])) {
+                $newCur[$p[$i]] = [];
+            }
+            $newCur = &$newCur[$p[$i]];
+        }
+        $key = $p[count($p) - 1];
+        if (!array_key_exists($key, $newCur) && $oldVal !== null) {
+            $newCur[$key] = $oldVal;
+        }
+    }
+    return $newData;
 }
 
 function handleSaveOpportunityDocument($pdo, $input) {
@@ -10113,7 +10312,7 @@ function isDeliveryPrivileged($pdo, $userId) {
 }
 
 function handleGetDeliveryTaskDetail($pdo) {
-    verifyToken();
+    $userId = verifyToken();
     $id = (int)($_GET['id'] ?? 0);
     if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
     $stmt = $pdo->prepare("SELECT dt.*, u.name as assigned_user_name, o.requirement as opp_requirement, o.owner as opp_owner,
@@ -10173,7 +10372,19 @@ function handleGetDeliveryTaskDetail($pdo) {
             $f->execute([$task['opportunity_id'], $quoteItem['id']]);
             $row = $f->fetch();
             if ($row) {
-                $formData = json_decode((string)($row['data_json'] ?? '{}'), true) ?: new stdClass();
+                $formData = json_decode((string)($row['data_json'] ?? '{}'), true) ?: [];
+                // 内部用户按角色解密 secret
+                if (is_array($formData)) {
+                    $secrets = findSecretFieldPaths($schemaCode);
+                    if (!empty($secrets)) {
+                        $r = $pdo->prepare("SELECT role FROM users WHERE id=?");
+                        $r->execute([$userId]);
+                        $role = (string)($r->fetchColumn() ?: '');
+                        $formData = canSeeSecret($role)
+                            ? decryptSchemaSecrets($formData, $secrets)
+                            : maskSchemaSecrets($formData, $secrets);
+                    }
+                }
             }
         } catch (PDOException $e) {}
     }
