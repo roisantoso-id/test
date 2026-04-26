@@ -1021,6 +1021,7 @@ const Opportunities: React.FC = () => {
         open={detailOpen}
         onClose={() => { setDetailOpen(false); setDetailOpp(undefined); }}
         destroyOnClose
+        zIndex={1000}
       >
         {detailOpp && (
           <>
@@ -2486,7 +2487,7 @@ const Opportunities: React.FC = () => {
         open={previewOpen}
         onCancel={() => setPreviewOpen(false)}
         width={800}
-        zIndex={2000}
+        zIndex={9999}
         footer={[
           <Select key="lang" value={quotLang} onChange={(v) => setQuotLang(v)} style={{ width: 120, marginRight: 8 }}>
             <Select.Option value="zh">中文</Select.Option>
