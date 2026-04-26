@@ -18,7 +18,7 @@ import {
   Button, message, Space, Tag, Drawer, Table, InputNumber, Input, Select, Modal, Steps,
   Popconfirm, Upload, Card, Descriptions, Form, Radio, Divider, List, Typography, Row, Col, Image, Cascader, Tooltip,
 } from 'antd';
-import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined } from '@ant-design/icons';
+import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined } from '@ant-design/icons';
 import { PassportUploadButton, PassportExampleButton, isPassportDoc } from '@/components/PassportValidator';
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
 import SchemaSection from './SchemaSection';
@@ -405,6 +405,17 @@ const Opportunities: React.FC = () => {
     setQuotationItems((prev) => prev.filter((_, i) => i !== index));
   }, []);
 
+  // 上下移动报价行（数组交换）
+  const handleMoveItem = useCallback((index: number, direction: 'up' | 'down') => {
+    setQuotationItems((prev) => {
+      const next = [...prev];
+      const target = direction === 'up' ? index - 1 : index + 1;
+      if (target < 0 || target >= next.length) return prev;
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  }, []);
+
   const handleItemChange = useCallback((index: number, field: string, value: any) => {
     setQuotationItems((prev) => {
       const updated = [...prev];
@@ -613,6 +624,30 @@ const Opportunities: React.FC = () => {
           </Button>
         );
       },
+    },
+    {
+      title: '排序',
+      width: 70,
+      render: (_: any, __: any, index: number) => (
+        <Space size={2}>
+          <Button
+            type="text"
+            size="small"
+            icon={<ArrowUpOutlined />}
+            disabled={index === 0}
+            onClick={() => handleMoveItem(index, 'up')}
+            title="上移"
+          />
+          <Button
+            type="text"
+            size="small"
+            icon={<ArrowDownOutlined />}
+            disabled={index === quotationItems.length - 1}
+            onClick={() => handleMoveItem(index, 'down')}
+            title="下移"
+          />
+        </Space>
+      ),
     },
     {
       title: '',
