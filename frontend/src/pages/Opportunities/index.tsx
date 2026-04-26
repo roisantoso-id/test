@@ -118,6 +118,7 @@ const Opportunities: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [products, setProducts] = useState<API.Product[]>([]);
   const [quotationCurrency, setQuotationCurrency] = useState<'CNY' | 'IDR'>('CNY');
+  const [customerType, setCustomerType] = useState<'direct' | 'channel'>('direct');
   const [discountType, setDiscountType] = useState<'' | 'percent' | 'amount'>('');
   const [discountValue, setDiscountValue] = useState<number>(0);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -426,12 +427,36 @@ const Opportunities: React.FC = () => {
       updated[index] = item;
       return updated;
     });
-  }, []);
+    // 单价 > 100 万 + 当前是 CNY → 弹货币确认
+    if (field === 'unit_price' && quotationCurrency === 'CNY' && Number(value) > 1_000_000) {
+      Modal.confirm({
+        title: '⚠ 价格异常确认',
+        content: (
+          <div style={{ lineHeight: 1.8 }}>
+            <div>当前货币：<b>人民币 (CNY)</b></div>
+            <div>单价：<b style={{ color: '#cf1322' }}>¥ {Number(value).toLocaleString()}</b></div>
+            <div style={{ marginTop: 8, color: '#666', fontSize: 12 }}>
+              CNY 单价超过 100 万较少见。请确认货币单位是否选错（应为印尼盾 IDR）？
+            </div>
+          </div>
+        ),
+        okText: '改为 IDR',
+        cancelText: '保持 CNY',
+        onOk: () => setQuotationCurrency('IDR'),
+      });
+    }
+  }, [quotationCurrency]);
 
   const handleSelectProduct = useCallback((index: number, productId: number) => {
     const product = products.find((p) => p.id === productId);
     if (!product) return;
-    const price = quotationCurrency === 'CNY' ? (product.price_cny || 0) : (product.price_idr || 0);
+    // 根据客户属性选择直客价 / 渠道价
+    let price = 0;
+    if (customerType === 'channel') {
+      price = quotationCurrency === 'CNY' ? ((product as any).channel_price_cny || 0) : ((product as any).channel_price_idr || 0);
+    } else {
+      price = quotationCurrency === 'CNY' ? (product.price_cny || 0) : (product.price_idr || 0);
+    }
     setQuotationItems((prev) => {
       const updated = [...prev];
       updated[index] = {
@@ -443,7 +468,7 @@ const Opportunities: React.FC = () => {
       };
       return updated;
     });
-  }, [products, quotationCurrency]);
+  }, [products, quotationCurrency, customerType]);
 
   const subtotalAmount = quotationItems.reduce((sum, item) => sum + (item.amount || 0), 0);
   const discountAmount = (() => {
@@ -739,14 +764,28 @@ const Opportunities: React.FC = () => {
     {
       title: t('pages.opportunities.col.name'),
       dataIndex: 'name',
-      width: 220,
+      width: 280,
       ellipsis: { showTitle: true },
       fixed: 'left',
-      render: (_, r: any) => (
-        <Tooltip title={r.name} placement="topLeft">
-          <span>{r.name}</span>
-        </Tooltip>
-      ),
+      render: (_, r: any) => {
+        const itemCount = Number((r as any).quotation_item_count || 0);
+        const total = Number((r as any).total_amount || 0);
+        const ccy = (r as any).currency || (r as any).quotation_currency || 'IDR';
+        const sym = ccy === 'CNY' ? '¥' : 'Rp';
+        return (
+          <div>
+            <Tooltip title={r.name} placement="topLeft">
+              <span style={{ display: 'inline-block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'middle' }}>{r.name}</span>
+            </Tooltip>
+            {itemCount > 0 || total > 0 ? (
+              <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>
+                {itemCount > 0 ? <Tag style={{ marginRight: 4 }}>{itemCount} 项</Tag> : null}
+                {total > 0 ? <Tag color="blue">{sym} {total.toLocaleString()}</Tag> : null}
+              </div>
+            ) : null}
+          </div>
+        );
+      },
     },
     {
       title: t('pages.opportunities.col.customer'),
@@ -1127,6 +1166,17 @@ const Opportunities: React.FC = () => {
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
                     <Space>
                       <Text strong style={{ fontSize: 16 }}>{t('pages.opportunities.quot.title')}</Text>
+                      <Radio.Group
+                        value={customerType}
+                        onChange={(e) => setCustomerType(e.target.value)}
+                        size="small"
+                        optionType="button"
+                        buttonStyle="solid"
+                        options={[
+                          { label: '直客', value: 'direct' },
+                          { label: '渠道', value: 'channel' },
+                        ]}
+                      />
                       <Select
                         value={quotationCurrency}
                         onChange={(v) => handleCurrencyChange(v)}
