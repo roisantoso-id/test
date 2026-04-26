@@ -682,7 +682,11 @@ const DeliveryExec: React.FC = () => {
                 />
               );
             })()}
-            <Descriptions column={2} size="small" bordered>
+
+            {/* 供应商门户置顶：高频操作（外包链接），日常打开任务即可见 */}
+            <VendorPortalPanel taskId={detail.data.id} onDelta={reloadDetail} />
+
+            <Descriptions column={2} size="small" bordered style={{ marginTop: 24 }}>
               <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelOpp' })}>{detail.data.opportunity_name}</Descriptions.Item>
               <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelOwner' })}>{detail.data.opp_owner || '-'}</Descriptions.Item>
               <Descriptions.Item label={intl.formatMessage({ id: 'pages.deliveryExec.labelCustomerGroup' })} span={2}>
@@ -1128,8 +1132,6 @@ const DeliveryExec: React.FC = () => {
                 );
               })()}
             </div>
-
-            <VendorPortalPanel taskId={detail.data.id} onDelta={reloadDetail} />
 
             <Typography.Title level={5} style={{ marginTop: 24 }}>{intl.formatMessage({ id: 'pages.deliveryExec.dailyReport' })}</Typography.Title>
             <DailyReports
@@ -1735,8 +1737,11 @@ const VendorPortalPanel: React.FC<{ taskId: number; onDelta?: () => void }> = ({
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 8 }}>
               <span style={{ fontSize: 12, color: '#999' }}>链接：</span>
               <Input value={portalUrl} readOnly style={{ flex: 1, fontFamily: 'monospace' }} />
-              <Button onClick={() => { navigator.clipboard.writeText(portalUrl); message.success('已复制链接'); }}>复制链接</Button>
-              <Button type="primary" onClick={() => window.open(`${portalUrl}&p=${encodeURIComponent(password)}`, '_blank')}>一键访问</Button>
+              <Button onClick={() => window.open(`${portalUrl}&p=${encodeURIComponent(password)}`, '_blank')}>打开页面</Button>
+              <Button type="primary" onClick={() => {
+                navigator.clipboard.writeText(`${portalUrl}&p=${encodeURIComponent(password)}`);
+                message.success('已复制免密访问链接');
+              }}>一键复制访问链接</Button>
             </div>
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 8 }}>
               <span style={{ fontSize: 12, color: '#999' }}>密码：</span>
