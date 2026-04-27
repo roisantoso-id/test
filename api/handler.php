@@ -346,14 +346,16 @@ function verifyToken() {
 
 /**
  * 商机进入交付（status != 'developing'）后限制可写人：
- *   - 登录态：仅 admin / dispatcher 允许
+ *   - 登录态：默认仅 admin / dispatcher 允许
  *   - 客户门户（$isPortal=true）：禁止
+ *   - 办理资料类接口 ($allowExecutors=true)：额外放行 visa_team / tax_team / legal_team
+ *     （交付执行组需要在交付阶段维护客户资料 / schema 表单）
  * 不通过则直接 403 返回（不再继续执行调用方逻辑）。
  *
  * 注意：handleConfirm/RevokeOpportunityPayment、合同/付款的 admin 端确认操作走自己的流程，
  *       不进入此守卫；这里只锁销售/销售经理的"业务侧编辑"。
  */
-function enforceOpportunityEditable($pdo, $oppId, $isPortal = false) {
+function enforceOpportunityEditable($pdo, $oppId, $isPortal = false, $allowExecutors = false) {
     $oppId = (int)$oppId;
     if (!$oppId) return;
     $st = $pdo->prepare("SELECT status FROM opportunities WHERE id = ? LIMIT 1");
@@ -370,8 +372,15 @@ function enforceOpportunityEditable($pdo, $oppId, $isPortal = false) {
     $rs = $pdo->prepare("SELECT role FROM users WHERE id = ? LIMIT 1");
     $rs->execute([$userId]);
     $role = (string)($rs->fetchColumn() ?: '');
-    if (!in_array($role, ['admin', 'dispatcher'], true)) {
-        jsonResponse(['success' => false, 'errorMessage' => '商机已进入交付阶段，仅管理员/中台可修改'], 403);
+    $allowed = ['admin', 'dispatcher'];
+    if ($allowExecutors) {
+        $allowed = array_merge($allowed, ['visa_team', 'tax_team', 'legal_team']);
+    }
+    if (!in_array($role, $allowed, true)) {
+        $msg = $allowExecutors
+            ? '商机已进入交付阶段，仅管理员/中台/交付执行组可修改'
+            : '商机已进入交付阶段，仅管理员/中台可修改';
+        jsonResponse(['success' => false, 'errorMessage' => $msg], 403);
     }
 }
 
@@ -6314,7 +6323,7 @@ function handleGetOpportunityFormData($pdo) {
 function handleSaveOpportunityFormData($pdo, $input) {
     verifyToken();
     $oppId = (int)($input['opportunity_id'] ?? 0);
-    enforceOpportunityEditable($pdo, $oppId);
+    enforceOpportunityEditable($pdo, $oppId, false, true);
     $qiId  = (int)($input['quotation_item_id'] ?? 0);
     $unitKey = (string)($input['unit_key'] ?? '');
     $schemaCode = trim((string)($input['schema_code'] ?? ''));
@@ -6423,7 +6432,7 @@ function handleSaveOpportunityDocument($pdo, $input) {
         $s->execute([$id]);
         $guardOppId = (int)($s->fetchColumn() ?: 0);
     }
-    if ($guardOppId) enforceOpportunityEditable($pdo, $guardOppId);
+    if ($guardOppId) enforceOpportunityEditable($pdo, $guardOppId, false, true);
     if ($id) {
         $stmt = $pdo->prepare("UPDATE opportunity_documents SET text_value = ?, file_path = ?, file_name = ?, status = ?, notes = ? WHERE id = ?");
         $stmt->execute([
@@ -6490,7 +6499,7 @@ function handleUploadOpportunityDocument($pdo) {
     $productId = (int)($_POST['product_id'] ?? 0);
     $docName = trim((string)($_POST['doc_name'] ?? ''));
     if (!$oppId || !$productId || $docName === '') jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id / product_id / doc_name required'], 400);
-    enforceOpportunityEditable($pdo, $oppId);
+    enforceOpportunityEditable($pdo, $oppId, false, true);
 
     $file = $_FILES['file'];
     if ($file['error'] !== UPLOAD_ERR_OK) jsonResponse(['success' => false, 'errorMessage' => 'Upload error: ' . $file['error']], 400);
@@ -6536,7 +6545,7 @@ function handleDeleteOpportunityDocument($pdo, $input) {
     $s = $pdo->prepare("SELECT opportunity_id FROM opportunity_documents WHERE id=? LIMIT 1");
     $s->execute([$id]);
     $guardOppId = (int)($s->fetchColumn() ?: 0);
-    if ($guardOppId) enforceOpportunityEditable($pdo, $guardOppId);
+    if ($guardOppId) enforceOpportunityEditable($pdo, $guardOppId, false, true);
     $stmt = $pdo->prepare("DELETE FROM opportunity_documents WHERE id = ?");
     $stmt->execute([$id]);
     jsonResponse(['success' => true]);
