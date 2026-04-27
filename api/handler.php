@@ -2990,6 +2990,15 @@ function handleUpdateCustomer($pdo, $input) {
 }
 
 function handleDeleteCustomer($pdo, $input) {
+    $userId = verifyToken();
+    if (!$userId) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Unauthorized'], 401);
+    }
+    $rs = $pdo->prepare("SELECT role FROM users WHERE id = ? LIMIT 1");
+    $rs->execute([$userId]);
+    if ((string)($rs->fetchColumn() ?: '') !== 'admin') {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员可删除客户'], 403);
+    }
     $id = $input['id'] ?? 0;
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);

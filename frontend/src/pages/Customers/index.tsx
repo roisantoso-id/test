@@ -1,7 +1,7 @@
 import { getCustomers, saveCustomer, deleteCustomer, saveOpportunity, getCustomerSources, getChannels, backfillGroupIds } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDependency } from '@ant-design/pro-components';
-import { useIntl } from '@umijs/max';
+import { useIntl, useModel } from '@umijs/max';
 import { Button, message, Modal, Popconfirm, Space, Tooltip } from 'antd';
 import { PlusOutlined, ToolOutlined } from '@ant-design/icons';
 import React, { useRef, useState, useEffect } from 'react';
@@ -38,6 +38,8 @@ const LEVEL_VALUES = ['L2', 'L3', 'L4', 'L5', 'L6'];
 const Customers: React.FC = () => {
   const intl = useIntl();
   const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
+  const { initialState } = useModel('@@initialState');
+  const isAdmin = initialState?.currentUser?.role === 'admin';
 
   const industryOptions = INDUSTRY_VALUES.map((v) => ({
     value: v,
@@ -190,16 +192,18 @@ const Customers: React.FC = () => {
           <a onClick={() => { setCurrentRow(record); setModalOpen(true); }}>
             {t('common.edit')}
           </a>
-          <Popconfirm
-            title={t('common.confirmDelete')}
-            onConfirm={async () => {
-              await deleteCustomer(record.id);
-              message.success(t('common.deleteSuccess'));
-              actionRef.current?.reload();
-            }}
-          >
-            <a style={{ color: '#ff4d4f' }}>{t('common.delete')}</a>
-          </Popconfirm>
+          {isAdmin && (
+            <Popconfirm
+              title={t('common.confirmDelete')}
+              onConfirm={async () => {
+                await deleteCustomer(record.id);
+                message.success(t('common.deleteSuccess'));
+                actionRef.current?.reload();
+              }}
+            >
+              <a style={{ color: '#ff4d4f' }}>{t('common.delete')}</a>
+            </Popconfirm>
+          )}
         </Space>
       ),
     },
