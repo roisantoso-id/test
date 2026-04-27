@@ -1057,11 +1057,16 @@ const Opportunities: React.FC = () => {
           showSearch
           rules={[{ required: true, message: t('pages.opportunities.form.customerRequired') }]}
           request={async () => {
-            const res = await getCustomers({ pageSize: 999 });
-            return (res.data || []).map((c: API.Customer) => ({
-              label: c.group_name || c.short_name || c.name,
-              value: c.id,
-            }));
+            const res = await getCustomers({ pageSize: 2000 });
+            return (res.data || []).map((c: API.Customer) => {
+              const gid = (c as any).group_id ? `[${(c as any).group_id}] ` : '';
+              const display = c.group_name || c.short_name || c.name;
+              return {
+                // label 里带 group_id 方便本地 filterOption 通过编号搜到
+                label: `${gid}${display}`,
+                value: c.id,
+              };
+            });
           }}
         />
         <ProFormText name="contact_person" label={t('pages.opportunities.form.contactPerson')} />

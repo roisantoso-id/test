@@ -2632,16 +2632,21 @@ function handleTestOssConnection($pdo) {
 
 function handleGetCustomers($pdo) {
     $current = max(1, (int)($_GET['current'] ?? 1));
-    $pageSize = max(1, min(100, (int)($_GET['pageSize'] ?? 10)));
+    // 上限拉到 2000，方便商机新增等下拉一次性把客户加载完
+    $pageSize = max(1, min(2000, (int)($_GET['pageSize'] ?? 10)));
     $offset = ($current - 1) * $pageSize;
 
     $where = "WHERE 1=1";
     $params = [];
 
     if (!empty($_GET['name'])) {
-        $where .= " AND (name LIKE ? OR short_name LIKE ?)";
-        $params[] = '%' . $_GET['name'] . '%';
-        $params[] = '%' . $_GET['name'] . '%';
+        // 同时模糊匹配 name / short_name / group_id / group_name，方便用客户编号搜索
+        $where .= " AND (name LIKE ? OR short_name LIKE ? OR group_id LIKE ? OR group_name LIKE ?)";
+        $kw = '%' . $_GET['name'] . '%';
+        $params[] = $kw;
+        $params[] = $kw;
+        $params[] = $kw;
+        $params[] = $kw;
     }
     if (!empty($_GET['industry'])) {
         $where .= " AND industry LIKE ?";
