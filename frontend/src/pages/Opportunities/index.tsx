@@ -1638,6 +1638,7 @@ const Opportunities: React.FC = () => {
                           <Radio value="100%">{t('pages.opportunities.invoice.ratio.full')}</Radio>
                           <Radio value="70%">{t('pages.opportunities.invoice.ratio.70')}</Radio>
                           <Radio value="50%">{t('pages.opportunities.invoice.ratio.50')}</Radio>
+                          <Radio value="25%">{t('pages.opportunities.invoice.ratio.25')}</Radio>
                         </Radio.Group>
                       </Form.Item>
                       <Form.Item name="amount" hidden><Input /></Form.Item>
@@ -1677,7 +1678,7 @@ const Opportunities: React.FC = () => {
                           const paymentCcy = selectedMethod?.startsWith('idr') ? 'IDR' : selectedMethod?.startsWith('rmb') ? 'CNY' : '';
                           const isCross = paymentCcy && paymentCcy !== quotationCurrency;
                           // Base amount in quotation currency
-                          const quotBase = ratio === '70%' ? totalAmount * 0.7 : ratio === '50%' ? totalAmount * 0.5 : totalAmount;
+                          const quotBase = ratio === '70%' ? totalAmount * 0.7 : ratio === '50%' ? totalAmount * 0.5 : ratio === '25%' ? totalAmount * 0.25 : totalAmount;
                           // Convert to payment currency if cross-currency
                           const baseAmount = isCross && exchangeRate > 0 ? Math.round(quotBase * exchangeRate) : quotBase;
                           const payCs = paymentCcy === 'IDR' ? 'Rp' : paymentCcy === 'CNY' ? '¥' : (quotationCurrency === 'CNY' ? '¥' : 'Rp');
@@ -1726,7 +1727,12 @@ const Opportunities: React.FC = () => {
                                   {t('pages.opportunities.invoice.amountHint.50', { sym: quotCs, base: totalAmount.toLocaleString(), cross: isCross && exchangeRate > 0 ? ` × ${exchangeRate}` : '' })}
                                 </Text>
                               )}
-                              {isCross && ratio && ratio !== '70%' && ratio !== '50%' && exchangeRate > 0 && (
+                              {ratio === '25%' && (
+                                <Text type="secondary" style={{ marginLeft: 8 }}>
+                                  {t('pages.opportunities.invoice.amountHint.25', { sym: quotCs, base: totalAmount.toLocaleString(), cross: isCross && exchangeRate > 0 ? ` × ${exchangeRate}` : '' })}
+                                </Text>
+                              )}
+                              {isCross && ratio && ratio !== '70%' && ratio !== '50%' && ratio !== '25%' && exchangeRate > 0 && (
                                 <Text type="secondary" style={{ marginLeft: 8 }}>
                                   {t('pages.opportunities.invoice.amountHint.fx', { sym: quotCs, base: quotBase.toLocaleString(), rate: exchangeRate })}
                                 </Text>
