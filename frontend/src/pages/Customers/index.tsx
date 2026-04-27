@@ -10,7 +10,7 @@ import React, { useRef, useState, useEffect } from 'react';
 const INDUSTRY_VALUES = [
   '跨境电商', '国内电商', '物流/货代', '外贸/进出口', '生产制造', '零售批发',
   'IT/科技', '金融投资', '房地产', '咨询服务', '教育培训', '医疗健康',
-  '餐饮食品', '旅游酒店', '媒体/广告', '其他',
+  '餐饮食品', '旅游酒店', '媒体/广告', '建筑工程', '其他',
 ];
 
 const INDUSTRY_I18N_KEY: Record<string, string> = {
@@ -29,6 +29,7 @@ const INDUSTRY_I18N_KEY: Record<string, string> = {
   '餐饮食品': 'pages.customers.industry.foodBeverage',
   '旅游酒店': 'pages.customers.industry.tourism',
   '媒体/广告': 'pages.customers.industry.media',
+  '建筑工程': 'pages.customers.industry.construction',
   '其他': 'pages.customers.industry.other',
 };
 

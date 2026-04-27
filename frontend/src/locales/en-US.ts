@@ -1110,6 +1110,7 @@ export default {
   'pages.customers.industry.foodBeverage': 'Food & Beverage',
   'pages.customers.industry.tourism': 'Tourism & Hotels',
   'pages.customers.industry.media': 'Media / Advertising',
+  'pages.customers.industry.construction': 'Construction & Engineering',
   'pages.customers.industry.other': 'Other',
 
   // Customer levels

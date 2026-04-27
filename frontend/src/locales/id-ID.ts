@@ -1110,6 +1110,7 @@ export default {
   'pages.customers.industry.foodBeverage': 'Makanan & Minuman',
   'pages.customers.industry.tourism': 'Pariwisata & Hotel',
   'pages.customers.industry.media': 'Media / Periklanan',
+  'pages.customers.industry.construction': 'Konstruksi & Teknik',
   'pages.customers.industry.other': 'Lainnya',
 
   // Customer levels

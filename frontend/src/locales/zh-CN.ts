@@ -1110,6 +1110,7 @@ export default {
   'pages.customers.industry.foodBeverage': '餐饮食品',
   'pages.customers.industry.tourism': '旅游酒店',
   'pages.customers.industry.media': '媒体/广告',
+  'pages.customers.industry.construction': '建筑工程',
   'pages.customers.industry.other': '其他',
 
   // Customer levels
