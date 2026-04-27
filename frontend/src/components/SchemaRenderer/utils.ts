@@ -66,6 +66,9 @@ export function companyFileKey(sectionId: string, fieldKey: string): string {
 export function subjectFileKey(subjectId: string, primaryDocKey: string): string {
   return `subject.${subjectId}.${primaryDocKey}`;
 }
+export function rolesFileKey(sectionId: string, fieldKey: string): string {
+  return `phase_roles.${sectionId}.${fieldKey}`;
+}
 
 // 在 files 数组里找一个 / 多个匹配 doc_name 的文件
 export function findFile(files: DocFile[], docName: string): DocFile | undefined {

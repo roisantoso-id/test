@@ -34,9 +34,9 @@ function filterFiles(docs: API.OpportunityDocument[], item: API.QuotationItem, p
       return qi === 0 || qi === item.id;
     })
     .filter((d) => {
-      // 只取 schema 用法的文件（doc_name 形如 phase_company.* 或 subject.*）
+      // 只取 schema 用法的文件（doc_name 形如 phase_company.* / subject.* / phase_roles.*）
       const n = d.doc_name || '';
-      return n.startsWith('phase_company.') || n.startsWith('subject.');
+      return n.startsWith('phase_company.') || n.startsWith('subject.') || n.startsWith('phase_roles.');
     })
     .map((d: any) => ({
       id: d.id,

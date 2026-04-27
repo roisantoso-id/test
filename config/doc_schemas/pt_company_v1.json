@@ -360,7 +360,22 @@
           "minItems": 1,
           "addLabel": "+ 添加受益人",
           "addLabel_en": "+ Add Beneficial Owner",
-          "addLabel_id": "+ Tambah Pemilik Manfaat"
+          "addLabel_id": "+ Tambah Pemilik Manfaat",
+          "extraDocs": [
+            {
+              "key": "bo_chain_docs",
+              "label": "股权穿透资料（最大股东为公司时必传）",
+              "label_en": "Corporate Chain Documents (required if largest shareholder is a company)",
+              "label_id": "Dokumen Rantai Kepemilikan (wajib jika pemegang saham terbesar adalah badan usaha)",
+              "type": "file",
+              "required": false,
+              "multiple": true,
+              "accept": "application/pdf,image/*",
+              "help": "若最大股东为外国公司 / 本地公司，请上传：公司章程、营业执照、最新股东名册，以及证明最终自然人受益人的资料",
+              "help_en": "If the largest shareholder is a foreign / local company, upload: articles of association, business license, latest shareholder list, and documents identifying the ultimate beneficial owner",
+              "help_id": "Jika pemegang saham terbesar adalah perusahaan asing / lokal, unggah: anggaran dasar, izin usaha, daftar pemegang saham terbaru, dan dokumen yang mengidentifikasi penerima manfaat orang pribadi terakhir"
+            }
+          ]
         }
       ]
     },

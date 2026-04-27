@@ -9,7 +9,7 @@ import type {
   Schema, Phase, Section, Field, FormData, Subject, DocFile, SchemaRendererProps, SubjectType,
 } from './types';
 import {
-  evalVisible, setIn, genSubjectId, companyFileKey, subjectFileKey,
+  evalVisible, setIn, genSubjectId, companyFileKey, subjectFileKey, rolesFileKey,
   findFile, findFiles, getSubjects, withSubjects, subjectDisplayName, pickLabel,
 } from './utils';
 import { runOCR } from './ocr';
@@ -517,10 +517,13 @@ const SubjectsPhase: React.FC<{
 const RolesPhase: React.FC<{
   phase: Phase;
   data: FormData;
+  files: DocFile[];
   onChange: (d: FormData) => void;
+  onUpload: SchemaRendererProps['onUpload'];
+  onDeleteFile: SchemaRendererProps['onDeleteFile'];
   readOnly?: boolean;
   lang?: 'zh' | 'en' | 'id';
-}> = ({ phase, data, onChange, readOnly, lang = 'zh' }) => {
+}> = ({ phase, data, files, onChange, onUpload, onDeleteFile, readOnly, lang = 'zh' }) => {
   const subjects = getSubjects(data);
   const phaseData = data?.[phase.id] || {};
 
@@ -576,6 +579,34 @@ const RolesPhase: React.FC<{
                   onChange={(v) => update([...items, { subject_id: v }])}
                 />
               </Space>
+            ) : null}
+            {/* section 级补充文档 (extraDocs) — 例如 beneficiary 的股权穿透资料 */}
+            {((sec as any).extraDocs || []).length > 0 ? (
+              <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px dashed #d9d9d9' }}>
+                {((sec as any).extraDocs as Field[]).map((doc) => {
+                  const docKey = rolesFileKey(sec.id, doc.key);
+                  const lbl = pickLabel(doc, 'label', lang);
+                  const help = pickLabel(doc, 'help', lang);
+                  return (
+                    <Form.Item
+                      key={doc.key}
+                      label={<>{lbl}{doc.required ? <span style={{ color: '#ff4d4f' }}>*</span> : null}</>}
+                      extra={help}
+                      style={{ marginBottom: 12 }}
+                    >
+                      <FileSlot
+                        field={doc}
+                        docName={docKey}
+                        files={files}
+                        onUpload={onUpload}
+                        onDeleteFile={onDeleteFile}
+                        readOnly={readOnly}
+                        lang={lang}
+                      />
+                    </Form.Item>
+                  );
+                })}
+              </div>
             ) : null}
           </Card>
         );
@@ -781,7 +812,7 @@ const SchemaRenderer: React.FC<SchemaRendererProps> = (props) => {
       {pickLabel(phase, 'description', lang) ? <div style={{ color: '#666', fontSize: 12, marginBottom: 12 }}>{pickLabel(phase, 'description', lang)}</div> : null}
       {phase.id === 'phase_company' || phase.sections ? (
         phase.id === 'phase_roles' ? (
-          <RolesPhase phase={phase} data={data} onChange={onChange} readOnly={readOnly} lang={lang} />
+          <RolesPhase phase={phase} data={data} files={files} onChange={onChange} onUpload={onUpload} onDeleteFile={onDeleteFile} readOnly={readOnly} lang={lang} />
         ) : (
           <CompanyPhase phase={phase} data={data} files={files} onChange={onChange} onUpload={onUpload} onDeleteFile={onDeleteFile} readOnly={readOnly} lang={lang} />
         )

@@ -25,7 +25,7 @@ interface Props {
 }
 
 function isSchemaDocName(name: string): boolean {
-  return name.startsWith('subject.') || name.startsWith('phase_company.');
+  return name.startsWith('subject.') || name.startsWith('phase_company.') || name.startsWith('phase_roles.');
 }
 
 function buildFiles(docs: CustomerDoc[]): DocFile[] {

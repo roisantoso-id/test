@@ -46,7 +46,7 @@ function filterFiles(docs: PortalDoc[], item: PortalItem): DocFile[] {
     })
     .filter((d) => {
       const n = d.doc_name || '';
-      return n.startsWith('phase_company.') || n.startsWith('subject.');
+      return n.startsWith('phase_company.') || n.startsWith('subject.') || n.startsWith('phase_roles.');
     })
     .map((d) => ({
       id: d.id,
