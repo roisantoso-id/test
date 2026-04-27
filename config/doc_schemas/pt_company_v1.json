@@ -1,6 +1,6 @@
 {
   "code": "pt_company_v1",
-  "version": "1.0",
+  "version": "1.1",
   "title": "PT 公司注册（PMA / PMDN）",
   "title_en": "PT Company Registration (PMA / PMDN)",
   "title_id": "Pendaftaran PT (PMA / PMDN)",
@@ -79,12 +79,32 @@
               "label_id": "Modal Ditempatkan - IDR",
               "type": "number",
               "required": true,
-              "help": "不能超过注册资本",
-              "help_en": "Cannot exceed registered capital",
-              "help_id": "Tidak boleh melebihi modal dasar"
+              "help": "不能超过注册资本；最低需达到注册资本 25%。⚠️ 若办理投资签 (Investor KITAS)，每位股东实缴需 ≥ 10,000,000,000 IDR (10 milyar)",
+              "help_en": "Cannot exceed registered capital; minimum 25% of registered capital. ⚠️ For Investor KITAS, each shareholder must have paid-in ≥ 10,000,000,000 IDR (10 billion)",
+              "help_id": "Tidak boleh melebihi modal dasar; minimum 25% dari modal dasar. ⚠️ Untuk KITAS Investor, setiap pemegang saham wajib setor ≥ 10.000.000.000 IDR (10 milyar)"
             },
-            { "key": "company_phone", "label": "公司电话", "label_en": "Company Phone", "label_id": "Telepon Perusahaan", "type": "text",  "required": true },
-            { "key": "company_email", "label": "公司邮箱", "label_en": "Company Email", "label_id": "Email Perusahaan",   "type": "text",  "required": true }
+            {
+              "key": "company_phone",
+              "label": "公司电话",
+              "label_en": "Company Phone",
+              "label_id": "Telepon Perusahaan",
+              "type": "text",
+              "required": true,
+              "help": "营业执照 NIB / 税务 CORETAX / OSS 均会使用该电话",
+              "help_en": "This phone will be used for NIB / CORETAX / OSS",
+              "help_id": "Telepon ini akan digunakan untuk NIB / CORETAX / OSS"
+            },
+            {
+              "key": "company_email",
+              "label": "公司邮箱",
+              "label_en": "Company Email",
+              "label_id": "Email Perusahaan",
+              "type": "text",
+              "required": true,
+              "help": "营业执照 NIB / 税务 CORETAX / OSS 均会使用该邮箱",
+              "help_en": "This email will be used for NIB / CORETAX / OSS",
+              "help_id": "Email ini akan digunakan untuk NIB / CORETAX / OSS"
+            }
           ]
         },
         {
@@ -294,7 +314,7 @@
           "addLabel_id": "+ Tambah Pemegang Saham",
           "extraFields": [
             { "key": "percentage", "label": "持股比例 (0-1，例 0.6 = 60%)", "label_en": "Share % (0-1, e.g. 0.6 = 60%)", "label_id": "Persentase Saham (0-1, mis. 0.6 = 60%)", "type": "number", "required": true },
-            { "key": "amount",     "label": "出资金额 (IDR)",              "label_en": "Investment Amount (IDR)",       "label_id": "Jumlah Investasi (IDR)",                "type": "number", "required": false, "help": "= 注册资本 × 持股比例，可手填覆盖", "help_en": "= Registered capital × percentage, can override manually", "help_id": "= Modal dasar × persentase, dapat diubah manual" }
+            { "key": "amount",     "label": "出资金额 (IDR)",              "label_en": "Investment Amount (IDR)",       "label_id": "Jumlah Investasi (IDR)",                "type": "number", "required": false, "help": "= 实缴资本 × 持股比例，可手填覆盖", "help_en": "= Paid-up capital × percentage, can override manually", "help_id": "= Modal disetor × persentase, dapat diubah manual" }
           ]
         },
         {
@@ -332,6 +352,9 @@
           "title": "实际受益人 (Pemilik Manfaat)",
           "title_en": "Beneficial Owners (Pemilik Manfaat)",
           "title_id": "Pemilik Manfaat",
+          "description": "默认取持股比例最大的股东。若最大股东为外国公司 / 本地公司，需进行股权穿透——找到最终自然人受益人，并上传该公司及其上层股权链的资料文件。",
+          "description_en": "Defaults to the largest shareholder. If the largest shareholder is a corporate entity (foreign / local company), perform corporate-chain penetration — identify the ultimate natural-person beneficiary and upload corporate documents for the entity and its upper-layer ownership chain.",
+          "description_id": "Secara default mengambil pemegang saham terbesar. Jika pemegang saham terbesar adalah badan usaha (perusahaan asing / lokal), lakukan penelusuran kepemilikan — temukan penerima manfaat orang pribadi yang paling akhir dan unggah dokumen perusahaan beserta rantai kepemilikannya.",
           "type": "roleHolderList",
           "subjectTypes": ["individual_id", "individual_foreign"],
           "minItems": 1,

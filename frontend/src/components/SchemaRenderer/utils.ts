@@ -169,10 +169,48 @@ export function validateBusinessRules(data: FormData): ValidationIssue[] {
     }
   }
 
-  // 8) 实缴 ≤ 注册
+  // 8) 实缴 ≤ 注册，且 ≥ 注册的 25%
   const paid = Number(basic.paid_capital) || 0;
   if (paid > 0 && capital > 0 && paid > capital) {
     issues.push({ level: 'error', message: `实缴资本 ${paid.toLocaleString()} 超过注册资本 ${capital.toLocaleString()}` });
+  }
+  if (paid > 0 && capital > 0 && paid < capital * 0.25) {
+    issues.push({ level: 'error', message: `实缴资本 ${paid.toLocaleString()} 低于注册资本 25% (${(capital * 0.25).toLocaleString()})` });
+  }
+
+  // 8b) 投资签提醒：每位股东实缴出资（按持股比例分摊）需 ≥ 10,000,000,000 IDR (10 milyar)
+  // 仅对 PMA 提示；只要有股东未达标即给一条 warning
+  if (basic.company_kind === 'pma' && paid > 0 && shCount >= 2) {
+    const INVESTOR_VISA_MIN = 10_000_000_000;
+    const underMin = (roles.shareholders as any[]).filter((sh) => {
+      const amt = sh.amount !== undefined && sh.amount !== null
+        ? Number(sh.amount)
+        : (Number(sh.percentage) || 0) * paid;
+      return amt > 0 && amt < INVESTOR_VISA_MIN;
+    });
+    if (underMin.length > 0) {
+      issues.push({ level: 'warning', message: `若需办理投资签 (Investor KITAS)，每位股东实缴出资需 ≥ ${INVESTOR_VISA_MIN.toLocaleString()} IDR；当前有 ${underMin.length} 位股东未达标` });
+    }
+  }
+
+  // 8c) 实际受益人应取持股比例最大的股东；若最大股东是公司，需股权穿透
+  const shList: any[] = (roles.shareholders as any[]) || [];
+  if (shList.length > 0) {
+    const sorted = [...shList].sort((a, b) => (Number(b.percentage) || 0) - (Number(a.percentage) || 0));
+    const top = sorted[0];
+    const topSubj = subjects.find((s) => s.id === top.subject_id);
+    const beneficiaries: any[] = (roles.beneficiary as any[]) || [];
+    if (topSubj) {
+      const isCorporate = topSubj.type === 'foreign_company' || topSubj.type === 'local_company';
+      if (isCorporate) {
+        issues.push({ level: 'warning', message: `最大股东「${topSubj.name || topSubj.id}」为公司主体，请进行股权穿透——指定最终自然人受益人，并上传该公司及其上层股权链的资料` });
+      } else if (beneficiaries.length > 0) {
+        const includesTop = beneficiaries.some((b) => b.subject_id === top.subject_id);
+        if (!includesTop) {
+          issues.push({ level: 'warning', message: `实际受益人未包含最大股东「${topSubj.name || topSubj.id}」（持股 ${((top.percentage || 0) * 100).toFixed(2)}%），通常应将持股最大的股东列为受益人` });
+        }
+      }
+    }
   }
 
   // 9) KBLI 必须且仅 1 个 main —— 仅 PT 公司注册场景（有 phase_company）才校验

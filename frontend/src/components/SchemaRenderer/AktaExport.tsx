@@ -20,6 +20,8 @@ const UI: Record<string, Record<'zh' | 'en' | 'id', string>> = {
   pma:              { zh: 'PT PMA (外资)', en: 'PT PMA (Foreign)', id: 'PT PMA (Asing)' },
   pmdn:             { zh: 'PT PMDN (内资)', en: 'PT PMDN (Domestic)', id: 'PT PMDN (Lokal)' },
   registeredCapital:{ zh: '注册资本', en: 'Registered Capital', id: 'Modal Dasar' },
+  paidCapital:      { zh: '实缴资本', en: 'Paid-up Capital', id: 'Modal Disetor' },
+  amountBasis:      { zh: '出资金额按实缴资本 × 持股比例计算', en: 'Investment amount = Paid-up capital × share %', id: 'Jumlah investasi = Modal disetor × persentase' },
   colNo:            { zh: '#', en: '#', id: '#' },
   colType:          { zh: '主体类型', en: 'Subject Type', id: 'Jenis Subjek' },
   colName:          { zh: '姓名 / 公司名', en: 'Name / Company', id: 'Nama / Perusahaan' },
@@ -106,14 +108,20 @@ function computeRoleRows(data: FormData, lang: 'zh' | 'en' | 'id' = 'zh'): RoleR
   return Array.from(map.values());
 }
 
-// 计算注册资本（用于回算 amount 缺失的）
+// 注册资本 / 实缴资本（实缴用于回算出资金额）
 function getRegisteredCapital(data: FormData): number {
   return Number(data?.phase_company?.company_basic?.registered_capital) || 0;
+}
+function getPaidCapital(data: FormData): number {
+  return Number(data?.phase_company?.company_basic?.paid_capital) || 0;
 }
 
 const AktaExport: React.FC<Props> = ({ data, lang = 'zh' }) => {
   const rows = computeRoleRows(data, lang);
   const capital = getRegisteredCapital(data);
+  const paidCapital = getPaidCapital(data);
+  // amount 回算基准改为实缴资本（按 AKTA 公证表口径）
+  const basis = paidCapital || capital;
   const company = data?.phase_company?.company_basic || {};
   const companyNames: string[] = company.company_names || [];
 
@@ -152,7 +160,7 @@ const AktaExport: React.FC<Props> = ({ data, lang = 'zh' }) => {
     {
       title: tt('colAmount', lang), dataIndex: 'amount', width: 180, align: 'right' as const,
       render: (a: number, r: RoleRow) => {
-        const v = a !== undefined && a !== null ? a : (r.percentage && capital ? r.percentage * capital : undefined);
+        const v = a !== undefined && a !== null ? a : (r.percentage && basis ? r.percentage * basis : undefined);
         return v === undefined ? '-' : v.toLocaleString();
       },
     },
@@ -164,7 +172,7 @@ const AktaExport: React.FC<Props> = ({ data, lang = 'zh' }) => {
   const totalPercent = rows.reduce((sum, r) => sum + (r.roles.includes('股东') ? (r.percentage || 0) : 0), 0);
   const totalAmount = rows.reduce((sum, r) => {
     if (!r.roles.includes('股东')) return sum;
-    const v = r.amount !== undefined ? r.amount : (r.percentage ? r.percentage * capital : 0);
+    const v = r.amount !== undefined ? r.amount : (r.percentage ? r.percentage * basis : 0);
     return sum + (v || 0);
   }, 0);
 
@@ -181,7 +189,7 @@ const AktaExport: React.FC<Props> = ({ data, lang = 'zh' }) => {
       tt('colPhone', lang),
     ].join(','));
     rows.forEach((r, i) => {
-      const amount = r.amount !== undefined ? r.amount : (r.percentage && capital ? r.percentage * capital : '');
+      const amount = r.amount !== undefined ? r.amount : (r.percentage && basis ? r.percentage * basis : '');
       csvRows.push([
         i + 1,
         TYPE_LABELS[r.type]?.[lang] || r.type,
@@ -214,6 +222,8 @@ const AktaExport: React.FC<Props> = ({ data, lang = 'zh' }) => {
         <div><Text strong>{tt('companyName', lang)}：</Text>{companyNames.join(' / ') || '-'}</div>
         <div><Text strong>{tt('companyType', lang)}：</Text>{company.company_kind === 'pma' ? tt('pma', lang) : company.company_kind === 'pmdn' ? tt('pmdn', lang) : '-'}</div>
         <div><Text strong>{tt('registeredCapital', lang)}：</Text>{capital ? `${capital.toLocaleString()} IDR` : '-'}</div>
+        <div><Text strong>{tt('paidCapital', lang)}：</Text>{paidCapital ? `${paidCapital.toLocaleString()} IDR` : '-'}</div>
+        <div style={{ color: '#888', fontSize: 12, marginTop: 4 }}>{tt('amountBasis', lang)}</div>
       </div>
       <Table
         columns={columns}
