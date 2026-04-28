@@ -927,7 +927,7 @@ const Opportunities: React.FC = () => {
               }
             }}><UserAddOutlined /> {t('pages.opportunities.action.claim')}</a>
           )}
-          {isDeveloping && poolTab === 'private' && (
+          {((isDeveloping || currentUser?.role === 'admin') && poolTab === 'private') && (
             <a onClick={() => {
               setTransferOppId(record.id);
               setTransferTarget('');

@@ -3692,7 +3692,17 @@ function handleTransferOpportunity($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => 'Opportunity not found'], 404);
     }
     if ($opp['status'] !== 'developing') {
-        jsonResponse(['success' => false, 'errorMessage' => '只有开发中的商机可以转移'], 400);
+        // 管理员可在交付/收尾阶段强制转移；其他角色仍限开发中
+        $opUid = verifyToken();
+        $opRole = '';
+        if ($opUid) {
+            $rs = $pdo->prepare("SELECT role FROM users WHERE id = ? LIMIT 1");
+            $rs->execute([$opUid]);
+            $opRole = (string)($rs->fetchColumn() ?: '');
+        }
+        if ($opRole !== 'admin') {
+            jsonResponse(['success' => false, 'errorMessage' => '只有开发中的商机可以转移（管理员可强制转移）'], 400);
+        }
     }
 
     if ($toPool === 'public') {
