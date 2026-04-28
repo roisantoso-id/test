@@ -6902,14 +6902,20 @@ function handleConfirmOpportunityPayment($pdo, $input) {
     $ownerUserId = findUserIdByName($pdo, $p['opp_owner'] ?? '');
     if ($ownerUserId) {
         $confirmerName = getCurrentUserName($pdo);
-        $ccy = $p['quotation_currency'] ?: '';
+        // 实际收款币种由 payment_method 推断（idr_* → IDR, rmb_* → CNY），
+        // quotation_currency 是报价币种，跨币种收款时不能直接拿来当到账币种
+        $method = strtolower((string)($p['payment_method'] ?? ''));
+        $payCcy = strpos($method, 'idr') === 0 ? 'IDR'
+            : (strpos($method, 'rmb') === 0 ? 'CNY' : (string)($p['quotation_currency'] ?: ''));
+        $amountStr = number_format((float)$actualAmount, 0, '.', ',');
+        $recordedStr = number_format((float)$p['amount'], 0, '.', ',');
         $diffTip = '';
         if (abs($actualAmount - (float)$p['amount']) > 0.001) {
-            $diffTip = "（录入 {$p['amount']} / 实际到账 {$actualAmount}）";
+            $diffTip = "（录入 {$recordedStr} / 实际到账 {$amountStr}）";
         }
         createNotification($pdo, $ownerUserId, 'payment_confirmed',
             "收款已确认到账：{$p['opp_name']}",
-            "财务 {$confirmerName} 已确认收款 {$actualAmount} {$ccy} 到账{$diffTip}。",
+            "财务 {$confirmerName} 已确认收款 {$payCcy} {$amountStr} 到账{$diffTip}。",
             '/opportunities?oppId=' . (int)$p['opportunity_id'] . '&tab=invoice',
             'opportunity', (int)$p['opportunity_id']);
     }
