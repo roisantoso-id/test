@@ -5279,6 +5279,29 @@ function handleTranslateBatch($pdo, $input) {
 /**
  * 规范化申请人数组：保留 idx/name/passport/status/files/notes，files 一律为对象。
  */
+/**
+ * 拼出"基础服务名 · #N 王智立 / WANG ZHILI"形式的任务标题
+ * 中文/拼音都缺时退回 "·申请人#N"
+ */
+function taskServiceNameWithApplicant(string $base, $unitKey, array $applicant): string {
+    $idx = (int)$unitKey ?: (int)($applicant['idx'] ?? 1);
+    $zh = trim((string)($applicant['name_zh'] ?? ''));
+    $py = trim((string)($applicant['name_pinyin'] ?? ''));
+    if ($zh && $py) {
+        return $base . ' · #' . $idx . ' ' . $zh . ' / ' . $py;
+    }
+    if ($zh) return $base . ' · #' . $idx . ' ' . $zh;
+    if ($py) return $base . ' · #' . $idx . ' ' . $py;
+    return $base . ' · 申请人#' . $idx;
+}
+
+/**
+ * 把 service_name 末尾的 " · 申请人#N" 或 " · #N 姓名" 后缀剥掉，得到基础名
+ */
+function stripTaskApplicantSuffix(string $serviceName): string {
+    return preg_replace('/\s*·\s*(申请人)?#\d+.*$/u', '', $serviceName) ?? $serviceName;
+}
+
 function normalizeApplicants($arr): array {
     if (!is_array($arr)) return [];
     $out = [];
@@ -5325,14 +5348,25 @@ function handleUpdateApplicants($pdo, $input) {
     $taskId = (int)($input['task_id'] ?? $input['id'] ?? 0);
     $list = $input['applicants'] ?? [];
     if (!$taskId) jsonResponse(['success' => false, 'errorMessage' => 'task_id required'], 400);
-    $t = $pdo->prepare("SELECT assigned_to FROM delivery_tasks WHERE id = ?");
+    $t = $pdo->prepare("SELECT assigned_to, service_name, unit_key FROM delivery_tasks WHERE id = ?");
     $t->execute([$taskId]);
     $row = $t->fetch();
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
     if (!canEditDeliveryTask($pdo, $userId, (int)$row['assigned_to'])) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
     $clean = normalizeApplicants($list);
-    $pdo->prepare("UPDATE delivery_tasks SET applicants=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
-        ->execute([json_encode($clean, JSON_UNESCAPED_UNICODE), $taskId]);
+
+    // 拆单任务 + 申请人 #1 有姓名 → 同步刷新 service_name
+    $taskUnitKey = (string)($row['unit_key'] ?? '');
+    $isSplit = $taskUnitKey !== '';
+    if ($isSplit && !empty($clean[0]) && (!empty($clean[0]['name_zh']) || !empty($clean[0]['name_pinyin']))) {
+        $base = stripTaskApplicantSuffix((string)($row['service_name'] ?? ''));
+        $newName = taskServiceNameWithApplicant($base, $taskUnitKey, $clean[0]);
+        $pdo->prepare("UPDATE delivery_tasks SET applicants=?, service_name=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+            ->execute([json_encode($clean, JSON_UNESCAPED_UNICODE), $newName, $taskId]);
+    } else {
+        $pdo->prepare("UPDATE delivery_tasks SET applicants=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+            ->execute([json_encode($clean, JSON_UNESCAPED_UNICODE), $taskId]);
+    }
     jsonResponse(['success' => true, 'applicants' => $clean]);
 }
 
@@ -5505,8 +5539,23 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
     }
     $stats['auto_claimed'] = $autoClaimed;
 
-    $pdo->prepare("UPDATE delivery_tasks SET applicants = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
-        ->execute([json_encode($applicants, JSON_UNESCAPED_UNICODE), $taskId]);
+    // 拆单任务（unit_key 设了）+ 申请人 #1 有姓名信息 → 同步把任务标题刷成含姓名格式
+    $serviceName = null;
+    if ($isSplitMode && !empty($applicants[0]) && (
+        !empty($applicants[0]['name_zh']) || !empty($applicants[0]['name_pinyin'])
+    )) {
+        $cur = $pdo->prepare("SELECT service_name FROM delivery_tasks WHERE id=?");
+        $cur->execute([$taskId]);
+        $base = stripTaskApplicantSuffix((string)($cur->fetchColumn() ?: ''));
+        $serviceName = taskServiceNameWithApplicant($base, $taskUnitKey, $applicants[0]);
+    }
+    if ($serviceName !== null) {
+        $pdo->prepare("UPDATE delivery_tasks SET applicants = ?, service_name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+            ->execute([json_encode($applicants, JSON_UNESCAPED_UNICODE), $serviceName, $taskId]);
+    } else {
+        $pdo->prepare("UPDATE delivery_tasks SET applicants = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+            ->execute([json_encode($applicants, JSON_UNESCAPED_UNICODE), $taskId]);
+    }
 
     jsonResponse([
         'success'  => true,
