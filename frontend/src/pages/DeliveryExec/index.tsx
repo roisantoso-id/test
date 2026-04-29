@@ -79,6 +79,25 @@ const PRIORITY: Record<string, { labelKey: string; color: string }> = {
   critical: { labelKey: 'deliveryExec.priority.critical', color: 'volcano' },
 };
 
+// 按当前 locale 渲染服务名：
+//   id-ID → product_name_id + 申请人后缀（如 " · #2 王智立 / WANG ZHILI"）
+//   en-US → product_name_en + 后缀
+//   zh-CN / 默认 → 直接 service_name（已含中文 base + 后缀）
+function localizeServiceName(t: any, locale: string): string {
+  const raw = String(t?.service_name || '');
+  if (!raw) return '';
+  const m = raw.match(/^(.*?)(\s*·\s*(?:申请人)?#\d+.*)$/u);
+  const suffix = m ? m[2] : '';
+  const baseFromName = m ? m[1] : raw;
+  const isId = locale === 'id-ID';
+  const isEn = locale === 'en-US';
+  const localBase = isId ? (t?.product_name_id || '')
+    : isEn ? (t?.product_name_en || '')
+    : '';
+  if (!localBase) return raw;
+  return localBase + suffix;
+}
+
 const DeliveryExec: React.FC = () => {
   const intl = useIntl();
   const { initialState } = useModel('@@initialState');
@@ -480,16 +499,19 @@ const DeliveryExec: React.FC = () => {
                   title: '服务',
                   dataIndex: 'service_name',
                   width: 320,
-                  render: (_: any, t: any) => (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                      {t.product_code ? (
-                        <Tag color="blue" style={{ flexShrink: 0, fontSize: 11, lineHeight: '18px', padding: '0 6px', marginInlineEnd: 0 }}>{t.product_code}</Tag>
-                      ) : null}
-                      <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={t.service_name}>
-                        {t.service_name}
-                      </span>
-                    </div>
-                  ),
+                  render: (_: any, t: any) => {
+                    const display = localizeServiceName(t, intl.locale);
+                    return (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                        {t.product_code ? (
+                          <Tag color="blue" style={{ flexShrink: 0, fontSize: 11, lineHeight: '18px', padding: '0 6px', marginInlineEnd: 0 }}>{t.product_code}</Tag>
+                        ) : null}
+                        <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={display}>
+                          {display}
+                        </span>
+                      </div>
+                    );
+                  },
                 },
                 {
                   title: '客户',
@@ -577,7 +599,7 @@ const DeliveryExec: React.FC = () => {
       </Row>
 
       <Drawer
-        title={detail?.data ? `${intl.formatMessage({ id: 'deliveryExec.taskDetail' })} - ${detail.data.service_name}` : intl.formatMessage({ id: 'deliveryExec.taskDetail' })}
+        title={detail?.data ? `${intl.formatMessage({ id: 'deliveryExec.taskDetail' })} - ${localizeServiceName(detail.data, intl.locale)}` : intl.formatMessage({ id: 'deliveryExec.taskDetail' })}
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         width="70vw"
@@ -690,8 +712,8 @@ const DeliveryExec: React.FC = () => {
                 {detail.data.product_code ? (
                   <Tag color="blue" style={{ marginRight: 6 }}>{detail.data.product_code}</Tag>
                 ) : null}
-                {detail.data.service_name}
-                {detail.data.product_name_id ? (
+                {localizeServiceName(detail.data, intl.locale)}
+                {intl.locale !== 'id-ID' && detail.data.product_name_id ? (
                   <span style={{ color: '#999', fontSize: 12, marginLeft: 8 }}>
                     {detail.data.product_name_id}
                   </span>
