@@ -597,16 +597,6 @@ const DeliveryExec: React.FC = () => {
                   },
                 },
                 {
-                  title: '优先级',
-                  dataIndex: 'priority',
-                  width: 90,
-                  render: (priority: string) => {
-                    const p = PRIORITY[priority || 'normal'];
-                    if (!p || priority === 'normal') return <span style={{ color: '#bfbfbf', fontSize: 12 }}>-</span>;
-                    return <Tag color={p.color}>{intl.formatMessage({ id: p.labelKey })}</Tag>;
-                  },
-                },
-                {
                   title: '截止 / 派单',
                   width: 130,
                   render: (_: any, t: any) => (
