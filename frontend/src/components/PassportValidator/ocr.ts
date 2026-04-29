@@ -97,7 +97,7 @@ type AliyunPassportData = {
   gender?: string;
 };
 
-const callAliyunPassportOcr = async (file: File): Promise<AliyunPassportData | null> => {
+const callAliyunPassportOcr = async (file: File): Promise<{ data: AliyunPassportData | null; error?: string }> => {
   try {
     const fd = new FormData();
     fd.append('file', file);
@@ -107,10 +107,16 @@ const callAliyunPassportOcr = async (file: File): Promise<AliyunPassportData | n
       body: fd,
     });
     const json = await res.json();
-    if (!json?.success) return null;
-    return (json.data || null) as AliyunPassportData | null;
-  } catch {
-    return null;
+    if (!json?.success) {
+      // eslint-disable-next-line no-console
+      console.warn('[aliyun-ocr] fallback failed:', json?.errorMessage);
+      return { data: null, error: json?.errorMessage || '云端识别接口未返回成功' };
+    }
+    return { data: (json.data || null) as AliyunPassportData | null };
+  } catch (e: any) {
+    // eslint-disable-next-line no-console
+    console.warn('[aliyun-ocr] network error:', e);
+    return { data: null, error: '云端识别网络错误：' + (e?.message || e) };
   }
 };
 
@@ -212,18 +218,17 @@ const verdictFromAliyun = (d: AliyunPassportData): ValidationVerdict => {
   };
 };
 
-// 是否需要走云端 fallback：本地解出的护照号为空，或 MRZ 完全没找到
-const needsCloudFallback = (verdict: ValidationVerdict, mrz: MRZResult | null): boolean => {
-  if (!mrz) return false; // PDF / 非图片 — 不走 fallback
-  if (!mrz.found) return true;
-  if (!mrz.passportNumberClean) return true;
-  // 如果国家为 CHN 但护照号不符合中国格式，也尝试云端再来一次（中国护照本地 OCR 容易误识 0/O、I/1）
-  if (mrz.countryCode === 'CHN') {
-    const cn = COUNTRY_PATTERNS.CHN;
-    const pass = cn.patterns.some((p) => p.test(mrz.passportNumberClean));
-    if (!pass) return true;
-  }
-  return false;
+// 是否需要走云端 fallback：本地非 ok 即触发（包括 warn / fail / 出错），
+// 这样"护照识别异常" Modal 出现前会先尝试 Aliyun 二次识别
+const needsCloudFallback = (file: File, verdict: ValidationVerdict, mrz: MRZResult | null): boolean => {
+  // 仅图片走 fallback —— PDF / 非图片云端这条接口也吃不下
+  if (!file.type.startsWith('image/')) return false;
+  // 到期被硬阻断（blocked）已经是确定结论，没必要再请求一次
+  if (verdict.expiryStatus === 'blocked') return false;
+  // 本地通过则不必走云
+  if (verdict.level === 'ok') return false;
+  // 其它情况一律尝试云端：MRZ 未找到 / 校验位错 / 国格式不符 / OCR 异常 / short_only 但护照号识别有疑问
+  return true;
 };
 
 export const runPassportOCR = async (file: File): Promise<ValidationVerdict> => {
@@ -243,18 +248,23 @@ export const runPassportOCR = async (file: File): Promise<ValidationVerdict> => 
     };
   }
 
-  if (!needsCloudFallback(local.verdict, local.mrz)) {
+  if (!needsCloudFallback(file, local.verdict, local.mrz)) {
     return local.verdict;
   }
 
   // 二次识别：调用阿里云 OCR
+  // eslint-disable-next-line no-console
+  console.info('[passport-ocr] local result', local.verdict.level, '— trying Aliyun fallback');
   const cloud = await callAliyunPassportOcr(file);
-  if (!cloud || !cloud.passport_number) {
+  if (!cloud.data || !cloud.data.passport_number) {
     // 云端也失败 — 返回原本地结果（保留原 details 让用户知道情况）
+    const tail = cloud.error
+      ? `已尝试云端 OCR 二次识别失败：${cloud.error}`
+      : '已尝试云端 OCR 二次识别，仍未识别到护照号。';
     return {
       ...local.verdict,
-      details: [...(local.verdict.details || []), '已尝试云端 OCR 二次识别，仍未识别到护照号。'],
+      details: [...(local.verdict.details || []), tail],
     };
   }
-  return verdictFromAliyun(cloud);
+  return verdictFromAliyun(cloud.data);
 };

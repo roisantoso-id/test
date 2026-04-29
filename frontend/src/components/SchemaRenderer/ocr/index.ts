@@ -90,11 +90,8 @@ export const runOCR = async (
         try { await worker.terminate(); } catch {}
       }
 
-      // 2) 判断是否要二次识别
-      const localFailed = !mrz?.found
-        || !mrz.passportNumberClean
-        || (mrz.countryCode === 'CHN'
-          && !COUNTRY_PATTERNS.CHN.patterns.some((p) => p.test(mrz!.passportNumberClean)));
+      // 2) 判断是否要二次识别 —— 本地识别非 ok 即兜底（warn / fail / 出错）
+      const localFailed = !verdict || verdict.level !== 'ok';
 
       if (localFailed && file.type.startsWith('image/')) {
         const cloud = await callAliyunPassportOcrSchema(file);
@@ -183,9 +180,15 @@ const callAliyunPassportOcrSchema = async (file: File): Promise<any | null> => {
       body: fd,
     });
     const json = await res.json();
-    if (!json?.success) return null;
+    if (!json?.success) {
+      // eslint-disable-next-line no-console
+      console.warn('[aliyun-ocr/schema] fallback failed:', json?.errorMessage);
+      return null;
+    }
     return json.data || null;
-  } catch {
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[aliyun-ocr/schema] network error:', e);
     return null;
   }
 };
