@@ -546,6 +546,26 @@ const DeliveryExec: React.FC = () => {
                   render: (_: any, t: any) => t.customer_group_name || t.customer_name,
                 },
                 {
+                  title: '申请人',
+                  width: 180,
+                  render: (_: any, t: any) => {
+                    const cat = String(t.product_category || '');
+                    const isVisa = cat === '签证' || cat === '签证办理';
+                    if (!isVisa) return <span style={{ color: '#bfbfbf' }}>—</span>;
+                    let apps: any[] = [];
+                    try {
+                      apps = typeof t.applicants === 'string' ? JSON.parse(t.applicants || '[]') : (t.applicants || []);
+                    } catch { apps = []; }
+                    const a = apps[0];
+                    if (!a) return <span style={{ color: '#bfbfbf' }}>—</span>;
+                    const zh = (a.name_zh || '').trim();
+                    const py = (a.name_pinyin || '').trim();
+                    if (!zh && !py) return <span style={{ color: '#faad14', fontSize: 12 }}>未识别</span>;
+                    if (zh && py) return <span>{zh}<span style={{ color: '#999', fontSize: 12 }}> ({py})</span></span>;
+                    return <span>{zh || py}</span>;
+                  },
+                },
+                {
                   title: '归属人',
                   dataIndex: 'assigned_user_name',
                   width: 100,
