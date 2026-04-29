@@ -98,6 +98,7 @@ const SubcategoryAutoComplete: React.FC<{
   return (
     <AutoComplete
       allowClear
+      style={{ width: '100%' }}
       placeholder={category ? `${category} 下的子类（可选已有 / 输入新建）` : '请先选择服务分类'}
       options={filtered}
       value={value}
@@ -568,7 +569,7 @@ const Pricing: React.FC = () => {
         <ProFormText name="name_id" label="印尼语(简)" colProps={{ span: 24 }}
           extra="留空将根据中文名自动翻译" />
         <ProFormSelect name="category" label="服务分类" rules={[{ required: true }]} options={CATEGORY_OPTIONS} />
-        <Form.Item name="subcategory" label="服务子类">
+        <Form.Item name="subcategory" label="服务子类" style={{ gridColumn: 'span 1' }}>
           <SubcategoryAutoComplete options={subcategoryOptions} />
         </Form.Item>
         <ProFormText name="delivery_time" label="交付时效" placeholder="例：1个工作日 / 3-5 days" />
