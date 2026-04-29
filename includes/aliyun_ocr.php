@@ -256,13 +256,13 @@ function flattenPassportFields(array $raw): array {
     };
     // 显式中文名 / 拼音字段
     $explicitZh = $get(['ChineseName', 'NameInChinese', 'cn_name', 'name_cn', 'chinese_name', 'chineseName']);
-    $explicitPinyin = $get(['NameInPinyin', 'EnglishName', 'NameEn', 'name_en', 'pinyin', 'name_pinyin', 'englishName']);
-    // 兜底通用 name 字段：很多 vendor（包括用户当前用的）只有一个 name，可能是 Latin（拼音）也可能是中文
+    // 含 vendor 常见 'namePY' / 'name_py' / 'NamePinYin'
+    $explicitPinyin = $get(['NameInPinyin', 'EnglishName', 'NameEn', 'name_en', 'pinyin', 'name_pinyin', 'englishName', 'namePY', 'name_py', 'NamePY', 'NamePinYin', 'pinyinName']);
+    // 兜底通用 name 字段：可能是 Latin（拼音）也可能是中文 — 启发式分流
     $genericName = $get(['Name', 'name']);
     $nameZh = $explicitZh;
     $namePinyin = $explicitPinyin;
     if ($genericName !== '') {
-        // 启发式：纯 ASCII（含空格、连字符、点号）→ 当作 Pinyin；含中文字符 → Chinese
         $isAscii = preg_match('/^[A-Za-z\s\.\-<,]+$/u', $genericName) === 1;
         if ($isAscii) {
             if ($namePinyin === '') $namePinyin = $genericName;
