@@ -5344,7 +5344,7 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
     $userId = verifyToken();
     $taskId = (int)($input['task_id'] ?? 0);
     if (!$taskId) jsonResponse(['success' => false, 'errorMessage' => 'task_id required'], 400);
-    $t = $pdo->prepare("SELECT opportunity_id, product_id, applicants, assigned_to FROM delivery_tasks WHERE id = ?");
+    $t = $pdo->prepare("SELECT opportunity_id, product_id, applicants, assigned_to, unit_key FROM delivery_tasks WHERE id = ?");
     $t->execute([$taskId]);
     $row = $t->fetch();
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
@@ -5352,6 +5352,12 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
 
     $applicants = normalizeApplicants(json_decode($row['applicants'] ?: '[]', true) ?: []);
     if (empty($applicants)) jsonResponse(['success' => false, 'errorMessage' => '此任务非多申请人模式'], 400);
+
+    // 拆单后任务：applicants 只有 1 条（占位 idx=1），但 task.unit_key 可能 = '2'/'3'，
+    // 表示该任务"对应客户资料里 unit_key=N 那一位"。
+    // 老多申请人未拆任务：task.unit_key='', applicants 有 N 条，按 doc.unit_key=idx 匹配 applicants[idx-1]。
+    $taskUnitKey = (string)($row['unit_key'] ?? '');
+    $isSplitMode = $taskUnitKey !== '';
 
     // 找该商机+产品下的报价项（用于精确匹配 opportunity_documents）
     $qiStmt = $pdo->prepare("SELECT id FROM quotation_items WHERE opportunity_id = ? AND product_id = ? LIMIT 1");
@@ -5374,11 +5380,12 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
     $updated = 0;
     $errors = [];
     $stats = [
-        'scanned'       => count($docs),       // 扫描到的客户资料总数
-        'passport_docs' => 0,                  // 文件名命中"护照/passport"的数量
-        'qi_mismatch'   => 0,                  // 报价项 ID 对不上跳过的
-        'no_unit_key'   => 0,                  // unit_key 为空或非数字跳过的（不知道分给哪位申请人）
-        'idx_overflow'  => 0,                  // unit_key 超过 applicants 数组长度
+        'scanned'       => count($docs),
+        'passport_docs' => 0,
+        'qi_mismatch'   => 0,
+        'no_unit_key'   => 0,
+        'idx_overflow'  => 0,
+        'unit_mismatch' => 0,
     ];
     $hint = [];
 
@@ -5394,18 +5401,31 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
             continue;
         }
 
-        $unitKey = (string)($d['unit_key'] ?? '');
-        $idx = (int)$unitKey;
-        if ($idx < 1) {
-            $stats['no_unit_key']++;
-            $hint[] = "doc #{$d['id']} 「{$docName}」unit_key='{$unitKey}'，无法定位到具体申请人";
-            continue;
-        }
-        $ai = $idx - 1;
-        if (!isset($applicants[$ai])) {
-            $stats['idx_overflow']++;
-            $hint[] = "doc #{$d['id']} 「{$docName}」unit_key={$idx} 超出申请人列表 (共 " . count($applicants) . " 位)";
-            continue;
+        $docUnitKey = (string)($d['unit_key'] ?? '');
+
+        if ($isSplitMode) {
+            // 拆单任务：只接受 unit_key 完全等于 task.unit_key 的 doc，写到 applicants[0]
+            if ($docUnitKey !== $taskUnitKey) {
+                $stats['unit_mismatch']++;
+                $hint[] = "doc #{$d['id']} 「{$docName}」unit_key='{$docUnitKey}' ≠ 当前任务 unit_key='{$taskUnitKey}'";
+                continue;
+            }
+            $ai = 0;
+            $idx = (int)$taskUnitKey;
+        } else {
+            // 老多申请人单任务：按 doc.unit_key 拆 applicants[idx-1]
+            $idx = (int)$docUnitKey;
+            if ($idx < 1) {
+                $stats['no_unit_key']++;
+                $hint[] = "doc #{$d['id']} 「{$docName}」unit_key='{$docUnitKey}'，无法定位到具体申请人";
+                continue;
+            }
+            $ai = $idx - 1;
+            if (!isset($applicants[$ai])) {
+                $stats['idx_overflow']++;
+                $hint[] = "doc #{$d['id']} 「{$docName}」unit_key={$idx} 超出申请人列表 (共 " . count($applicants) . " 位)";
+                continue;
+            }
         }
 
         $bin = readFileBinaryByPath($pdo, (string)$d['file_path']);
