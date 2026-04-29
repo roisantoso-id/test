@@ -6651,7 +6651,17 @@ function handleAliyunPassportOcr($pdo) {
     if (!$r['ok']) {
         jsonResponse(['success' => false, 'errorMessage' => $r['error'] ?? 'OCR 调用失败'], 502);
     }
-    jsonResponse(['success' => true, 'data' => $r['data']]);
+    $data = $r['data'] ?? [];
+    if (empty($data['passport_number'])) {
+        // 接口返回 200 但抽不到护照号 — 把原始 payload 带回前端，便于 vendor 字段对齐排查
+        jsonResponse([
+            'success' => false,
+            'errorMessage' => 'OCR 接口返回成功但未抽出护照号；vendor 字段名可能不在已知列表里',
+            'raw_response' => $r['raw'] ?? null,
+            'parsed' => $data,
+        ], 502);
+    }
+    jsonResponse(['success' => true, 'data' => $data]);
 }
 
 function handleUpdateProductDocuments($pdo, $input) {

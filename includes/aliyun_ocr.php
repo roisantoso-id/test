@@ -229,13 +229,17 @@ function flattenPassportFields(array $raw): array {
     return [
         'name'            => $get(['Name', 'name', 'ChineseName', 'NameInChinese', 'cn_name', 'name_cn']),
         'name_pinyin'     => $get(['NameInPinyin', 'EnglishName', 'NameEn', 'name_en', 'pinyin', 'name_pinyin']),
-        'passport_number' => $get(['PassportNo', 'PassportNumber', 'passport_no', 'passportno', 'passport_number', 'number', 'idnumber']),
-        'nationality'     => $get(['Country', 'Nationality', 'IssuingCountry', 'country', 'nationality']) ?: 'CHN',
-        'birth_date'      => $get(['BirthDate', 'DateOfBirth', 'birth_date', 'birthday', 'dob']),
-        'expiry_date'     => $get(['ExpiryDate', 'DateOfExpiry', 'expiry_date', 'expiry', 'date_of_expiry', 'validuntil', 'valid_until', 'expiration']),
-        'issue_date'      => $get(['IssueDate', 'DateOfIssue', 'issue_date', 'date_of_issue']),
+        // 含 vendor 常见 camelCase: passportNumber
+        'passport_number' => $get(['PassportNo', 'PassportNumber', 'passportNumber', 'passport_no', 'passportno', 'passport_number', 'number', 'idnumber']),
+        // countryNumber 是 ISO 三字符（如 CHN），优先；country 多为中文「中国」
+        'nationality'     => $get(['countryNumber', 'CountryNumber', 'country_number', 'IssuingCountry', 'Nationality', 'nationality']) ?: ($get(['Country', 'country']) ?: 'CHN'),
+        // brith 是某些 vendor 的拼写错误（用户验证过的接口正是这样）
+        'birth_date'      => $get(['BirthDate', 'DateOfBirth', 'birth_date', 'birthday', 'dob', 'brith', 'birthDate']),
+        // validDate / valid_date 是常见 camelCase 表达
+        'expiry_date'     => $get(['ExpiryDate', 'DateOfExpiry', 'expiry_date', 'expiry', 'date_of_expiry', 'validuntil', 'valid_until', 'expiration', 'validDate', 'valid_date', 'expiryDate']),
+        'issue_date'      => $get(['IssueDate', 'DateOfIssue', 'issue_date', 'date_of_issue', 'issueDate']),
         'gender'          => $get(['Sex', 'Gender', 'sex', 'gender']),
-        'birth_place'     => $get(['BirthPlace', 'PlaceOfBirth', 'birth_place', 'place_of_birth']),
+        'birth_place'     => $get(['BirthPlace', 'PlaceOfBirth', 'birth_place', 'place_of_birth', 'birthPlace']),
     ];
 }
 
