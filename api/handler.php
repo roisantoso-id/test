@@ -5452,18 +5452,25 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
             $ai = 0;
             $idx = (int)$taskUnitKey;
         } else {
-            // 老多申请人单任务：按 doc.unit_key 拆 applicants[idx-1]
+            // 非拆单任务（单任务多申请人，或 qty=1 单申请人）
             $idx = (int)$docUnitKey;
             if ($idx < 1) {
-                $stats['no_unit_key']++;
-                $hint[] = "doc #{$d['id']} 「{$docName}」unit_key='{$docUnitKey}'，无法定位到具体申请人";
-                continue;
-            }
-            $ai = $idx - 1;
-            if (!isset($applicants[$ai])) {
-                $stats['idx_overflow']++;
-                $hint[] = "doc #{$d['id']} 「{$docName}」unit_key={$idx} 超出申请人列表 (共 " . count($applicants) . " 位)";
-                continue;
+                // 单申请人任务：unit_key='' 的 doc 直接归到 applicants[0]
+                if (count($applicants) === 1) {
+                    $ai = 0;
+                    $idx = 1;
+                } else {
+                    $stats['no_unit_key']++;
+                    $hint[] = "doc #{$d['id']} 「{$docName}」unit_key='{$docUnitKey}'，无法定位到具体申请人";
+                    continue;
+                }
+            } else {
+                $ai = $idx - 1;
+                if (!isset($applicants[$ai])) {
+                    $stats['idx_overflow']++;
+                    $hint[] = "doc #{$d['id']} 「{$docName}」unit_key={$idx} 超出申请人列表 (共 " . count($applicants) . " 位)";
+                    continue;
+                }
             }
         }
 
