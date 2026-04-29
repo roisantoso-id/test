@@ -509,14 +509,9 @@ const DeliveryExec: React.FC = () => {
                   render: (_: any, t: any) => {
                     const display = localizeServiceName(t, intl.locale);
                     return (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                        <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }} title={display}>
-                          {display}
-                        </span>
-                        {t.product_code ? (
-                          <Tag color="blue" style={{ flexShrink: 0, fontSize: 11, lineHeight: '18px', padding: '0 6px', marginInlineEnd: 0 }}>{t.product_code}</Tag>
-                        ) : null}
-                      </div>
+                      <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={display}>
+                        {display}
+                      </span>
                     );
                   },
                 },
@@ -526,6 +521,12 @@ const DeliveryExec: React.FC = () => {
                   width: 200,
                   ellipsis: true,
                   render: (_: any, t: any) => t.customer_group_name || t.customer_name,
+                },
+                {
+                  title: '归属人',
+                  dataIndex: 'assigned_user_name',
+                  width: 100,
+                  render: (name: string) => name || <span style={{ color: '#bfbfbf' }}>未分配</span>,
                 },
                 {
                   title: '进度',
