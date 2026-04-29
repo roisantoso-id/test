@@ -5373,23 +5373,44 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
 
     $updated = 0;
     $errors = [];
+    $stats = [
+        'scanned'       => count($docs),       // 扫描到的客户资料总数
+        'passport_docs' => 0,                  // 文件名命中"护照/passport"的数量
+        'qi_mismatch'   => 0,                  // 报价项 ID 对不上跳过的
+        'no_unit_key'   => 0,                  // unit_key 为空或非数字跳过的（不知道分给哪位申请人）
+        'idx_overflow'  => 0,                  // unit_key 超过 applicants 数组长度
+    ];
+    $hint = [];
+
     foreach ($docs as $d) {
         $docName = (string)($d['doc_name'] ?? '');
         if (!preg_match('/护照|passport/iu', $docName)) continue;
+        $stats['passport_docs']++;
 
         // 报价项不一致跳过（兼容老数据 quotation_item_id=0）
         $dQi = (int)($d['quotation_item_id'] ?? 0);
-        if ($dQi !== 0 && $quotationItemId > 0 && $dQi !== $quotationItemId) continue;
+        if ($dQi !== 0 && $quotationItemId > 0 && $dQi !== $quotationItemId) {
+            $stats['qi_mismatch']++;
+            continue;
+        }
 
         $unitKey = (string)($d['unit_key'] ?? '');
         $idx = (int)$unitKey;
-        if ($idx < 1) continue; // unit_key 为空或非数字 → 不知道哪一位申请人，跳过
+        if ($idx < 1) {
+            $stats['no_unit_key']++;
+            $hint[] = "doc #{$d['id']} 「{$docName}」unit_key='{$unitKey}'，无法定位到具体申请人";
+            continue;
+        }
         $ai = $idx - 1;
-        if (!isset($applicants[$ai])) continue;
+        if (!isset($applicants[$ai])) {
+            $stats['idx_overflow']++;
+            $hint[] = "doc #{$d['id']} 「{$docName}」unit_key={$idx} 超出申请人列表 (共 " . count($applicants) . " 位)";
+            continue;
+        }
 
         $bin = readFileBinaryByPath($pdo, (string)$d['file_path']);
         if (!$bin) {
-            $errors[] = "申请人 #{$idx}：护照文件读取失败";
+            $errors[] = "申请人 #{$idx}：护照文件读取失败 (path={$d['file_path']})";
             continue;
         }
         $ocr = aliyunRecognizePassport($pdo, $bin);
@@ -5398,15 +5419,13 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
             continue;
         }
         $data = $ocr['data'] ?? [];
-        // 没识别到护照号视为失败
         if (empty($data['passport_number'])) {
             $errors[] = "申请人 #{$idx}：未抽出护照号";
             continue;
         }
-        $applicants[$ai]['name_zh'] = (string)($data['name_zh'] ?? $applicants[$ai]['name_zh'] ?? '');
-        $applicants[$ai]['name_pinyin'] = (string)($data['name_pinyin'] ?? $applicants[$ai]['name_pinyin'] ?? '');
+        $applicants[$ai]['name_zh'] = (string)($data['name_zh'] ?? ($applicants[$ai]['name_zh'] ?? ''));
+        $applicants[$ai]['name_pinyin'] = (string)($data['name_pinyin'] ?? ($applicants[$ai]['name_pinyin'] ?? ''));
         $applicants[$ai]['passport'] = (string)$data['passport_number'];
-        // 同步显示用 name 字段
         $applicants[$ai]['name'] = $applicants[$ai]['name_zh'] !== ''
             ? $applicants[$ai]['name_zh']
             : $applicants[$ai]['name_pinyin'];
@@ -5417,10 +5436,12 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
         ->execute([json_encode($applicants, JSON_UNESCAPED_UNICODE), $taskId]);
 
     jsonResponse([
-        'success' => true,
-        'updated' => $updated,
-        'total' => count($applicants),
-        'errors' => $errors,
+        'success'  => true,
+        'updated'  => $updated,
+        'total'    => count($applicants),
+        'errors'   => $errors,
+        'stats'    => $stats,
+        'hint'     => $hint,
         'applicants' => $applicants,
     ]);
 }

@@ -1550,17 +1550,62 @@ const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: 
     try {
       const r: any = await syncApplicantsFromPassports(taskId);
       if (r?.success) {
-        const errLines: string[] = r.errors || [];
         const ok = (r.updated || 0);
         const total = (r.total || list.length);
-        if (ok > 0) message.success(`已识别 ${ok}/${total} 位申请人${errLines.length ? `（${errLines.length} 条警告，详情见控制台）` : ''}`);
-        else message.warning('未能从已上传护照识别出任何申请人信息');
-        if (errLines.length) {
-          // eslint-disable-next-line no-console
-          console.warn('[sync-applicants] 部分错误:', errLines);
-        }
+        const stats = r.stats || {};
+        const errors: string[] = r.errors || [];
+        const hints: string[] = r.hint || [];
         if (Array.isArray(r.applicants)) setList(r.applicants);
         onChange && onChange();
+
+        // 诊断 Modal —— 直接告诉用户为什么 0 / 部分更新
+        Modal.info({
+          title: ok > 0 ? `已同步 ${ok}/${total} 位申请人` : '未识别到任何申请人信息',
+          width: 640,
+          content: (
+            <div style={{ fontSize: 13, lineHeight: 1.7 }}>
+              <div style={{ marginBottom: 8 }}>
+                <b>扫描统计</b>：客户资料 {stats.scanned ?? 0} 条，命中"护照/passport"关键字 {stats.passport_docs ?? 0} 条，
+                成功识别 {ok} 条
+              </div>
+              {(stats.no_unit_key > 0 || stats.qi_mismatch > 0 || stats.idx_overflow > 0) && (
+                <div style={{ marginBottom: 8 }}>
+                  <b>跳过原因</b>：
+                  {stats.no_unit_key > 0 ? <div>· {stats.no_unit_key} 条没有 unit_key（无法定位到具体申请人，常见于销售一次性整批上传）</div> : null}
+                  {stats.qi_mismatch > 0 ? <div>· {stats.qi_mismatch} 条报价项 ID 不匹配</div> : null}
+                  {stats.idx_overflow > 0 ? <div>· {stats.idx_overflow} 条 unit_key 超出申请人数量</div> : null}
+                </div>
+              )}
+              {hints.length > 0 && (
+                <div style={{ marginBottom: 8 }}>
+                  <b>未匹配明细</b>：
+                  <ul style={{ paddingLeft: 18, margin: 0 }}>
+                    {hints.map((h, i) => <li key={i} style={{ color: '#666' }}>{h}</li>)}
+                  </ul>
+                </div>
+              )}
+              {errors.length > 0 && (
+                <div style={{ marginBottom: 8 }}>
+                  <b style={{ color: '#cf1322' }}>识别错误</b>：
+                  <ul style={{ paddingLeft: 18, margin: 0 }}>
+                    {errors.map((e, i) => <li key={i} style={{ color: '#cf1322' }}>{e}</li>)}
+                  </ul>
+                </div>
+              )}
+              {ok === 0 && stats.passport_docs === 0 && (
+                <div style={{ background: '#fffbe6', border: '1px solid #ffe58f', padding: '8px 12px', borderRadius: 4, color: '#d46b08' }}>
+                  ⚠️ 没有任何文件名包含「护照」或「passport」的客户资料。请确认客户/销售已通过申请人对应的位置上传护照，且文件 doc_name 含相关关键字。
+                </div>
+              )}
+              {ok === 0 && stats.passport_docs > 0 && stats.no_unit_key === stats.passport_docs && (
+                <div style={{ background: '#fffbe6', border: '1px solid #ffe58f', padding: '8px 12px', borderRadius: 4, color: '#d46b08' }}>
+                  ⚠️ 所有护照文件都没带 unit_key（不知道属于哪位申请人）。请让客户通过门户里"申请人 #1 / #2 / #3"对应的位置上传，或销售在商机详情按申请人分别上传。
+                </div>
+              )}
+            </div>
+          ),
+          okText: '我知道了',
+        });
       } else {
         message.error(r?.errorMessage || '同步失败');
       }
