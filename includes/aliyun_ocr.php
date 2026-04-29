@@ -22,10 +22,14 @@ function aliyunOcrConfig($pdo): ?array {
         $map = [];
         foreach ($rows as $r) $map[$r['setting_key']] = (string)$r['setting_value'];
 
+        // 模式 A：阿里云市场 APPCODE（域名 *.market.alicloudapi.com，全球可达）
+        $appcode = !empty($map['ocr.aliyun.appcode']) ? $map['ocr.aliyun.appcode'] : '';
+        $marketUrl = !empty($map['ocr.aliyun.marketplace_url']) ? $map['ocr.aliyun.marketplace_url'] : '';
+
+        // 模式 B：POP v3 官方 OCR API（仅 cn-shanghai 部署，境外服务器可能 DNS 不通）
         $endpoint = !empty($map['ocr.aliyun.endpoint'])
             ? $map['ocr.aliyun.endpoint']
             : 'ocr-api.cn-shanghai.aliyuncs.com';
-        // 注意：保存空 AK 时落库的是空字符串而非 null，不能用 ?? 兜底，要 !empty 才能触发 OSS fallback
         $keyId = !empty($map['ocr.aliyun.access_key_id'])
             ? $map['ocr.aliyun.access_key_id']
             : (!empty($map['oss.access_key_id']) ? $map['oss.access_key_id'] : '');
@@ -33,16 +37,28 @@ function aliyunOcrConfig($pdo): ?array {
             ? $map['ocr.aliyun.access_key_secret']
             : (!empty($map['oss.access_key_secret']) ? $map['oss.access_key_secret'] : '');
         $keySecret = $keySecretEnc ? decryptSecret($keySecretEnc) : '';
-        if (!$keyId || !$keySecret) {
-            $cached = false;
-            return null;
+
+        // 优先模式 A：APPCODE + URL 都填了
+        if ($appcode && $marketUrl) {
+            $cached = [
+                'mode' => 'appcode',
+                'appcode' => $appcode,
+                'marketplace_url' => $marketUrl,
+            ];
+            return $cached;
         }
-        $cached = [
-            'endpoint' => $endpoint,
-            'access_key_id' => $keyId,
-            'access_key_secret' => $keySecret,
-        ];
-        return $cached;
+        // 退回模式 B：POP v3
+        if ($keyId && $keySecret) {
+            $cached = [
+                'mode' => 'pop',
+                'endpoint' => $endpoint,
+                'access_key_id' => $keyId,
+                'access_key_secret' => $keySecret,
+            ];
+            return $cached;
+        }
+        $cached = false;
+        return null;
     } catch (Exception $e) {
         error_log('aliyunOcrConfig: ' . $e->getMessage());
         return null;
@@ -154,41 +170,101 @@ function aliyunPopCall($pdo, string $action, string $version, string $body, stri
 }
 
 /**
+ * 阿里云市场 APPCODE 调用 —— 域名 *.market.alicloudapi.com 全球可达
+ *
+ * 不同 vendor 的 marketplace API body 格式有差异，主流：
+ *   - JSON: {"image": "<base64>"}
+ *   - urlencoded: IMAGE=<urlencoded base64>
+ * 默认走 JSON+base64；解析层做宽松的字段提取，常见字段都支持。
+ */
+function aliyunMarketplacePassportCall(string $url, string $appcode, string $imageBinary): array {
+    $base64 = base64_encode($imageBinary);
+    $body = json_encode(['image' => $base64], JSON_UNESCAPED_UNICODE);
+
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $body,
+        CURLOPT_HTTPHEADER => [
+            'Authorization: APPCODE ' . $appcode,
+            'Content-Type: application/json; charset=UTF-8',
+        ],
+        CURLOPT_TIMEOUT => 30,
+        CURLOPT_CONNECTTIMEOUT => 10,
+    ]);
+    $resp = curl_exec($ch);
+    $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err = curl_error($ch);
+    curl_close($ch);
+
+    if ($resp === false) return ['ok' => false, 'error' => '市场 OCR 网络错误: ' . $err, 'http_code' => $httpCode];
+    if ($httpCode !== 200) {
+        return ['ok' => false, 'error' => '市场 OCR HTTP ' . $httpCode . ': ' . substr($resp, 0, 300), 'http_code' => $httpCode];
+    }
+    $json = json_decode($resp, true);
+    if (!is_array($json)) {
+        return ['ok' => false, 'error' => '市场 OCR 响应解析失败', 'http_code' => $httpCode, 'raw' => substr($resp, 0, 300)];
+    }
+    return ['ok' => true, 'raw' => $json, 'http_code' => $httpCode];
+}
+
+/**
+ * 把 vendor 的随机字段名扁平化抽取为统一格式
+ */
+function flattenPassportFields(array $raw): array {
+    $flat = [];
+    array_walk_recursive($raw, function ($v, $k) use (&$flat) {
+        if (is_string($v) || is_numeric($v)) {
+            $flat[strtolower((string)$k)] = (string)$v;
+        }
+    });
+    $get = function (array $keys) use ($flat) {
+        foreach ($keys as $k) {
+            $lk = strtolower($k);
+            if (isset($flat[$lk]) && $flat[$lk] !== '') return $flat[$lk];
+        }
+        return '';
+    };
+    return [
+        'name'            => $get(['Name', 'name', 'ChineseName', 'NameInChinese', 'cn_name', 'name_cn']),
+        'name_pinyin'     => $get(['NameInPinyin', 'EnglishName', 'NameEn', 'name_en', 'pinyin', 'name_pinyin']),
+        'passport_number' => $get(['PassportNo', 'PassportNumber', 'passport_no', 'passportno', 'passport_number', 'number', 'idnumber']),
+        'nationality'     => $get(['Country', 'Nationality', 'IssuingCountry', 'country', 'nationality']) ?: 'CHN',
+        'birth_date'      => $get(['BirthDate', 'DateOfBirth', 'birth_date', 'birthday', 'dob']),
+        'expiry_date'     => $get(['ExpiryDate', 'DateOfExpiry', 'expiry_date', 'expiry', 'date_of_expiry', 'validuntil', 'valid_until', 'expiration']),
+        'issue_date'      => $get(['IssueDate', 'DateOfIssue', 'issue_date', 'date_of_issue']),
+        'gender'          => $get(['Sex', 'Gender', 'sex', 'gender']),
+        'birth_place'     => $get(['BirthPlace', 'PlaceOfBirth', 'birth_place', 'place_of_birth']),
+    ];
+}
+
+/**
  * 二次识别中国/国际护照
  * @param string $imageBinary 图片二进制（≤ 8MB）
  * @return array  ['ok' => bool, 'data' => [normalized fields], 'raw' => array, 'error' => string|null]
  */
 function aliyunRecognizePassport($pdo, string $imageBinary): array {
+    $cfg = aliyunOcrConfig($pdo);
+    if (!$cfg) {
+        return ['ok' => false, 'error' => 'OCR 未配置：请在系统设置中配置 APPCODE（推荐境外服务器）或阿里云 OCR AccessKey'];
+    }
+    if (($cfg['mode'] ?? '') === 'appcode') {
+        $r = aliyunMarketplacePassportCall($cfg['marketplace_url'], $cfg['appcode'], $imageBinary);
+        if (!$r['ok']) return $r;
+        $raw = $r['raw'] ?? [];
+        return ['ok' => true, 'data' => flattenPassportFields($raw), 'raw' => $raw];
+    }
+    // POP v3
     $r = aliyunPopCall($pdo, 'RecognizePassport', '2021-07-07', $imageBinary, 'application/octet-stream');
     if (!$r['ok']) return $r;
     $raw = $r['raw'] ?? [];
-    // OCR API v3 一般把识别结果嵌套在 Data 里，Data 可能是 string(JSON) 或 object
-    $data = $raw['Data'] ?? $raw['data'] ?? null;
+    // POP v3 通常把识别结果嵌在 Data 里（可能是 string(JSON) 或 object），用通用 flatten 抽字段
+    $data = $raw['Data'] ?? $raw['data'] ?? $raw;
     if (is_string($data)) {
         $decoded = json_decode($data, true);
         if (is_array($decoded)) $data = $decoded;
     }
-    $data = is_array($data) ? $data : [];
-
-    // 阿里云 RecognizePassport 字段命名在不同版本下可能不同，做兜底取值
-    $get = function ($keys) use ($data) {
-        foreach ($keys as $k) {
-            if (isset($data[$k]) && $data[$k] !== '' && $data[$k] !== null) return (string)$data[$k];
-            // 嵌套 prism_keyValueInfo / data 形式兜底
-        }
-        return '';
-    };
-    $out = [
-        'name'            => $get(['Name', 'name', 'ChineseName', 'NameInChinese']),
-        'name_pinyin'     => $get(['NameInPinyin', 'EnglishName', 'NameEn', 'name_en']),
-        'passport_number' => $get(['PassportNo', 'PassportNumber', 'passport_no']),
-        'nationality'     => $get(['Country', 'Nationality', 'IssuingCountry']) ?: 'CHN',
-        'birth_date'      => $get(['BirthDate', 'DateOfBirth', 'birth_date']),
-        'expiry_date'     => $get(['ExpiryDate', 'DateOfExpiry', 'expiry_date']),
-        'issue_date'      => $get(['IssueDate', 'DateOfIssue']),
-        'gender'          => $get(['Sex', 'Gender']),
-        'birth_place'     => $get(['BirthPlace', 'PlaceOfBirth']),
-    ];
-
-    return ['ok' => true, 'data' => $out, 'raw' => $raw];
+    if (!is_array($data)) $data = $raw;
+    return ['ok' => true, 'data' => flattenPassportFields($data), 'raw' => $raw];
 }

@@ -2345,7 +2345,12 @@ function handleGetOcrSettings($pdo) {
     foreach ($rows as $r) $map[$r['setting_key']] = (string)$r['setting_value'];
     $hasOwnSecret = !empty($map['ocr.aliyun.access_key_secret']);
     $hasOssFallback = !empty($map['oss.access_key_id']) && !empty($map['oss.access_key_secret']);
+    $hasAppcode = !empty($map['ocr.aliyun.appcode']);
     jsonResponse(['success' => true, 'data' => [
+        // 阿里云市场 APPCODE 模式（推荐境外服务器）
+        'marketplace_url' => $map['ocr.aliyun.marketplace_url'] ?? '',
+        'has_appcode' => $hasAppcode,
+        // POP v3 模式
         'endpoint' => $map['ocr.aliyun.endpoint'] ?? 'ocr-api.cn-shanghai.aliyuncs.com',
         'access_key_id' => $map['ocr.aliyun.access_key_id'] ?? '',
         'has_access_key_secret' => $hasOwnSecret,
@@ -2362,12 +2367,18 @@ function handleSaveOcrSettings($pdo, $input) {
     $endpoint = trim((string)($input['endpoint'] ?? 'ocr-api.cn-shanghai.aliyuncs.com'));
     $keyId = trim((string)($input['access_key_id'] ?? ''));
     $keySecret = (string)($input['access_key_secret'] ?? ''); // 空串表示不修改
+    $marketplaceUrl = trim((string)($input['marketplace_url'] ?? ''));
+    $appcode = (string)($input['appcode'] ?? ''); // 空串表示不修改
     $kv = [
         'ocr.aliyun.endpoint' => $endpoint,
         'ocr.aliyun.access_key_id' => $keyId,
+        'ocr.aliyun.marketplace_url' => $marketplaceUrl,
     ];
     if ($keySecret !== '') {
         $kv['ocr.aliyun.access_key_secret'] = encryptSecret($keySecret);
+    }
+    if ($appcode !== '') {
+        $kv['ocr.aliyun.appcode'] = $appcode;
     }
     $up = $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?)
                          ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value, updated_at=CURRENT_TIMESTAMP");
