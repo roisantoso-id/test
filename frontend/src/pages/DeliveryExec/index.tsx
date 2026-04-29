@@ -771,6 +771,14 @@ const DeliveryExec: React.FC = () => {
                 productId={detail.data.product_id}
                 requiredRaw={detail.required_customer_documents || ''}
                 existing={customerDocs}
+                applicantsCount={(() => {
+                  try {
+                    const a = typeof detail.data.applicants === 'string'
+                      ? JSON.parse(detail.data.applicants || '[]')
+                      : (detail.data.applicants || []);
+                    return Array.isArray(a) ? a.length : 1;
+                  } catch { return 1; }
+                })()}
                 canEdit={(() => {
                   const r = (initialState as any)?.currentUser?.role;
                   const uid = (initialState as any)?.currentUser?.id;
@@ -1374,13 +1382,18 @@ const parseRequiredDocsRaw = (raw: string): Array<{ name: string; type: 'file' |
 
 // 客户资料卡：admin / dispatcher / 任务执行人 可代客户补/改
 const CustomerDocsCard: React.FC<{
-  oppId: number; productId: number; requiredRaw: string; existing: any[]; canEdit: boolean; onChange?: () => void;
-}> = ({ oppId, productId, requiredRaw, existing, canEdit, onChange }) => {
+  oppId: number; productId: number; requiredRaw: string; existing: any[]; canEdit: boolean; onChange?: () => void; applicantsCount?: number;
+}> = ({ oppId, productId, requiredRaw, existing, canEdit, onChange, applicantsCount = 1 }) => {
   const token = localStorage.getItem('token') || '';
   const required = useMemo(() => parseRequiredDocsRaw(requiredRaw), [requiredRaw]);
-  const byName = useMemo(() => {
+  // 复合键 (doc_name + unit_key)，避免多申请人同名 doc 互相覆盖
+  const byKey = useMemo(() => {
     const m: Record<string, any> = {};
-    (existing || []).forEach((d) => { if (d?.doc_name) m[d.doc_name] = d; });
+    (existing || []).forEach((d) => {
+      if (!d?.doc_name) return;
+      const uk = String(d.unit_key ?? '');
+      m[`${d.doc_name}|${uk}`] = d;
+    });
     return m;
   }, [existing]);
   const [textDraft, setTextDraft] = useState<Record<string, string>>({});
@@ -1389,16 +1402,30 @@ const CustomerDocsCard: React.FC<{
     return <Empty description="该服务未配置所需资料清单" style={{ marginTop: 12 }} />;
   }
 
-  const submittedCount = required.filter((r) => byName[r.name] && (byName[r.name].file_path || byName[r.name].text_value)).length;
+  // 多申请人模式：1, 2, 3 ...；单申请人模式 unit_key 为空
+  const isPerUnit = applicantsCount > 1;
+  const units: string[] = isPerUnit
+    ? Array.from({ length: applicantsCount }, (_, i) => String(i + 1))
+    : [''];
 
-  const saveText = async (doc: { name: string; type: string }) => {
-    const value = textDraft[doc.name] ?? byName[doc.name]?.text_value ?? '';
-    const existingRow = byName[doc.name];
+  const totalSlots = required.length * units.length;
+  const submittedCount = units.reduce((acc, uk) => {
+    return acc + required.filter((r) => {
+      const doc = byKey[`${r.name}|${uk}`];
+      return doc && (doc.file_path || doc.text_value);
+    }).length;
+  }, 0);
+
+  const saveText = async (doc: { name: string; type: string }, unitKey: string) => {
+    const draftKey = `${doc.name}|${unitKey}`;
+    const existingRow = byKey[draftKey];
+    const value = textDraft[draftKey] ?? existingRow?.text_value ?? '';
     try {
       const res: any = await saveOpportunityDocument({
         id: existingRow?.id,
         opportunity_id: oppId,
         product_id: productId,
+        unit_key: unitKey,
         doc_name: doc.name,
         doc_type: 'text',
         text_value: value,
@@ -1406,7 +1433,7 @@ const CustomerDocsCard: React.FC<{
       });
       if (res?.success !== false) {
         message.success('已保存');
-        setTextDraft({ ...textDraft, [doc.name]: '' });
+        setTextDraft({ ...textDraft, [draftKey]: '' });
         onChange && onChange();
       } else {
         message.error(res?.errorMessage || '保存失败');
@@ -1414,89 +1441,102 @@ const CustomerDocsCard: React.FC<{
     } catch (e: any) { message.error(e?.message || '保存失败'); }
   };
 
+  const renderSlot = (r: { name: string; type: string }, unitKey: string) => {
+    const draftKey = `${r.name}|${unitKey}`;
+    const doc = byKey[draftKey];
+    const submitted = !!(doc && (doc.file_path || doc.text_value));
+    return (
+      <Card
+        key={draftKey}
+        size="small"
+        title={
+          <span style={{ fontSize: 13 }}>
+            {submitted ? <Tag color="green" style={{ marginInlineEnd: 4 }}>已提交</Tag> : <Tag color="default" style={{ marginInlineEnd: 4 }}>待提交</Tag>}
+            {r.name}
+          </span>
+        }
+        style={{ background: submitted ? '#fff' : '#fffbe6', borderColor: submitted ? '#f0f0f0' : '#ffe58f' }}
+        bodyStyle={{ padding: 10 }}
+      >
+        {r.type === 'file' ? (
+          <div>
+            {doc?.file_path ? (
+              <div style={{ marginBottom: 6 }}>
+                <a href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(doc.file_path)}`} target="_blank" rel="noreferrer">
+                  <FileOutlined /> {doc.file_name || '下载文件'}
+                </a>
+              </div>
+            ) : null}
+            {canEdit ? (
+              <Upload
+                name="file"
+                action={`${API_BASE_URL}?action=uploadOpportunityDocument`}
+                headers={{ Authorization: `Bearer ${token}` }}
+                data={{ opportunity_id: oppId, product_id: productId, doc_name: r.name, unit_key: unitKey }}
+                showUploadList={false}
+                multiple={false}
+                onChange={(info) => {
+                  if (info.file.status === 'done') {
+                    const res: any = info.file.response;
+                    if (res?.success !== false) { message.success('已上传'); onChange && onChange(); }
+                    else message.error(res?.errorMessage || '上传失败');
+                  } else if (info.file.status === 'error') {
+                    message.error(`${info.file.name} 上传失败`);
+                  }
+                }}
+              >
+                <Button size="small" icon={<UploadOutlined />}>
+                  {doc?.file_path ? '替换' : '代客户上传'}
+                </Button>
+              </Upload>
+            ) : !doc?.file_path ? (
+              <span style={{ color: '#bfbfbf', fontSize: 12 }}>-</span>
+            ) : null}
+          </div>
+        ) : (
+          <div>
+            {canEdit ? (
+              <>
+                <Input.TextArea
+                  rows={2}
+                  value={textDraft[draftKey] ?? doc?.text_value ?? ''}
+                  onChange={(e) => setTextDraft({ ...textDraft, [draftKey]: e.target.value })}
+                  placeholder={`代客户填写 ${r.name}`}
+                />
+                <Button size="small" type="primary" style={{ marginTop: 6 }} onClick={() => saveText(r, unitKey)}>
+                  {doc ? '更新' : '保存'}
+                </Button>
+              </>
+            ) : (
+              <div style={{ whiteSpace: 'pre-wrap', color: '#333', fontSize: 13 }}>
+                {doc?.text_value || <span style={{ color: '#bfbfbf' }}>-</span>}
+              </div>
+            )}
+          </div>
+        )}
+      </Card>
+    );
+  };
+
   return (
     <div>
       <div style={{ color: '#999', fontSize: 12, margin: '4px 0 12px' }}>
-        已提交 <b style={{ color: submittedCount === required.length ? '#52c41a' : '#d48806' }}>{submittedCount}</b> / {required.length}
+        已提交 <b style={{ color: submittedCount === totalSlots ? '#52c41a' : '#d48806' }}>{submittedCount}</b> / {totalSlots}
+        {isPerUnit ? `（${applicantsCount} 位申请人 × ${required.length} 项）` : ''}
         {canEdit ? ' · 执行人/中控可代客户补录' : ' ·（只读查看）'}
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}>
-        {required.map((r) => {
-          const doc = byName[r.name];
-          const submitted = !!(doc && (doc.file_path || doc.text_value));
-          return (
-            <Card
-              key={r.name}
-              size="small"
-              title={
-                <span style={{ fontSize: 13 }}>
-                  {submitted ? <Tag color="green" style={{ marginInlineEnd: 4 }}>已提交</Tag> : <Tag color="default" style={{ marginInlineEnd: 4 }}>待提交</Tag>}
-                  {r.name}
-                </span>
-              }
-              style={{ background: submitted ? '#fff' : '#fffbe6', borderColor: submitted ? '#f0f0f0' : '#ffe58f' }}
-              bodyStyle={{ padding: 10 }}
-            >
-              {r.type === 'file' ? (
-                <div>
-                  {doc?.file_path ? (
-                    <div style={{ marginBottom: 6 }}>
-                      <a href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(doc.file_path)}`} target="_blank" rel="noreferrer">
-                        <FileOutlined /> {doc.file_name || '下载文件'}
-                      </a>
-                    </div>
-                  ) : null}
-                  {canEdit ? (
-                    <Upload
-                      name="file"
-                      action={`${API_BASE_URL}?action=uploadOpportunityDocument`}
-                      headers={{ Authorization: `Bearer ${token}` }}
-                      data={{ opportunity_id: oppId, product_id: productId, doc_name: r.name }}
-                      showUploadList={false}
-                      multiple={false}
-                      onChange={(info) => {
-                        if (info.file.status === 'done') {
-                          const res: any = info.file.response;
-                          if (res?.success !== false) { message.success('已上传'); onChange && onChange(); }
-                          else message.error(res?.errorMessage || '上传失败');
-                        } else if (info.file.status === 'error') {
-                          message.error(`${info.file.name} 上传失败`);
-                        }
-                      }}
-                    >
-                      <Button size="small" icon={<UploadOutlined />}>
-                        {doc?.file_path ? '替换' : '代客户上传'}
-                      </Button>
-                    </Upload>
-                  ) : !doc?.file_path ? (
-                    <span style={{ color: '#bfbfbf', fontSize: 12 }}>-</span>
-                  ) : null}
-                </div>
-              ) : (
-                <div>
-                  {canEdit ? (
-                    <>
-                      <Input.TextArea
-                        rows={2}
-                        value={textDraft[r.name] ?? doc?.text_value ?? ''}
-                        onChange={(e) => setTextDraft({ ...textDraft, [r.name]: e.target.value })}
-                        placeholder={`代客户填写 ${r.name}`}
-                      />
-                      <Button size="small" type="primary" style={{ marginTop: 6 }} onClick={() => saveText(r)}>
-                        {doc ? '更新' : '保存'}
-                      </Button>
-                    </>
-                  ) : (
-                    <div style={{ whiteSpace: 'pre-wrap', color: '#333', fontSize: 13 }}>
-                      {doc?.text_value || <span style={{ color: '#bfbfbf' }}>-</span>}
-                    </div>
-                  )}
-                </div>
-              )}
-            </Card>
-          );
-        })}
-      </div>
+      {units.map((uk) => (
+        <div key={uk || 'single'} style={{ marginBottom: isPerUnit ? 16 : 0 }}>
+          {isPerUnit ? (
+            <div style={{ fontSize: 13, fontWeight: 600, color: '#0052D9', margin: '8px 0 6px', borderTop: '2px solid #eef3fc', paddingTop: 8 }}>
+              申请人 #{uk}
+            </div>
+          ) : null}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}>
+            {required.map((r) => renderSlot(r, uk))}
+          </div>
+        </div>
+      ))}
     </div>
   );
 };

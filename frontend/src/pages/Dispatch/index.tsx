@@ -592,32 +592,69 @@ const Dispatch: React.FC = () => {
               />
             ) : (detail.customer_docs || []).length === 0 ? (
               <Empty description={t('pages.dispatch.detail.customerDocsEmpty')} />
-            ) : (
-              <List
-                size="small"
-                grid={{ gutter: 12, column: 2, xs: 1, sm: 1, md: 2 }}
-                dataSource={detail.customer_docs}
-                renderItem={(d: any) => (
-                  <List.Item>
-                    <Card size="small" title={d.doc_name || d.document_name || d.name || t('pages.dispatch.detail.docFallback')}>
-                      {d.file_path ? (
-                        <a
-                          href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(d.file_path)}`}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          <FileOutlined /> {d.file_name || t('pages.dispatch.detail.downloadFile')}
-                        </a>
-                      ) : (d.text_value || d.text_content) ? (
-                        <div style={{ whiteSpace: 'pre-wrap', color: '#333' }}>{d.text_value || d.text_content}</div>
-                      ) : (
-                        <span style={{ color: '#999' }}>{t('pages.dispatch.detail.noContent')}</span>
-                      )}
-                    </Card>
-                  </List.Item>
-                )}
-              />
-            )}
+            ) : (() => {
+              // 多申请人模式按 unit_key 分组（per_unit 签证），单申请人保持平铺
+              const docs: any[] = detail.customer_docs || [];
+              const byUnit = new Map<string, any[]>();
+              docs.forEach((d) => {
+                const uk = String(d.unit_key ?? '');
+                if (!byUnit.has(uk)) byUnit.set(uk, []);
+                byUnit.get(uk)!.push(d);
+              });
+              const unitKeys = Array.from(byUnit.keys()).sort((a, b) => {
+                const na = Number(a), nb = Number(b);
+                if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
+                return a.localeCompare(b);
+              });
+              const isPerUnit = unitKeys.length > 1 || (unitKeys.length === 1 && unitKeys[0] !== '');
+              const renderCard = (d: any) => (
+                <List.Item>
+                  <Card size="small" title={d.doc_name || d.document_name || d.name || t('pages.dispatch.detail.docFallback')}>
+                    {d.file_path ? (
+                      <a
+                        href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(d.file_path)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <FileOutlined /> {d.file_name || t('pages.dispatch.detail.downloadFile')}
+                      </a>
+                    ) : (d.text_value || d.text_content) ? (
+                      <div style={{ whiteSpace: 'pre-wrap', color: '#333' }}>{d.text_value || d.text_content}</div>
+                    ) : (
+                      <span style={{ color: '#999' }}>{t('pages.dispatch.detail.noContent')}</span>
+                    )}
+                  </Card>
+                </List.Item>
+              );
+              if (!isPerUnit) {
+                return (
+                  <List
+                    size="small"
+                    grid={{ gutter: 12, column: 2, xs: 1, sm: 1, md: 2 }}
+                    dataSource={docs}
+                    renderItem={renderCard}
+                  />
+                );
+              }
+              return (
+                <div>
+                  {unitKeys.map((uk) => (
+                    <div key={uk || 'misc'} style={{ marginBottom: 16 }}>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: '#0052D9', margin: '8px 0 6px', borderTop: '2px solid #eef3fc', paddingTop: 8 }}>
+                        {uk === '' ? '未分配申请人' : `申请人 #${uk}`}
+                        <Tag color="blue" style={{ marginLeft: 8 }}>{byUnit.get(uk)!.length} 项</Tag>
+                      </div>
+                      <List
+                        size="small"
+                        grid={{ gutter: 12, column: 2, xs: 1, sm: 1, md: 2 }}
+                        dataSource={byUnit.get(uk)!}
+                        renderItem={renderCard}
+                      />
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
 
             <Typography.Title level={5} style={{ marginTop: 24 }}>
               {t('pages.dispatch.detail.stepsTitle')}
