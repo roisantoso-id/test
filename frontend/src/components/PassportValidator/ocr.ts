@@ -1,8 +1,9 @@
 // Lazy-loaded Tesseract OCR for passport MRZ.
 // Worker is cached across calls.
 
-import { parseMRZ, validateMRZ } from './mrz';
-import type { ValidationVerdict } from './mrz';
+import { parseMRZ, validateMRZ, computeExpiryStatus, COUNTRY_PATTERNS } from './mrz';
+import type { ValidationVerdict, MRZResult } from './mrz';
+import { API_BASE_URL } from '@/services/config';
 
 let workerPromise: Promise<any> | null = null;
 
@@ -50,39 +51,210 @@ const prepareImage = async (file: File): Promise<string> => {
   }
 };
 
-export const runPassportOCR = async (file: File): Promise<ValidationVerdict> => {
-  try {
-    if (file.type === 'application/pdf') {
-      return {
+// 本地 Tesseract MRZ 识别 — 主路径
+const runPassportOCRLocal = async (file: File): Promise<{ verdict: ValidationVerdict; mrz: MRZResult | null }> => {
+  if (file.type === 'application/pdf') {
+    return {
+      verdict: {
         level: 'warn',
         summary: 'PDF 无法自动识别',
         details: ['系统暂不支持 PDF 自动识别护照号，请核对后提交，或改用图片格式上传。'],
         expiryStatus: 'unknown',
         monthsUntilExpiry: null,
-      };
-    }
-    if (!file.type.startsWith('image/')) {
-      return {
+      },
+      mrz: null,
+    };
+  }
+  if (!file.type.startsWith('image/')) {
+    return {
+      verdict: {
         level: 'warn',
         summary: '非图片文件跳过识别',
         details: ['当前文件不是图片，系统未进行护照号自动校验。'],
         expiryStatus: 'unknown',
         monthsUntilExpiry: null,
-      };
-    }
-    const dataUrl = await prepareImage(file);
-    const worker = await loadWorker();
-    const { data } = await worker.recognize(dataUrl);
-    const text: string = data?.text || '';
-    const mrz = parseMRZ(text);
-    return validateMRZ(mrz);
-  } catch (e: any) {
-    return {
-      level: 'warn',
-      summary: '识别过程出错',
-      details: [String(e?.message || e) || '未知错误，请手动核对护照内容。'],
-      expiryStatus: 'unknown',
-      monthsUntilExpiry: null,
+      },
+      mrz: null,
     };
   }
+  const dataUrl = await prepareImage(file);
+  const worker = await loadWorker();
+  const { data } = await worker.recognize(dataUrl);
+  const text: string = data?.text || '';
+  const mrz = parseMRZ(text);
+  return { verdict: validateMRZ(mrz), mrz };
+};
+
+// 阿里云护照 OCR fallback ——本地识别失败/拿不到护照号时调用
+type AliyunPassportData = {
+  name?: string;
+  name_pinyin?: string;
+  passport_number?: string;
+  nationality?: string;
+  birth_date?: string;
+  expiry_date?: string;
+  issue_date?: string;
+  gender?: string;
+};
+
+const callAliyunPassportOcr = async (file: File): Promise<AliyunPassportData | null> => {
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+    const res = await fetch(`${API_BASE_URL}?action=aliyunPassportOcr`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` },
+      body: fd,
+    });
+    const json = await res.json();
+    if (!json?.success) return null;
+    return (json.data || null) as AliyunPassportData | null;
+  } catch {
+    return null;
+  }
+};
+
+// 把 Aliyun 返回字段标准化成 ValidationVerdict
+const verdictFromAliyun = (d: AliyunPassportData): ValidationVerdict => {
+  const passportNumber = (d.passport_number || '').toUpperCase().replace(/\s+/g, '');
+  const countryCode = (d.nationality || 'CHN').toUpperCase().slice(0, 3);
+  const country = COUNTRY_PATTERNS[countryCode];
+  // expiry_date 可能形如 "2030-01-15" / "20300115" / "2030.01.15"
+  let expiryDate: Date | null = null;
+  if (d.expiry_date) {
+    const m = d.expiry_date.match(/(\d{4})\D?(\d{1,2})\D?(\d{1,2})/);
+    if (m) {
+      const y = parseInt(m[1], 10);
+      const mo = parseInt(m[2], 10);
+      const dd = parseInt(m[3], 10);
+      const dt = new Date(y, mo - 1, dd);
+      if (dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === dd) {
+        expiryDate = dt;
+      }
+    }
+  }
+  const expiryDateText = expiryDate
+    ? `${expiryDate.getFullYear()}-${String(expiryDate.getMonth() + 1).padStart(2, '0')}-${String(expiryDate.getDate()).padStart(2, '0')}`
+    : undefined;
+  let monthsUntilExpiry: number | null = null;
+  if (expiryDate) {
+    const now = new Date();
+    monthsUntilExpiry = (expiryDate.getFullYear() - now.getFullYear()) * 12 + (expiryDate.getMonth() - now.getMonth());
+    if (expiryDate.getDate() < now.getDate()) monthsUntilExpiry -= 1;
+  }
+  // 复用原 MRZ 同款判定（>=18 ok / 6-18 short_only / <6 blocked / null unknown）
+  const mrzLike: MRZResult = {
+    found: !!passportNumber,
+    complete: !!passportNumber,
+    passportNumber,
+    passportNumberClean: passportNumber,
+    countryCode,
+    checkDigitOK: true,
+    rawLines: [],
+    expiryDateRaw: '',
+    expiryCheckDigitOK: true,
+    expiryDate,
+    monthsUntilExpiry,
+  };
+  const expiryStatus = computeExpiryStatus(mrzLike);
+
+  if (!passportNumber) {
+    return {
+      level: 'warn',
+      summary: '阿里云 OCR 也未识别到护照号，请人工核对',
+      details: [],
+      expiryStatus,
+      monthsUntilExpiry,
+      expiryDateText,
+    };
+  }
+
+  if (expiryStatus === 'blocked') {
+    return {
+      level: 'fail',
+      summary: `护照有效期不足 6 个月${expiryDateText ? `（到期：${expiryDateText}）` : ''}，无法办理任何签证`,
+      details: ['根据印尼出入境规定，无论办理哪种签证，护照至少需保留 6 个月以上有效期。', '请先更新护照后再上传。'],
+      passportNumber,
+      countryCode,
+      countryLabel: country?.label,
+      expiryStatus,
+      monthsUntilExpiry,
+      expiryDateText,
+    };
+  }
+  if (expiryStatus === 'short_only') {
+    return {
+      level: 'warn',
+      summary: `护照有效期 ${monthsUntilExpiry} 个月${expiryDateText ? `（到期：${expiryDateText}）` : ''}，不足 18 个月`,
+      details: [
+        '短期签证要求护照 6 个月以上有效期 — 可以办理；',
+        '长期签证要求护照 18 个月以上有效期 — 不能办理，请更新护照后再来。',
+        '请确认本次办理是短期签证还是长期签证。',
+      ],
+      passportNumber,
+      countryCode,
+      countryLabel: country?.label,
+      expiryStatus,
+      monthsUntilExpiry,
+      expiryDateText,
+    };
+  }
+  return {
+    level: 'ok',
+    summary: `阿里云 OCR 识别通过：${country ? country.label : countryCode} 护照号 ${passportNumber}${expiryDateText ? `，有效期至 ${expiryDateText}（${monthsUntilExpiry} 个月）` : ''}`,
+    details: [],
+    passportNumber,
+    countryCode,
+    countryLabel: country?.label,
+    expiryStatus,
+    monthsUntilExpiry,
+    expiryDateText,
+  };
+};
+
+// 是否需要走云端 fallback：本地解出的护照号为空，或 MRZ 完全没找到
+const needsCloudFallback = (verdict: ValidationVerdict, mrz: MRZResult | null): boolean => {
+  if (!mrz) return false; // PDF / 非图片 — 不走 fallback
+  if (!mrz.found) return true;
+  if (!mrz.passportNumberClean) return true;
+  // 如果国家为 CHN 但护照号不符合中国格式，也尝试云端再来一次（中国护照本地 OCR 容易误识 0/O、I/1）
+  if (mrz.countryCode === 'CHN') {
+    const cn = COUNTRY_PATTERNS.CHN;
+    const pass = cn.patterns.some((p) => p.test(mrz.passportNumberClean));
+    if (!pass) return true;
+  }
+  return false;
+};
+
+export const runPassportOCR = async (file: File): Promise<ValidationVerdict> => {
+  let local: { verdict: ValidationVerdict; mrz: MRZResult | null };
+  try {
+    local = await runPassportOCRLocal(file);
+  } catch (e: any) {
+    local = {
+      verdict: {
+        level: 'warn',
+        summary: '识别过程出错',
+        details: [String(e?.message || e) || '未知错误，请手动核对护照内容。'],
+        expiryStatus: 'unknown',
+        monthsUntilExpiry: null,
+      },
+      mrz: null,
+    };
+  }
+
+  if (!needsCloudFallback(local.verdict, local.mrz)) {
+    return local.verdict;
+  }
+
+  // 二次识别：调用阿里云 OCR
+  const cloud = await callAliyunPassportOcr(file);
+  if (!cloud || !cloud.passport_number) {
+    // 云端也失败 — 返回原本地结果（保留原 details 让用户知道情况）
+    return {
+      ...local.verdict,
+      details: [...(local.verdict.details || []), '已尝试云端 OCR 二次识别，仍未识别到护照号。'],
+    };
+  }
+  return verdictFromAliyun(cloud);
 };

@@ -762,6 +762,9 @@ try {
         case 'deleteOpportunityDocument':
             handleDeleteOpportunityDocument($pdo, $input);
             break;
+        case 'aliyunPassportOcr':
+            handleAliyunPassportOcr($pdo);
+            break;
         case 'updateProductDocuments':
             handleUpdateProductDocuments($pdo, $input);
             break;
@@ -6559,6 +6562,35 @@ function handleDeleteOpportunityDocument($pdo, $input) {
     $stmt = $pdo->prepare("DELETE FROM opportunity_documents WHERE id = ?");
     $stmt->execute([$id]);
     jsonResponse(['success' => true]);
+}
+
+/**
+ * 二次识别护照 (Aliyun OCR Fallback)
+ * 前端本地 Tesseract MRZ 识别失败时调用，返回标准化的护照字段。
+ * multipart body: file
+ */
+function handleAliyunPassportOcr($pdo) {
+    verifyToken();
+    if (empty($_FILES['file'])) {
+        jsonResponse(['success' => false, 'errorMessage' => '未收到文件'], 400);
+    }
+    $f = $_FILES['file'];
+    if ($f['error'] !== UPLOAD_ERR_OK) {
+        jsonResponse(['success' => false, 'errorMessage' => 'Upload error: ' . $f['error']], 400);
+    }
+    if ($f['size'] > 8 * 1024 * 1024) {
+        jsonResponse(['success' => false, 'errorMessage' => '图片超过 8MB'], 400);
+    }
+    $bin = @file_get_contents($f['tmp_name']);
+    if ($bin === false) {
+        jsonResponse(['success' => false, 'errorMessage' => '读取临时文件失败'], 500);
+    }
+    require_once __DIR__ . '/../includes/aliyun_ocr.php';
+    $r = aliyunRecognizePassport($pdo, $bin);
+    if (!$r['ok']) {
+        jsonResponse(['success' => false, 'errorMessage' => $r['error'] ?? 'OCR 调用失败'], 502);
+    }
+    jsonResponse(['success' => true, 'data' => $r['data']]);
 }
 
 function handleUpdateProductDocuments($pdo, $input) {

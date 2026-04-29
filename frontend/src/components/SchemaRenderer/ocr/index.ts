@@ -4,7 +4,8 @@
 import { runKtpOCR } from './ktp';
 import { runNpwpOCR } from './npwp';
 import { getWorker, prepareImage } from './worker';
-import { parseMRZ, validateMRZ } from '@/components/PassportValidator/mrz';
+import { parseMRZ, validateMRZ, COUNTRY_PATTERNS } from '@/components/PassportValidator/mrz';
+import { API_BASE_URL } from '@/services/config';
 
 export interface OcrResult {
   // 字段名 → 值（与 schema subjectType.fields[].key 对应）
@@ -71,35 +72,64 @@ export const runOCR = async (
       };
     }
     if (ocrConfig.model === 'passport_mrz') {
-      // 自己跑：图片 / PDF 都先用 prepareImage 转成 dataURL（PDF 第 1 页渲染）
-      // 然后用 eng 模型 + MRZ 字符白名单识别
+      // 1) 本地 Tesseract MRZ
       const dataUrl = await prepareImage(file);
       const Tesseract: any = await import('tesseract.js');
       const worker: any = await Tesseract.createWorker('eng');
+      let verdict: ReturnType<typeof validateMRZ> | null = null;
+      let mrz: ReturnType<typeof parseMRZ> | null = null;
       try {
         await worker.setParameters({
           tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
         });
         const { data } = await worker.recognize(dataUrl);
         const text: string = data?.text || '';
-        const mrz = parseMRZ(text);
-        const verdict = validateMRZ(mrz);
-        const all: Record<string, any> = {
-          passport_no: verdict.passportNumber,
-          passport_expiry: verdict.expiryDateText,
-          nationality: verdict.countryLabel || verdict.countryCode,
-        };
-        const extracted = filterExtracted(all, ocrConfig.extractsTo);
-        const filledCount = Object.values(extracted).filter((v) => v !== undefined && v !== '').length;
-        return {
-          extracted,
-          confidence: verdict.level === 'fail' ? 0.3 : 0.9,
-          summary: verdict.summary || (filledCount > 0 ? `识别到 ${filledCount} 个字段` : '护照 MRZ 识别失败，请手填'),
-          level: filledCount > 0 ? 'ok' : 'warn',
-        };
+        mrz = parseMRZ(text);
+        verdict = validateMRZ(mrz);
       } finally {
         try { await worker.terminate(); } catch {}
       }
+
+      // 2) 判断是否要二次识别
+      const localFailed = !mrz?.found
+        || !mrz.passportNumberClean
+        || (mrz.countryCode === 'CHN'
+          && !COUNTRY_PATTERNS.CHN.patterns.some((p) => p.test(mrz!.passportNumberClean)));
+
+      if (localFailed && file.type.startsWith('image/')) {
+        const cloud = await callAliyunPassportOcrSchema(file);
+        if (cloud && cloud.passport_number) {
+          const all: Record<string, any> = {
+            name: cloud.name_pinyin || cloud.name,
+            passport_no: cloud.passport_number,
+            passport_expiry: cloud.expiry_date ? normalizeDate(cloud.expiry_date) : '',
+            nationality: cloud.nationality || '',
+          };
+          const extracted = filterExtracted(all, ocrConfig.extractsTo);
+          const filledCount = Object.values(extracted).filter((v) => v !== undefined && v !== '').length;
+          return {
+            extracted,
+            confidence: 0.95,
+            summary: filledCount > 0 ? `阿里云 OCR 识别到 ${filledCount} 个字段，请核对后保存` : '云端识别也未取到字段',
+            level: filledCount > 0 ? 'ok' : 'warn',
+          };
+        }
+      }
+
+      // 3) 落回本地结果
+      const all: Record<string, any> = {
+        passport_no: verdict?.passportNumber,
+        passport_expiry: verdict?.expiryDateText,
+        nationality: verdict?.countryLabel || verdict?.countryCode,
+      };
+      const extracted = filterExtracted(all, ocrConfig.extractsTo);
+      const filledCount = Object.values(extracted).filter((v) => v !== undefined && v !== '').length;
+      return {
+        extracted,
+        confidence: verdict?.level === 'fail' ? 0.3 : 0.9,
+        summary: verdict?.summary || (filledCount > 0 ? `识别到 ${filledCount} 个字段` : '护照 MRZ 识别失败，请手填'),
+        level: filledCount > 0 ? 'ok' : 'warn',
+      };
     }
   } catch (e: any) {
     return {
@@ -134,4 +164,28 @@ const toIsoDate = (d: Date | string): string => {
   const date = typeof d === 'string' ? new Date(d) : d;
   if (isNaN(date.getTime())) return '';
   return date.toISOString().slice(0, 10);
+};
+
+// "2030-01-15" / "20300115" / "2030.01.15" → "2030-01-15"
+const normalizeDate = (s: string): string => {
+  const m = s.match(/(\d{4})\D?(\d{1,2})\D?(\d{1,2})/);
+  if (!m) return '';
+  return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+};
+
+const callAliyunPassportOcrSchema = async (file: File): Promise<any | null> => {
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+    const res = await fetch(`${API_BASE_URL}?action=aliyunPassportOcr`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` },
+      body: fd,
+    });
+    const json = await res.json();
+    if (!json?.success) return null;
+    return json.data || null;
+  } catch {
+    return null;
+  }
 };
