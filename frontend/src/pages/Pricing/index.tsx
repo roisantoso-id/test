@@ -2,7 +2,7 @@ import { getProducts, saveProduct, importProducts, seedProducts, deleteProduct, 
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormDigit, ProFormTextArea } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
-import { Button, message, Tag, Popconfirm, Upload, Space, Modal, Input, Divider, Select, Form, Typography, InputNumber, Tooltip } from 'antd';
+import { Button, message, Tag, Popconfirm, Upload, Space, Modal, Input, Divider, Select, Form, Typography, InputNumber, Tooltip, AutoComplete } from 'antd';
 const { Text } = Typography;
 import { PlusOutlined, DownloadOutlined, UploadOutlined, OrderedListOutlined, DeleteOutlined, ArrowUpOutlined, ArrowDownOutlined, SettingOutlined, QuestionCircleOutlined } from '@ant-design/icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -66,7 +66,7 @@ const SubcategorySelect: React.FC<{
   const category = Form.useWatch('category', form);
   const filtered = useMemo(() => {
     if (!category) return options;
-    return options.filter((o) => o.category === category);
+    return options.filter((o) => mapCategory(o.category || '') === category);
   }, [category, options]);
   return (
     <Select
@@ -78,6 +78,32 @@ const SubcategorySelect: React.FC<{
       onChange={onChange}
       filterOption={(input, option) =>
         (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
+      }
+    />
+  );
+};
+
+// 模态框版：AutoComplete，既能从已有子类选，也能直接输新值
+const SubcategoryAutoComplete: React.FC<{
+  options: SubOption[];
+  value?: string;
+  onChange?: (v: string | undefined) => void;
+}> = ({ options, value, onChange }) => {
+  const form = Form.useFormInstance();
+  const category = Form.useWatch('category', form);
+  const filtered = useMemo(() => {
+    if (!category) return options;
+    return options.filter((o) => mapCategory(o.category || '') === category);
+  }, [category, options]);
+  return (
+    <AutoComplete
+      allowClear
+      placeholder={category ? `${category} 下的子类（可选已有 / 输入新建）` : '请先选择服务分类'}
+      options={filtered}
+      value={value}
+      onChange={(v) => onChange?.(v)}
+      filterOption={(input, option) =>
+        (option?.label as string)?.toLowerCase().includes((input || '').toLowerCase())
       }
     />
   );
@@ -542,7 +568,9 @@ const Pricing: React.FC = () => {
         <ProFormText name="name_id" label="印尼语(简)" colProps={{ span: 24 }}
           extra="留空将根据中文名自动翻译" />
         <ProFormSelect name="category" label="服务分类" rules={[{ required: true }]} options={CATEGORY_OPTIONS} />
-        <ProFormText name="subcategory" label="服务子类" />
+        <Form.Item name="subcategory" label="服务子类">
+          <SubcategoryAutoComplete options={subcategoryOptions} />
+        </Form.Item>
         <ProFormText name="delivery_time" label="交付时效" placeholder="例：1个工作日 / 3-5 days" />
         <ProFormDigit name="cost_price" label="成本价(IDR)" fieldProps={{ precision: 0 }} />
         <ProFormDigit name="channel_price_idr" label="渠道价(IDR)" fieldProps={{ precision: 0 }} />
