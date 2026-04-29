@@ -1604,12 +1604,18 @@ const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: 
                 <b>扫描统计</b>：客户资料 {stats.scanned ?? 0} 条，命中"护照/passport"关键字 {stats.passport_docs ?? 0} 条，
                 成功识别 {ok} 条
               </div>
-              {(stats.no_unit_key > 0 || stats.qi_mismatch > 0 || stats.idx_overflow > 0) && (
+              {(stats.no_unit_key > 0 || stats.qi_mismatch > 0 || stats.idx_overflow > 0 || stats.unit_mismatch > 0) && (
                 <div style={{ marginBottom: 8 }}>
                   <b>跳过原因</b>：
                   {stats.no_unit_key > 0 ? <div>· {stats.no_unit_key} 条没有 unit_key（无法定位到具体申请人，常见于销售一次性整批上传）</div> : null}
+                  {stats.unit_mismatch > 0 ? <div>· {stats.unit_mismatch} 条 unit_key 与本任务不匹配（属于其他申请人）</div> : null}
                   {stats.qi_mismatch > 0 ? <div>· {stats.qi_mismatch} 条报价项 ID 不匹配</div> : null}
                   {stats.idx_overflow > 0 ? <div>· {stats.idx_overflow} 条 unit_key 超出申请人数量</div> : null}
+                </div>
+              )}
+              {stats.auto_claimed > 0 && (
+                <div style={{ background: '#f6ffed', border: '1px solid #b7eb8f', padding: '8px 12px', borderRadius: 4, color: '#389e0d', marginBottom: 8 }}>
+                  ✅ 已按上传顺序自动归属 1 份护照（老数据没有 unit_key 时的兜底）。系统已把 doc.unit_key 写回，下次同步会直接精确命中。
                 </div>
               )}
               {hints.length > 0 && (

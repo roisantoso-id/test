@@ -5452,6 +5452,59 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
         $updated++;
     }
 
+    // 兜底：拆单任务 + 精确匹配 0 命中 + 有 unit_key='' 的孤儿护照
+    // 策略：把所有"护照"类客户资料按 id 升序排列；第 N 份归到 unit_key='N' 那个任务
+    // OCR 成功后顺便把 doc.unit_key 写回 'N'，下次直接精确命中
+    $autoClaimed = 0;
+    if ($isSplitMode && $updated === 0 && $stats['unit_mismatch'] > 0) {
+        $allPassports = [];
+        foreach ($docs as $d) {
+            if (!preg_match('/护照|passport/iu', (string)($d['doc_name'] ?? ''))) continue;
+            $dQi = (int)($d['quotation_item_id'] ?? 0);
+            if ($dQi !== 0 && $quotationItemId > 0 && $dQi !== $quotationItemId) continue;
+            $allPassports[] = $d;
+        }
+        usort($allPassports, fn($a, $b) => (int)$a['id'] - (int)$b['id']);
+        $idx = (int)$taskUnitKey;
+        $candidate = $allPassports[$idx - 1] ?? null;
+        if ($candidate) {
+            $hint[] = "兜底：按上传顺序把第 {$idx} 份护照（doc #{$candidate['id']} unit_key='" . ($candidate['unit_key'] ?? '') . "'）归到本任务";
+            $bin = readFileBinaryByPath($pdo, (string)$candidate['file_path']);
+            if (!$bin) {
+                $errors[] = "兜底失败：doc #{$candidate['id']} 文件读取失败";
+            } else {
+                $ocr = aliyunRecognizePassport($pdo, $bin);
+                if (!$ocr['ok']) {
+                    $errors[] = '兜底 OCR 失败：' . ($ocr['error'] ?? '未知');
+                } else {
+                    $data = $ocr['data'] ?? [];
+                    if (!empty($data['passport_number'])) {
+                        $applicants[0]['name_zh'] = (string)($data['name_zh'] ?? '');
+                        $applicants[0]['name_pinyin'] = (string)($data['name_pinyin'] ?? '');
+                        $applicants[0]['passport'] = (string)$data['passport_number'];
+                        $applicants[0]['name'] = $applicants[0]['name_zh'] !== ''
+                            ? $applicants[0]['name_zh']
+                            : $applicants[0]['name_pinyin'];
+                        $updated++;
+                        $autoClaimed = 1;
+                        // 把 doc.unit_key 写回，下次精确命中无需走兜底
+                        try {
+                            $pdo->prepare("UPDATE opportunity_documents SET unit_key = ? WHERE id = ?")
+                                ->execute([$taskUnitKey, (int)$candidate['id']]);
+                        } catch (PDOException $e) {
+                            $errors[] = '兜底 unit_key 回写失败: ' . $e->getMessage();
+                        }
+                    } else {
+                        $errors[] = '兜底 OCR 未抽出护照号';
+                    }
+                }
+            }
+        } else {
+            $hint[] = "兜底：商机内护照文件总数 " . count($allPassports) . "，不足 {$idx} 份，无法分配给申请人 #{$idx}";
+        }
+    }
+    $stats['auto_claimed'] = $autoClaimed;
+
     $pdo->prepare("UPDATE delivery_tasks SET applicants = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
         ->execute([json_encode($applicants, JSON_UNESCAPED_UNICODE), $taskId]);
 
