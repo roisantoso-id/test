@@ -2,7 +2,7 @@ import { getProducts, saveProduct, importProducts, seedProducts, deleteProduct, 
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormDigit, ProFormTextArea } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
-import { Button, message, Tag, Popconfirm, Upload, Space, Modal, Input, Divider, Select, Form, Typography, InputNumber, Tooltip, AutoComplete } from 'antd';
+import { Button, message, Tag, Popconfirm, Upload, Space, Modal, Input, Divider, Select, Form, Typography, InputNumber, Tooltip, AutoComplete, Col } from 'antd';
 const { Text } = Typography;
 import { PlusOutlined, DownloadOutlined, UploadOutlined, OrderedListOutlined, DeleteOutlined, ArrowUpOutlined, ArrowDownOutlined, SettingOutlined, QuestionCircleOutlined } from '@ant-design/icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -569,9 +569,11 @@ const Pricing: React.FC = () => {
         <ProFormText name="name_id" label="印尼语(简)" colProps={{ span: 24 }}
           extra="留空将根据中文名自动翻译" />
         <ProFormSelect name="category" label="服务分类" rules={[{ required: true }]} options={CATEGORY_OPTIONS} />
-        <Form.Item name="subcategory" label="服务子类" style={{ gridColumn: 'span 1' }}>
-          <SubcategoryAutoComplete options={subcategoryOptions} />
-        </Form.Item>
+        <Col span={12}>
+          <Form.Item name="subcategory" label="服务子类">
+            <SubcategoryAutoComplete options={subcategoryOptions} />
+          </Form.Item>
+        </Col>
         <ProFormText name="delivery_time" label="交付时效" placeholder="例：1个工作日 / 3-5 days" />
         <ProFormDigit name="cost_price" label="成本价(IDR)" fieldProps={{ precision: 0 }} />
         <ProFormDigit name="channel_price_idr" label="渠道价(IDR)" fieldProps={{ precision: 0 }} />
