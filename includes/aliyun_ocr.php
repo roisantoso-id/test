@@ -254,9 +254,27 @@ function flattenPassportFields(array $raw): array {
         }
         return '';
     };
+    // 显式中文名 / 拼音字段
+    $explicitZh = $get(['ChineseName', 'NameInChinese', 'cn_name', 'name_cn', 'chinese_name', 'chineseName']);
+    $explicitPinyin = $get(['NameInPinyin', 'EnglishName', 'NameEn', 'name_en', 'pinyin', 'name_pinyin', 'englishName']);
+    // 兜底通用 name 字段：很多 vendor（包括用户当前用的）只有一个 name，可能是 Latin（拼音）也可能是中文
+    $genericName = $get(['Name', 'name']);
+    $nameZh = $explicitZh;
+    $namePinyin = $explicitPinyin;
+    if ($genericName !== '') {
+        // 启发式：纯 ASCII（含空格、连字符、点号）→ 当作 Pinyin；含中文字符 → Chinese
+        $isAscii = preg_match('/^[A-Za-z\s\.\-<,]+$/u', $genericName) === 1;
+        if ($isAscii) {
+            if ($namePinyin === '') $namePinyin = $genericName;
+        } else {
+            if ($nameZh === '') $nameZh = $genericName;
+        }
+    }
+
     return [
-        'name'            => $get(['Name', 'name', 'ChineseName', 'NameInChinese', 'cn_name', 'name_cn']),
-        'name_pinyin'     => $get(['NameInPinyin', 'EnglishName', 'NameEn', 'name_en', 'pinyin', 'name_pinyin']),
+        'name'            => $nameZh !== '' ? $nameZh : $namePinyin, // 后向兼容：单一 name 字段
+        'name_zh'         => $nameZh,
+        'name_pinyin'     => $namePinyin,
         // 含 vendor 常见 camelCase: passportNumber
         'passport_number' => $get(['PassportNo', 'PassportNumber', 'passportNumber', 'passport_no', 'passportno', 'passport_number', 'number', 'idnumber']),
         // countryNumber 是 ISO 三字符（如 CHN），优先；country 多为中文「中国」
@@ -269,6 +287,32 @@ function flattenPassportFields(array $raw): array {
         'gender'          => $get(['Sex', 'Gender', 'sex', 'gender']),
         'birth_place'     => $get(['BirthPlace', 'PlaceOfBirth', 'birth_place', 'place_of_birth', 'birthPlace']),
     ];
+}
+
+/**
+ * 读取文件二进制 - 兼容本地路径和 OSS 路径
+ */
+function readFileBinaryByPath($pdo, string $filePath): ?string {
+    if ($filePath === '') return null;
+    if (preg_match('#^oss://#', $filePath)) {
+        require_once __DIR__ . '/oss.php';
+        $client = function_exists('ossPublicClient') ? ossPublicClient($pdo) : null;
+        if (!$client) return null;
+        [$bucket, $key] = parseOssPath($filePath);
+        if (!$bucket || !$key) return null;
+        try {
+            return $client->getObject($bucket, $key);
+        } catch (Exception $e) {
+            error_log('readFileBinaryByPath OSS get failed: ' . $e->getMessage());
+            return null;
+        }
+    }
+    // 本地相对路径
+    $abs = __DIR__ . '/../' . ltrim($filePath, '/');
+    if (is_file($abs)) {
+        return @file_get_contents($abs);
+    }
+    return null;
 }
 
 /**

@@ -932,6 +932,9 @@ try {
         case 'deleteApplicantFile':
             handleDeleteApplicantFile($pdo, $input);
             break;
+        case 'syncApplicantsFromPassports':
+            handleSyncApplicantsFromPassports($pdo, $input);
+            break;
         case 'deleteProduct':
             handleDeleteProduct($pdo, $input);
             break;
@@ -5288,9 +5291,26 @@ function normalizeApplicants($arr): array {
             if (is_string($v) && $v !== '') $filesClean[(string)$k] = $v;
             elseif (is_array($v)) $filesClean[(string)$k] = $v;
         }
+        $name = trim((string)($a['name'] ?? ''));
+        $nameZh = trim((string)($a['name_zh'] ?? ''));
+        $namePinyin = trim((string)($a['name_pinyin'] ?? ''));
+        // 旧数据回填：如果只有 name，没有 zh/pinyin，按字符判断
+        if ($name !== '' && $nameZh === '' && $namePinyin === '') {
+            if (preg_match('/^[A-Za-z\s\.\-<,]+$/u', $name)) {
+                $namePinyin = $name;
+            } else {
+                $nameZh = $name;
+            }
+        }
+        // 同步 name 显示字段
+        if ($name === '') {
+            $name = $nameZh !== '' ? $nameZh : $namePinyin;
+        }
         $out[] = [
             'idx' => (int)($a['idx'] ?? ($i + 1)),
-            'name' => trim((string)($a['name'] ?? '')),
+            'name' => $name,
+            'name_zh' => $nameZh,
+            'name_pinyin' => $namePinyin,
             'passport' => trim((string)($a['passport'] ?? '')),
             'status' => (string)($a['status'] ?? 'pending'),
             'files' => $filesClean,
@@ -5314,6 +5334,95 @@ function handleUpdateApplicants($pdo, $input) {
     $pdo->prepare("UPDATE delivery_tasks SET applicants=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
         ->execute([json_encode($clean, JSON_UNESCAPED_UNICODE), $taskId]);
     jsonResponse(['success' => true, 'applicants' => $clean]);
+}
+
+/**
+ * 从已上传的护照文件 OCR 同步申请人姓名 / 拼音 / 护照号
+ * 触发条件：当前任务为 per_unit（applicants 非空），客户已通过门户/销售上传过护照原件
+ */
+function handleSyncApplicantsFromPassports($pdo, $input) {
+    $userId = verifyToken();
+    $taskId = (int)($input['task_id'] ?? 0);
+    if (!$taskId) jsonResponse(['success' => false, 'errorMessage' => 'task_id required'], 400);
+    $t = $pdo->prepare("SELECT opportunity_id, product_id, applicants, assigned_to FROM delivery_tasks WHERE id = ?");
+    $t->execute([$taskId]);
+    $row = $t->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
+    if (!canEditDeliveryTask($pdo, $userId, (int)$row['assigned_to'])) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+
+    $applicants = normalizeApplicants(json_decode($row['applicants'] ?: '[]', true) ?: []);
+    if (empty($applicants)) jsonResponse(['success' => false, 'errorMessage' => '此任务非多申请人模式'], 400);
+
+    // 找该商机+产品下的报价项（用于精确匹配 opportunity_documents）
+    $qiStmt = $pdo->prepare("SELECT id FROM quotation_items WHERE opportunity_id = ? AND product_id = ? LIMIT 1");
+    $qiStmt->execute([(int)$row['opportunity_id'], (int)$row['product_id']]);
+    $quotationItemId = (int)($qiStmt->fetchColumn() ?: 0);
+
+    // 找已提交的护照类客户资料（doc_name 含 "护照" 或 "passport"）
+    $docStmt = $pdo->prepare("SELECT id, doc_name, file_path, unit_key, quotation_item_id
+                              FROM opportunity_documents
+                              WHERE opportunity_id = ?
+                                AND product_id = ?
+                                AND status = 'submitted'
+                                AND doc_type = 'file'
+                                AND file_path != ''");
+    $docStmt->execute([(int)$row['opportunity_id'], (int)$row['product_id']]);
+    $docs = $docStmt->fetchAll();
+
+    require_once __DIR__ . '/../includes/aliyun_ocr.php';
+
+    $updated = 0;
+    $errors = [];
+    foreach ($docs as $d) {
+        $docName = (string)($d['doc_name'] ?? '');
+        if (!preg_match('/护照|passport/iu', $docName)) continue;
+
+        // 报价项不一致跳过（兼容老数据 quotation_item_id=0）
+        $dQi = (int)($d['quotation_item_id'] ?? 0);
+        if ($dQi !== 0 && $quotationItemId > 0 && $dQi !== $quotationItemId) continue;
+
+        $unitKey = (string)($d['unit_key'] ?? '');
+        $idx = (int)$unitKey;
+        if ($idx < 1) continue; // unit_key 为空或非数字 → 不知道哪一位申请人，跳过
+        $ai = $idx - 1;
+        if (!isset($applicants[$ai])) continue;
+
+        $bin = readFileBinaryByPath($pdo, (string)$d['file_path']);
+        if (!$bin) {
+            $errors[] = "申请人 #{$idx}：护照文件读取失败";
+            continue;
+        }
+        $ocr = aliyunRecognizePassport($pdo, $bin);
+        if (!$ocr['ok']) {
+            $errors[] = "申请人 #{$idx}：" . ($ocr['error'] ?? 'OCR 失败');
+            continue;
+        }
+        $data = $ocr['data'] ?? [];
+        // 没识别到护照号视为失败
+        if (empty($data['passport_number'])) {
+            $errors[] = "申请人 #{$idx}：未抽出护照号";
+            continue;
+        }
+        $applicants[$ai]['name_zh'] = (string)($data['name_zh'] ?? $applicants[$ai]['name_zh'] ?? '');
+        $applicants[$ai]['name_pinyin'] = (string)($data['name_pinyin'] ?? $applicants[$ai]['name_pinyin'] ?? '');
+        $applicants[$ai]['passport'] = (string)$data['passport_number'];
+        // 同步显示用 name 字段
+        $applicants[$ai]['name'] = $applicants[$ai]['name_zh'] !== ''
+            ? $applicants[$ai]['name_zh']
+            : $applicants[$ai]['name_pinyin'];
+        $updated++;
+    }
+
+    $pdo->prepare("UPDATE delivery_tasks SET applicants = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+        ->execute([json_encode($applicants, JSON_UNESCAPED_UNICODE), $taskId]);
+
+    jsonResponse([
+        'success' => true,
+        'updated' => $updated,
+        'total' => count($applicants),
+        'errors' => $errors,
+        'applicants' => $applicants,
+    ]);
 }
 
 function handleUploadApplicantFile($pdo) {

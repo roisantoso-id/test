@@ -14,7 +14,7 @@ import {
 } from '@/services/api';
 import { useModel, useIntl } from '@umijs/max';
 import { API_BASE_URL } from '@/services/config';
-import { generateVendorPortal, getVendorPortal, updateVendorInstructions, listVendorUploads, approveVendorUpload, rejectVendorUpload, updateApplicants, deleteApplicantFile, saveOpportunityDocument } from '@/services/api';
+import { generateVendorPortal, getVendorPortal, updateVendorInstructions, listVendorUploads, approveVendorUpload, rejectVendorUpload, updateApplicants, deleteApplicantFile, saveOpportunityDocument, syncApplicantsFromPassports } from '@/services/api';
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
 import SchemaTaskView from '@/components/SchemaRenderer/SchemaTaskView';
 import { intlLocaleToLang } from '@/components/SchemaRenderer';
@@ -1544,17 +1544,58 @@ const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: 
 
   const doneCountForKind = (k: string) => list.filter((a) => a.files && a.files[k]).length;
 
+  const [syncing, setSyncing] = useState(false);
+  const handleSyncFromPassports = async () => {
+    setSyncing(true);
+    try {
+      const r: any = await syncApplicantsFromPassports(taskId);
+      if (r?.success) {
+        const errLines: string[] = r.errors || [];
+        const ok = (r.updated || 0);
+        const total = (r.total || list.length);
+        if (ok > 0) message.success(`已识别 ${ok}/${total} 位申请人${errLines.length ? `（${errLines.length} 条警告，详情见控制台）` : ''}`);
+        else message.warning('未能从已上传护照识别出任何申请人信息');
+        if (errLines.length) {
+          // eslint-disable-next-line no-console
+          console.warn('[sync-applicants] 部分错误:', errLines);
+        }
+        if (Array.isArray(r.applicants)) setList(r.applicants);
+        onChange && onChange();
+      } else {
+        message.error(r?.errorMessage || '同步失败');
+      }
+    } catch (e: any) {
+      message.error(e?.message || '同步失败');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   return (
     <div style={{ marginTop: 24 }}>
-      <Typography.Title level={5} style={{ margin: 0 }}>
-        申请人清单 <Tag color="blue" style={{ marginLeft: 8 }}>{list.length} 人</Tag>
+      <Typography.Title level={5} style={{ margin: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
+        <span>申请人清单</span>
+        <Tag color="blue" style={{ marginLeft: 8 }}>{list.length} 人</Tag>
         {DOC_KINDS.map((k) => (
           <Tag key={k.key} color={doneCountForKind(k.key) === list.length ? 'green' : 'default'} style={{ marginLeft: 4 }}>
             {k.label} {doneCountForKind(k.key)}/{list.length}
           </Tag>
         ))}
+        {!readOnly && (
+          <Button
+            size="small"
+            type="primary"
+            ghost
+            loading={syncing}
+            onClick={handleSyncFromPassports}
+            style={{ marginLeft: 'auto' }}
+          >
+            从护照识别同步申请人信息
+          </Button>
+        )}
       </Typography.Title>
       <div style={{ color: '#999', fontSize: 12, margin: '4px 0 12px' }}>
+        点击右上「从护照识别同步申请人信息」可调用 OCR 自动填充客户已上传护照对应的姓名 / 拼音 / 护照号。
         填写每位申请人护照号后，邮件收件箱收到的 eVISA/ITK/ITAS 会按护照号自动落到对应行。也可点行内「上传」手动挂文件。
       </div>
       <div style={{ overflowX: 'auto' }}>
@@ -1562,7 +1603,8 @@ const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: 
           <thead>
             <tr style={{ background: '#fafafa' }}>
               <th style={{ padding: '8px 6px', border: '1px solid #f0f0f0', width: 40 }}>#</th>
-              <th style={{ padding: '8px 6px', border: '1px solid #f0f0f0', minWidth: 120 }}>姓名</th>
+              <th style={{ padding: '8px 6px', border: '1px solid #f0f0f0', minWidth: 110 }}>姓名（中）</th>
+              <th style={{ padding: '8px 6px', border: '1px solid #f0f0f0', minWidth: 140 }}>姓名（拼音）</th>
               <th style={{ padding: '8px 6px', border: '1px solid #f0f0f0', minWidth: 140 }}>护照号</th>
               {DOC_KINDS.map((k) => (
                 <th key={k.key} style={{ padding: '8px 6px', border: '1px solid #f0f0f0', minWidth: 140 }}>{k.label}</th>
@@ -1577,10 +1619,21 @@ const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: 
                 <td style={{ padding: '6px', border: '1px solid #f0f0f0' }}>
                   <Input
                     size="small"
-                    value={a.name || ''}
+                    value={a.name_zh ?? a.name ?? ''}
                     disabled={readOnly}
-                    onChange={(e) => setList(list.map((x) => x.idx === a.idx ? { ...x, name: e.target.value } : x))}
-                    onBlur={(e) => patchApplicant(a.idx, { name: e.target.value })}
+                    placeholder="王智立"
+                    onChange={(e) => setList(list.map((x) => x.idx === a.idx ? { ...x, name_zh: e.target.value, name: e.target.value || x.name_pinyin || '' } : x))}
+                    onBlur={(e) => patchApplicant(a.idx, { name_zh: e.target.value, name: e.target.value || a.name_pinyin || '' })}
+                  />
+                </td>
+                <td style={{ padding: '6px', border: '1px solid #f0f0f0' }}>
+                  <Input
+                    size="small"
+                    value={a.name_pinyin ?? ''}
+                    disabled={readOnly}
+                    placeholder="WANG ZHILI"
+                    onChange={(e) => setList(list.map((x) => x.idx === a.idx ? { ...x, name_pinyin: e.target.value } : x))}
+                    onBlur={(e) => patchApplicant(a.idx, { name_pinyin: e.target.value })}
                   />
                 </td>
                 <td style={{ padding: '6px', border: '1px solid #f0f0f0' }}>

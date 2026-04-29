@@ -115,6 +115,9 @@ export async function updateApplicants(task_id: number, applicants: any[]) {
 export async function deleteApplicantFile(task_id: number, idx: number, kind: string) {
   return request('', { method: 'POST', params: { action: 'deleteApplicantFile' }, data: { task_id, idx, kind } });
 }
+export async function syncApplicantsFromPassports(task_id: number) {
+  return request('', { method: 'POST', params: { action: 'syncApplicantsFromPassports' }, data: { task_id } });
+}
 
 export async function getDashboardStats() {
   return request<{ success: boolean; data: any }>('', {
