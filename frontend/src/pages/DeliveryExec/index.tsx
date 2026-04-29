@@ -56,7 +56,7 @@ import {
   PlusOutlined,
   DollarOutlined,
 } from '@ant-design/icons';
-import { InputNumber, Select, Checkbox } from 'antd';
+import { InputNumber, Select, Checkbox, Table } from 'antd';
 import React, { useEffect, useMemo, useState } from 'react';
 
 const STATUS: Record<string, { labelKey: string; badge: any; color: string }> = {
@@ -467,70 +467,81 @@ const DeliveryExec: React.FC = () => {
             }
             bodyStyle={{ padding: 12 }}
           >
-            {tasks.length === 0 ? (
-              <Empty description={loading ? intl.formatMessage({ id: 'common.loading' }) : intl.formatMessage({ id: 'common.noData2' })} />
-            ) : (
-              <Row gutter={[12, 12]}>
-                {tasks.map((t) => {
-                  const s = STATUS[t.status];
-                  const statusLabel = s ? intl.formatMessage({ id: s.labelKey }) : t.status;
-                  const p = PRIORITY[t.priority || 'normal'];
-                  const priorityLabel = p ? intl.formatMessage({ id: p.labelKey }) : '';
-                  const pr = parseList(t.step_progress);
-                  const totalSteps = parseList(t.delivery_steps).length;
-                  const doneSteps = pr.filter((x: any) => x.status === 'done').length;
-                  const percent = totalSteps > 0 ? Math.round((doneSteps / totalSteps) * 100) : 0;
-                  const avatarColor = s?.color === 'green' ? '#52c41a'
-                    : s?.color === 'orange' ? '#fa8c16'
-                    : s?.color === 'blue' ? '#1677ff' : '#bfbfbf';
-                  return (
-                    <Col key={t.id} xs={24} sm={12} xl={8}>
-                      <Card
-                        size="small"
-                        hoverable
-                        onClick={() => openDetail(t.id)}
-                        style={{ height: '100%' }}
-                        bodyStyle={{ padding: 12 }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, width: '100%', minWidth: 0 }}>
-                          <Avatar style={{ background: avatarColor, flexShrink: 0 }}>
-                            {(t.service_name || '').slice(0, 1)}
-                          </Avatar>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0, flex: 1 }}>
-                                {t.product_code ? (
-                                  <Tag color="blue" style={{ flexShrink: 0, fontSize: 10, lineHeight: '16px', padding: '0 4px', marginInlineEnd: 0 }}>{t.product_code}</Tag>
-                                ) : null}
-                                <span style={{ fontSize: 14, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }} title={t.service_name}>
-                                  {t.service_name}
-                                </span>
-                              </div>
-                              {t.priority && t.priority !== 'normal' ? (
-                                <Tag color={p.color} style={{ marginInlineEnd: 0, flexShrink: 0 }}>{priorityLabel}</Tag>
-                              ) : null}
-                            </div>
-                            {t.product_name_id ? (
-                              <div style={{ color: '#999', fontSize: 11, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                {t.product_name_id}
-                              </div>
-                            ) : null}
-                            <div style={{ color: '#666', fontSize: 12, marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {t.customer_group_name || t.customer_name}
-                            </div>
-                          </div>
-                        </div>
-                        <Progress percent={percent} size="small" style={{ marginTop: 10, marginBottom: 4 }} />
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: '#999' }}>
-                          <Badge status={s?.badge || 'default'} text={statusLabel} />
-                          <span>{t.due_date || t.assigned_at || '-'}</span>
-                        </div>
-                      </Card>
-                    </Col>
-                  );
-                })}
-              </Row>
-            )}
+            <Table
+              size="small"
+              rowKey="id"
+              loading={loading}
+              dataSource={tasks}
+              pagination={{ pageSize: 30, showSizeChanger: true }}
+              onRow={(t) => ({ onClick: () => openDetail(t.id), style: { cursor: 'pointer' } })}
+              locale={{ emptyText: <Empty description={intl.formatMessage({ id: 'common.noData2' })} /> }}
+              columns={[
+                {
+                  title: intl.formatMessage({ id: 'pages.deliveryExec.col.service' }, { defaultMessage: '服务' }),
+                  dataIndex: 'service_name',
+                  width: 320,
+                  render: (_: any, t: any) => (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                      {t.product_code ? (
+                        <Tag color="blue" style={{ flexShrink: 0, fontSize: 11, lineHeight: '18px', padding: '0 6px', marginInlineEnd: 0 }}>{t.product_code}</Tag>
+                      ) : null}
+                      <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={t.service_name}>
+                        {t.service_name}
+                      </span>
+                    </div>
+                  ),
+                },
+                {
+                  title: intl.formatMessage({ id: 'pages.deliveryExec.col.customer' }, { defaultMessage: '客户' }),
+                  dataIndex: 'customer_name',
+                  width: 200,
+                  ellipsis: true,
+                  render: (_: any, t: any) => t.customer_group_name || t.customer_name,
+                },
+                {
+                  title: intl.formatMessage({ id: 'pages.deliveryExec.col.progress' }, { defaultMessage: '进度' }),
+                  width: 180,
+                  render: (_: any, t: any) => {
+                    const pr = parseList(t.step_progress);
+                    const totalSteps = parseList(t.delivery_steps).length;
+                    const doneSteps = pr.filter((x: any) => x.status === 'done').length;
+                    const percent = totalSteps > 0 ? Math.round((doneSteps / totalSteps) * 100) : 0;
+                    return (
+                      <div>
+                        <Progress percent={percent} size="small" style={{ marginBottom: 0 }} />
+                        <div style={{ fontSize: 11, color: '#999' }}>{doneSteps}/{totalSteps}</div>
+                      </div>
+                    );
+                  },
+                },
+                {
+                  title: intl.formatMessage({ id: 'pages.deliveryExec.col.status' }, { defaultMessage: '状态' }),
+                  dataIndex: 'status',
+                  width: 110,
+                  render: (status: string) => {
+                    const s = STATUS[status];
+                    return <Badge status={s?.badge || 'default'} text={s ? intl.formatMessage({ id: s.labelKey }) : status} />;
+                  },
+                },
+                {
+                  title: intl.formatMessage({ id: 'pages.deliveryExec.col.priority' }, { defaultMessage: '优先级' }),
+                  dataIndex: 'priority',
+                  width: 90,
+                  render: (priority: string) => {
+                    const p = PRIORITY[priority || 'normal'];
+                    if (!p || priority === 'normal') return <span style={{ color: '#bfbfbf', fontSize: 12 }}>-</span>;
+                    return <Tag color={p.color}>{intl.formatMessage({ id: p.labelKey })}</Tag>;
+                  },
+                },
+                {
+                  title: intl.formatMessage({ id: 'pages.deliveryExec.col.due' }, { defaultMessage: '截止 / 派单' }),
+                  width: 130,
+                  render: (_: any, t: any) => (
+                    <span style={{ fontSize: 12, color: '#666' }}>{t.due_date || t.assigned_at || '-'}</span>
+                  ),
+                },
+              ]}
+            />
           </Card>
 
           <Card bordered={false} title={intl.formatMessage({ id: 'pages.deliveryExec.projectReports' })} style={{ marginTop: 16 }} bodyStyle={{ padding: '16px 24px' }}>
@@ -1441,82 +1452,14 @@ const CustomerDocsCard: React.FC<{
     } catch (e: any) { message.error(e?.message || '保存失败'); }
   };
 
-  const renderSlot = (r: { name: string; type: string }, unitKey: string) => {
-    const draftKey = `${r.name}|${unitKey}`;
-    const doc = byKey[draftKey];
-    const submitted = !!(doc && (doc.file_path || doc.text_value));
-    return (
-      <Card
-        key={draftKey}
-        size="small"
-        title={
-          <span style={{ fontSize: 13 }}>
-            {submitted ? <Tag color="green" style={{ marginInlineEnd: 4 }}>已提交</Tag> : <Tag color="default" style={{ marginInlineEnd: 4 }}>待提交</Tag>}
-            {r.name}
-          </span>
-        }
-        style={{ background: submitted ? '#fff' : '#fffbe6', borderColor: submitted ? '#f0f0f0' : '#ffe58f' }}
-        bodyStyle={{ padding: 10 }}
-      >
-        {r.type === 'file' ? (
-          <div>
-            {doc?.file_path ? (
-              <div style={{ marginBottom: 6 }}>
-                <a href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(doc.file_path)}`} target="_blank" rel="noreferrer">
-                  <FileOutlined /> {doc.file_name || '下载文件'}
-                </a>
-              </div>
-            ) : null}
-            {canEdit ? (
-              <Upload
-                name="file"
-                action={`${API_BASE_URL}?action=uploadOpportunityDocument`}
-                headers={{ Authorization: `Bearer ${token}` }}
-                data={{ opportunity_id: oppId, product_id: productId, doc_name: r.name, unit_key: unitKey }}
-                showUploadList={false}
-                multiple={false}
-                onChange={(info) => {
-                  if (info.file.status === 'done') {
-                    const res: any = info.file.response;
-                    if (res?.success !== false) { message.success('已上传'); onChange && onChange(); }
-                    else message.error(res?.errorMessage || '上传失败');
-                  } else if (info.file.status === 'error') {
-                    message.error(`${info.file.name} 上传失败`);
-                  }
-                }}
-              >
-                <Button size="small" icon={<UploadOutlined />}>
-                  {doc?.file_path ? '替换' : '代客户上传'}
-                </Button>
-              </Upload>
-            ) : !doc?.file_path ? (
-              <span style={{ color: '#bfbfbf', fontSize: 12 }}>-</span>
-            ) : null}
-          </div>
-        ) : (
-          <div>
-            {canEdit ? (
-              <>
-                <Input.TextArea
-                  rows={2}
-                  value={textDraft[draftKey] ?? doc?.text_value ?? ''}
-                  onChange={(e) => setTextDraft({ ...textDraft, [draftKey]: e.target.value })}
-                  placeholder={`代客户填写 ${r.name}`}
-                />
-                <Button size="small" type="primary" style={{ marginTop: 6 }} onClick={() => saveText(r, unitKey)}>
-                  {doc ? '更新' : '保存'}
-                </Button>
-              </>
-            ) : (
-              <div style={{ whiteSpace: 'pre-wrap', color: '#333', fontSize: 13 }}>
-                {doc?.text_value || <span style={{ color: '#bfbfbf' }}>-</span>}
-              </div>
-            )}
-          </div>
-        )}
-      </Card>
-    );
-  };
+  // 把每行展平为表格 dataSource
+  type RowItem = { key: string; unitKey: string; doc: { name: string; type: string }; existing: any | null };
+  const rows: RowItem[] = [];
+  units.forEach((uk) => {
+    required.forEach((r) => {
+      rows.push({ key: `${r.name}|${uk}`, unitKey: uk, doc: r, existing: byKey[`${r.name}|${uk}`] || null });
+    });
+  });
 
   return (
     <div>
@@ -1525,18 +1468,104 @@ const CustomerDocsCard: React.FC<{
         {isPerUnit ? `（${applicantsCount} 位申请人 × ${required.length} 项）` : ''}
         {canEdit ? ' · 执行人/中控可代客户补录' : ' ·（只读查看）'}
       </div>
-      {units.map((uk) => (
-        <div key={uk || 'single'} style={{ marginBottom: isPerUnit ? 16 : 0 }}>
-          {isPerUnit ? (
-            <div style={{ fontSize: 13, fontWeight: 600, color: '#0052D9', margin: '8px 0 6px', borderTop: '2px solid #eef3fc', paddingTop: 8 }}>
-              申请人 #{uk}
-            </div>
-          ) : null}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}>
-            {required.map((r) => renderSlot(r, uk))}
-          </div>
-        </div>
-      ))}
+      <Table
+        size="small"
+        rowKey="key"
+        pagination={false}
+        dataSource={rows}
+        columns={[
+          ...(isPerUnit ? [{
+            title: '申请人',
+            dataIndex: 'unitKey',
+            width: 80,
+            render: (uk: string) => <Tag color="blue">#{uk}</Tag>,
+          }] : []),
+          {
+            title: '资料项',
+            dataIndex: ['doc', 'name'],
+            render: (_: any, row: RowItem) => (
+              <span>
+                {row.existing && (row.existing.file_path || row.existing.text_value)
+                  ? <Tag color="green" style={{ marginInlineEnd: 6 }}>已提交</Tag>
+                  : <Tag color="default" style={{ marginInlineEnd: 6 }}>待提交</Tag>}
+                {row.doc.name}
+              </span>
+            ),
+          },
+          {
+            title: '类型',
+            dataIndex: ['doc', 'type'],
+            width: 70,
+            render: (t: string) => t === 'file' ? '文件' : '文本',
+          },
+          {
+            title: '内容',
+            render: (_: any, row: RowItem) => {
+              const doc = row.existing;
+              if (row.doc.type === 'file') {
+                if (doc?.file_path) {
+                  return (
+                    <a href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(doc.file_path)}`} target="_blank" rel="noreferrer">
+                      <FileOutlined /> {doc.file_name || '下载文件'}
+                    </a>
+                  );
+                }
+                return <span style={{ color: '#bfbfbf', fontSize: 12 }}>—</span>;
+              }
+              if (canEdit) {
+                return (
+                  <Input.TextArea
+                    rows={1}
+                    autoSize={{ minRows: 1, maxRows: 4 }}
+                    value={textDraft[row.key] ?? doc?.text_value ?? ''}
+                    onChange={(e) => setTextDraft({ ...textDraft, [row.key]: e.target.value })}
+                    placeholder={`代客户填写 ${row.doc.name}`}
+                  />
+                );
+              }
+              return <span style={{ whiteSpace: 'pre-wrap', color: '#333', fontSize: 13 }}>{doc?.text_value || <span style={{ color: '#bfbfbf' }}>—</span>}</span>;
+            },
+          },
+          {
+            title: '操作',
+            width: 130,
+            render: (_: any, row: RowItem) => {
+              const doc = row.existing;
+              if (!canEdit) return null;
+              if (row.doc.type === 'file') {
+                return (
+                  <Upload
+                    name="file"
+                    action={`${API_BASE_URL}?action=uploadOpportunityDocument`}
+                    headers={{ Authorization: `Bearer ${token}` }}
+                    data={{ opportunity_id: oppId, product_id: productId, doc_name: row.doc.name, unit_key: row.unitKey }}
+                    showUploadList={false}
+                    multiple={false}
+                    onChange={(info) => {
+                      if (info.file.status === 'done') {
+                        const res: any = info.file.response;
+                        if (res?.success !== false) { message.success('已上传'); onChange && onChange(); }
+                        else message.error(res?.errorMessage || '上传失败');
+                      } else if (info.file.status === 'error') {
+                        message.error(`${info.file.name} 上传失败`);
+                      }
+                    }}
+                  >
+                    <Button size="small" icon={<UploadOutlined />}>
+                      {doc?.file_path ? '替换' : '上传'}
+                    </Button>
+                  </Upload>
+                );
+              }
+              return (
+                <Button size="small" type="primary" onClick={() => saveText(row.doc, row.unitKey)}>
+                  {doc ? '更新' : '保存'}
+                </Button>
+              );
+            },
+          },
+        ]}
+      />
     </div>
   );
 };
