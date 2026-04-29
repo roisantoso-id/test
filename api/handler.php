@@ -9947,11 +9947,15 @@ function handleConfirmStartDelivery($pdo, $input) {
             $initialStatus = 'suspended';
         }
 
-        // per_unit 场景（签证类，quantity=N）初始化 N 个申请人骨架
-        $applicantsJson = '[]';
+        // 决定本报价项要拆几个任务：
+        //   per_unit 且 qty>1 → 拆 N 个任务，每个任务 1 位申请人，service_name 加 " · 申请人#N"，unit_key=N
+        //   periodic / single / per_unit qty=1 → 1 个任务（periodic 后续按月自动生成下一周期）
         $mode = categoryToCollectionMode($it['category'] ?? '', $pdo);
-        if ($mode === 'per_unit') {
-            $qty = max(1, (int)($it['quantity'] ?? 1));
+        $baseServiceName = $it['service_name'] ?? ($it['product_name_zh'] ?? '');
+        $tasksToCreate = []; // [['service_name'=>..., 'applicants_json'=>..., 'unit_key'=>...], ...]
+
+        if ($mode === 'per_unit' && (int)($it['quantity'] ?? 1) > 1) {
+            $qty = (int)$it['quantity'];
             // 若 unit_config 里已有申请人名单，优先用它
             $seed = [];
             $uc = $it['unit_config'] ?? '';
@@ -9966,18 +9970,41 @@ function handleConfirmStartDelivery($pdo, $input) {
                     }
                 }
             }
-            $applicants = [];
             for ($i = 0; $i < $qty; $i++) {
-                $applicants[] = [
-                    'idx' => $i + 1,
+                $idx = $i + 1;
+                $singleApplicant = [[
+                    'idx' => $idx,
                     'name' => $seed[$i]['name'] ?? '',
+                    'name_zh' => '',
+                    'name_pinyin' => '',
                     'passport' => $seed[$i]['passport'] ?? '',
                     'status' => 'pending',
-                    'files' => new stdClass(), // { evisa, itk, itas } 动态追加
+                    'files' => new stdClass(),
                     'notes' => '',
+                ]];
+                $tasksToCreate[] = [
+                    'service_name' => $baseServiceName . ' · 申请人#' . $idx,
+                    'applicants_json' => json_encode($singleApplicant, JSON_UNESCAPED_UNICODE),
+                    'unit_key' => (string)$idx,
                 ];
             }
-            $applicantsJson = json_encode($applicants, JSON_UNESCAPED_UNICODE);
+        } else {
+            // 单实例 / periodic / per_unit qty=1 — 1 个任务
+            $applicantsJson = '[]';
+            $unitKey = '';
+            if ($mode === 'per_unit') {
+                // qty=1 也建一条 applicant 占位，方便后续护照同步逻辑统一
+                $applicantsJson = json_encode([[
+                    'idx' => 1, 'name' => '', 'name_zh' => '', 'name_pinyin' => '',
+                    'passport' => '', 'status' => 'pending', 'files' => new stdClass(), 'notes' => '',
+                ]], JSON_UNESCAPED_UNICODE);
+                $unitKey = '1';
+            }
+            $tasksToCreate[] = [
+                'service_name' => $baseServiceName,
+                'applicants_json' => $applicantsJson,
+                'unit_key' => $unitKey,
+            ];
         }
 
         // 按销售 owner → 所属 sales_team → dispatcher_id 打派单默认中台负责人
@@ -9990,46 +10017,50 @@ function handleConfirmStartDelivery($pdo, $input) {
             $assignedDispatcherId = (int)($dq->fetchColumn() ?: 0);
         } catch (PDOException $e) {}
 
-        try {
-            $stmt = $pdo->prepare("INSERT INTO delivery_tasks (opportunity_id, opportunity_name, customer_name, product_id, service_name, service_code, assigned_team, assigned_dispatcher_id, status, delivery_steps, step_progress, required_delivery_documents, created_by, assigned_at, applicants) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)");
-            $stmt->execute([
-                $oppId,
-                $opp['name'] ?? '',
-                $opp['customer_name'] ?? '',
-                $it['product_id'],
-                $it['service_name'] ?? ($it['product_name_zh'] ?? ''),
-                $it['service_code'] ?? '',
-                $team,
-                $assignedDispatcherId,
-                $initialStatus,
-                $steps,
-                json_encode($progress, JSON_UNESCAPED_UNICODE),
-                $it['delivery_documents'] ?? '',
-                $userId,
-                $applicantsJson,
-            ]);
-        } catch (PDOException $e) {
-        // 老库可能没 assigned_dispatcher_id 列，回退
-        $stmt = $pdo->prepare("INSERT INTO delivery_tasks (opportunity_id, opportunity_name, customer_name, product_id, service_name, service_code, assigned_team, status, delivery_steps, step_progress, required_delivery_documents, created_by, assigned_at, applicants) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)");
-        $stmt->execute([
-            $oppId,
-            $opp['name'] ?? '',
-            $opp['customer_name'] ?? '',
-            $it['product_id'],
-            $it['service_name'] ?? ($it['product_name_zh'] ?? ''),
-            $it['service_code'] ?? '',
-            $team,
-            $initialStatus,
-            $steps,
-            json_encode($progress, JSON_UNESCAPED_UNICODE),
-            $it['delivery_documents'] ?? '',
-            $userId,
-            $applicantsJson,
-        ]);
-        }
-        $created++;
-        if ($initialStatus === 'suspended') {
-            $suspendedTasks[] = $it['service_name'] ?? ($it['product_name_zh'] ?? '');
+        foreach ($tasksToCreate as $tdef) {
+            try {
+                $stmt = $pdo->prepare("INSERT INTO delivery_tasks (opportunity_id, opportunity_name, customer_name, product_id, service_name, service_code, assigned_team, assigned_dispatcher_id, status, delivery_steps, step_progress, required_delivery_documents, created_by, assigned_at, applicants, unit_key, collection_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)");
+                $stmt->execute([
+                    $oppId,
+                    $opp['name'] ?? '',
+                    $opp['customer_name'] ?? '',
+                    $it['product_id'],
+                    $tdef['service_name'],
+                    $it['service_code'] ?? '',
+                    $team,
+                    $assignedDispatcherId,
+                    $initialStatus,
+                    $steps,
+                    json_encode($progress, JSON_UNESCAPED_UNICODE),
+                    $it['delivery_documents'] ?? '',
+                    $userId,
+                    $tdef['applicants_json'],
+                    $tdef['unit_key'],
+                    $mode,
+                ]);
+            } catch (PDOException $e) {
+                // 老库回退：没有 assigned_dispatcher_id / unit_key / collection_mode 列时
+                $stmt = $pdo->prepare("INSERT INTO delivery_tasks (opportunity_id, opportunity_name, customer_name, product_id, service_name, service_code, assigned_team, status, delivery_steps, step_progress, required_delivery_documents, created_by, assigned_at, applicants) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)");
+                $stmt->execute([
+                    $oppId,
+                    $opp['name'] ?? '',
+                    $opp['customer_name'] ?? '',
+                    $it['product_id'],
+                    $tdef['service_name'],
+                    $it['service_code'] ?? '',
+                    $team,
+                    $initialStatus,
+                    $steps,
+                    json_encode($progress, JSON_UNESCAPED_UNICODE),
+                    $it['delivery_documents'] ?? '',
+                    $userId,
+                    $tdef['applicants_json'],
+                ]);
+            }
+            $created++;
+            if ($initialStatus === 'suspended') {
+                $suspendedTasks[] = $tdef['service_name'];
+            }
         }
     }
 
@@ -10684,11 +10715,25 @@ function handleGetDeliveryTaskDetail($pdo) {
     $p->execute([$task['product_id']]);
     $prod = $p->fetch() ?: [];
 
-    // Attach customer-submitted docs (opp + product)
+    // Attach customer-submitted docs (opp + product + unit_key)
     // 按当前模板过滤：旧版模板里的孤儿 doc_name 不再返回（产品改版后旧名字不再出现）
     // Schema 模式下，schema 风格的文件名（subject.* / phase_company.*）始终保留
-    $d = $pdo->prepare("SELECT od.*, p.required_documents FROM opportunity_documents od LEFT JOIN products p ON od.product_id = p.id WHERE od.opportunity_id = ? AND od.product_id = ? ORDER BY od.id");
-    $d->execute([$task['opportunity_id'], $task['product_id']]);
+    // 拆单后任务有 unit_key 时，仅取 unit_key 命中（或 unit_key='' 老数据兜底）的 docs
+    $taskUnitKey = (string)($task['unit_key'] ?? '');
+    if ($taskUnitKey !== '') {
+        $d = $pdo->prepare("SELECT od.*, p.required_documents FROM opportunity_documents od
+                             LEFT JOIN products p ON od.product_id = p.id
+                             WHERE od.opportunity_id = ? AND od.product_id = ?
+                               AND (od.unit_key = ? OR COALESCE(od.unit_key, '') = '')
+                             ORDER BY od.id");
+        $d->execute([$task['opportunity_id'], $task['product_id'], $taskUnitKey]);
+    } else {
+        $d = $pdo->prepare("SELECT od.*, p.required_documents FROM opportunity_documents od
+                             LEFT JOIN products p ON od.product_id = p.id
+                             WHERE od.opportunity_id = ? AND od.product_id = ?
+                             ORDER BY od.id");
+        $d->execute([$task['opportunity_id'], $task['product_id']]);
+    }
     $allDocs = $d->fetchAll();
     $tpl = parseRequiredDocsString($prod['required_documents'] ?? '');
     $allowedNames = [];
