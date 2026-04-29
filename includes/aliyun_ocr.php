@@ -22,9 +22,16 @@ function aliyunOcrConfig($pdo): ?array {
         $map = [];
         foreach ($rows as $r) $map[$r['setting_key']] = (string)$r['setting_value'];
 
-        $endpoint = $map['ocr.aliyun.endpoint'] ?? 'ocr-api.cn-shanghai.aliyuncs.com';
-        $keyId = $map['ocr.aliyun.access_key_id'] ?? ($map['oss.access_key_id'] ?? '');
-        $keySecretEnc = $map['ocr.aliyun.access_key_secret'] ?? ($map['oss.access_key_secret'] ?? '');
+        $endpoint = !empty($map['ocr.aliyun.endpoint'])
+            ? $map['ocr.aliyun.endpoint']
+            : 'ocr-api.cn-shanghai.aliyuncs.com';
+        // 注意：保存空 AK 时落库的是空字符串而非 null，不能用 ?? 兜底，要 !empty 才能触发 OSS fallback
+        $keyId = !empty($map['ocr.aliyun.access_key_id'])
+            ? $map['ocr.aliyun.access_key_id']
+            : (!empty($map['oss.access_key_id']) ? $map['oss.access_key_id'] : '');
+        $keySecretEnc = !empty($map['ocr.aliyun.access_key_secret'])
+            ? $map['ocr.aliyun.access_key_secret']
+            : (!empty($map['oss.access_key_secret']) ? $map['oss.access_key_secret'] : '');
         $keySecret = $keySecretEnc ? decryptSecret($keySecretEnc) : '';
         if (!$keyId || !$keySecret) {
             $cached = false;
