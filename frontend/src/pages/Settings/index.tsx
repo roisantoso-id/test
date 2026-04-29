@@ -1686,6 +1686,87 @@ const OssSettingsTab: React.FC = () => {
   );
 };
 
+// ==================== 阿里云 OCR 配置 ====================
+const OcrSettingsTab: React.FC = () => {
+  const [loading, setLoading] = useState(false);
+  const [form] = Form.useForm();
+  const [hasSecret, setHasSecret] = useState(false);
+  const [hasOssFallback, setHasOssFallback] = useState(false);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const res: any = await request('', { params: { action: 'getOcrSettings' } });
+      if (res.success && res.data) {
+        form.setFieldsValue({
+          endpoint: res.data.endpoint || 'ocr-api.cn-shanghai.aliyuncs.com',
+          access_key_id: res.data.access_key_id,
+          access_key_secret: '',
+        });
+        setHasSecret(!!res.data.has_access_key_secret);
+        setHasOssFallback(!!res.data.has_oss_fallback);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const save = async () => {
+    const v = await form.validateFields();
+    const res: any = await request('', { method: 'POST', params: { action: 'saveOcrSettings' }, data: v });
+    if (res.success) {
+      message.success('已保存。下次护照 OCR 二次识别会用新配置。');
+      load();
+    } else {
+      message.error(res.errorMessage || '保存失败');
+    }
+  };
+
+  return (
+    <div style={{ maxWidth: 720 }}>
+      <Typography.Paragraph type="secondary">
+        配置阿里云 OCR API（<code>ocr-api</code> 产品）用于护照二次识别。
+        当前端本地 Tesseract MRZ 识别失败时，会自动调用此服务做兜底，结果回填到护照号 / 有效期 / 国籍。
+        AccessKey 需要开通 <code>AliyunOCRApiFullAccess</code> 权限。
+        AccessKey Secret 以 AES-256 加密保存。
+      </Typography.Paragraph>
+      {hasOssFallback && !hasSecret && (
+        <Typography.Paragraph type="warning" style={{ background: '#fffbe6', border: '1px solid #ffe58f', padding: '8px 12px', borderRadius: 4 }}>
+          检测到 OSS 已配置 AccessKey。如果该 RAM 用户已开通 OCR API 权限，可不在此处单独配置 — 系统会自动回退使用 OSS 的 AccessKey。
+        </Typography.Paragraph>
+      )}
+      <Form form={form} layout="vertical" disabled={loading}>
+        <Form.Item
+          name="endpoint"
+          label="Endpoint"
+          rules={[{ required: true }]}
+          extra="国内默认 ocr-api.cn-shanghai.aliyuncs.com；境外可选 cn-hongkong / ap-southeast-1 等"
+        >
+          <Input placeholder="ocr-api.cn-shanghai.aliyuncs.com" />
+        </Form.Item>
+        <Form.Item
+          name="access_key_id"
+          label="AccessKey ID"
+          extra="留空表示使用 OSS 的 AccessKey 作为兜底"
+        >
+          <Input />
+        </Form.Item>
+        <Form.Item
+          name="access_key_secret"
+          label={hasSecret ? 'AccessKey Secret（已保存，留空不修改）' : 'AccessKey Secret（留空则使用 OSS 的）'}
+        >
+          <Input.Password autoComplete="new-password" placeholder={hasSecret ? '已保存（不回显）' : ''} />
+        </Form.Item>
+        <Space>
+          <Button type="primary" onClick={save} loading={loading}>保存</Button>
+        </Space>
+      </Form>
+    </div>
+  );
+};
+
 // ==================== 邮件同步（IMAP）配置 ====================
 const MailSettingsTab: React.FC = () => {
   const [loading, setLoading] = useState(false);
@@ -1923,6 +2004,7 @@ const Settings: React.FC = () => {
           { key: 'payment', label: <span><AccountBookOutlined /> {t('pages.settings.tab.payment')}</span>, children: <PaymentAccountTab /> },
           { key: 'source', label: <span><ShopOutlined /> {t('pages.settings.tab.source')}</span>, children: <CustomerSourceTab /> },
           { key: 'oss', label: <span><SafetyOutlined /> OSS 存储</span>, children: <OssSettingsTab /> },
+          { key: 'ocr', label: <span><SafetyOutlined /> 阿里云 OCR</span>, children: <OcrSettingsTab /> },
           { key: 'mail', label: <span><BellOutlined /> 邮件同步</span>, children: <MailSettingsTab /> },
           { key: 'translate', label: <span><GlobalOutlined /> 翻译服务</span>, children: <TranslateSettingsTab /> },
           { key: 'logs', label: <span><FileTextOutlined /> {t('pages.settings.tab.logs')}</span>, children: <SystemLogsTab /> },

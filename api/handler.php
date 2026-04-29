@@ -596,6 +596,14 @@ try {
             handleTestOssConnection($pdo);
             break;
 
+        // --- 阿里云 OCR 配置 ---
+        case 'getOcrSettings':
+            handleGetOcrSettings($pdo);
+            break;
+        case 'saveOcrSettings':
+            handleSaveOcrSettings($pdo, $input);
+            break;
+
         // --- 邮件同步配置 (IMAP) ---
         case 'getMailSettings':
             handleGetMailSettings($pdo);
@@ -2318,6 +2326,48 @@ function handleSaveOssSettings($pdo, $input) {
     ];
     if ($keySecret !== '') {
         $kv['oss.access_key_secret'] = encryptSecret($keySecret);
+    }
+    $up = $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?)
+                         ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value, updated_at=CURRENT_TIMESTAMP");
+    foreach ($kv as $k => $v) $up->execute([$k, $v]);
+    jsonResponse(['success' => true]);
+}
+
+// ==================== ALIYUN OCR SETTINGS ====================
+function handleGetOcrSettings($pdo) {
+    $userId = verifyToken();
+    if (!isUserAdmin($pdo, $userId)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员可查看'], 403);
+    }
+    $stmt = $pdo->query("SELECT setting_key, setting_value FROM system_settings WHERE setting_key LIKE 'ocr.aliyun.%' OR setting_key LIKE 'oss.access_key%'");
+    $rows = $stmt->fetchAll();
+    $map = [];
+    foreach ($rows as $r) $map[$r['setting_key']] = (string)$r['setting_value'];
+    $hasOwnSecret = !empty($map['ocr.aliyun.access_key_secret']);
+    $hasOssFallback = !empty($map['oss.access_key_id']) && !empty($map['oss.access_key_secret']);
+    jsonResponse(['success' => true, 'data' => [
+        'endpoint' => $map['ocr.aliyun.endpoint'] ?? 'ocr-api.cn-shanghai.aliyuncs.com',
+        'access_key_id' => $map['ocr.aliyun.access_key_id'] ?? '',
+        'has_access_key_secret' => $hasOwnSecret,
+        'has_oss_fallback' => $hasOssFallback,
+    ]]);
+}
+
+function handleSaveOcrSettings($pdo, $input) {
+    $userId = verifyToken();
+    if (!isUserAdmin($pdo, $userId)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员可修改'], 403);
+    }
+    require_once __DIR__ . '/../includes/oss.php'; // 复用 encryptSecret
+    $endpoint = trim((string)($input['endpoint'] ?? 'ocr-api.cn-shanghai.aliyuncs.com'));
+    $keyId = trim((string)($input['access_key_id'] ?? ''));
+    $keySecret = (string)($input['access_key_secret'] ?? ''); // 空串表示不修改
+    $kv = [
+        'ocr.aliyun.endpoint' => $endpoint,
+        'ocr.aliyun.access_key_id' => $keyId,
+    ];
+    if ($keySecret !== '') {
+        $kv['ocr.aliyun.access_key_secret'] = encryptSecret($keySecret);
     }
     $up = $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?)
                          ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value, updated_at=CURRENT_TIMESTAMP");
