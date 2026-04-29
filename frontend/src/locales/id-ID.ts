@@ -1414,7 +1414,7 @@ export default {
   'pages.opportunities.docs.paymentIncompleteHint': 'Pembayaran belum lunas ({paid}% terkonfirmasi / 100% diperlukan), tidak dapat memulai pengiriman',
   'pages.opportunities.docs.paymentNoneHint': 'Belum ada catatan pembayaran, tidak dapat memulai pengiriman',
   'pages.opportunities.docs.paymentPendingHint': '{n} pembayaran belum terkonfirmasi, tidak dapat memulai pengiriman',
-  'pages.opportunities.docs.comboHint': 'Pesanan kombo (Pendaftaran Perusahaan + layanan lain): dokumen untuk layanan lain akan diisi otomatis dari hasil pendaftaran perusahaan; tidak perlu melengkapi semua dokumen terlebih dahulu.',
+  'pages.opportunities.docs.comboHint': 'Pesanan kombo (Pendaftaran Perusahaan + layanan lain): tugas non-pendaftaran ditangguhkan otomatis sampai Pendaftaran Perusahaan selesai; tidak perlu melengkapi semua dokumen di awal.',
   'pages.opportunities.docs.configureHint': 'Silakan atur dokumen wajib untuk item layanan terlebih dahulu',
   'pages.opportunities.docs.btn.delivering': 'Pengiriman',
   'pages.opportunities.docs.btn.pendingFinal': 'Menunggu Pelunasan',

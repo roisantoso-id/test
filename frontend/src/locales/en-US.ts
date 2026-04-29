@@ -1414,7 +1414,7 @@ export default {
   'pages.opportunities.docs.paymentIncompleteHint': 'Payment incomplete ({paid}% confirmed / 100% required), cannot start delivery',
   'pages.opportunities.docs.paymentNoneHint': 'No payment record created yet, cannot start delivery',
   'pages.opportunities.docs.paymentPendingHint': '{n} payment(s) not yet confirmed, cannot start delivery',
-  'pages.opportunities.docs.comboHint': 'Combo order (Company Registration + other services): docs for other services will be auto-filled from Company Reg outputs; full customer docs are not required up-front.',
+  'pages.opportunities.docs.comboHint': 'Combo order (Company Registration + other services): non-registration tasks are auto-suspended until Company Registration completes; full customer docs are not required up-front.',
   'pages.opportunities.docs.configureHint': 'Please configure required documents for service items first',
   'pages.opportunities.docs.btn.delivering': 'Delivering',
   'pages.opportunities.docs.btn.pendingFinal': 'Pending Final Payment',

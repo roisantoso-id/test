@@ -1966,11 +1966,8 @@ const Opportunities: React.FC = () => {
                           />
                         );
                       }
-                      let requiredDocs: { name: string; type: string; source?: 'customer' | 'upstream' }[] = [];
-                      const normSource = (v: string): 'customer' | 'upstream' => {
-                        const n = (v || '').toLowerCase().trim();
-                        return (n === 'upstream' || n === '@upstream' || n === 'company_reg' || n === '@company') ? 'upstream' : 'customer';
-                      };
+                      // upstream 机制已废弃：所有 required_documents 一律按客户提交项处理
+                      let requiredDocs: { name: string; type: string }[] = [];
                       const raw = (product.required_documents || '').trim();
                       if (raw) {
                         try {
@@ -1979,18 +1976,17 @@ const Opportunities: React.FC = () => {
                             requiredDocs = parsed.map((d: any) => ({
                               name: String(d.name || ''),
                               type: d.type === 'text' ? 'text' : 'file',
-                              source: normSource(String(d.source || '')),
                             })).filter((d) => d.name);
                           }
                         } catch {
-                          // Fallback: parse "name|type|source" per line
+                          // Fallback: parse "name|type[|source]" per line（第三段 source 已忽略）
                           requiredDocs = raw.split(/\r?\n/).map((line) => {
-                            const [n, t, src] = line.split('|').map((s) => (s || '').trim());
+                            const [n, t] = line.split('|').map((s) => (s || '').trim());
                             if (!n) return null;
                             const norm = (t || '').toLowerCase();
                             const type = (norm === 'text' || norm === '文本') ? 'text' : 'file';
-                            return { name: n, type, source: normSource(src || '') };
-                          }).filter(Boolean) as { name: string; type: string; source?: 'customer' | 'upstream' }[];
+                            return { name: n, type };
+                          }).filter(Boolean) as { name: string; type: string }[];
                         }
                       }
 
@@ -2042,11 +2038,9 @@ const Opportunities: React.FC = () => {
                                 // 不再 fallback 到 product_id 宽匹配，避免其它 unit 的记录串扰
                                 const existing = findExistingDoc(doc.name, unitKey);
                                 const isSubmitted = existing?.status === 'submitted';
-                                const isUpstream = doc.source === 'upstream';
 
                                 return (
                                   <List.Item
-                                    style={{ opacity: isUpstream && !isSubmitted ? 0.75 : 1 }}
                                     actions={
                                       existing
                                         ? [
@@ -2088,8 +2082,6 @@ const Opportunities: React.FC = () => {
                                       <div style={{ display: 'flex', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 4 }}>
                                         {isSubmitted ? (
                                           <CheckCircleOutlined style={{ color: '#52c41a', marginRight: 8 }} />
-                                        ) : isUpstream ? (
-                                          <ClockCircleOutlined style={{ color: '#bfbfbf', marginRight: 8 }} />
                                         ) : (
                                           <ClockCircleOutlined style={{ color: '#faad14', marginRight: 8 }} />
                                         )}
@@ -2097,9 +2089,6 @@ const Opportunities: React.FC = () => {
                                         <Tag color={doc.type === 'file' ? 'blue' : 'green'}>
                                           {doc.type === 'file' ? t('pages.opportunities.docs.typeFile') : t('pages.opportunities.docs.fillText')}
                                         </Tag>
-                                        {isUpstream && !isSubmitted && (
-                                          <Tag color="default">公司注册完成后自动补充</Tag>
-                                        )}
                                         {isSubmitted && <Tag color="success">{t('pages.opportunities.docs.submitted')}</Tag>}
                                         {doc.type === 'file' && isPassportDoc(doc.name) && (
                                           <span style={{ marginLeft: 'auto' }}>
@@ -2107,11 +2096,7 @@ const Opportunities: React.FC = () => {
                                           </span>
                                         )}
                                       </div>
-                                      {isUpstream && !existing ? (
-                                        <Text type="secondary" style={{ fontSize: 12 }}>
-                                          该资料由公司注册任务完成后由系统自动补充，无需此处上传。
-                                        </Text>
-                                      ) : doc.type === 'file' ? (
+                                      {doc.type === 'file' ? (
                                         existing && existing.file_name ? (
                                           <div>
                                             <FileTextOutlined style={{ marginRight: 4 }} />
@@ -2265,20 +2250,12 @@ const Opportunities: React.FC = () => {
                             ))
                           )}
                           {requiredDocs.length > 0 && (() => {
-                            const customerDocs = requiredDocs.filter((d) => d.source !== 'upstream');
-                            const upstreamDocs = requiredDocs.filter((d) => d.source === 'upstream');
-                            const doneCustomer = customerDocs.filter((r) =>
-                              productDocs.some((d) => d.doc_name === r.name && d.status === 'submitted'),
-                            ).length;
-                            const doneUpstream = upstreamDocs.filter((r) =>
+                            const done = requiredDocs.filter((r) =>
                               productDocs.some((d) => d.doc_name === r.name && d.status === 'submitted'),
                             ).length;
                             return (
                               <div style={{ marginTop: 12, textAlign: 'right' }}>
-                                <Text type="secondary">
-                                  客户资料 {doneCustomer}/{customerDocs.length} 已提交
-                                  {upstreamDocs.length > 0 ? ` · 公司注册产出 ${doneUpstream}/${upstreamDocs.length}` : ''}
-                                </Text>
+                                <Text type="secondary">客户资料 {done}/{requiredDocs.length} 已提交</Text>
                               </div>
                             );
                           })()}
@@ -2335,7 +2312,7 @@ const Opportunities: React.FC = () => {
                     const pendingPayments = paymentsList.filter((p: any) => (p.status || '') !== 'confirmed').length;
                     const paymentDone = paymentsList.length > 0 && pendingPayments === 0;
                     // 组合单判定：含"公司注册" + 其他服务。组合单跳过资料齐全校验
-                    // （其他服务的资料会由公司注册产出 upstream 自动补充）
+                    // （组合单里非注册任务一开始就挂起，不在启动时收集资料）
                     const hasCompanyReg = quotationItems.some((it) => {
                       const p = products.find((pp) => pp.id === it.product_id);
                       if (!p) return false;
@@ -2802,7 +2779,6 @@ const Opportunities: React.FC = () => {
                 }).filter(Boolean);
               }
               return arr
-                .filter((d: any) => String(d?.source || '').toLowerCase() !== 'upstream')
                 .map((d: any) => translateCN(String(d?.name || '').trim()))
                 .filter(Boolean);
             };
@@ -3095,12 +3071,7 @@ const Opportunities: React.FC = () => {
                       return n ? { name: n, source: src } : null;
                     }).filter(Boolean);
                   }
-                  // 过滤掉 upstream（由公司注册产出）的资料，这些不需要客户自己提交
                   return arr
-                    .filter((d: any) => {
-                      const src = String(d?.source || '').toLowerCase();
-                      return src !== 'upstream';
-                    })
                     .map((d: any) => String(d?.name || '').trim())
                     .filter(Boolean);
                 })();
