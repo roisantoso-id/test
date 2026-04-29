@@ -47,6 +47,21 @@ const CATEGORY_OPTIONS = [
   { label: '资质办理', value: '资质办理' },
 ];
 
+// 价格输入框：仅 UI 显示千分位，onChange 给到表单 / 落库的仍是纯数字
+const priceInputProps = {
+  precision: 0,
+  style: { width: '100%' },
+  formatter: (v: string | number | undefined) => {
+    if (v === undefined || v === null || v === '') return '';
+    return `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  },
+  parser: (v: string | undefined) => {
+    if (!v) return '' as any;
+    const n = v.replace(/[^\d.-]/g, '');
+    return n === '' ? ('' as any) : Number(n);
+  },
+};
+
 const mapCategory = (cat: string) => {
   const m: Record<string, string> = {
     '签证办理': '签证', '工商服务': '企业服务',
@@ -575,11 +590,11 @@ const Pricing: React.FC = () => {
           </Form.Item>
         </Col>
         <ProFormText name="delivery_time" label="交付时效" placeholder="例：1个工作日 / 3-5 days" />
-        <ProFormDigit name="cost_price" label="成本价(IDR)" fieldProps={{ precision: 0 }} />
-        <ProFormDigit name="channel_price_idr" label="渠道价(IDR)" fieldProps={{ precision: 0 }} />
-        <ProFormDigit name="channel_price_cny" label="渠道价(CNY)" fieldProps={{ precision: 0 }} />
-        <ProFormDigit name="price_idr" label="直客价(IDR)" fieldProps={{ precision: 0 }} />
-        <ProFormDigit name="price_cny" label="直客价(CNY)" fieldProps={{ precision: 0 }} />
+        <ProFormDigit name="cost_price" label="成本价(IDR)" fieldProps={priceInputProps} />
+        <ProFormDigit name="channel_price_idr" label="渠道价(IDR)" fieldProps={priceInputProps} />
+        <ProFormDigit name="channel_price_cny" label="渠道价(CNY)" fieldProps={priceInputProps} />
+        <ProFormDigit name="price_idr" label="直客价(IDR)" fieldProps={priceInputProps} />
+        <ProFormDigit name="price_cny" label="直客价(CNY)" fieldProps={priceInputProps} />
         <ProFormSelect
           name="has_executor_commission"
           label="是否计提执行绩效"
