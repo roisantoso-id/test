@@ -496,6 +496,13 @@ const DeliveryExec: React.FC = () => {
               locale={{ emptyText: <Empty description={intl.formatMessage({ id: 'common.noData2' })} /> }}
               columns={[
                 {
+                  title: '#',
+                  dataIndex: 'id',
+                  width: 60,
+                  fixed: 'left' as const,
+                  render: (id: number) => <span style={{ color: '#999', fontSize: 12 }}>#{id}</span>,
+                },
+                {
                   title: '服务',
                   dataIndex: 'service_name',
                   width: 320,
@@ -503,12 +510,12 @@ const DeliveryExec: React.FC = () => {
                     const display = localizeServiceName(t, intl.locale);
                     return (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                        <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }} title={display}>
+                          {display}
+                        </span>
                         {t.product_code ? (
                           <Tag color="blue" style={{ flexShrink: 0, fontSize: 11, lineHeight: '18px', padding: '0 6px', marginInlineEnd: 0 }}>{t.product_code}</Tag>
                         ) : null}
-                        <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={display}>
-                          {display}
-                        </span>
                       </div>
                     );
                   },
@@ -709,10 +716,10 @@ const DeliveryExec: React.FC = () => {
                 {detail.data.assigned_user_name || detail.data.assigned_to_name || '-'}
               </Descriptions.Item>
               <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelService' })}>
-                {detail.data.product_code ? (
-                  <Tag color="blue" style={{ marginRight: 6 }}>{detail.data.product_code}</Tag>
-                ) : null}
                 {localizeServiceName(detail.data, intl.locale)}
+                {detail.data.product_code ? (
+                  <Tag color="blue" style={{ marginLeft: 6 }}>{detail.data.product_code}</Tag>
+                ) : null}
                 {intl.locale !== 'id-ID' && detail.data.product_name_id ? (
                   <span style={{ color: '#999', fontSize: 12, marginLeft: 8 }}>
                     {detail.data.product_name_id}
