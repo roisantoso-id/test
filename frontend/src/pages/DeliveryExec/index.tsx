@@ -441,7 +441,7 @@ const DeliveryExec: React.FC = () => {
       </Card>
 
       <Row gutter={16}>
-        <Col xs={24} lg={16}>
+        <Col span={24}>
           <Card
             bordered={false}
             title={
@@ -477,7 +477,7 @@ const DeliveryExec: React.FC = () => {
               locale={{ emptyText: <Empty description={intl.formatMessage({ id: 'common.noData2' })} /> }}
               columns={[
                 {
-                  title: intl.formatMessage({ id: 'pages.deliveryExec.col.service' }, { defaultMessage: '服务' }),
+                  title: '服务',
                   dataIndex: 'service_name',
                   width: 320,
                   render: (_: any, t: any) => (
@@ -492,14 +492,14 @@ const DeliveryExec: React.FC = () => {
                   ),
                 },
                 {
-                  title: intl.formatMessage({ id: 'pages.deliveryExec.col.customer' }, { defaultMessage: '客户' }),
+                  title: '客户',
                   dataIndex: 'customer_name',
                   width: 200,
                   ellipsis: true,
                   render: (_: any, t: any) => t.customer_group_name || t.customer_name,
                 },
                 {
-                  title: intl.formatMessage({ id: 'pages.deliveryExec.col.progress' }, { defaultMessage: '进度' }),
+                  title: '进度',
                   width: 180,
                   render: (_: any, t: any) => {
                     const pr = parseList(t.step_progress);
@@ -515,7 +515,7 @@ const DeliveryExec: React.FC = () => {
                   },
                 },
                 {
-                  title: intl.formatMessage({ id: 'pages.deliveryExec.col.status' }, { defaultMessage: '状态' }),
+                  title: '状态',
                   dataIndex: 'status',
                   width: 110,
                   render: (status: string) => {
@@ -524,7 +524,7 @@ const DeliveryExec: React.FC = () => {
                   },
                 },
                 {
-                  title: intl.formatMessage({ id: 'pages.deliveryExec.col.priority' }, { defaultMessage: '优先级' }),
+                  title: '优先级',
                   dataIndex: 'priority',
                   width: 90,
                   render: (priority: string) => {
@@ -534,7 +534,7 @@ const DeliveryExec: React.FC = () => {
                   },
                 },
                 {
-                  title: intl.formatMessage({ id: 'pages.deliveryExec.col.due' }, { defaultMessage: '截止 / 派单' }),
+                  title: '截止 / 派单',
                   width: 130,
                   render: (_: any, t: any) => (
                     <span style={{ fontSize: 12, color: '#666' }}>{t.due_date || t.assigned_at || '-'}</span>
@@ -572,39 +572,6 @@ const DeliveryExec: React.FC = () => {
                 }))}
               />
             )}
-          </Card>
-        </Col>
-
-        <Col xs={24} lg={8}>
-          <Card bordered={false} title={intl.formatMessage({ id: 'pages.deliveryExec.statusDistribution' })} bodyStyle={{ padding: '16px 20px' }}>
-            <div style={{ marginBottom: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                <span>{intl.formatMessage({ id: 'pages.deliveryExec.statPending' })}</span><span>{countAssigned}</span>
-              </div>
-              <Progress percent={countAll ? Math.round((countAssigned / countAll) * 100) : 0} strokeColor="#1677ff" showInfo={false} />
-            </div>
-            <div style={{ marginBottom: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                <span>{intl.formatMessage({ id: 'pages.deliveryExec.statInProgress' })}</span><span>{countInProgress}</span>
-              </div>
-              <Progress percent={countAll ? Math.round((countInProgress / countAll) * 100) : 0} strokeColor="#fa8c16" showInfo={false} />
-            </div>
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                <span>{intl.formatMessage({ id: 'pages.deliveryExec.statCompleted' })}</span><span>{countCompleted}</span>
-              </div>
-              <Progress percent={countAll ? Math.round((countCompleted / countAll) * 100) : 0} strokeColor="#52c41a" showInfo={false} />
-            </div>
-          </Card>
-
-          <Card bordered={false} title={intl.formatMessage({ id: 'pages.deliveryExec.quickNav' })} style={{ marginTop: 16 }} bodyStyle={{ padding: '16px 20px' }}>
-            <Space wrap>
-              <Button size="small" onClick={() => setFilter('assigned')}>{intl.formatMessage({ id: 'pages.deliveryExec.navPending' })}</Button>
-              <Button size="small" onClick={() => setFilter('in_progress')}>{intl.formatMessage({ id: 'pages.deliveryExec.navInProgress' })}</Button>
-              <Button size="small" onClick={() => setFilter('completed')}>{intl.formatMessage({ id: 'pages.deliveryExec.navCompleted' })}</Button>
-              <Button size="small" onClick={() => setFilter('')}>{intl.formatMessage({ id: 'pages.deliveryExec.navAll' })}</Button>
-              <Button size="small" icon={<ReloadOutlined />} onClick={load}>{intl.formatMessage({ id: 'pages.deliveryExec.navRefresh' })}</Button>
-            </Space>
           </Card>
         </Col>
       </Row>
