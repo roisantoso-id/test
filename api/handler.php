@@ -9629,9 +9629,13 @@ function categoryToTeam($category) {
  * - others: single
  */
 function defaultCategoryCollectionModes() {
+    // 包含历史 / 别名 category 写法。新数据用左列规范名，但老数据里
+    // 的 "签证办理" / "工商服务" 等仍能命中。
     return [
         '签证' => 'per_unit',
+        '签证办理' => 'per_unit',
         '企业服务' => 'single',
+        '工商服务' => 'single',
         '资质办理' => 'single',
         '认证服务' => 'single',
         '财税服务' => 'periodic',
