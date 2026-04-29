@@ -20,6 +20,20 @@
 
 require_once __DIR__ . '/../config/database.php';
 
+// Inline 复制 handler.php 里的命名 helper（handler.php include 即触发路由分发，CLI 下不能直接复用）
+function taskServiceNameWithApplicant(string $base, $unitKey, array $applicant): string {
+    $idx = (int)$unitKey ?: (int)($applicant['idx'] ?? 1);
+    $zh = trim((string)($applicant['name_zh'] ?? ''));
+    $py = trim((string)($applicant['name_pinyin'] ?? ''));
+    if ($zh && $py) return $base . ' · ' . $zh . '(' . $py . ')#' . $idx;
+    if ($zh) return $base . ' · ' . $zh . '#' . $idx;
+    if ($py) return $base . ' · ' . $py . '#' . $idx;
+    return $base . ' · 申请人#' . $idx;
+}
+function stripTaskApplicantSuffix(string $serviceName): string {
+    return preg_replace('/\s*·\s*[^·]*#\d+\s*$/u', '', $serviceName) ?? $serviceName;
+}
+
 $apply = in_array('--apply', $argv ?? [], true);
 $pdo = Database::getInstance()->getConnection();
 
@@ -73,9 +87,8 @@ try {
         // 第一位申请人 → 更新原 task
         $first = $apps[0];
         $firstIdx = (int)($first['idx'] ?? 1);
-        $firstName = (string)($first['name'] ?? ($first['name_zh'] ?? $first['name_pinyin'] ?? ''));
         $firstApplicants = json_encode([$first], JSON_UNESCAPED_UNICODE);
-        $firstServiceName = $base . ' · 申请人#' . $firstIdx;
+        $firstServiceName = taskServiceNameWithApplicant($base, (string)$firstIdx, $first);
 
         $u = $pdo->prepare("UPDATE delivery_tasks
                             SET service_name = ?, applicants = ?, unit_key = ?, collection_mode = 'per_unit', updated_at = CURRENT_TIMESTAMP
@@ -88,7 +101,7 @@ try {
             $ap = $apps[$i];
             $idx = (int)($ap['idx'] ?? ($i + 1));
             $newApplicants = json_encode([$ap], JSON_UNESCAPED_UNICODE);
-            $newServiceName = $base . ' · 申请人#' . $idx;
+            $newServiceName = taskServiceNameWithApplicant($base, (string)$idx, $ap);
             // 复制原 task 大部分字段；不复制 vendor_portal_token（每位独立）/ delivery_files（留在 #1，避免重复显示）
             $insert = $pdo->prepare("INSERT INTO delivery_tasks
                 (opportunity_id, opportunity_name, customer_name, product_id, service_name, service_code,

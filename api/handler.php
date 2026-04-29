@@ -5280,26 +5280,31 @@ function handleTranslateBatch($pdo, $input) {
  * 规范化申请人数组：保留 idx/name/passport/status/files/notes，files 一律为对象。
  */
 /**
- * 拼出"基础服务名 · #N 王智立 / WANG ZHILI"形式的任务标题
- * 中文/拼音都缺时退回 "·申请人#N"
+ * 拼出"基础服务名 · 王智立(WANG ZHILI)#N"形式的任务标题
+ * 仅中文 → "· 王智立#N"，仅拼音 → "· WANG ZHILI#N"，都缺 → "· 申请人#N"
  */
 function taskServiceNameWithApplicant(string $base, $unitKey, array $applicant): string {
     $idx = (int)$unitKey ?: (int)($applicant['idx'] ?? 1);
     $zh = trim((string)($applicant['name_zh'] ?? ''));
     $py = trim((string)($applicant['name_pinyin'] ?? ''));
     if ($zh && $py) {
-        return $base . ' · #' . $idx . ' ' . $zh . ' / ' . $py;
+        return $base . ' · ' . $zh . '(' . $py . ')#' . $idx;
     }
-    if ($zh) return $base . ' · #' . $idx . ' ' . $zh;
-    if ($py) return $base . ' · #' . $idx . ' ' . $py;
+    if ($zh) return $base . ' · ' . $zh . '#' . $idx;
+    if ($py) return $base . ' · ' . $py . '#' . $idx;
     return $base . ' · 申请人#' . $idx;
 }
 
 /**
- * 把 service_name 末尾的 " · 申请人#N" 或 " · #N 姓名" 后缀剥掉，得到基础名
+ * 剥离 "·" 之后的申请人后缀，兼容三种形式：
+ *   "· 申请人#N"
+ *   "· #N 姓名"          (旧版格式)
+ *   "· 姓名(拼音)#N"     (当前格式)
+ *   "· 姓名#N" / "· 拼音#N"
+ * 判定方式：" · " 之后包含 # + 数字
  */
 function stripTaskApplicantSuffix(string $serviceName): string {
-    return preg_replace('/\s*·\s*(申请人)?#\d+.*$/u', '', $serviceName) ?? $serviceName;
+    return preg_replace('/\s*·\s*[^·]*#\d+\s*$/u', '', $serviceName) ?? $serviceName;
 }
 
 function normalizeApplicants($arr): array {
@@ -10094,19 +10099,30 @@ function handleConfirmStartDelivery($pdo, $input) {
             }
             for ($i = 0; $i < $qty; $i++) {
                 $idx = $i + 1;
-                $singleApplicant = [[
+                $seedName = (string)($seed[$i]['name'] ?? '');
+                // 启发式分流到中/拼音字段
+                $seedZh = '';
+                $seedPy = '';
+                if ($seedName !== '') {
+                    if (preg_match('/^[A-Za-z\s\.\-<,]+$/u', $seedName)) {
+                        $seedPy = $seedName;
+                    } else {
+                        $seedZh = $seedName;
+                    }
+                }
+                $applicant = [
                     'idx' => $idx,
-                    'name' => $seed[$i]['name'] ?? '',
-                    'name_zh' => '',
-                    'name_pinyin' => '',
+                    'name' => $seedName,
+                    'name_zh' => $seedZh,
+                    'name_pinyin' => $seedPy,
                     'passport' => $seed[$i]['passport'] ?? '',
                     'status' => 'pending',
                     'files' => new stdClass(),
                     'notes' => '',
-                ]];
+                ];
                 $tasksToCreate[] = [
-                    'service_name' => $baseServiceName . ' · 申请人#' . $idx,
-                    'applicants_json' => json_encode($singleApplicant, JSON_UNESCAPED_UNICODE),
+                    'service_name' => taskServiceNameWithApplicant($baseServiceName, (string)$idx, $applicant),
+                    'applicants_json' => json_encode([$applicant], JSON_UNESCAPED_UNICODE),
                     'unit_key' => (string)$idx,
                 ];
             }

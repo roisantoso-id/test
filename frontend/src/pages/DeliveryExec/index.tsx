@@ -86,9 +86,9 @@ const PRIORITY: Record<string, { labelKey: string; color: string }> = {
 function localizeServiceName(t: any, locale: string): string {
   const raw = String(t?.service_name || '');
   if (!raw) return '';
-  const m = raw.match(/^(.*?)(\s*·\s*(?:申请人)?#\d+.*)$/u);
+  // 兼容三种后缀：" · 申请人#N"、" · #N 姓名"（旧）、" · 姓名(拼音)#N" / " · 姓名#N"
+  const m = raw.match(/^(.*?)(\s*·\s*[^·]*#\d+.*)$/u);
   const suffix = m ? m[2] : '';
-  const baseFromName = m ? m[1] : raw;
   const isId = locale === 'id-ID';
   const isEn = locale === 'en-US';
   const localBase = isId ? (t?.product_name_id || '')
