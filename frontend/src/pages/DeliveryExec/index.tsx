@@ -104,6 +104,7 @@ const DeliveryExec: React.FC = () => {
   const token = (initialState as any)?.currentUser?.token || localStorage.getItem('token') || '';
 
   const [filter, setFilter] = useState<string>('');
+  const [categoryFilter, setCategoryFilter] = useState<string>('');
   const [tasks, setTasks] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [detail, setDetail] = useState<any>(null);
@@ -464,7 +465,7 @@ const DeliveryExec: React.FC = () => {
           <Card
             bordered={false}
             title={
-              <Space>
+              <Space wrap>
                 <span>{intl.formatMessage({ id: 'pages.deliveryExec.projectsOngoing' })}</span>
                 <Segmented
                   size="small"
@@ -475,6 +476,20 @@ const DeliveryExec: React.FC = () => {
                     { label: intl.formatMessage({ id: 'deliveryExec.status.assigned' }), value: 'assigned' },
                     { label: intl.formatMessage({ id: 'deliveryExec.status.inProgress' }), value: 'in_progress' },
                     { label: intl.formatMessage({ id: 'deliveryExec.status.completed' }), value: 'completed' },
+                  ]}
+                />
+                <Select
+                  size="small"
+                  style={{ width: 140 }}
+                  value={categoryFilter || ''}
+                  onChange={(v) => setCategoryFilter(v || '')}
+                  placeholder="服务分类"
+                  options={[
+                    { label: '全部分类', value: '' },
+                    { label: '签证', value: '签证' },
+                    { label: '企业服务', value: '企业服务' },
+                    { label: '财税服务', value: '财税服务' },
+                    { label: '资质办理', value: '资质办理' },
                   ]}
                 />
               </Space>
@@ -490,7 +505,15 @@ const DeliveryExec: React.FC = () => {
               size="small"
               rowKey="id"
               loading={loading}
-              dataSource={tasks}
+              dataSource={categoryFilter
+                ? tasks.filter((x) => {
+                    const c = String(x.product_category || '').trim();
+                    // 兼容老数据别名：'签证办理' / '工商服务'
+                    if (categoryFilter === '签证') return c === '签证' || c === '签证办理';
+                    if (categoryFilter === '企业服务') return c === '企业服务' || c === '工商服务';
+                    return c === categoryFilter;
+                  })
+                : tasks}
               pagination={{ pageSize: 30, showSizeChanger: true }}
               onRow={(t) => ({ onClick: () => openDetail(t.id), style: { cursor: 'pointer' } })}
               locale={{ emptyText: <Empty description={intl.formatMessage({ id: 'common.noData2' })} /> }}
