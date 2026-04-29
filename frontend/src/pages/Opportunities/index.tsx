@@ -380,6 +380,9 @@ const Opportunities: React.FC = () => {
     // 客户属性持久化字段恢复
     const ct = (record as any).customer_type === 'channel' ? 'channel' : 'direct';
     setCustomerType(ct);
+    // 报价币种恢复：从商机记录读取，避免用上次的 state 默认（CNY）
+    const recCcy = String((record as any).currency || '').toUpperCase();
+    setQuotationCurrency(recCcy === 'IDR' ? 'IDR' : 'CNY');
     // Set default receipt customer name
     paymentForm.setFieldValue('receipt_customer_name', (record as any).customer_full_name || record.customer_name || '');
     // Load quotation items
