@@ -172,15 +172,31 @@ function aliyunPopCall($pdo, string $action, string $version, string $body, stri
 /**
  * 阿里云市场 APPCODE 调用 —— 域名 *.market.alicloudapi.com 全球可达
  *
- * 不同 vendor 的 marketplace API body 格式有差异，主流：
- *   - JSON: {"image": "<base64>"}
- *   - urlencoded: IMAGE=<urlencoded base64>
- * 默认走 JSON+base64；解析层做宽松的字段提取，常见字段都支持。
+ * 主流 vendor 用 form-urlencoded：image=<urlencoded base64>
+ * （类似 kzpassocr.market.alicloudapi.com 的中国护照 OCR 示例）
+ *
+ * 失败时 fallback 尝试 JSON {"image":"<base64>"} 格式以兼容其他 vendor。
  */
 function aliyunMarketplacePassportCall(string $url, string $appcode, string $imageBinary): array {
     $base64 = base64_encode($imageBinary);
-    $body = json_encode(['image' => $base64], JSON_UNESCAPED_UNICODE);
 
+    // 尝试 1：form-urlencoded（绝大多数阿里云市场 OCR API 要求的格式）
+    $r = aliyunMarketplacePassportPost($url, $appcode, 'application/x-www-form-urlencoded; charset=UTF-8',
+        'image=' . urlencode($base64));
+    if ($r['ok'] && aliyunMarketplaceLooksValid($r['raw'] ?? null)) {
+        return $r;
+    }
+
+    // 尝试 2：JSON 格式（少数 vendor 用此）
+    $r2 = aliyunMarketplacePassportPost($url, $appcode, 'application/json; charset=UTF-8',
+        json_encode(['image' => $base64], JSON_UNESCAPED_UNICODE));
+    if ($r2['ok']) return $r2;
+
+    // 都失败：返回第一次的错误（更接近真相）
+    return $r;
+}
+
+function aliyunMarketplacePassportPost(string $url, string $appcode, string $contentType, string $body): array {
     $ch = curl_init($url);
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
@@ -188,7 +204,7 @@ function aliyunMarketplacePassportCall(string $url, string $appcode, string $ima
         CURLOPT_POSTFIELDS => $body,
         CURLOPT_HTTPHEADER => [
             'Authorization: APPCODE ' . $appcode,
-            'Content-Type: application/json; charset=UTF-8',
+            'Content-Type: ' . $contentType,
         ],
         CURLOPT_TIMEOUT => 30,
         CURLOPT_CONNECTTIMEOUT => 10,
@@ -207,6 +223,18 @@ function aliyunMarketplacePassportCall(string $url, string $appcode, string $ima
         return ['ok' => false, 'error' => '市场 OCR 响应解析失败', 'http_code' => $httpCode, 'raw' => substr($resp, 0, 300)];
     }
     return ['ok' => true, 'raw' => $json, 'http_code' => $httpCode];
+}
+
+// vendor 常见返回 {"success": true/false, "code": 200, "data": {...}}；判断是否真的拿到识别结果
+function aliyunMarketplaceLooksValid($raw): bool {
+    if (!is_array($raw)) return false;
+    // 1) 业务 code != 200 视为失败
+    if (isset($raw['code']) && (int)$raw['code'] !== 200) return false;
+    // 2) success 字段为 false 也是失败
+    if (array_key_exists('success', $raw) && $raw['success'] === false) return false;
+    // 3) 至少能在嵌套里找到一个看起来像护照号的字段
+    $fields = flattenPassportFields($raw);
+    return !empty($fields['passport_number']);
 }
 
 /**
