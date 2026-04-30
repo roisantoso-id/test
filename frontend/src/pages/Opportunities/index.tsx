@@ -1396,14 +1396,45 @@ const Opportunities: React.FC = () => {
                           { title: t('pages.opportunities.invoice.col.subtotal', { ccy: quotationCurrency }), dataIndex: 'amount', width: 120,
                             render: (v: number) => v?.toLocaleString() },
                         ]}
-                        summary={() => (
-                          <Table.Summary.Row>
-                            <Table.Summary.Cell index={0} colSpan={3} align="right"><strong>{t('pages.opportunities.invoice.totalLabel')}</strong></Table.Summary.Cell>
-                            <Table.Summary.Cell index={1}>
-                              <strong>{quotationCurrency === 'CNY' ? '¥' : 'Rp'} {totalAmount.toLocaleString()}</strong>
-                            </Table.Summary.Cell>
-                          </Table.Summary.Row>
-                        )}
+                        summary={() => {
+                          const cs = quotationCurrency === 'CNY' ? '¥' : 'Rp';
+                          const hasDiscount = discountAmount > 0;
+                          return (
+                            <>
+                              {hasDiscount && (
+                                <>
+                                  <Table.Summary.Row>
+                                    <Table.Summary.Cell index={0} colSpan={3} align="right">
+                                      <Text type="secondary">原价小计</Text>
+                                    </Table.Summary.Cell>
+                                    <Table.Summary.Cell index={1}>
+                                      <Text type="secondary">{cs} {subtotalAmount.toLocaleString()}</Text>
+                                    </Table.Summary.Cell>
+                                  </Table.Summary.Row>
+                                  <Table.Summary.Row>
+                                    <Table.Summary.Cell index={0} colSpan={3} align="right">
+                                      <Text style={{ color: '#cf1322' }}>
+                                        优惠
+                                        {discountType === 'percent' ? `（${discountValue}%）` : '（按金额）'}
+                                      </Text>
+                                    </Table.Summary.Cell>
+                                    <Table.Summary.Cell index={1}>
+                                      <Text style={{ color: '#cf1322' }}>- {cs} {discountAmount.toLocaleString()}</Text>
+                                    </Table.Summary.Cell>
+                                  </Table.Summary.Row>
+                                </>
+                              )}
+                              <Table.Summary.Row>
+                                <Table.Summary.Cell index={0} colSpan={3} align="right">
+                                  <strong>{hasDiscount ? '折后' : ''}{t('pages.opportunities.invoice.totalLabel')}</strong>
+                                </Table.Summary.Cell>
+                                <Table.Summary.Cell index={1}>
+                                  <strong>{cs} {totalAmount.toLocaleString()}</strong>
+                                </Table.Summary.Cell>
+                              </Table.Summary.Row>
+                            </>
+                          );
+                        }}
                       />
                     </Card>
                   )}
