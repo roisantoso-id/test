@@ -146,15 +146,24 @@ const DeliveryExec: React.FC = () => {
 
   const [filter, setFilter] = useState<string>('');
   const [categoryFilter, setCategoryFilter] = useState<string>('');
+  const [scope, setScope] = useState<'mine' | 'team'>('mine');
   const [tasks, setTasks] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [detail, setDetail] = useState<any>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
+  const currentUserRole: string = (initialState as any)?.currentUser?.role || '';
+  const currentUserId: number = Number((initialState as any)?.currentUser?.id || 0);
+  // 仅执行组成员可看到「本组任务」切换
+  const canViewTeamScope = ['visa_team', 'legal_team', 'tax_team', 'finance_team'].includes(currentUserRole);
+
   const load = async () => {
     setLoading(true);
     try {
-      const res: any = await getMyDeliveryTasks(filter ? { status: filter } : {});
+      const params: any = {};
+      if (filter) params.status = filter;
+      if (canViewTeamScope) params.scope = scope;
+      const res: any = await getMyDeliveryTasks(params);
       setTasks(res.data || []);
     } finally {
       setLoading(false);
@@ -163,7 +172,7 @@ const DeliveryExec: React.FC = () => {
 
   useEffect(() => {
     load();
-  }, [filter]);
+  }, [filter, scope]);
 
   // 支持 /delivery-exec?taskId=N 深链直接打开任务详情（admin/dispatcher 从中控跳转场景）
   useEffect(() => {
@@ -523,6 +532,17 @@ const DeliveryExec: React.FC = () => {
             title={
               <Space wrap>
                 <span>{intl.formatMessage({ id: 'pages.deliveryExec.projectsOngoing' })}</span>
+                {canViewTeamScope && (
+                  <Segmented
+                    size="small"
+                    value={scope}
+                    onChange={(v) => setScope(v as 'mine' | 'team')}
+                    options={[
+                      { label: '我的任务', value: 'mine' },
+                      { label: '本组任务', value: 'team' },
+                    ]}
+                  />
+                )}
                 <Segmented
                   size="small"
                   value={filter || 'all'}
@@ -571,7 +591,20 @@ const DeliveryExec: React.FC = () => {
                   })
                 : tasks}
               pagination={{ pageSize: 30, showSizeChanger: true }}
-              onRow={(t) => ({ onClick: () => openDetail(t.id), style: { cursor: 'pointer' } })}
+              onRow={(t) => {
+                // 本组任务模式下，非己任务不可点击进详情
+                const isOthers = scope === 'team' && Number(t.assigned_to) !== currentUserId && Number(t.assigned_to) > 0;
+                return {
+                  onClick: () => {
+                    if (isOthers) {
+                      message.info('这是本组其他成员的任务，仅可查看清单，不能进入详情');
+                      return;
+                    }
+                    openDetail(t.id);
+                  },
+                  style: { cursor: isOthers ? 'not-allowed' : 'pointer', opacity: isOthers ? 0.7 : 1 },
+                };
+              }}
               locale={{ emptyText: <Empty description={intl.formatMessage({ id: 'common.noData2' })} /> }}
               columns={[
                 {

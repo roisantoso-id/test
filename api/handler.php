@@ -10464,8 +10464,17 @@ function handleGetMyDeliveryTasks($pdo) {
         $sql = $baseSelect . " WHERE (dt.assigned_to = ? OR o.owner = (SELECT name FROM users WHERE id = ?))";
         $params = [$userId, $userId];
     } else {
-        $sql = $baseSelect . " WHERE dt.assigned_to = ?";
-        $params = [$userId];
+        // 执行组成员（visa_team / legal_team / tax_team / finance_team / executor）
+        // scope=team：看本组所有人的任务（仅查看，不能改非己任务，前端控制）
+        // 默认（scope=mine）：仅看自己被分到的
+        $scope = $_GET['scope'] ?? 'mine';
+        if ($scope === 'team' && in_array($role, ['visa_team', 'legal_team', 'tax_team', 'finance_team'], true)) {
+            $sql = $baseSelect . " WHERE dt.assigned_team = ?";
+            $params = [$role];
+        } else {
+            $sql = $baseSelect . " WHERE dt.assigned_to = ?";
+            $params = [$userId];
+        }
     }
     if ($status) { $sql .= " AND dt.status = ?"; $params[] = $status; }
     $sql .= " ORDER BY CASE dt.status WHEN 'assigned' THEN 1 WHEN 'in_progress' THEN 2 WHEN 'completed' THEN 3 ELSE 9 END, dt.assigned_at DESC";
