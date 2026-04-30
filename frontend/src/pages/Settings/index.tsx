@@ -780,6 +780,7 @@ const moduleMeta = [
   { key: 'opportunities', icon: <FundOutlined /> },
   { key: 'dispatch', icon: <DeploymentUnitOutlined /> },
   { key: 'delivery_exec', icon: <SendOutlined /> },
+  { key: 'mailbox', icon: <BellOutlined /> },
   { key: 'pricing', icon: <DollarOutlined /> },
   { key: 'channels', icon: <TeamOutlined /> },
   { key: 'finance', icon: <AccountBookOutlined /> },

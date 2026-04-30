@@ -1781,6 +1781,7 @@ export default {
   'pages.settings.roles.module.opportunities': '商机管理',
   'pages.settings.roles.module.dispatch': '中控管理',
   'pages.settings.roles.module.delivery_exec': '交付执行',
+  'pages.settings.roles.module.mailbox': '邮件收件箱',
   'pages.settings.roles.module.pricing': '服务定价',
   'pages.settings.roles.module.channels': '渠道管理',
   'pages.settings.roles.module.finance': '财务管理',

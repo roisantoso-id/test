@@ -1781,6 +1781,7 @@ export default {
   'pages.settings.roles.module.opportunities': 'Peluang',
   'pages.settings.roles.module.dispatch': 'Dispatch',
   'pages.settings.roles.module.delivery_exec': 'Pengiriman',
+  'pages.settings.roles.module.mailbox': 'Kotak Surat',
   'pages.settings.roles.module.pricing': 'Harga Layanan',
   'pages.settings.roles.module.channels': 'Channel',
   'pages.settings.roles.module.finance': 'Keuangan',

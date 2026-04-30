@@ -1295,7 +1295,7 @@ function handleCurrentUser($pdo) {
                 $user['modules'] = ['dashboard'];
             }
         } catch (PDOException $e) {
-            $user['modules'] = ['dashboard', 'analytics', 'customers', 'opportunities', 'dispatch', 'delivery_exec', 'delivery', 'pricing', 'channels', 'finance', 'vendors', 'settings'];
+            $user['modules'] = ['dashboard', 'analytics', 'customers', 'opportunities', 'dispatch', 'delivery_exec', 'mailbox', 'delivery', 'pricing', 'channels', 'finance', 'vendors', 'settings'];
         }
         jsonResponse(['success' => true, 'data' => $user]);
     } else {
@@ -1322,7 +1322,7 @@ function handleSaveRolePermissions($pdo, $input) {
     }
     // admin 角色始终拥有全部权限，不允许修改
     if ($role === 'admin') {
-        $modules = ['dashboard', 'analytics', 'customers', 'opportunities', 'dispatch', 'delivery_exec', 'delivery', 'pricing', 'channels', 'finance', 'vendors', 'settings'];
+        $modules = ['dashboard', 'analytics', 'customers', 'opportunities', 'dispatch', 'delivery_exec', 'mailbox', 'delivery', 'pricing', 'channels', 'finance', 'vendors', 'settings'];
     }
     $modulesJson = json_encode(array_values($modules));
 
@@ -2469,8 +2469,8 @@ function handleTestMailConnection($pdo) {
 // ==================== MAILBOX SYNC =========================
 function handleSyncMailbox($pdo) {
     $userId = verifyToken();
-    if (!isUserAdmin($pdo, $userId)) {
-        jsonResponse(['success' => false, 'errorMessage' => '仅管理员可操作'], 403);
+    if (!userHasModule($pdo, $userId, 'mailbox')) {
+        jsonResponse(['success' => false, 'errorMessage' => '没有邮件收件箱权限，请联系管理员在「角色权限」勾选 mailbox 模块'], 403);
     }
     require_once __DIR__ . '/../includes/mailsync.php';
     $r = mailsyncRun($pdo, 50);
@@ -2482,7 +2482,7 @@ function handleSyncMailbox($pdo) {
 
 function handleGetMailboxMessages($pdo) {
     $userId = verifyToken();
-    if (!isUserAdmin($pdo, $userId)) {
+    if (!userHasModule($pdo, $userId, 'mailbox')) {
         jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
     }
     $status = $_GET['status'] ?? '';
@@ -2539,7 +2539,7 @@ function handleGetMailboxMessages($pdo) {
 // 前端客户端识别完 PDF 后，把 passport / expiry / kind 写回服务器
 function handleUpdateMailboxAttachment($pdo, $input) {
     $userId = verifyToken();
-    if (!isUserAdmin($pdo, $userId)) {
+    if (!userHasModule($pdo, $userId, 'mailbox')) {
         jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
     }
     $id = (int)($input['id'] ?? 0);
@@ -2628,7 +2628,7 @@ function handleUpdateMailboxAttachment($pdo, $input) {
 // - 否则按老逻辑落到 opportunity_files
 function handleLinkMailboxAttachment($pdo, $input) {
     $userId = verifyToken();
-    if (!isUserAdmin($pdo, $userId)) {
+    if (!userHasModule($pdo, $userId, 'mailbox')) {
         jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
     }
     $id = (int)($input['id'] ?? 0);
@@ -2706,7 +2706,7 @@ function handleLinkMailboxAttachment($pdo, $input) {
 
 function handleIgnoreMailboxAttachment($pdo, $input) {
     $userId = verifyToken();
-    if (!isUserAdmin($pdo, $userId)) {
+    if (!userHasModule($pdo, $userId, 'mailbox')) {
         jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
     }
     $id = (int)($input['id'] ?? 0);
@@ -10408,6 +10408,24 @@ function isUserAdmin($pdo, $userId) {
     $s = $pdo->prepare("SELECT role FROM users WHERE id = ?");
     $s->execute([$userId]);
     return (string)$s->fetchColumn() === 'admin';
+}
+
+// Helper: returns true if user is admin or their role has the given module key in role_permissions
+function userHasModule($pdo, $userId, string $moduleKey): bool {
+    $s = $pdo->prepare("SELECT role FROM users WHERE id = ?");
+    $s->execute([$userId]);
+    $role = (string)($s->fetchColumn() ?: '');
+    if ($role === 'admin') return true;
+    if ($role === '') return false;
+    try {
+        $p = $pdo->prepare("SELECT modules FROM role_permissions WHERE role = ?");
+        $p->execute([$role]);
+        $modulesJson = (string)($p->fetchColumn() ?: '[]');
+        $modules = json_decode($modulesJson, true) ?: [];
+        return is_array($modules) && in_array($moduleKey, $modules, true);
+    } catch (Exception $e) {
+        return false;
+    }
 }
 
 // ===== 站内信 / Notifications =====
