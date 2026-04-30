@@ -1718,6 +1718,9 @@ const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: 
     } catch { setList([]); }
   }, [applicantsJson]);
 
+  // ⚠️ 所有 hook 必须放在任何条件 return 之前，否则 list 由空变非空时 hook 数变化触发 React #310
+  const [syncing, setSyncing] = useState(false);
+
   if (!list || list.length === 0) return null; // 非 per_unit 任务直接不显示
 
   const saveDraft = async (next: any[]) => {
@@ -1735,8 +1738,6 @@ const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: 
   };
 
   const doneCountForKind = (k: string) => list.filter((a) => a.files && a.files[k]).length;
-
-  const [syncing, setSyncing] = useState(false);
   const handleSyncFromPassports = async () => {
     setSyncing(true);
     try {
