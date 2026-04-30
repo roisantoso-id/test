@@ -5428,30 +5428,22 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
         'no_unit_key'   => 0,
         'idx_overflow'  => 0,
         'unit_mismatch' => 0,
-        'itas_priority' => 0, // 因 ITAS 优先而跳过的护照数
+        'already_filled' => 0, // 同一申请人已填则跳过后续 doc
     ];
     $hint = [];
 
-    // 优先级排序：同一 unit_key 内 ITAS / ITK 优先于护照（卡上印有清晰护照号，OCR 命中率往往更高）
-    $isPriorityName = function (string $n): bool {
-        // ITAS / ITK / ITAP / 居留卡 / stay permit 系列
-        return (bool)preg_match('/(itas|itap|\bitk\b|居留卡|stay\s*permit)/iu', $n);
-    };
+    // 只 OCR 真正的护照文件 —— ITAS / ITK 卡片格式与护照不同，
+    // 走 RecognizePassport 接口几乎不可能抽到护照号，徒增 API 费用，因此不参与
     $isPassportName = function (string $n): bool {
         return (bool)preg_match('/护照|passport/iu', $n);
     };
-    usort($docs, function ($a, $b) use ($isPriorityName) {
-        $aP = $isPriorityName((string)$a['doc_name']);
-        $bP = $isPriorityName((string)$b['doc_name']);
-        if ($aP !== $bP) return $aP ? -1 : 1;
-        return (int)$a['id'] - (int)$b['id'];
-    });
+    usort($docs, fn($a, $b) => (int)$a['id'] - (int)$b['id']);
     $filledApplicantIdx = []; // 已写入 applicant 的索引 (ai)，避免重复 OCR 浪费费
     $perApplicantErrors = []; // 按 applicant 索引收集的错误，最终成功填的 applicant 错误会被丢弃（避免 ITAS 失败但护照成功也报红）
 
     foreach ($docs as $d) {
         $docName = (string)($d['doc_name'] ?? '');
-        if (!$isPassportName($docName) && !$isPriorityName($docName)) continue;
+        if (!$isPassportName($docName)) continue;
         $stats['passport_docs']++;
 
         // 报价项不一致跳过（兼容老数据 quotation_item_id=0）
@@ -5495,9 +5487,9 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
             }
         }
 
-        // 同一 applicant 已被前序更优先级 doc（ITAS/ITK 等）填好，跳过后续护照 OCR 节省费用
+        // 同一 applicant 已填好，跳过后续护照 OCR 节省费用
         if (isset($filledApplicantIdx[$ai])) {
-            $stats['itas_priority']++;
+            $stats['already_filled']++;
             continue;
         }
 
@@ -5552,18 +5544,12 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
         $allPassports = [];
         foreach ($docs as $d) {
             $n = (string)($d['doc_name'] ?? '');
-            if (!$isPassportName($n) && !$isPriorityName($n)) continue;
+            if (!$isPassportName($n)) continue;
             $dQi = (int)($d['quotation_item_id'] ?? 0);
             if ($dQi !== 0 && $quotationItemId > 0 && $dQi !== $quotationItemId) continue;
             $allPassports[] = $d;
         }
-        // ITAS/ITK 优先；同优先级再按 id 排
-        usort($allPassports, function ($a, $b) use ($isPriorityName) {
-            $aP = $isPriorityName((string)$a['doc_name']);
-            $bP = $isPriorityName((string)$b['doc_name']);
-            if ($aP !== $bP) return $aP ? -1 : 1;
-            return (int)$a['id'] - (int)$b['id'];
-        });
+        usort($allPassports, fn($a, $b) => (int)$a['id'] - (int)$b['id']);
         $idx = (int)$taskUnitKey;
         $candidate = $allPassports[$idx - 1] ?? null;
         if ($candidate) {

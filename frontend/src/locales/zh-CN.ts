@@ -1469,7 +1469,7 @@ export default {
   'pages.deliveryExec.filter.allCategories': '全部分类',
   'pages.deliveryExec.applicantCard.title': '申请人清单',
   'pages.deliveryExec.applicantCard.peopleSuffix': '人',
-  'pages.deliveryExec.applicantCard.syncBtn': 'OCR 识别同步申请人信息',
+  'pages.deliveryExec.applicantCard.syncBtn': '从护照 OCR 同步申请人',
   'pages.deliveryExec.applicantCard.unrecognized': '未识别',
   'pages.deliveryExec.applicantCard.tipNoData': '—',
   'pages.deliveryExec.col.nameZh': '姓名（中）',
