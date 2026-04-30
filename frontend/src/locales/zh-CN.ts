@@ -1460,7 +1460,7 @@ export default {
   'pages.deliveryExec.col.service': '服务',
   'pages.deliveryExec.col.customer': '客户',
   'pages.deliveryExec.col.applicant': '申请人',
-  'pages.deliveryExec.col.oppOwner': '商机归属',
+  'pages.deliveryExec.col.oppOwner': '销售人员',
   'pages.deliveryExec.col.executor': '执行归属',
   'pages.deliveryExec.col.progress': '进度',
   'pages.deliveryExec.col.status': '状态',
