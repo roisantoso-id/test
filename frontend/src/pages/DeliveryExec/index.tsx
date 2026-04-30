@@ -1757,12 +1757,12 @@ const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: 
             onClick={handleSyncFromPassports}
             style={{ marginLeft: 'auto' }}
           >
-            从护照识别同步申请人信息
+            OCR 识别同步申请人信息
           </Button>
         )}
       </Typography.Title>
       <div style={{ color: '#999', fontSize: 12, margin: '4px 0 12px' }}>
-        点击右上「从护照识别同步申请人信息」可调用 OCR 自动填充客户已上传护照对应的姓名 / 拼音 / 护照号。
+        点击右上「OCR 识别同步申请人信息」自动填充姓名 / 拼音 / 护照号。优先识别 ITAS/ITK 卡（信息更准），其次识别护照。
         填写每位申请人护照号后，邮件收件箱收到的 eVISA/ITK/ITAS 会按护照号自动落到对应行。也可点行内「上传」手动挂文件。
       </div>
       <div style={{ overflowX: 'auto' }}>
