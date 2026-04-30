@@ -14,7 +14,7 @@ import {
 } from '@/services/api';
 import { useModel, useIntl } from '@umijs/max';
 import { API_BASE_URL } from '@/services/config';
-import { generateVendorPortal, getVendorPortal, updateVendorInstructions, listVendorUploads, approveVendorUpload, rejectVendorUpload, updateApplicants, deleteApplicantFile, saveOpportunityDocument, syncApplicantsFromPassports } from '@/services/api';
+import { generateVendorPortal, getVendorPortal, updateVendorInstructions, listVendorUploads, approveVendorUpload, rejectVendorUpload, updateApplicants, deleteApplicantFile, saveOpportunityDocument, syncApplicantsFromPassports, translateBatch } from '@/services/api';
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
 import SchemaTaskView from '@/components/SchemaRenderer/SchemaTaskView';
 import { intlLocaleToLang } from '@/components/SchemaRenderer';
@@ -1440,6 +1440,15 @@ const CustomerDocsCard: React.FC<{
   const intl = useIntl();
   const T = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
   const token = localStorage.getItem('token') || '';
+
+  // doc_name 动态翻译：DB 存中文，按 locale 调 Azure Translator 翻译，结果客户端缓存
+  const [translatedNames, setTranslatedNames] = useState<Record<string, string>>({});
+  const tr = (name: string) => {
+    if (!name) return name;
+    if (intl.locale === 'zh-CN') return name;
+    if (!/[一-龥]/.test(name)) return name; // 没含中文字符就不翻
+    return translatedNames[name] || name;
+  };
   const required = useMemo(() => parseRequiredDocsRaw(requiredRaw), [requiredRaw]);
   // 复合键 (doc_name + unit_key)，避免多申请人同名 doc 互相覆盖
   const byKey = useMemo(() => {
@@ -1452,6 +1461,35 @@ const CustomerDocsCard: React.FC<{
     return m;
   }, [existing]);
   const [textDraft, setTextDraft] = useState<Record<string, string>>({});
+
+  // 收集所有需要翻译的中文 doc_name，缓存里没有的就调一次 translateBatch
+  useEffect(() => {
+    if (intl.locale === 'zh-CN') return;
+    const target = intl.locale === 'id-ID' ? 'id' : 'en';
+    const need = new Set<string>();
+    required.forEach((r) => {
+      if (r.name && /[一-龥]/.test(r.name) && !translatedNames[r.name]) need.add(r.name);
+    });
+    (existing || []).forEach((d) => {
+      const n = d?.doc_name || '';
+      if (n && /[一-龥]/.test(n) && !translatedNames[n]) need.add(n);
+    });
+    if (need.size === 0) return;
+    const texts = Array.from(need);
+    translateBatch(target as 'en' | 'id', texts).then((r: any) => {
+      if (!r || !r.success) return;
+      const out: Record<string, string> = {};
+      const arr = r.data || [];
+      texts.forEach((src, i) => {
+        const tgt = String(arr[i] ?? '').trim();
+        if (tgt && tgt !== src) out[src] = tgt;
+      });
+      if (Object.keys(out).length > 0) {
+        setTranslatedNames((prev) => ({ ...prev, ...out }));
+      }
+    }).catch(() => { /* swallow */ });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [intl.locale, requiredRaw, existing]);
 
   if (required.length === 0) {
     return <Empty description={T('pages.deliveryExec.docs.empty')} style={{ marginTop: 12 }} />;
@@ -1551,7 +1589,7 @@ const CustomerDocsCard: React.FC<{
                 {row.existing && (row.existing.file_path || row.existing.text_value)
                   ? <Tag color="green" style={{ marginInlineEnd: 6 }}>{T('pages.deliveryExec.docs.submitted')}</Tag>
                   : <Tag color="default" style={{ marginInlineEnd: 6 }}>{T('pages.deliveryExec.docs.pending')}</Tag>}
-                {row.doc.name}
+                {tr(row.doc.name)}
               </span>
             ),
           },
@@ -1582,7 +1620,7 @@ const CustomerDocsCard: React.FC<{
                     autoSize={{ minRows: 1, maxRows: 4 }}
                     value={textDraft[row.key] ?? doc?.text_value ?? ''}
                     onChange={(e) => setTextDraft({ ...textDraft, [row.key]: e.target.value })}
-                    placeholder={T('pages.deliveryExec.docs.placeholderText', { name: row.doc.name })}
+                    placeholder={T('pages.deliveryExec.docs.placeholderText', { name: tr(row.doc.name) })}
                   />
                 );
               }
@@ -1899,6 +1937,8 @@ const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: 
 };
 
 const VendorPortalPanel: React.FC<{ taskId: number; onDelta?: () => void }> = ({ taskId, onDelta }) => {
+  const intl = useIntl();
+  const T = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
   const [token, setToken] = useState('');
   const [password, setPassword] = useState('');
   const [enabled, setEnabled] = useState(false);
@@ -1938,7 +1978,7 @@ const VendorPortalPanel: React.FC<{ taskId: number; onDelta?: () => void }> = ({
       setToken(r.token);
       setPassword(r.password);
       setEnabled(true);
-      message.success(regenerate ? '已重新生成' : '已生成供应商链接');
+      message.success(regenerate ? T('pages.deliveryExec.vendor.regenerated') : T('pages.deliveryExec.vendor.generated'));
     }
   };
 
@@ -1946,69 +1986,72 @@ const VendorPortalPanel: React.FC<{ taskId: number; onDelta?: () => void }> = ({
 
   const saveInstructions = async () => {
     await updateVendorInstructions(taskId, instructions);
-    message.success('办理说明已保存');
+    message.success(T('pages.deliveryExec.vendor.instructionsSaved'));
   };
 
   const doApprove = async (id: number) => {
     const r: any = await approveVendorUpload(id);
-    if (r?.success) { message.success('已采纳'); load(); onDelta && onDelta(); }
-    else message.error(r?.errorMessage || '操作失败');
+    if (r?.success) { message.success(T('pages.deliveryExec.vendor.approved')); load(); onDelta && onDelta(); }
+    else message.error(r?.errorMessage || T('pages.deliveryExec.vendor.opFail'));
   };
 
   const doReject = async () => {
-    if (!rejectId || !rejectReason.trim()) { message.warning('请填写驳回原因'); return; }
+    if (!rejectId || !rejectReason.trim()) { message.warning(T('pages.deliveryExec.vendor.rejectReasonRequired')); return; }
     const r: any = await rejectVendorUpload(rejectId, rejectReason.trim());
-    if (r?.success) { message.success('已驳回'); setRejectOpen(false); setRejectId(null); setRejectReason(''); load(); }
-    else message.error(r?.errorMessage || '操作失败');
+    if (r?.success) { message.success(T('pages.deliveryExec.vendor.rejected')); setRejectOpen(false); setRejectId(null); setRejectReason(''); load(); }
+    else message.error(r?.errorMessage || T('pages.deliveryExec.vendor.opFail'));
   };
 
   const pending = uploads.filter((u) => u.status === 'pending');
 
   return (
     <>
-      <Typography.Title level={5} style={{ marginTop: 24 }}>供应商门户（外包协作）</Typography.Title>
+      <Typography.Title level={5} style={{ marginTop: 24 }}>{T('pages.deliveryExec.vendor.title')}</Typography.Title>
       <Card size="small" bordered style={{ background: '#fafbff' }}>
         {!token ? (
           <div>
             <div style={{ color: '#666', marginBottom: 8 }}>
-              没外包时不用动。如果需要把办理交给外部供应商，可以生成一个专属链接发给对方，对方可下载客户资料、上传办理结果。
+              {T('pages.deliveryExec.vendor.intro')}
             </div>
-            <Button type="primary" onClick={() => generate(false)} loading={loading}>生成供应商链接</Button>
+            <Button type="primary" onClick={() => generate(false)} loading={loading}>{T('pages.deliveryExec.vendor.btnGenerate')}</Button>
           </div>
         ) : (
           <div>
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 8 }}>
-              <span style={{ fontSize: 12, color: '#999' }}>链接：</span>
+              <span style={{ fontSize: 12, color: '#999' }}>{T('pages.deliveryExec.vendor.linkLabel')}</span>
               <Input value={portalUrl} readOnly style={{ flex: 1, fontFamily: 'monospace' }} />
-              <Button onClick={() => window.open(`${portalUrl}&p=${encodeURIComponent(password)}`, '_blank')}>打开页面</Button>
+              <Button onClick={() => window.open(`${portalUrl}&p=${encodeURIComponent(password)}`, '_blank')}>{T('pages.deliveryExec.vendor.btnOpen')}</Button>
               <Button type="primary" onClick={() => {
                 navigator.clipboard.writeText(`${portalUrl}&p=${encodeURIComponent(password)}`);
-                message.success('已复制免密访问链接');
-              }}>一键复制访问链接</Button>
+                message.success(T('pages.deliveryExec.vendor.urlCopied'));
+              }}>{T('pages.deliveryExec.vendor.btnCopyUrl')}</Button>
             </div>
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 8 }}>
-              <span style={{ fontSize: 12, color: '#999' }}>密码：</span>
+              <span style={{ fontSize: 12, color: '#999' }}>{T('pages.deliveryExec.vendor.passwordLabel')}</span>
               <Input value={password} readOnly style={{ width: 180, fontFamily: 'monospace' }} />
-              <Button onClick={() => { navigator.clipboard.writeText(password); message.success('已复制密码'); }}>复制密码</Button>
-              <Button danger onClick={() => generate(true)}>重新生成（失效旧链接）</Button>
+              <Button onClick={() => { navigator.clipboard.writeText(password); message.success(T('pages.deliveryExec.vendor.pwdCopied')); }}>{T('pages.deliveryExec.vendor.btnCopyPwd')}</Button>
+              <Button danger onClick={() => generate(true)}>{T('pages.deliveryExec.vendor.btnRegen')}</Button>
             </div>
             <div style={{ marginTop: 12 }}>
-              <div style={{ fontSize: 12, color: '#999', marginBottom: 4 }}>办理说明（供应商可见）</div>
+              <div style={{ fontSize: 12, color: '#999', marginBottom: 4 }}>{T('pages.deliveryExec.vendor.instructionsTitle')}</div>
               <Input.TextArea
                 rows={3}
                 value={instructions}
                 onChange={(e) => setInstructions(e.target.value)}
-                placeholder="例：这单加急、走雅加达窗口 B、请供应商 3 天内出 ITK"
+                placeholder={T('pages.deliveryExec.vendor.instructionsPlaceholder')}
               />
-              <Button size="small" style={{ marginTop: 6 }} onClick={saveInstructions}>保存说明</Button>
+              <Button size="small" style={{ marginTop: 6 }} onClick={saveInstructions}>{T('pages.deliveryExec.vendor.btnSaveInstructions')}</Button>
             </div>
             <Divider style={{ margin: '12px 0' }} />
             <div>
               <div style={{ fontSize: 12, color: '#666', marginBottom: 8 }}>
-                供应商已上传：{uploads.length} 条，其中 <b style={{ color: pending.length ? '#fa8c16' : '#52c41a' }}>{pending.length} 条待审核</b>
+                {T('pages.deliveryExec.vendor.uploadsSummary', {
+                  n: uploads.length,
+                  p: <b key="p" style={{ color: pending.length ? '#fa8c16' : '#52c41a' }}>{pending.length}</b>,
+                })}
               </div>
               {uploads.length === 0 ? (
-                <Empty description="尚无上传" />
+                <Empty description={T('pages.deliveryExec.vendor.empty')} />
               ) : (
                 <List
                   size="small"
@@ -2017,11 +2060,11 @@ const VendorPortalPanel: React.FC<{ taskId: number; onDelta?: () => void }> = ({
                     <List.Item
                       actions={
                         u.status === 'pending' ? [
-                          <a key="ok" onClick={() => doApprove(u.id)}>采纳</a>,
-                          <a key="no" style={{ color: '#ff4d4f' }} onClick={() => { setRejectId(u.id); setRejectOpen(true); }}>驳回</a>,
-                          <a key="dl" href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(u.file_path)}`} target="_blank" rel="noreferrer">下载</a>,
+                          <a key="ok" onClick={() => doApprove(u.id)}>{T('pages.deliveryExec.vendor.btnApprove')}</a>,
+                          <a key="no" style={{ color: '#ff4d4f' }} onClick={() => { setRejectId(u.id); setRejectOpen(true); }}>{T('pages.deliveryExec.vendor.btnReject')}</a>,
+                          <a key="dl" href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(u.file_path)}`} target="_blank" rel="noreferrer">{T('common.download')}</a>,
                         ] : [
-                          <a key="dl" href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(u.file_path)}`} target="_blank" rel="noreferrer">下载</a>,
+                          <a key="dl" href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(u.file_path)}`} target="_blank" rel="noreferrer">{T('common.download')}</a>,
                         ]
                       }
                     >
@@ -2053,13 +2096,13 @@ const VendorPortalPanel: React.FC<{ taskId: number; onDelta?: () => void }> = ({
       </Card>
 
       <Modal
-        title="驳回原因"
+        title={T('pages.deliveryExec.vendor.rejectTitle')}
         open={rejectOpen}
         onOk={doReject}
         onCancel={() => { setRejectOpen(false); setRejectReason(''); }}
-        okText="确认驳回"
+        okText={T('pages.deliveryExec.vendor.btnReject')}
       >
-        <Input.TextArea rows={3} value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="例：文件不清晰 / 缺少页数" />
+        <Input.TextArea rows={3} value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder={T('pages.deliveryExec.vendor.rejectReasonPlaceholder')} />
       </Modal>
     </>
   );
