@@ -79,6 +79,43 @@ const PRIORITY: Record<string, { labelKey: string; color: string }> = {
   critical: { labelKey: 'deliveryExec.priority.critical', color: 'volcano' },
 };
 
+// 共享：把 DB 存的中文动态翻译到当前 locale，结果会话内缓存
+function useZhTranslate(texts: string[]): (s: string) => string {
+  const intl = useIntl();
+  const [cache, setCache] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (intl.locale === 'zh-CN') return;
+    const target = intl.locale === 'id-ID' ? 'id' : 'en';
+    const need = new Set<string>();
+    texts.forEach((t) => {
+      if (t && /[一-龥]/.test(t) && !cache[t]) need.add(t);
+    });
+    if (need.size === 0) return;
+    const arr = Array.from(need);
+    translateBatch(target as 'en' | 'id', arr).then((r: any) => {
+      if (!r || !r.success) return;
+      const map = (r.data && typeof r.data === 'object') ? r.data : {};
+      const out: Record<string, string> = {};
+      arr.forEach((src) => {
+        const tgt = String(map[src] ?? '').trim();
+        if (tgt && tgt !== src) out[src] = tgt;
+      });
+      if (Object.keys(out).length > 0) {
+        setCache((prev) => ({ ...prev, ...out }));
+      }
+    }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [intl.locale, texts.join('|')]);
+
+  return (s: string) => {
+    if (!s) return s;
+    if (intl.locale === 'zh-CN') return s;
+    if (!/[一-龥]/.test(s)) return s;
+    return cache[s] || s;
+  };
+}
+
 // 按当前 locale 渲染服务名：
 //   id-ID → product_name_id + 申请人后缀（如 " · #2 王智立 / WANG ZHILI"）
 //   en-US → product_name_en + 后缀
@@ -405,6 +442,21 @@ const DeliveryExec: React.FC = () => {
   const progress = detail ? parseList(detail.data.step_progress) : [];
   const files = detail ? parseList(detail.data.delivery_files) : [];
   const customerDocs = detail?.customer_docs || [];
+
+  // 用共享 hook 把 step 标题/描述/required_docs 里的中文按 locale 翻译
+  const stepTexts = useMemo(() => {
+    const arr: string[] = [];
+    steps.forEach((s: any) => {
+      if (typeof s === 'string') arr.push(s);
+      else if (s) {
+        if (s.title) arr.push(String(s.title));
+        if (s.description) arr.push(String(s.description));
+        (s.required_docs || []).forEach((d: any) => { if (d) arr.push(String(d)); });
+      }
+    });
+    return arr;
+  }, [detail?.data?.delivery_steps]);
+  const trStep = useZhTranslate(stepTexts);
 
   const currentUser: any = (initialState as any)?.currentUser || {};
   const userName = currentUser.name || currentUser.username || '';
@@ -900,14 +952,14 @@ const DeliveryExec: React.FC = () => {
                       </div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <Space style={{ marginBottom: 4 }}>
-                          <span style={{ fontWeight: 500 }}>{s.title}</span>
+                          <span style={{ fontWeight: 500 }}>{trStep(s.title)}</span>
                           <Tag color={STEP_STATUS[pr.status]?.color || 'default'}>
                             {STEP_STATUS[pr.status] ? intl.formatMessage({ id: STEP_STATUS[pr.status].labelKey }) : pr.status}
                           </Tag>
                         </Space>
                         <div style={{ marginTop: 4 }}>
                         {s.description ? (
-                          <div style={{ color: '#666', marginBottom: 6 }}>{s.description}</div>
+                          <div style={{ color: '#666', marginBottom: 6 }}>{trStep(s.description)}</div>
                         ) : null}
                         {pr.completed_at ? (
                           <div style={{ fontSize: 12, color: '#999' }}>
@@ -936,7 +988,7 @@ const DeliveryExec: React.FC = () => {
                                       ? intl.formatMessage({ id: 'pages.deliveryExec.uploaded' })
                                       : intl.formatMessage({ id: 'pages.deliveryExec.notUploaded' })}
                                   </Tag>
-                                  <span style={{ flex: 1, fontSize: 13 }}>{docName}</span>
+                                  <span style={{ flex: 1, fontSize: 13 }}>{trStep(docName)}</span>
                                   {!readOnly ? (
                                     <Upload
                                       name="file"
@@ -1440,15 +1492,6 @@ const CustomerDocsCard: React.FC<{
   const intl = useIntl();
   const T = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
   const token = localStorage.getItem('token') || '';
-
-  // doc_name 动态翻译：DB 存中文，按 locale 调 Azure Translator 翻译，结果客户端缓存
-  const [translatedNames, setTranslatedNames] = useState<Record<string, string>>({});
-  const tr = (name: string) => {
-    if (!name) return name;
-    if (intl.locale === 'zh-CN') return name;
-    if (!/[一-龥]/.test(name)) return name; // 没含中文字符就不翻
-    return translatedNames[name] || name;
-  };
   const required = useMemo(() => parseRequiredDocsRaw(requiredRaw), [requiredRaw]);
   // 复合键 (doc_name + unit_key)，避免多申请人同名 doc 互相覆盖
   const byKey = useMemo(() => {
@@ -1462,35 +1505,12 @@ const CustomerDocsCard: React.FC<{
   }, [existing]);
   const [textDraft, setTextDraft] = useState<Record<string, string>>({});
 
-  // 收集所有需要翻译的中文 doc_name，缓存里没有的就调一次 translateBatch
-  useEffect(() => {
-    if (intl.locale === 'zh-CN') return;
-    const target = intl.locale === 'id-ID' ? 'id' : 'en';
-    const need = new Set<string>();
-    required.forEach((r) => {
-      if (r.name && /[一-龥]/.test(r.name) && !translatedNames[r.name]) need.add(r.name);
-    });
-    (existing || []).forEach((d) => {
-      const n = d?.doc_name || '';
-      if (n && /[一-龥]/.test(n) && !translatedNames[n]) need.add(n);
-    });
-    if (need.size === 0) return;
-    const texts = Array.from(need);
-    translateBatch(target as 'en' | 'id', texts).then((r: any) => {
-      if (!r || !r.success) return;
-      // 后端返回 data 是 {源文: 译文} 对象，不是数组
-      const map = (r.data && typeof r.data === 'object') ? r.data : {};
-      const out: Record<string, string> = {};
-      texts.forEach((src) => {
-        const tgt = String(map[src] ?? '').trim();
-        if (tgt && tgt !== src) out[src] = tgt;
-      });
-      if (Object.keys(out).length > 0) {
-        setTranslatedNames((prev) => ({ ...prev, ...out }));
-      }
-    }).catch(() => { /* swallow */ });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [intl.locale, requiredRaw, existing]);
+  // 用共享 hook 翻译 doc_name（required + existing 里所有的中文项）
+  const tr = useZhTranslate(useMemo(() => {
+    const out = required.map((r) => r.name);
+    (existing || []).forEach((d) => { if (d?.doc_name) out.push(d.doc_name); });
+    return out;
+  }, [required, existing]));
 
   if (required.length === 0) {
     return <Empty description={T('pages.deliveryExec.docs.empty')} style={{ marginTop: 12 }} />;
