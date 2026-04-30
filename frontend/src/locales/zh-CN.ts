@@ -24,7 +24,7 @@ export default {
   'menu.finance.channelSettlement': '渠道结算管理',
   'menu.vendors': '供应商管理',
   'menu.myCommissions': '我的结算',
-  'menu.mailbox': '邮件收件箱',
+  'menu.mailbox': '移民局收件箱',
 
   // Login
   'pages.login.title': '斑兔企服',
@@ -1781,7 +1781,7 @@ export default {
   'pages.settings.roles.module.opportunities': '商机管理',
   'pages.settings.roles.module.dispatch': '中控管理',
   'pages.settings.roles.module.delivery_exec': '交付执行',
-  'pages.settings.roles.module.mailbox': '邮件收件箱',
+  'pages.settings.roles.module.mailbox': '移民局收件箱',
   'pages.settings.roles.module.pricing': '服务定价',
   'pages.settings.roles.module.channels': '渠道管理',
   'pages.settings.roles.module.finance': '财务管理',

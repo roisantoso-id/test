@@ -23,7 +23,7 @@ export default {
   'menu.finance.channelSettlement': 'Channel Settlement',
   'menu.vendors': 'Vendors',
   'menu.myCommissions': 'My Settlements',
-  'menu.mailbox': 'Mailbox Inbox',
+  'menu.mailbox': 'Immigration Inbox',
   'menu.settings': 'Settings',
 
   // Login
@@ -1781,7 +1781,7 @@ export default {
   'pages.settings.roles.module.opportunities': 'Opportunities',
   'pages.settings.roles.module.dispatch': 'Dispatch',
   'pages.settings.roles.module.delivery_exec': 'Delivery',
-  'pages.settings.roles.module.mailbox': 'Mail Inbox',
+  'pages.settings.roles.module.mailbox': 'Immigration Inbox',
   'pages.settings.roles.module.pricing': 'Service Pricing',
   'pages.settings.roles.module.channels': 'Channels',
   'pages.settings.roles.module.finance': 'Finance',

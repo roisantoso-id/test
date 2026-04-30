@@ -105,6 +105,7 @@ const Mailbox: React.FC = () => {
   const [oppOptions, setOppOptions] = useState<any[]>([]);
   const [selectedOppId, setSelectedOppId] = useState<number | null>(null);
   const [oppSearch, setOppSearch] = useState('');
+  const [passportFilter, setPassportFilter] = useState('');
 
   const load = async () => {
     setLoading(true);
@@ -300,7 +301,7 @@ const Mailbox: React.FC = () => {
     <Card
       title={
         <Space>
-          <MailOutlined /> 邮件收件箱（eVISA / ITK-ITAS 自动归档）
+          <MailOutlined /> 移民局收件箱（eVISA / ITK-ITAS 自动归档）
           {loading && <Spin size="small" />}
         </Space>
       }
@@ -338,16 +339,39 @@ const Mailbox: React.FC = () => {
       <Tabs
         activeKey={tab}
         onChange={(k) => setTab(k as any)}
+        tabBarExtraContent={
+          <Input.Search
+            allowClear
+            placeholder="按护照号搜索"
+            style={{ width: 220 }}
+            value={passportFilter}
+            onChange={(e) => setPassportFilter(e.target.value)}
+            onSearch={(v) => setPassportFilter(v)}
+          />
+        }
         items={[
           { key: 'pending', label: <span><ClockCircleOutlined /> 待处理</span> },
           { key: 'done', label: <span><CheckCircleOutlined /> 已处理</span> },
         ]}
       />
-      {messages.length === 0 && !loading ? (
-        <Empty description="暂无邮件，点右上角「同步邮件」拉取" />
-      ) : (
+      {(() => {
+        const kw = passportFilter.trim().toUpperCase();
+        const filtered = !kw
+          ? messages
+          : messages
+              .map((m: any) => ({
+                ...m,
+                attachments: (m.attachments || []).filter((a: any) =>
+                  String(a.passport_number || '').toUpperCase().includes(kw)
+                ),
+              }))
+              .filter((m: any) => (m.attachments || []).length > 0);
+        if (filtered.length === 0 && !loading) {
+          return <Empty description={kw ? `未找到护照号包含「${passportFilter}」的邮件` : '暂无邮件，点右上角「一键同步+归档」拉取'} />;
+        }
+        return (
         <List
-          dataSource={messages}
+          dataSource={filtered}
           renderItem={(m) => (
             <List.Item key={m.id} style={{ flexDirection: 'column', alignItems: 'stretch' }}>
               <div style={{ width: '100%', marginBottom: 8 }}>
@@ -462,7 +486,8 @@ const Mailbox: React.FC = () => {
             </List.Item>
           )}
         />
-      )}
+        );
+      })()}
 
       <Modal
         title="归档到商机"
