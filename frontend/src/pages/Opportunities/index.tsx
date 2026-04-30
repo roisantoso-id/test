@@ -846,9 +846,25 @@ const Opportunities: React.FC = () => {
     },
     {
       title: t('pages.opportunities.col.customer'),
-      dataIndex: 'customer_name',
+      dataIndex: 'customer_id', // 提交 customer_id 给后端做精确过滤
       width: 150,
       ellipsis: { showTitle: true },
+      // 顶部搜索框：用联想 Select，按群编号 / 简称 / 全称 / 分组任意子串筛
+      renderFormItem: () => (
+        <Select
+          showSearch
+          allowClear
+          placeholder={t('pages.opportunities.col.customer')}
+          optionFilterProp="label"
+          filterOption={(input, option: any) => {
+            const kw = (input || '').toLowerCase().trim();
+            if (!kw) return true;
+            return String(option?.label || '').toLowerCase().includes(kw);
+          }}
+          options={customerOptions}
+          loading={customerOptions.length === 0}
+        />
+      ),
       render: (_, r: any) => (
         <Tooltip title={r.customer_name} placement="topLeft">
           <span>{r.customer_name}</span>

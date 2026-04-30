@@ -3480,6 +3480,10 @@ function handleGetOpportunities($pdo) {
         $where .= " AND o.owner LIKE ?";
         $params[] = '%' . $_GET['owner'] . '%';
     }
+    if (!empty($_GET['customer_id'])) {
+        $where .= " AND o.customer_id = ?";
+        $params[] = (int)$_GET['customer_id'];
+    }
     if (isset($_GET['pool']) && $_GET['pool'] !== '') {
         $where .= " AND o.pool = ?";
         $params[] = $_GET['pool'];
