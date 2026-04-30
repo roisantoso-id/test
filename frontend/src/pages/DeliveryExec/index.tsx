@@ -88,13 +88,17 @@ function localizeServiceName(t: any, locale: string): string {
   if (!raw) return '';
   // 兼容三种后缀：" · 申请人#N"、" · #N 姓名"（旧）、" · 姓名(拼音)#N" / " · 姓名#N"
   const m = raw.match(/^(.*?)(\s*·\s*[^·]*#\d+.*)$/u);
-  const suffix = m ? m[2] : '';
+  let suffix = m ? m[2] : '';
   const isId = locale === 'id-ID';
   const isEn = locale === 'en-US';
+  // 把后缀里 DB 存的"申请人"翻译成当前语言（这是 DB 里少数中文字面量之一）
+  if (suffix && (isId || isEn)) {
+    suffix = suffix.replace(/申请人/g, isId ? 'Pemohon' : 'Applicant');
+  }
   const localBase = isId ? (t?.product_name_id || '')
     : isEn ? (t?.product_name_en || '')
     : '';
-  if (!localBase) return raw;
+  if (!localBase) return (m ? m[1] : raw) + suffix;
   return localBase + suffix;
 }
 
@@ -1433,6 +1437,8 @@ const parseRequiredDocsRaw = (raw: string): Array<{ name: string; type: 'file' |
 const CustomerDocsCard: React.FC<{
   oppId: number; productId: number; requiredRaw: string; existing: any[]; canEdit: boolean; onChange?: () => void; applicantsCount?: number; taskUnitKey?: string;
 }> = ({ oppId, productId, requiredRaw, existing, canEdit, onChange, applicantsCount = 1, taskUnitKey = '' }) => {
+  const intl = useIntl();
+  const T = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
   const token = localStorage.getItem('token') || '';
   const required = useMemo(() => parseRequiredDocsRaw(requiredRaw), [requiredRaw]);
   // 复合键 (doc_name + unit_key)，避免多申请人同名 doc 互相覆盖
@@ -1448,7 +1454,7 @@ const CustomerDocsCard: React.FC<{
   const [textDraft, setTextDraft] = useState<Record<string, string>>({});
 
   if (required.length === 0) {
-    return <Empty description="该服务未配置所需资料清单" style={{ marginTop: 12 }} />;
+    return <Empty description={T('pages.deliveryExec.docs.empty')} style={{ marginTop: 12 }} />;
   }
 
   // 三种场景：
@@ -1497,13 +1503,13 @@ const CustomerDocsCard: React.FC<{
         status: 'submitted',
       });
       if (res?.success !== false) {
-        message.success('已保存');
+        message.success(T('pages.deliveryExec.docs.saveOk'));
         setTextDraft({ ...textDraft, [draftKey]: '' });
         onChange && onChange();
       } else {
-        message.error(res?.errorMessage || '保存失败');
+        message.error(res?.errorMessage || T('pages.deliveryExec.docs.saveFail'));
       }
-    } catch (e: any) { message.error(e?.message || '保存失败'); }
+    } catch (e: any) { message.error(e?.message || T('pages.deliveryExec.docs.saveFail')); }
   };
 
   // 把每行展平为表格 dataSource
@@ -1518,9 +1524,12 @@ const CustomerDocsCard: React.FC<{
   return (
     <div>
       <div style={{ color: '#999', fontSize: 12, margin: '4px 0 12px' }}>
-        已提交 <b style={{ color: submittedCount === totalSlots ? '#52c41a' : '#d48806' }}>{submittedCount}</b> / {totalSlots}
-        {isPerUnit ? `（${applicantsCount} 位申请人 × ${required.length} 项）` : ''}
-        {canEdit ? ' · 执行人/中控可代客户补录' : ' ·（只读查看）'}
+        {T('pages.deliveryExec.docs.summarySubmitted', {
+          done: <b key="d" style={{ color: submittedCount === totalSlots ? '#52c41a' : '#d48806' }}>{submittedCount}</b>,
+          total: totalSlots,
+        })}
+        {isPerUnit ? T('pages.deliveryExec.docs.perUnitNote', { count: applicantsCount, items: required.length }) : ''}
+        {canEdit ? T('pages.deliveryExec.docs.editorNote') : T('pages.deliveryExec.docs.readOnlyNote')}
       </div>
       <Table
         size="small"
@@ -1529,38 +1538,38 @@ const CustomerDocsCard: React.FC<{
         dataSource={rows}
         columns={[
           ...(isPerUnit ? [{
-            title: '申请人',
+            title: T('pages.deliveryExec.docs.colApplicant'),
             dataIndex: 'unitKey',
             width: 80,
             render: (uk: string) => <Tag color="blue">#{uk}</Tag>,
           }] : []),
           {
-            title: '资料项',
+            title: T('pages.deliveryExec.docs.colItem'),
             dataIndex: ['doc', 'name'],
             render: (_: any, row: RowItem) => (
               <span>
                 {row.existing && (row.existing.file_path || row.existing.text_value)
-                  ? <Tag color="green" style={{ marginInlineEnd: 6 }}>已提交</Tag>
-                  : <Tag color="default" style={{ marginInlineEnd: 6 }}>待提交</Tag>}
+                  ? <Tag color="green" style={{ marginInlineEnd: 6 }}>{T('pages.deliveryExec.docs.submitted')}</Tag>
+                  : <Tag color="default" style={{ marginInlineEnd: 6 }}>{T('pages.deliveryExec.docs.pending')}</Tag>}
                 {row.doc.name}
               </span>
             ),
           },
           {
-            title: '类型',
+            title: T('pages.deliveryExec.docs.colType'),
             dataIndex: ['doc', 'type'],
             width: 70,
-            render: (t: string) => t === 'file' ? '文件' : '文本',
+            render: (t: string) => t === 'file' ? T('pages.deliveryExec.docs.typeFile') : T('pages.deliveryExec.docs.typeText'),
           },
           {
-            title: '内容',
+            title: T('pages.deliveryExec.docs.colContent'),
             render: (_: any, row: RowItem) => {
               const doc = row.existing;
               if (row.doc.type === 'file') {
                 if (doc?.file_path) {
                   return (
                     <a href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(doc.file_path)}`} target="_blank" rel="noreferrer">
-                      <FileOutlined /> {doc.file_name || '下载文件'}
+                      <FileOutlined /> {doc.file_name || T('pages.deliveryExec.docs.downloadFile')}
                     </a>
                   );
                 }
@@ -1573,7 +1582,7 @@ const CustomerDocsCard: React.FC<{
                     autoSize={{ minRows: 1, maxRows: 4 }}
                     value={textDraft[row.key] ?? doc?.text_value ?? ''}
                     onChange={(e) => setTextDraft({ ...textDraft, [row.key]: e.target.value })}
-                    placeholder={`代客户填写 ${row.doc.name}`}
+                    placeholder={T('pages.deliveryExec.docs.placeholderText', { name: row.doc.name })}
                   />
                 );
               }
@@ -1581,7 +1590,7 @@ const CustomerDocsCard: React.FC<{
             },
           },
           {
-            title: '操作',
+            title: T('pages.deliveryExec.docs.colAction'),
             width: 130,
             render: (_: any, row: RowItem) => {
               const doc = row.existing;
@@ -1598,22 +1607,22 @@ const CustomerDocsCard: React.FC<{
                     onChange={(info) => {
                       if (info.file.status === 'done') {
                         const res: any = info.file.response;
-                        if (res?.success !== false) { message.success('已上传'); onChange && onChange(); }
-                        else message.error(res?.errorMessage || '上传失败');
+                        if (res?.success !== false) { message.success(T('pages.deliveryExec.docs.uploadOk')); onChange && onChange(); }
+                        else message.error(res?.errorMessage || T('pages.deliveryExec.docs.uploadFail'));
                       } else if (info.file.status === 'error') {
-                        message.error(`${info.file.name} 上传失败`);
+                        message.error(`${info.file.name} ${T('pages.deliveryExec.docs.uploadFail')}`);
                       }
                     }}
                   >
                     <Button size="small" icon={<UploadOutlined />}>
-                      {doc?.file_path ? '替换' : '上传'}
+                      {doc?.file_path ? T('pages.deliveryExec.docs.btnReplace') : T('pages.deliveryExec.docs.btnUpload')}
                     </Button>
                   </Upload>
                 );
               }
               return (
                 <Button size="small" type="primary" onClick={() => saveText(row.doc, row.unitKey)}>
-                  {doc ? '更新' : '保存'}
+                  {doc ? T('pages.deliveryExec.docs.btnUpdate') : T('pages.deliveryExec.docs.btnSave')}
                 </Button>
               );
             },
