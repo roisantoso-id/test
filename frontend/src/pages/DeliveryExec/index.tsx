@@ -1634,6 +1634,7 @@ const DOC_KINDS: { key: string; label: string; color: string }[] = [
 ];
 
 const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: boolean; onChange?: () => void }> = ({ taskId, applicantsJson, readOnly, onChange }) => {
+  const intl = useIntl();
   const token = localStorage.getItem('token') || '';
   const [list, setList] = useState<any[]>(() => {
     try {
