@@ -3,7 +3,7 @@ import { API_BASE_URL } from '@/services/config';
 import type { ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
-import { Button, Input, Space, Tag, Tooltip, Typography } from 'antd';
+import { Button, Input, Select, Space, Tag, Tooltip, Typography } from 'antd';
 import {
   DownloadOutlined,
   IdcardOutlined,
@@ -76,6 +76,7 @@ const CustomerLibrary: React.FC = () => {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(false);
   const [keyword, setKeyword] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<string>('');
   const [expandedKeys, setExpandedKeys] = useState<React.Key[]>([]);
   const toggleExpand = (taskId: number) => {
     setExpandedKeys((prev) => prev.includes(taskId) ? prev.filter((k) => k !== taskId) : [...prev, taskId]);
@@ -285,7 +286,15 @@ const CustomerLibrary: React.FC = () => {
       headerTitle={t('pages.customerLibrary.headerTitle')}
       search={false}
       columns={columns}
-      dataSource={rows}
+      dataSource={categoryFilter
+        ? rows.filter((r) => {
+            const c = String(r.product_category || '').trim();
+            // 兼容老数据别名
+            if (categoryFilter === '签证') return c === '签证' || c === '签证办理';
+            if (categoryFilter === '企业服务') return c === '企业服务' || c === '工商服务';
+            return c === categoryFilter;
+          })
+        : rows}
       loading={loading}
       rowKey="task_id"
       pagination={{ pageSize: 30 }}
@@ -308,6 +317,20 @@ const CustomerLibrary: React.FC = () => {
         ),
       }}
       toolBarRender={() => [
+        <Select
+          key="category"
+          allowClear
+          style={{ width: 140 }}
+          value={categoryFilter || undefined}
+          onChange={(v) => setCategoryFilter(v || '')}
+          placeholder="服务分类"
+          options={[
+            { label: '签证', value: '签证' },
+            { label: '企业服务', value: '企业服务' },
+            { label: '财税服务', value: '财税服务' },
+            { label: '资质办理', value: '资质办理' },
+          ]}
+        />,
         <Input.Search
           key="search"
           placeholder={t('pages.customerLibrary.search.placeholder')}
