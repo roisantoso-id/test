@@ -1057,18 +1057,34 @@ const Opportunities: React.FC = () => {
         <ProFormSelect
           name="customer_id"
           label={t('pages.opportunities.form.customer')}
-          showSearch
           rules={[{ required: true, message: t('pages.opportunities.form.customerRequired') }]}
+          fieldProps={{
+            showSearch: true,
+            // 默认 ProFormSelect 按 value(id) 过滤，导致用户输入群编号 / 客户名都匹不到
+            // 改 optionFilterProp + 自定义 filterOption：在 group_id / short_name / name / group_name 任一字段子串命中即可
+            optionFilterProp: 'label',
+            filterOption: (input: string, option: any) => {
+              const kw = (input || '').toLowerCase().trim();
+              if (!kw) return true;
+              const blob = String(option?.searchText || option?.label || '').toLowerCase();
+              return blob.includes(kw);
+            },
+          }}
           request={async () => {
             const res = await getCustomers({ pageSize: 2000 });
             return (res.data || []).map((c: API.Customer) => {
               const gid = (c as any).group_id ? `[${(c as any).group_id}] ` : '';
-              const display = c.group_name || c.short_name || c.name;
+              const short = c.short_name || '';
+              const name = c.name || '';
+              const group = c.group_name || '';
+              const display = group || short || name;
+              // label 给用户看（紧凑），searchText 给 filterOption 当 haystack（含全部别名 + 编号）
+              const searchText = [gid.replace(/[\[\]]/g, ''), short, name, group].filter(Boolean).join(' ');
               return {
-                // label 里带 group_id 方便本地 filterOption 通过编号搜到
                 label: `${gid}${display}`,
                 value: c.id,
-              };
+                searchText,
+              } as any;
             });
           }}
         />
