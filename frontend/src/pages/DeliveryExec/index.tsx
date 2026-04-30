@@ -483,13 +483,13 @@ const DeliveryExec: React.FC = () => {
                   style={{ width: 140 }}
                   value={categoryFilter || ''}
                   onChange={(v) => setCategoryFilter(v || '')}
-                  placeholder="服务分类"
+                  placeholder={intl.formatMessage({ id: 'pages.deliveryExec.filter.category' })}
                   options={[
-                    { label: '全部分类', value: '' },
-                    { label: '签证', value: '签证' },
-                    { label: '企业服务', value: '企业服务' },
-                    { label: '财税服务', value: '财税服务' },
-                    { label: '资质办理', value: '资质办理' },
+                    { label: intl.formatMessage({ id: 'pages.deliveryExec.filter.allCategories' }), value: '' },
+                    { label: intl.locale === 'id-ID' ? 'Visa' : (intl.locale === 'en-US' ? 'Visa' : '签证'), value: '签证' },
+                    { label: intl.locale === 'id-ID' ? 'Layanan Korporat' : (intl.locale === 'en-US' ? 'Corporate Services' : '企业服务'), value: '企业服务' },
+                    { label: intl.locale === 'id-ID' ? 'Layanan Pajak' : (intl.locale === 'en-US' ? 'Tax Services' : '财税服务'), value: '财税服务' },
+                    { label: intl.locale === 'id-ID' ? 'Sertifikasi' : (intl.locale === 'en-US' ? 'Certification' : '资质办理'), value: '资质办理' },
                   ]}
                 />
               </Space>
@@ -519,14 +519,14 @@ const DeliveryExec: React.FC = () => {
               locale={{ emptyText: <Empty description={intl.formatMessage({ id: 'common.noData2' })} /> }}
               columns={[
                 {
-                  title: '#',
+                  title: intl.formatMessage({ id: 'pages.deliveryExec.col.id' }),
                   dataIndex: 'id',
                   width: 60,
                   fixed: 'left' as const,
                   render: (id: number) => <span style={{ color: '#999', fontSize: 12 }}>#{id}</span>,
                 },
                 {
-                  title: '服务',
+                  title: intl.formatMessage({ id: 'pages.deliveryExec.col.service' }),
                   dataIndex: 'service_name',
                   width: 320,
                   render: (_: any, t: any) => {
@@ -539,14 +539,14 @@ const DeliveryExec: React.FC = () => {
                   },
                 },
                 {
-                  title: '客户',
+                  title: intl.formatMessage({ id: 'pages.deliveryExec.col.customer' }),
                   dataIndex: 'customer_name',
                   width: 200,
                   ellipsis: true,
                   render: (_: any, t: any) => t.customer_group_name || t.customer_name,
                 },
                 {
-                  title: '申请人',
+                  title: intl.formatMessage({ id: 'pages.deliveryExec.col.applicant' }),
                   width: 180,
                   render: (_: any, t: any) => {
                     const cat = String(t.product_category || '');
@@ -560,25 +560,25 @@ const DeliveryExec: React.FC = () => {
                     if (!a) return <span style={{ color: '#bfbfbf' }}>—</span>;
                     const zh = (a.name_zh || '').trim();
                     const py = (a.name_pinyin || '').trim();
-                    if (!zh && !py) return <span style={{ color: '#faad14', fontSize: 12 }}>未识别</span>;
+                    if (!zh && !py) return <span style={{ color: '#faad14', fontSize: 12 }}>{intl.formatMessage({ id: 'pages.deliveryExec.applicantCard.unrecognized' })}</span>;
                     if (zh && py) return <span>{zh}<span style={{ color: '#999', fontSize: 12 }}> ({py})</span></span>;
                     return <span>{zh || py}</span>;
                   },
                 },
                 {
-                  title: '商机归属',
+                  title: intl.formatMessage({ id: 'pages.deliveryExec.col.oppOwner' }),
                   dataIndex: 'opportunity_owner',
                   width: 100,
                   render: (name: string) => name || <span style={{ color: '#bfbfbf' }}>—</span>,
                 },
                 {
-                  title: '执行归属',
+                  title: intl.formatMessage({ id: 'pages.deliveryExec.col.executor' }),
                   dataIndex: 'assigned_user_name',
                   width: 100,
-                  render: (name: string) => name || <span style={{ color: '#bfbfbf' }}>未分配</span>,
+                  render: (name: string) => name || <span style={{ color: '#bfbfbf' }}>—</span>,
                 },
                 {
-                  title: '进度',
+                  title: intl.formatMessage({ id: 'pages.deliveryExec.col.progress' }),
                   width: 180,
                   render: (_: any, t: any) => {
                     const pr = parseList(t.step_progress);
@@ -594,7 +594,7 @@ const DeliveryExec: React.FC = () => {
                   },
                 },
                 {
-                  title: '状态',
+                  title: intl.formatMessage({ id: 'pages.deliveryExec.col.status' }),
                   dataIndex: 'status',
                   width: 110,
                   render: (status: string) => {
@@ -603,7 +603,7 @@ const DeliveryExec: React.FC = () => {
                   },
                 },
                 {
-                  title: '截止 / 派单',
+                  title: intl.formatMessage({ id: 'pages.deliveryExec.col.due' }),
                   width: 130,
                   render: (_: any, t: any) => (
                     <span style={{ fontSize: 12, color: '#666' }}>{t.due_date || t.assigned_at || '-'}</span>
@@ -1747,8 +1747,10 @@ const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: 
   return (
     <div style={{ marginTop: 24 }}>
       <Typography.Title level={5} style={{ margin: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
-        <span>申请人清单</span>
-        <Tag color="blue" style={{ marginLeft: 8 }}>{list.length} 人</Tag>
+        <span>{intl.formatMessage({ id: 'pages.deliveryExec.applicantCard.title' })}</span>
+        <Tag color="blue" style={{ marginLeft: 8 }}>
+          {list.length} {intl.formatMessage({ id: 'pages.deliveryExec.applicantCard.peopleSuffix' })}
+        </Tag>
         {DOC_KINDS.map((k) => (
           <Tag key={k.key} color={doneCountForKind(k.key) === list.length ? 'green' : 'default'} style={{ marginLeft: 4 }}>
             {k.label} {doneCountForKind(k.key)}/{list.length}
@@ -1763,7 +1765,7 @@ const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: 
             onClick={handleSyncFromPassports}
             style={{ marginLeft: 'auto' }}
           >
-            OCR 识别同步申请人信息
+            {intl.formatMessage({ id: 'pages.deliveryExec.applicantCard.syncBtn' })}
           </Button>
         )}
       </Typography.Title>
@@ -1776,13 +1778,13 @@ const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: 
           <thead>
             <tr style={{ background: '#fafafa' }}>
               <th style={{ padding: '8px 6px', border: '1px solid #f0f0f0', width: 40 }}>#</th>
-              <th style={{ padding: '8px 6px', border: '1px solid #f0f0f0', minWidth: 110 }}>姓名（中）</th>
-              <th style={{ padding: '8px 6px', border: '1px solid #f0f0f0', minWidth: 140 }}>姓名（拼音）</th>
-              <th style={{ padding: '8px 6px', border: '1px solid #f0f0f0', minWidth: 140 }}>护照号</th>
+              <th style={{ padding: '8px 6px', border: '1px solid #f0f0f0', minWidth: 110 }}>{intl.formatMessage({ id: 'pages.deliveryExec.col.nameZh' })}</th>
+              <th style={{ padding: '8px 6px', border: '1px solid #f0f0f0', minWidth: 140 }}>{intl.formatMessage({ id: 'pages.deliveryExec.col.namePinyin' })}</th>
+              <th style={{ padding: '8px 6px', border: '1px solid #f0f0f0', minWidth: 140 }}>{intl.formatMessage({ id: 'pages.deliveryExec.col.passport' })}</th>
               {DOC_KINDS.map((k) => (
                 <th key={k.key} style={{ padding: '8px 6px', border: '1px solid #f0f0f0', minWidth: 140 }}>{k.label}</th>
               ))}
-              <th style={{ padding: '8px 6px', border: '1px solid #f0f0f0', minWidth: 140 }}>备注</th>
+              <th style={{ padding: '8px 6px', border: '1px solid #f0f0f0', minWidth: 140 }}>{intl.formatMessage({ id: 'pages.deliveryExec.col.notes' })}</th>
             </tr>
           </thead>
           <tbody>
