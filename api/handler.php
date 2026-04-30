@@ -7772,6 +7772,9 @@ function autoScanPaymentProofReminders($pdo) {
                     }
                 } catch (PDOException $e) {}
             }
+            // 内部财务负责人：finance_team / admin
+            notifyByRoles($pdo, ['finance_team', 'admin'], 'payment_proof_pending',
+                $title, $content, $link, 'opportunity', (int)$r['opportunity_id'], $ownerId ?: 0);
             // createNotification 已内置企微推送（双通道）
             try {
                 $pdo->prepare("UPDATE opportunity_payments SET last_proof_reminder_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$r['id']]);
