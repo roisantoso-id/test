@@ -528,13 +528,14 @@ const DeliveryExec: React.FC = () => {
                 {
                   title: intl.formatMessage({ id: 'pages.deliveryExec.col.service' }),
                   dataIndex: 'service_name',
-                  width: 320,
+                  width: 360,
+                  ellipsis: { showTitle: false } as any,
                   render: (_: any, t: any) => {
                     const display = localizeServiceName(t, intl.locale);
                     return (
-                      <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={display}>
-                        {display}
-                      </span>
+                      <Tooltip title={display} placement="topLeft">
+                        <span style={{ fontWeight: 500 }}>{display}</span>
+                      </Tooltip>
                     );
                   },
                 },
