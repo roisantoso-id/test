@@ -812,6 +812,7 @@ const DeliveryExec: React.FC = () => {
                 productId={detail.data.product_id}
                 requiredRaw={detail.required_customer_documents || ''}
                 existing={customerDocs}
+                taskUnitKey={String(detail.data.unit_key || '')}
                 applicantsCount={(() => {
                   try {
                     const a = typeof detail.data.applicants === 'string'
@@ -1423,8 +1424,8 @@ const parseRequiredDocsRaw = (raw: string): Array<{ name: string; type: 'file' |
 
 // 客户资料卡：admin / dispatcher / 任务执行人 可代客户补/改
 const CustomerDocsCard: React.FC<{
-  oppId: number; productId: number; requiredRaw: string; existing: any[]; canEdit: boolean; onChange?: () => void; applicantsCount?: number;
-}> = ({ oppId, productId, requiredRaw, existing, canEdit, onChange, applicantsCount = 1 }) => {
+  oppId: number; productId: number; requiredRaw: string; existing: any[]; canEdit: boolean; onChange?: () => void; applicantsCount?: number; taskUnitKey?: string;
+}> = ({ oppId, productId, requiredRaw, existing, canEdit, onChange, applicantsCount = 1, taskUnitKey = '' }) => {
   const token = localStorage.getItem('token') || '';
   const required = useMemo(() => parseRequiredDocsRaw(requiredRaw), [requiredRaw]);
   // 复合键 (doc_name + unit_key)，避免多申请人同名 doc 互相覆盖
@@ -1443,23 +1444,39 @@ const CustomerDocsCard: React.FC<{
     return <Empty description="该服务未配置所需资料清单" style={{ marginTop: 12 }} />;
   }
 
-  // 多申请人模式：1, 2, 3 ...；单申请人模式 unit_key 为空
+  // 三种场景：
+  //   ① 拆单后单申请人任务（taskUnitKey 非空，applicantsCount=1）：units=[taskUnitKey]，
+  //      也兼容老 doc unit_key='' 的情况，用 fallback 索引
+  //   ② 老多申请人单任务（applicantsCount>1）：units=['1','2',...]
+  //   ③ 普通单申请人（taskUnitKey='' applicantsCount=1）：units=['']
   const isPerUnit = applicantsCount > 1;
   const units: string[] = isPerUnit
     ? Array.from({ length: applicantsCount }, (_, i) => String(i + 1))
-    : [''];
+    : [taskUnitKey || ''];
+
+  // 拆单单申请人场景下，doc 可能带 task.unit_key，也可能是老的 unit_key=''；先精确，缺失时回退 ''
+  const lookupDoc = (name: string, unitKey: string) => {
+    const exact = byKey[`${name}|${unitKey}`];
+    if (exact) return exact;
+    // 单申请人 + taskUnitKey 非空 → fallback 到老数据 unit_key=''
+    if (!isPerUnit && taskUnitKey && unitKey === taskUnitKey) {
+      const legacy = byKey[`${name}|`];
+      if (legacy) return legacy;
+    }
+    return null;
+  };
 
   const totalSlots = required.length * units.length;
   const submittedCount = units.reduce((acc, uk) => {
     return acc + required.filter((r) => {
-      const doc = byKey[`${r.name}|${uk}`];
+      const doc = lookupDoc(r.name, uk);
       return doc && (doc.file_path || doc.text_value);
     }).length;
   }, 0);
 
   const saveText = async (doc: { name: string; type: string }, unitKey: string) => {
     const draftKey = `${doc.name}|${unitKey}`;
-    const existingRow = byKey[draftKey];
+    const existingRow = lookupDoc(doc.name, unitKey);
     const value = textDraft[draftKey] ?? existingRow?.text_value ?? '';
     try {
       const res: any = await saveOpportunityDocument({
@@ -1487,7 +1504,7 @@ const CustomerDocsCard: React.FC<{
   const rows: RowItem[] = [];
   units.forEach((uk) => {
     required.forEach((r) => {
-      rows.push({ key: `${r.name}|${uk}`, unitKey: uk, doc: r, existing: byKey[`${r.name}|${uk}`] || null });
+      rows.push({ key: `${r.name}|${uk}`, unitKey: uk, doc: r, existing: lookupDoc(r.name, uk) });
     });
   });
 
