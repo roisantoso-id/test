@@ -566,7 +566,13 @@ const DeliveryExec: React.FC = () => {
                   },
                 },
                 {
-                  title: '归属人',
+                  title: '商机归属',
+                  dataIndex: 'opportunity_owner',
+                  width: 100,
+                  render: (name: string) => name || <span style={{ color: '#bfbfbf' }}>—</span>,
+                },
+                {
+                  title: '执行归属',
                   dataIndex: 'assigned_user_name',
                   width: 100,
                   render: (name: string) => name || <span style={{ color: '#bfbfbf' }}>未分配</span>,
