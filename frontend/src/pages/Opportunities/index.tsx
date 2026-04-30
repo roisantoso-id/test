@@ -69,6 +69,26 @@ const Opportunities: React.FC = () => {
   const [recycleDays, setRecycleDays] = useState<number>(7);
   const [recycleEnabled, setRecycleEnabled] = useState<boolean>(true);
   const [salesUsers, setSalesUsers] = useState<{ id: number; name: string; role: string }[]>([]);
+  // 商机新建/编辑客户下拉：mount 时一次性加载，label 包含 [群编号] 简称 全称 分组 全部别名供子串搜索
+  const [customerOptions, setCustomerOptions] = useState<{ label: string; value: number }[]>([]);
+  useEffect(() => {
+    getCustomers({ pageSize: 2000 }).then((res: any) => {
+      const opts = (res?.data || []).map((c: API.Customer) => {
+        const gid = (c as any).group_id ? `[${(c as any).group_id}] ` : '';
+        const short = c.short_name || '';
+        const name = c.name || '';
+        const group = c.group_name || '';
+        const display = group || short || name;
+        // 把所有别名拼进 label，用空格隔开 → 任一片段子串命中都能搜到
+        const aliases = [short, name, group].filter((x) => x && x !== display).join(' ');
+        return {
+          label: `${gid}${display}${aliases ? ' ' + aliases : ''}`,
+          value: c.id,
+        };
+      });
+      setCustomerOptions(opts);
+    }).catch(() => setCustomerOptions([]));
+  }, []);
   const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [transferTarget, setTransferTarget] = useState<string>('');
   const [transferOppId, setTransferOppId] = useState<number>(0);
@@ -1054,40 +1074,25 @@ const Opportunities: React.FC = () => {
         }}
       >
         <ProFormText name="name" label={t('pages.opportunities.form.name')} rules={[{ required: true }]} />
-        <ProFormSelect
+        <Form.Item
           name="customer_id"
           label={t('pages.opportunities.form.customer')}
           rules={[{ required: true, message: t('pages.opportunities.form.customerRequired') }]}
-          fieldProps={{
-            showSearch: true,
-            // 默认 ProFormSelect 按 value(id) 过滤，导致用户输入群编号 / 客户名都匹不到
-            // 改 optionFilterProp + 自定义 filterOption：在 group_id / short_name / name / group_name 任一字段子串命中即可
-            optionFilterProp: 'label',
-            filterOption: (input: string, option: any) => {
+        >
+          <Select
+            showSearch
+            placeholder={t('pages.opportunities.form.customer')}
+            // 把所有可搜的别名拼到 label 字符串里（默认 optionFilterProp='value' 不行，需要按 label 子串匹配）
+            optionFilterProp="label"
+            filterOption={(input, option: any) => {
               const kw = (input || '').toLowerCase().trim();
               if (!kw) return true;
-              const blob = String(option?.searchText || option?.label || '').toLowerCase();
-              return blob.includes(kw);
-            },
-          }}
-          request={async () => {
-            const res = await getCustomers({ pageSize: 2000 });
-            return (res.data || []).map((c: API.Customer) => {
-              const gid = (c as any).group_id ? `[${(c as any).group_id}] ` : '';
-              const short = c.short_name || '';
-              const name = c.name || '';
-              const group = c.group_name || '';
-              const display = group || short || name;
-              // label 给用户看（紧凑），searchText 给 filterOption 当 haystack（含全部别名 + 编号）
-              const searchText = [gid.replace(/[\[\]]/g, ''), short, name, group].filter(Boolean).join(' ');
-              return {
-                label: `${gid}${display}`,
-                value: c.id,
-                searchText,
-              } as any;
-            });
-          }}
-        />
+              return String(option?.label || '').toLowerCase().includes(kw);
+            }}
+            options={customerOptions}
+            loading={customerOptions.length === 0}
+          />
+        </Form.Item>
         <ProFormText name="contact_person" label={t('pages.opportunities.form.contactPerson')} />
         <ProFormTextArea colProps={{ span: 24 }} name="requirement" label={t('pages.opportunities.form.requirement')} />
         {/* 状态 / 负责人 不在表单中手动编辑：
