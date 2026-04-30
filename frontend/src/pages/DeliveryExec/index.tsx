@@ -1788,7 +1788,7 @@ const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: 
                     size="small"
                     value={a.name_zh ?? a.name ?? ''}
                     disabled={readOnly}
-                    placeholder="王智立"
+                    placeholder=""
                     onChange={(e) => setList(list.map((x) => x.idx === a.idx ? { ...x, name_zh: e.target.value, name: e.target.value || x.name_pinyin || '' } : x))}
                     onBlur={(e) => patchApplicant(a.idx, { name_zh: e.target.value, name: e.target.value || a.name_pinyin || '' })}
                   />
@@ -1798,7 +1798,7 @@ const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: 
                     size="small"
                     value={a.name_pinyin ?? ''}
                     disabled={readOnly}
-                    placeholder="WANG ZHILI"
+                    placeholder=""
                     onChange={(e) => setList(list.map((x) => x.idx === a.idx ? { ...x, name_pinyin: e.target.value } : x))}
                     onBlur={(e) => patchApplicant(a.idx, { name_pinyin: e.target.value })}
                   />
@@ -1808,7 +1808,7 @@ const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: 
                     size="small"
                     value={a.passport || ''}
                     disabled={readOnly}
-                    placeholder="如 EA5329086"
+                    placeholder=""
                     onChange={(e) => setList(list.map((x) => x.idx === a.idx ? { ...x, passport: e.target.value } : x))}
                     onBlur={(e) => patchApplicant(a.idx, { passport: e.target.value })}
                   />
