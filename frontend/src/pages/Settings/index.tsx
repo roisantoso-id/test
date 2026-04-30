@@ -19,7 +19,7 @@ import {
   DollarOutlined, SettingOutlined, ClockCircleOutlined,
   FileTextOutlined, LoginOutlined, CheckCircleOutlined, CloseCircleOutlined,
   BellOutlined, WechatOutlined, ExperimentOutlined, AccountBookOutlined, ShopOutlined,
-  GlobalOutlined,
+  GlobalOutlined, ReloadOutlined,
 } from '@ant-design/icons';
 import { API_BASE_URL } from '@/services/config';
 import { useIntl, request } from '@umijs/max';
@@ -1793,6 +1793,90 @@ const OcrSettingsTab: React.FC = () => {
   );
 };
 
+// ==================== OCR 识别日志 ====================
+const OcrLogsTab: React.FC = () => {
+  const [loading, setLoading] = useState(false);
+  const [logs, setLogs] = useState<any[]>([]);
+  const [detail, setDetail] = useState<any | null>(null);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const res: any = await request('', { params: { action: 'getPassportOcrLogs', limit: 200 } });
+      if (res.success) setLogs(res.data || []);
+    } finally { setLoading(false); }
+  };
+  useEffect(() => { load(); }, []);
+
+  return (
+    <div>
+      <Typography.Paragraph type="secondary">
+        最近 200 条护照/ITAS OCR 调用记录（含成功/失败、识别结果、错误原因）。点行展开看完整详情。
+      </Typography.Paragraph>
+      <div style={{ marginBottom: 8 }}>
+        <Button size="small" icon={<ReloadOutlined />} onClick={load} loading={loading}>刷新</Button>
+      </div>
+      <AntTable
+        size="small"
+        rowKey="id"
+        loading={loading}
+        dataSource={logs}
+        pagination={{ pageSize: 30 }}
+        onRow={(r: any) => ({ onClick: () => setDetail(r), style: { cursor: 'pointer' } })}
+        columns={[
+          { title: '时间', dataIndex: 'created_at', width: 160 },
+          { title: '操作人', dataIndex: 'username', width: 100 },
+          {
+            title: '触发',
+            width: 100,
+            render: (_: any, r: any) => {
+              const t = r.detail_json?.trigger || '-';
+              const map: any = { sync: '批量同步', sync_fallback: '兜底同步', oneshot: '单张识别' };
+              return map[t] || t;
+            },
+          },
+          {
+            title: '结果',
+            width: 80,
+            render: (_: any, r: any) => r.detail_json?.ok ? <Tag color="green">成功</Tag> : <Tag color="red">失败</Tag>,
+          },
+          {
+            title: '资料',
+            ellipsis: true,
+            render: (_: any, r: any) => r.detail_json?.doc_name || '-',
+          },
+          {
+            title: '识别护照号',
+            width: 150,
+            render: (_: any, r: any) => r.detail_json?.data?.passport_number || <span style={{ color: '#bfbfbf' }}>—</span>,
+          },
+          {
+            title: '错误',
+            ellipsis: true,
+            render: (_: any, r: any) => r.detail_json?.error
+              ? <span style={{ color: '#cf1322', fontSize: 12 }}>{r.detail_json.error}</span>
+              : null,
+          },
+        ]}
+      />
+      <Modal
+        open={!!detail}
+        title="OCR 调用详情"
+        width={720}
+        onCancel={() => setDetail(null)}
+        onOk={() => setDetail(null)}
+        footer={<Button onClick={() => setDetail(null)}>关闭</Button>}
+      >
+        {detail && (
+          <pre style={{ background: '#fafafa', padding: 12, borderRadius: 4, fontSize: 12, maxHeight: 480, overflow: 'auto' }}>
+            {JSON.stringify(detail.detail_json, null, 2)}
+          </pre>
+        )}
+      </Modal>
+    </div>
+  );
+};
+
 // ==================== 邮件同步（IMAP）配置 ====================
 const MailSettingsTab: React.FC = () => {
   const [loading, setLoading] = useState(false);
@@ -2031,6 +2115,7 @@ const Settings: React.FC = () => {
           { key: 'source', label: <span><ShopOutlined /> {t('pages.settings.tab.source')}</span>, children: <CustomerSourceTab /> },
           { key: 'oss', label: <span><SafetyOutlined /> OSS 存储</span>, children: <OssSettingsTab /> },
           { key: 'ocr', label: <span><SafetyOutlined /> 阿里云 OCR</span>, children: <OcrSettingsTab /> },
+          { key: 'ocrLogs', label: <span><FileTextOutlined /> OCR 识别日志</span>, children: <OcrLogsTab /> },
           { key: 'mail', label: <span><BellOutlined /> 邮件同步</span>, children: <MailSettingsTab /> },
           { key: 'translate', label: <span><GlobalOutlined /> 翻译服务</span>, children: <TranslateSettingsTab /> },
           { key: 'logs', label: <span><FileTextOutlined /> {t('pages.settings.tab.logs')}</span>, children: <SystemLogsTab /> },

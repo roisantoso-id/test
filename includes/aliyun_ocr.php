@@ -316,31 +316,88 @@ function readFileBinaryByPath($pdo, string $filePath): ?string {
 }
 
 /**
+ * 写一条 OCR 调用日志到 operation_logs（admin 可在系统设置→OCR 识别日志查看）
+ * @param array $context  ['doc_id'=>?, 'task_id'=>?, 'opp_id'=>?, 'doc_name'=>?, 'file_path'=>?, 'trigger'=>'sync'|'oneshot']
+ */
+function logPassportOcr($pdo, array $context, array $result): void {
+    try {
+        $userId = function_exists('currentUserIdSafe') ? (int)currentUserIdSafe() : 0;
+        $username = '';
+        if ($userId) {
+            try {
+                $u = $pdo->prepare("SELECT name FROM users WHERE id = ?");
+                $u->execute([$userId]);
+                $username = (string)($u->fetchColumn() ?: '');
+            } catch (Exception $e) {}
+        }
+        $detail = [
+            'trigger' => $context['trigger'] ?? '',
+            'doc_id' => $context['doc_id'] ?? 0,
+            'doc_name' => $context['doc_name'] ?? '',
+            'file_path' => $context['file_path'] ?? '',
+            'task_id' => $context['task_id'] ?? 0,
+            'opp_id' => $context['opp_id'] ?? 0,
+            'ok' => !empty($result['ok']),
+            'mode' => $result['mode'] ?? '',
+            'http_code' => $result['http_code'] ?? 0,
+            'error' => $result['error'] ?? '',
+            'data' => $result['data'] ?? null,
+        ];
+        $stmt = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, 'passport_ocr', ?, ?, ?, ?)");
+        $stmt->execute([
+            $userId,
+            $username,
+            (int)($context['doc_id'] ?? 0) > 0 ? 'opportunity_document' : ($context['task_id'] ? 'delivery_task' : ''),
+            (int)($context['doc_id'] ?? $context['task_id'] ?? 0),
+            json_encode($detail, JSON_UNESCAPED_UNICODE),
+            $_SERVER['REMOTE_ADDR'] ?? '',
+        ]);
+    } catch (Exception $e) {
+        error_log('logPassportOcr failed: ' . $e->getMessage());
+    }
+}
+
+/**
  * 二次识别中国/国际护照
  * @param string $imageBinary 图片二进制（≤ 8MB）
+ * @param array  $logContext  日志上下文（可选）：doc_id / task_id / opp_id / doc_name / file_path / trigger
  * @return array  ['ok' => bool, 'data' => [normalized fields], 'raw' => array, 'error' => string|null]
  */
-function aliyunRecognizePassport($pdo, string $imageBinary): array {
+function aliyunRecognizePassport($pdo, string $imageBinary, array $logContext = []): array {
     $cfg = aliyunOcrConfig($pdo);
     if (!$cfg) {
-        return ['ok' => false, 'error' => 'OCR 未配置：请在系统设置中配置 APPCODE（推荐境外服务器）或阿里云 OCR AccessKey'];
+        $r = ['ok' => false, 'error' => 'OCR 未配置：请在系统设置中配置 APPCODE（推荐境外服务器）或阿里云 OCR AccessKey'];
+        if (!empty($logContext)) logPassportOcr($pdo, $logContext, $r);
+        return $r;
     }
-    if (($cfg['mode'] ?? '') === 'appcode') {
+    $mode = $cfg['mode'] ?? '';
+    if ($mode === 'appcode') {
         $r = aliyunMarketplacePassportCall($cfg['marketplace_url'], $cfg['appcode'], $imageBinary);
-        if (!$r['ok']) return $r;
+        if (!$r['ok']) {
+            $r['mode'] = $mode;
+            if (!empty($logContext)) logPassportOcr($pdo, $logContext, $r);
+            return $r;
+        }
         $raw = $r['raw'] ?? [];
-        return ['ok' => true, 'data' => flattenPassportFields($raw), 'raw' => $raw];
+        $out = ['ok' => true, 'data' => flattenPassportFields($raw), 'raw' => $raw, 'mode' => $mode, 'http_code' => $r['http_code'] ?? 200];
+        if (!empty($logContext)) logPassportOcr($pdo, $logContext, $out);
+        return $out;
     }
     // POP v3
     $r = aliyunPopCall($pdo, 'RecognizePassport', '2021-07-07', $imageBinary, 'application/octet-stream');
-    if (!$r['ok']) return $r;
+    if (!$r['ok']) {
+        $r['mode'] = $mode;
+        if (!empty($logContext)) logPassportOcr($pdo, $logContext, $r);
+        return $r;
+    }
     $raw = $r['raw'] ?? [];
-    // POP v3 通常把识别结果嵌在 Data 里（可能是 string(JSON) 或 object），用通用 flatten 抽字段
     $data = $raw['Data'] ?? $raw['data'] ?? $raw;
     if (is_string($data)) {
         $decoded = json_decode($data, true);
         if (is_array($decoded)) $data = $decoded;
     }
     if (!is_array($data)) $data = $raw;
-    return ['ok' => true, 'data' => flattenPassportFields($data), 'raw' => $raw];
+    $out = ['ok' => true, 'data' => flattenPassportFields($data), 'raw' => $raw, 'mode' => $mode, 'http_code' => $r['http_code'] ?? 200];
+    if (!empty($logContext)) logPassportOcr($pdo, $logContext, $out);
+    return $out;
 }

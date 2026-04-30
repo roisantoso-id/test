@@ -773,6 +773,9 @@ try {
         case 'aliyunPassportOcr':
             handleAliyunPassportOcr($pdo);
             break;
+        case 'getPassportOcrLogs':
+            handleGetPassportOcrLogs($pdo);
+            break;
         case 'updateProductDocuments':
             handleUpdateProductDocuments($pdo, $input);
             break;
@@ -5403,7 +5406,7 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
     $qiStmt->execute([(int)$row['opportunity_id'], (int)$row['product_id']]);
     $quotationItemId = (int)($qiStmt->fetchColumn() ?: 0);
 
-    // 找已提交的护照类客户资料（doc_name 含 "护照" 或 "passport"）
+    // 找已提交的客户资料（doc_name 含 "护照" 或 "passport" 或 "itas"/"itap"）
     $docStmt = $pdo->prepare("SELECT id, doc_name, file_path, unit_key, quotation_item_id
                               FROM opportunity_documents
                               WHERE opportunity_id = ?
@@ -5425,12 +5428,29 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
         'no_unit_key'   => 0,
         'idx_overflow'  => 0,
         'unit_mismatch' => 0,
+        'itas_priority' => 0, // 因 ITAS 优先而跳过的护照数
     ];
     $hint = [];
 
+    // 优先级排序：同一 unit_key 内 ITAS / ITK 优先于护照（卡上印有清晰护照号，OCR 命中率往往更高）
+    $isPriorityName = function (string $n): bool {
+        // ITAS / ITK / ITAP / 居留卡 / stay permit 系列
+        return (bool)preg_match('/(itas|itap|\bitk\b|居留卡|stay\s*permit)/iu', $n);
+    };
+    $isPassportName = function (string $n): bool {
+        return (bool)preg_match('/护照|passport/iu', $n);
+    };
+    usort($docs, function ($a, $b) use ($isPriorityName) {
+        $aP = $isPriorityName((string)$a['doc_name']);
+        $bP = $isPriorityName((string)$b['doc_name']);
+        if ($aP !== $bP) return $aP ? -1 : 1;
+        return (int)$a['id'] - (int)$b['id'];
+    });
+    $filledApplicantIdx = []; // 已写入 applicant 的索引 (ai)，避免重复 OCR 浪费费
+
     foreach ($docs as $d) {
         $docName = (string)($d['doc_name'] ?? '');
-        if (!preg_match('/护照|passport/iu', $docName)) continue;
+        if (!$isPassportName($docName) && !$isPriorityName($docName)) continue;
         $stats['passport_docs']++;
 
         // 报价项不一致跳过（兼容老数据 quotation_item_id=0）
@@ -5474,19 +5494,33 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
             }
         }
 
-        $bin = readFileBinaryByPath($pdo, (string)$d['file_path']);
-        if (!$bin) {
-            $errors[] = "申请人 #{$idx}：护照文件读取失败 (path={$d['file_path']})";
+        // 同一 applicant 已被前序更优先级 doc（ITAS/ITK 等）填好，跳过后续护照 OCR 节省费用
+        if (isset($filledApplicantIdx[$ai])) {
+            $stats['itas_priority']++;
             continue;
         }
-        $ocr = aliyunRecognizePassport($pdo, $bin);
+
+        $bin = readFileBinaryByPath($pdo, (string)$d['file_path']);
+        if (!$bin) {
+            $errors[] = "申请人 #{$idx}：文件读取失败 (path={$d['file_path']})";
+            continue;
+        }
+        $ocrCtx = [
+            'doc_id' => (int)$d['id'],
+            'doc_name' => $docName,
+            'file_path' => (string)$d['file_path'],
+            'task_id' => $taskId,
+            'opp_id' => (int)$row['opportunity_id'],
+            'trigger' => 'sync',
+        ];
+        $ocr = aliyunRecognizePassport($pdo, $bin, $ocrCtx);
         if (!$ocr['ok']) {
             $errors[] = "申请人 #{$idx}：" . ($ocr['error'] ?? 'OCR 失败');
             continue;
         }
         $data = $ocr['data'] ?? [];
         if (empty($data['passport_number'])) {
-            $errors[] = "申请人 #{$idx}：未抽出护照号";
+            $errors[] = "申请人 #{$idx}：未抽出护照号 (doc «{$docName}»)";
             continue;
         }
         $applicants[$ai]['name_zh'] = (string)($data['name_zh'] ?? ($applicants[$ai]['name_zh'] ?? ''));
@@ -5496,6 +5530,7 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
             ? $applicants[$ai]['name_zh']
             : $applicants[$ai]['name_pinyin'];
         $updated++;
+        $filledApplicantIdx[$ai] = true;
     }
 
     // 兜底：拆单任务 + 精确匹配 0 命中 + 有 unit_key='' 的孤儿护照
@@ -5505,21 +5540,36 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
     if ($isSplitMode && $updated === 0 && $stats['unit_mismatch'] > 0) {
         $allPassports = [];
         foreach ($docs as $d) {
-            if (!preg_match('/护照|passport/iu', (string)($d['doc_name'] ?? ''))) continue;
+            $n = (string)($d['doc_name'] ?? '');
+            if (!$isPassportName($n) && !$isPriorityName($n)) continue;
             $dQi = (int)($d['quotation_item_id'] ?? 0);
             if ($dQi !== 0 && $quotationItemId > 0 && $dQi !== $quotationItemId) continue;
             $allPassports[] = $d;
         }
-        usort($allPassports, fn($a, $b) => (int)$a['id'] - (int)$b['id']);
+        // ITAS/ITK 优先；同优先级再按 id 排
+        usort($allPassports, function ($a, $b) use ($isPriorityName) {
+            $aP = $isPriorityName((string)$a['doc_name']);
+            $bP = $isPriorityName((string)$b['doc_name']);
+            if ($aP !== $bP) return $aP ? -1 : 1;
+            return (int)$a['id'] - (int)$b['id'];
+        });
         $idx = (int)$taskUnitKey;
         $candidate = $allPassports[$idx - 1] ?? null;
         if ($candidate) {
-            $hint[] = "兜底：按上传顺序把第 {$idx} 份护照（doc #{$candidate['id']} unit_key='" . ($candidate['unit_key'] ?? '') . "'）归到本任务";
+            $hint[] = "兜底：按 ITAS/护照 + id 顺序把第 {$idx} 份资料（doc #{$candidate['id']} 「{$candidate['doc_name']}」 unit_key='" . ($candidate['unit_key'] ?? '') . "'）归到本任务";
             $bin = readFileBinaryByPath($pdo, (string)$candidate['file_path']);
             if (!$bin) {
                 $errors[] = "兜底失败：doc #{$candidate['id']} 文件读取失败";
             } else {
-                $ocr = aliyunRecognizePassport($pdo, $bin);
+                $fallbackCtx = [
+                    'doc_id' => (int)$candidate['id'],
+                    'doc_name' => (string)$candidate['doc_name'],
+                    'file_path' => (string)$candidate['file_path'],
+                    'task_id' => $taskId,
+                    'opp_id' => (int)$row['opportunity_id'],
+                    'trigger' => 'sync_fallback',
+                ];
+                $ocr = aliyunRecognizePassport($pdo, $bin, $fallbackCtx);
                 if (!$ocr['ok']) {
                     $errors[] = '兜底 OCR 失败：' . ($ocr['error'] ?? '未知');
                 } else {
@@ -6911,7 +6961,10 @@ function handleAliyunPassportOcr($pdo) {
         jsonResponse(['success' => false, 'errorMessage' => '读取临时文件失败'], 500);
     }
     require_once __DIR__ . '/../includes/aliyun_ocr.php';
-    $r = aliyunRecognizePassport($pdo, $bin);
+    $r = aliyunRecognizePassport($pdo, $bin, [
+        'doc_name' => $f['name'] ?? '',
+        'trigger' => 'oneshot',
+    ]);
     if (!$r['ok']) {
         jsonResponse(['success' => false, 'errorMessage' => $r['error'] ?? 'OCR 调用失败'], 502);
     }
@@ -6926,6 +6979,27 @@ function handleAliyunPassportOcr($pdo) {
         ], 502);
     }
     jsonResponse(['success' => true, 'data' => $data]);
+}
+
+function handleGetPassportOcrLogs($pdo) {
+    $userId = verifyToken();
+    if (!isUserAdmin($pdo, $userId)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员可查看'], 403);
+    }
+    $limit = max(1, min(500, (int)($_GET['limit'] ?? 100)));
+    $stmt = $pdo->prepare("SELECT id, user_id, username, target_type, target_id, detail, created_at
+                            FROM operation_logs
+                            WHERE action = 'passport_ocr'
+                            ORDER BY id DESC
+                            LIMIT ?");
+    $stmt->execute([$limit]);
+    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($rows as &$r) {
+        $r['detail_json'] = json_decode($r['detail'] ?: '{}', true);
+        unset($r['detail']);
+    }
+    unset($r);
+    jsonResponse(['success' => true, 'data' => $rows, 'count' => count($rows)]);
 }
 
 function handleUpdateProductDocuments($pdo, $input) {
