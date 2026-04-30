@@ -7744,11 +7744,16 @@ function computeOpportunityDocsStatus($pdo, $oppId) {
 function autoScanPaymentProofReminders($pdo) {
     try {
         // 扫描尚无凭证的付款记录 (create ≥ 2 days, last reminder null OR ≥ 1 天前)
+        // "尚无凭证" 判定：opportunity_files 没有 file_type='payment_proof' 且对应商机的记录
+        // （旧代码用 op.proof_files 列判断，但该列从未被实际写入；改用真正的文件表）
         $sql = "SELECT op.id, op.opportunity_id, op.amount, op.quotation_currency as currency, op.created_at,
                        o.name as opp_name, o.owner as opp_owner
                 FROM opportunity_payments op
                 JOIN opportunities o ON op.opportunity_id=o.id
-                WHERE (op.proof_files IS NULL OR op.proof_files='' OR op.proof_files='[]')
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM opportunity_files of
+                    WHERE of.opportunity_id = op.opportunity_id AND of.file_type = 'payment_proof'
+                )
                   AND op.created_at <= datetime('now', '-2 days')
                   AND (op.last_proof_reminder_at IS NULL OR op.last_proof_reminder_at <= datetime('now', '-1 day'))
                 LIMIT 200";
