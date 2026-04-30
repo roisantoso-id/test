@@ -1478,10 +1478,11 @@ const CustomerDocsCard: React.FC<{
     const texts = Array.from(need);
     translateBatch(target as 'en' | 'id', texts).then((r: any) => {
       if (!r || !r.success) return;
+      // 后端返回 data 是 {源文: 译文} 对象，不是数组
+      const map = (r.data && typeof r.data === 'object') ? r.data : {};
       const out: Record<string, string> = {};
-      const arr = r.data || [];
-      texts.forEach((src, i) => {
-        const tgt = String(arr[i] ?? '').trim();
+      texts.forEach((src) => {
+        const tgt = String(map[src] ?? '').trim();
         if (tgt && tgt !== src) out[src] = tgt;
       });
       if (Object.keys(out).length > 0) {
