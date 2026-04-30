@@ -1152,6 +1152,13 @@ export default {
   'pages.customerLibrary.category.财税服务': 'Tax & Finance',
   'pages.customerLibrary.category.资质办理': 'Licensing',
   'pages.customerLibrary.category.认证服务': 'Certification',
+  'pages.customerLibrary.action.viewFull': 'View Full',
+  'pages.customerLibrary.action.collapse': 'Collapse',
+  'pages.customerLibrary.filter.category': 'Service Category',
+  'pages.customerLibrary.filter.cat.visa': 'Visa',
+  'pages.customerLibrary.filter.cat.corp': 'Corporate Services',
+  'pages.customerLibrary.filter.cat.tax': 'Tax Services',
+  'pages.customerLibrary.filter.cat.cert': 'Certification',
 
   // Pages: Leads
   'pages.leads.source.website': 'Website',

@@ -274,7 +274,7 @@ const CustomerLibrary: React.FC = () => {
             icon={<ProfileOutlined />}
             onClick={() => toggleExpand(r.task_id)}
           >
-            {expanded ? '收起' : '查看完整资料'}
+            {expanded ? t('pages.customerLibrary.action.collapse') : t('pages.customerLibrary.action.viewFull')}
           </Button>
         );
       },
@@ -323,12 +323,12 @@ const CustomerLibrary: React.FC = () => {
           style={{ width: 140 }}
           value={categoryFilter || undefined}
           onChange={(v) => setCategoryFilter(v || '')}
-          placeholder="服务分类"
+          placeholder={t('pages.customerLibrary.filter.category')}
           options={[
-            { label: '签证', value: '签证' },
-            { label: '企业服务', value: '企业服务' },
-            { label: '财税服务', value: '财税服务' },
-            { label: '资质办理', value: '资质办理' },
+            { label: t('pages.customerLibrary.filter.cat.visa'), value: '签证' },
+            { label: t('pages.customerLibrary.filter.cat.corp'), value: '企业服务' },
+            { label: t('pages.customerLibrary.filter.cat.tax'), value: '财税服务' },
+            { label: t('pages.customerLibrary.filter.cat.cert'), value: '资质办理' },
           ]}
         />,
         <Input.Search

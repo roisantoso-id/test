@@ -1152,6 +1152,13 @@ export default {
   'pages.customerLibrary.category.财税服务': 'Pajak & Keuangan',
   'pages.customerLibrary.category.资质办理': 'Perizinan',
   'pages.customerLibrary.category.认证服务': 'Sertifikasi',
+  'pages.customerLibrary.action.viewFull': 'Lihat Lengkap',
+  'pages.customerLibrary.action.collapse': 'Tutup',
+  'pages.customerLibrary.filter.category': 'Kategori Layanan',
+  'pages.customerLibrary.filter.cat.visa': 'Visa',
+  'pages.customerLibrary.filter.cat.corp': 'Layanan Korporat',
+  'pages.customerLibrary.filter.cat.tax': 'Layanan Pajak',
+  'pages.customerLibrary.filter.cat.cert': 'Sertifikasi',
 
   // Pages: Leads
   'pages.leads.source.website': 'Situs Web',

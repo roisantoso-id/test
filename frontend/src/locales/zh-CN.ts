@@ -1152,6 +1152,13 @@ export default {
   'pages.customerLibrary.category.财税服务': '财税服务',
   'pages.customerLibrary.category.资质办理': '资质办理',
   'pages.customerLibrary.category.认证服务': '认证服务',
+  'pages.customerLibrary.action.viewFull': '查看完整资料',
+  'pages.customerLibrary.action.collapse': '收起',
+  'pages.customerLibrary.filter.category': '服务分类',
+  'pages.customerLibrary.filter.cat.visa': '签证',
+  'pages.customerLibrary.filter.cat.corp': '企业服务',
+  'pages.customerLibrary.filter.cat.tax': '财税服务',
+  'pages.customerLibrary.filter.cat.cert': '资质办理',
 
   // Pages: Leads
   'pages.leads.source.website': '官网',
