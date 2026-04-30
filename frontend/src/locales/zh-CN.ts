@@ -1,6 +1,10 @@
 export default {
   // Menu
   'menu.dashboard': '仪表盘',
+  'pages.dashboard.deliveryReports': '交付日报',
+  'pages.dashboard.deliveryReports.empty': '暂无日报',
+  'pages.dashboard.oppFollowups': '商机跟进记录',
+  'pages.dashboard.oppFollowups.empty': '暂无跟进',
   'menu.analytics': '经营分析',
   'menu.customers': '客户管理',
   'menu.customers.list': '客户列表',

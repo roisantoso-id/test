@@ -1557,7 +1557,8 @@ function handleGetDashboard($pdo) {
 
     $contractCount = (int)$pdo->query("SELECT COUNT(*) FROM contracts")->fetchColumn();
     $customerCount = (int)$pdo->query("SELECT COUNT(*) FROM customers")->fetchColumn();
-    $totalRevenue = (float)$pdo->query("SELECT COALESCE(SUM(amount), 0) FROM finance WHERE type='income'")->fetchColumn();
+    // 累计营收 = 已确认收款总额（之前用 finance.income 但该表从未写入，永远是 0）
+    $totalRevenue = (float)$pdo->query("SELECT COALESCE(SUM(COALESCE(actual_amount, amount, 0)), 0) FROM opportunity_payments WHERE status='confirmed'")->fetchColumn();
 
     // Recent opportunities (last 8)
     $recentOpportunities = $pdo->query("
@@ -1599,22 +1600,26 @@ function handleGetDashboard($pdo) {
     $oppPoolMap = [];
     foreach ($oppByPool as $row) { $oppPoolMap[$row['pool']] = (int)$row['count']; }
 
-    // Monthly revenue trend (last 6 months)
+    // 月度营收（近 6 个月）— 改用已确认收款的 confirmed_at
     $monthlyRevenue = [];
     for ($i = 5; $i >= 0; $i--) {
-        $monthStart = date('Y-m-01', strtotime("-{$i} months"));
-        $monthEnd = date('Y-m-t', strtotime("-{$i} months"));
+        $monthStart = date('Y-m-01 00:00:00', strtotime("-{$i} months"));
+        $monthEnd = date('Y-m-t 23:59:59', strtotime("-{$i} months"));
         $label = date('Y-m', strtotime("-{$i} months"));
-        $stmt = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM finance WHERE type='income' AND record_date BETWEEN ? AND ?");
+        $stmt = $pdo->prepare("SELECT COALESCE(SUM(COALESCE(actual_amount, amount, 0)), 0) FROM opportunity_payments WHERE status='confirmed' AND confirmed_at BETWEEN ? AND ?");
         $stmt->execute([$monthStart, $monthEnd]);
         $monthlyRevenue[] = ['month' => $label, 'amount' => (float)$stmt->fetchColumn()];
     }
 
-    // This month stats
+    // This month stats — 修原有奇怪的 prepare->execute->三元 写法
     $thisMonthStart = date('Y-m-01');
     $thisMonthEnd = date('Y-m-t');
-    $newCustomersThisMonth = (int)$pdo->prepare("SELECT COUNT(*) FROM customers WHERE created_at >= ?")->execute([$thisMonthStart]) ? $pdo->query("SELECT COUNT(*) FROM customers WHERE created_at >= '$thisMonthStart'")->fetchColumn() : 0;
-    $newOppsThisMonth = (int)$pdo->query("SELECT COUNT(*) FROM opportunities WHERE created_at >= '$thisMonthStart'")->fetchColumn();
+    $ncStmt = $pdo->prepare("SELECT COUNT(*) FROM customers WHERE created_at >= ?");
+    $ncStmt->execute([$thisMonthStart]);
+    $newCustomersThisMonth = (int)$ncStmt->fetchColumn();
+    $noStmt = $pdo->prepare("SELECT COUNT(*) FROM opportunities WHERE created_at >= ?");
+    $noStmt->execute([$thisMonthStart]);
+    $newOppsThisMonth = (int)$noStmt->fetchColumn();
 
     // Delivery tasks summary
     $deliveryByStatus = $pdo->query("SELECT status, COUNT(*) as count FROM delivery_tasks GROUP BY status")->fetchAll();
@@ -1641,8 +1646,9 @@ function handleGetDashboard($pdo) {
     $overdueTasks = $overdueStmt->fetchAll();
     $overdueCount = (int)$pdo->query("SELECT COUNT(*) FROM delivery_tasks WHERE due_date != '' AND due_date < '$today' AND status NOT IN ('completed', 'awaiting_assignment')")->fetchColumn();
 
-    // Won opportunities this month (reached pending_payment or completed)
-    $wonThisMonthStmt = $pdo->prepare("SELECT COUNT(*) as c, COALESCE(SUM(total_amount),0) as a FROM opportunities WHERE status IN ('pending_payment','completed') AND updated_at >= ?");
+    // 本月成交：商机本月转入 pending_payment / completed —— 用 status_changed_at（更准），
+    // 老数据 status_changed_at 缺失时回退 updated_at
+    $wonThisMonthStmt = $pdo->prepare("SELECT COUNT(*) as c, COALESCE(SUM(total_amount),0) as a FROM opportunities WHERE status IN ('pending_payment','completed') AND COALESCE(status_changed_at, updated_at) >= ?");
     $wonThisMonthStmt->execute([$thisMonthStart]);
     $wonThisMonth = $wonThisMonthStmt->fetch();
 
@@ -1676,6 +1682,18 @@ function handleGetDashboard($pdo) {
     }
     usort($recentDailyReports, function($a, $b) { return strcmp($b['created_at'] ?? '', $a['created_at'] ?? ''); });
     $recentDailyReports = array_slice($recentDailyReports, 0, 8);
+
+    // 最新商机跟进记录
+    $recentOppFollowupsStmt = $pdo->query("
+        SELECT f.id, f.opportunity_id, f.content, f.author_name, f.created_at,
+               o.name as opportunity_name, o.owner,
+               c.group_name as customer_group_name
+        FROM opportunity_followups f
+        LEFT JOIN opportunities o ON f.opportunity_id = o.id
+        LEFT JOIN customers c ON o.customer_id = c.id
+        ORDER BY f.id DESC LIMIT 10
+    ");
+    $recentOppFollowups = $recentOppFollowupsStmt ? $recentOppFollowupsStmt->fetchAll() : [];
 
     // Pending payments (opportunities in pending_payment status)
     $pendingPayments = $pdo->query("SELECT o.id, o.name, o.total_amount, o.owner, c.name as customer_name FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id WHERE o.status = 'pending_payment' ORDER BY o.updated_at DESC LIMIT 5")->fetchAll();
@@ -1726,6 +1744,7 @@ function handleGetDashboard($pdo) {
             'pendingPayments' => $pendingPayments,
             'pendingFinalPayments' => $pendingFinalPayments,
             'recentDailyReports' => $recentDailyReports,
+            'recentOppFollowups' => $recentOppFollowups,
             'myName' => $myName,
         ],
     ]);

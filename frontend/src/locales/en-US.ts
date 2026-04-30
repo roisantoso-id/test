@@ -1,6 +1,10 @@
 export default {
   // Menu
   'menu.dashboard': 'Dashboard',
+  'pages.dashboard.deliveryReports': 'Delivery Reports',
+  'pages.dashboard.deliveryReports.empty': 'No reports yet',
+  'pages.dashboard.oppFollowups': 'Opportunity Follow-ups',
+  'pages.dashboard.oppFollowups.empty': 'No follow-ups yet',
   'menu.analytics': 'Business Analytics',
   'menu.customers': 'Customers',
   'menu.customers.list': 'Customer List',

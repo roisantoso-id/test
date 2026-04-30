@@ -1,6 +1,10 @@
 export default {
   // Menu
   'menu.dashboard': 'Dasbor',
+  'pages.dashboard.deliveryReports': 'Laporan Pengiriman',
+  'pages.dashboard.deliveryReports.empty': 'Belum ada laporan',
+  'pages.dashboard.oppFollowups': 'Catatan Tindak Lanjut',
+  'pages.dashboard.oppFollowups.empty': 'Belum ada tindak lanjut',
   'menu.analytics': 'Analitik Bisnis',
   'menu.customers': 'Pelanggan',
   'menu.customers.list': 'Daftar Pelanggan',

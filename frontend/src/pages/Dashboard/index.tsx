@@ -1,6 +1,6 @@
 import { getDashboardStats } from '@/services/api';
 import { ProCard } from '@ant-design/pro-components';
-import { useRequest, history } from '@umijs/max';
+import { useRequest, history, useIntl } from '@umijs/max';
 import { Col, Row, Table, Tag, Spin, Progress, Card, Typography, Tooltip, Badge, Empty, List, Avatar } from 'antd';
 import {
   DollarOutlined, RiseOutlined, FallOutlined,
@@ -21,6 +21,8 @@ const formatIDR = (v: number) => {
 };
 
 const Dashboard: React.FC = () => {
+  const intl = useIntl();
+  const T = (id: string) => intl.formatMessage({ id });
   const { data, loading } = useRequest(getDashboardStats);
   // umi useRequest may auto-unwrap {success,data}; fall back to raw if already unwrapped
   const stats: any = (data as any)?.data ?? data;
@@ -41,6 +43,7 @@ const Dashboard: React.FC = () => {
   const pendingPayments = stats?.pendingPayments || [];
   const pendingFinalPayments = stats?.pendingFinalPayments || [];
   const recentDailyReports = stats?.recentDailyReports || [];
+  const recentOppFollowups = stats?.recentOppFollowups || [];
   const revenueThisMonth = stats?.revenueThisMonth || 0;
   const revenueGrowth = stats?.revenueGrowth || 0;
   const wonThisMonthCount = stats?.wonThisMonthCount || 0;
@@ -511,12 +514,12 @@ const Dashboard: React.FC = () => {
         </Col>
       </Row>
 
-      {/* ====== Recent daily reports ====== */}
+      {/* ====== 交付日报 + 商机跟进 ====== */}
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-        <Col xs={24}>
-          <ProCard title={<><FileTextOutlined /> 最新项目日报</>} bordered bodyStyle={{ padding: '8px 16px' }}>
+        <Col xs={24} lg={12}>
+          <ProCard title={<><FileTextOutlined /> {T('pages.dashboard.deliveryReports')}</>} bordered bodyStyle={{ padding: '8px 16px' }}>
             {recentDailyReports.length === 0 ? (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无日报" />
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={T('pages.dashboard.deliveryReports.empty')} />
             ) : (
               <List
                 dataSource={recentDailyReports}
@@ -528,6 +531,37 @@ const Dashboard: React.FC = () => {
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                           <Text style={{ fontSize: 13 }}>{r.author} · <Text type="secondary" style={{ fontSize: 12 }}>{r.service_name}</Text></Text>
                           <Text type="secondary" style={{ fontSize: 11 }}>{r.report_date}</Text>
+                        </div>
+                      }
+                      description={<Text style={{ fontSize: 12, color: '#555' }} ellipsis={{ tooltip: r.content }}>{r.content}</Text>}
+                    />
+                  </List.Item>
+                )}
+              />
+            )}
+          </ProCard>
+        </Col>
+        <Col xs={24} lg={12}>
+          <ProCard title={<><FileTextOutlined /> {T('pages.dashboard.oppFollowups')}</>} bordered bodyStyle={{ padding: '8px 16px' }}>
+            {recentOppFollowups.length === 0 ? (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={T('pages.dashboard.oppFollowups.empty')} />
+            ) : (
+              <List
+                dataSource={recentOppFollowups}
+                renderItem={(r: any) => (
+                  <List.Item style={{ padding: '10px 0', cursor: 'pointer' }} onClick={() => history.push(`/opportunities?oppId=${r.opportunity_id}`)}>
+                    <List.Item.Meta
+                      avatar={<Avatar style={{ background: '#52c41a' }}>{(r.author_name || '?').slice(0, 1)}</Avatar>}
+                      title={
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                          <Text style={{ fontSize: 13 }}>
+                            {r.author_name || r.owner || '-'}
+                            {' · '}
+                            <Text type="secondary" style={{ fontSize: 12 }}>
+                              {r.customer_group_name || ''}{r.customer_group_name ? ' / ' : ''}{r.opportunity_name}
+                            </Text>
+                          </Text>
+                          <Text type="secondary" style={{ fontSize: 11 }}>{(r.created_at || '').slice(0, 16)}</Text>
                         </div>
                       }
                       description={<Text style={{ fontSize: 12, color: '#555' }} ellipsis={{ tooltip: r.content }}>{r.content}</Text>}
