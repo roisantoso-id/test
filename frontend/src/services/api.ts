@@ -719,6 +719,16 @@ export async function saveCategoryCollectionModes(modes: Record<string, string>)
   return request('', { method: 'POST', params: { action: 'saveCategoryCollectionModes' }, data: { modes } });
 }
 
+// Category → 执行团队 mapping
+export async function getCategoryTeamMap() {
+  return request<{ success: boolean; data: Record<string, string> }>('', {
+    params: { action: 'getCategoryTeamMap' },
+  });
+}
+export async function saveCategoryTeamMap(map: Record<string, string>) {
+  return request('', { method: 'POST', params: { action: 'saveCategoryTeamMap' }, data: { map } });
+}
+
 // System Settings
 export async function getSystemSettings() {
   return request('', { params: { action: 'getSystemSettings' } });

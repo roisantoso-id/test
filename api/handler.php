@@ -994,6 +994,12 @@ try {
         case 'saveCategoryCollectionModes':
             handleSaveCategoryCollectionModes($pdo, $input);
             break;
+        case 'getCategoryTeamMap':
+            handleGetCategoryTeamMap($pdo);
+            break;
+        case 'saveCategoryTeamMap':
+            handleSaveCategoryTeamMap($pdo, $input);
+            break;
 
         case 'getNotifications':
             handleGetNotifications($pdo);
@@ -9841,16 +9847,73 @@ function handleDeleteSalesTeam($pdo, $input) {
 
 /**
  * Category → responsible team mapping
+ * 默认值（admin 可在系统中通过 system_settings.category_team_map 覆盖）
  */
-function categoryToTeam($category) {
-    $map = [
+function defaultCategoryTeamMap() {
+    return [
         '签证' => 'visa_team',
+        '签证办理' => 'visa_team',  // 老 category 别名
         '企业服务' => 'legal_team',
+        '工商服务' => 'legal_team',  // 老 category 别名
         '资质办理' => 'legal_team',
         '认证服务' => 'legal_team',
         '财税服务' => 'tax_team',
     ];
-    return $map[$category] ?? 'legal_team';
+}
+
+function getCategoryTeamMap($pdo = null) {
+    $defaults = defaultCategoryTeamMap();
+    if ($pdo) {
+        $raw = getSystemSetting($pdo, 'category_team_map', '');
+        if ($raw) {
+            $parsed = json_decode($raw, true);
+            if (is_array($parsed)) {
+                $allowed = ['visa_team', 'legal_team', 'tax_team', 'finance_team', 'dispatcher'];
+                foreach ($parsed as $cat => $team) {
+                    if (in_array($team, $allowed, true)) $defaults[$cat] = $team;
+                }
+            }
+        }
+    }
+    return $defaults;
+}
+
+function categoryToTeam($category, $pdo = null) {
+    $map = getCategoryTeamMap($pdo);
+    return $map[trim((string)$category)] ?? 'legal_team';
+}
+
+function handleGetCategoryTeamMap($pdo) {
+    verifyToken();
+    jsonResponse(['success' => true, 'data' => getCategoryTeamMap($pdo)]);
+}
+
+function handleSaveCategoryTeamMap($pdo, $input) {
+    $userId = verifyToken();
+    if (!isUserAdmin($pdo, $userId)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员可修改'], 403);
+    }
+    $map = $input['map'] ?? [];
+    if (!is_array($map)) jsonResponse(['success' => false, 'errorMessage' => 'map must be an object'], 400);
+    $allowed = ['visa_team', 'legal_team', 'tax_team', 'finance_team', 'dispatcher'];
+    $clean = [];
+    foreach ($map as $cat => $team) {
+        if (!in_array($team, $allowed, true)) continue;
+        $cat = trim((string)$cat);
+        if ($cat === '') continue;
+        $clean[$cat] = $team;
+    }
+    $json = json_encode($clean, JSON_UNESCAPED_UNICODE);
+    $exists = $pdo->prepare("SELECT id FROM system_settings WHERE setting_key='category_team_map'");
+    $exists->execute();
+    if ($exists->fetch()) {
+        $pdo->prepare("UPDATE system_settings SET setting_value=?, updated_at=CURRENT_TIMESTAMP WHERE setting_key='category_team_map'")
+            ->execute([$json]);
+    } else {
+        $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?)")
+            ->execute(['category_team_map', $json]);
+    }
+    jsonResponse(['success' => true, 'data' => $clean]);
 }
 
 /**
@@ -10155,7 +10218,7 @@ function handleConfirmStartDelivery($pdo, $input) {
         $dup->execute([$oppId, $it['product_id']]);
         if ($dup->fetch()) continue;
 
-        $team = categoryToTeam($it['category'] ?? '');
+        $team = categoryToTeam($it['category'] ?? '', $pdo);
         $steps = $it['delivery_steps'] ?? '';
         if (!$steps) {
             $steps = json_encode([

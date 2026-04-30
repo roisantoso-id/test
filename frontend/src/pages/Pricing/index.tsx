@@ -1,4 +1,4 @@
-import { getProducts, saveProduct, importProducts, seedProducts, deleteProduct, updateProductDeliverySteps, getCategoryCollectionModes, saveCategoryCollectionModes, renumberProductCodes } from '@/services/api';
+import { getProducts, saveProduct, importProducts, seedProducts, deleteProduct, updateProductDeliverySteps, getCategoryCollectionModes, saveCategoryCollectionModes, getCategoryTeamMap, saveCategoryTeamMap, renumberProductCodes } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormDigit, ProFormTextArea } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
@@ -137,6 +137,37 @@ const Pricing: React.FC = () => {
   const [modeOpen, setModeOpen] = useState(false);
   const [modeMap, setModeMap] = useState<Record<string, string>>({});
   const [modeLoading, setModeLoading] = useState(false);
+
+  const [teamOpen, setTeamOpen] = useState(false);
+  const [teamMap, setTeamMap] = useState<Record<string, string>>({});
+  const [teamLoading, setTeamLoading] = useState(false);
+
+  const openTeamConfig = async () => {
+    setTeamOpen(true);
+    setTeamLoading(true);
+    try {
+      const res: any = await getCategoryTeamMap();
+      setTeamMap(res?.data || {});
+    } catch (e: any) {
+      message.error('加载失败: ' + (e?.message || e));
+    } finally {
+      setTeamLoading(false);
+    }
+  };
+
+  const saveTeamConfig = async () => {
+    try {
+      const res: any = await saveCategoryTeamMap(teamMap);
+      if (res?.success) {
+        message.success('已保存');
+        setTeamOpen(false);
+      } else {
+        message.error(res?.errorMessage || '保存失败');
+      }
+    } catch (e: any) {
+      message.error(e?.message || '保存失败');
+    }
+  };
 
   const openModeConfig = async () => {
     setModeOpen(true);
@@ -499,6 +530,7 @@ const Pricing: React.FC = () => {
         toolBarRender={() => [
           <Space key="ops">
             <Button icon={<SettingOutlined />} onClick={openModeConfig}>{intl.formatMessage({ id: 'pricing.collectionMode' })}</Button>
+            <Button icon={<SettingOutlined />} onClick={openTeamConfig}>分类归属团队</Button>
             <Popconfirm
               title="重编产品编号（跳过含 4 的序号）"
               description="先 dry-run 看改哪些，再确认执行。不会改 products.id（外键不受影响）。"
@@ -846,6 +878,51 @@ itk|file`}
               value={modeMap[cat.value] || 'single'}
               onChange={(v) => setModeMap({ ...modeMap, [cat.value]: v })}
               options={CATEGORY_MODE_OPTIONS}
+            />
+          </div>
+        ))}
+      </Modal>
+
+      <Modal
+        title="分类归属团队配置"
+        open={teamOpen}
+        onCancel={() => setTeamOpen(false)}
+        onOk={saveTeamConfig}
+        okText="保存"
+        confirmLoading={teamLoading}
+        width={640}
+        destroyOnClose
+      >
+        <div style={{ color: '#666', marginBottom: 12, fontSize: 13 }}>
+          <SettingOutlined /> 设置每个服务分类对应的执行团队。商机启动交付时，新建的任务会自动按此分配团队。
+        </div>
+        <Divider style={{ margin: '8px 0' }} />
+        {CATEGORY_OPTIONS.map((cat) => (
+          <div
+            key={cat.value}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              padding: 10,
+              background: '#fafafa',
+              border: '1px solid #f0f0f0',
+              borderRadius: 6,
+              marginBottom: 10,
+            }}
+          >
+            <div style={{ width: 100, fontWeight: 500 }}>{cat.label}</div>
+            <Select
+              style={{ flex: 1 }}
+              value={teamMap[cat.value] || 'legal_team'}
+              onChange={(v) => setTeamMap({ ...teamMap, [cat.value]: v })}
+              options={[
+                { label: '签证组 (visa_team)', value: 'visa_team' },
+                { label: '法务组 (legal_team)', value: 'legal_team' },
+                { label: '财税组 (tax_team)', value: 'tax_team' },
+                { label: '内部财务组 (finance_team)', value: 'finance_team' },
+                { label: '中台 (dispatcher)', value: 'dispatcher' },
+              ]}
             />
           </div>
         ))}
