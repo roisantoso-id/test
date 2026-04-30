@@ -538,8 +538,8 @@ const DeliveryExec: React.FC = () => {
                     value={scope}
                     onChange={(v) => setScope(v as 'mine' | 'team')}
                     options={[
-                      { label: '我的任务', value: 'mine' },
-                      { label: '本组任务', value: 'team' },
+                      { label: intl.formatMessage({ id: 'pages.deliveryExec.scope.mine' }), value: 'mine' },
+                      { label: intl.formatMessage({ id: 'pages.deliveryExec.scope.team' }), value: 'team' },
                     ]}
                   />
                 )}
@@ -597,7 +597,7 @@ const DeliveryExec: React.FC = () => {
                 return {
                   onClick: () => {
                     if (isOthers) {
-                      message.info('这是本组其他成员的任务，仅可查看清单，不能进入详情');
+                      message.info(intl.formatMessage({ id: 'pages.deliveryExec.scope.othersHint' }));
                       return;
                     }
                     openDetail(t.id);
