@@ -35,6 +35,7 @@ import {
   ClockCircleOutlined,
   DownloadOutlined,
 } from '@ant-design/icons';
+import { useIntl } from '@umijs/max';
 import React, { useEffect, useState } from 'react';
 
 const { Text } = Typography;
@@ -75,22 +76,25 @@ interface Msg {
 const fileUrl = (path: string) =>
   `${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(path)}`;
 
-const kindTag = (k: string) => {
-  if (k === 'evisa') return <Tag color="blue">eVISA</Tag>;
-  if (k === 'itk') return <Tag color="geekblue">ITK/ITAS</Tag>;
-  return <Tag>{k || '其他'}</Tag>;
-};
-
-const statusTag = (s: string) => {
-  if (s === 'linked') return <Tag color="green"><CheckCircleOutlined /> 已归档</Tag>;
-  if (s === 'recognized') return <Tag color="gold">已识别，待归档</Tag>;
-  if (s === 'ignored') return <Tag>已忽略</Tag>;
-  return <Tag color="default">待识别</Tag>;
-};
-
 const AUTO_ARCHIVE_KEY = 'mailbox_auto_archive';
 
 const Mailbox: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
+
+  const kindTag = (k: string) => {
+    if (k === 'evisa') return <Tag color="blue">{t('pages.mailbox.kind.evisa')}</Tag>;
+    if (k === 'itk') return <Tag color="geekblue">{t('pages.mailbox.kind.itk')}</Tag>;
+    return <Tag>{k || t('pages.mailbox.kind.other')}</Tag>;
+  };
+
+  const statusTag = (s: string) => {
+    if (s === 'linked') return <Tag color="green"><CheckCircleOutlined /> {t('pages.mailbox.status.linked')}</Tag>;
+    if (s === 'recognized') return <Tag color="gold">{t('pages.mailbox.status.recognized')}</Tag>;
+    if (s === 'ignored') return <Tag>{t('pages.mailbox.status.ignored')}</Tag>;
+    return <Tag color="default">{t('pages.mailbox.status.pending')}</Tag>;
+  };
+
   const [tab, setTab] = useState<'pending' | 'done'>('pending');
   const [messages, setMessages] = useState<Msg[]>([]);
   const [loading, setLoading] = useState(false);
@@ -125,17 +129,16 @@ const Mailbox: React.FC = () => {
       const res: any = await syncMailbox();
       if (res.success) {
         const s = res.summary || {};
-        message.success(`同步完成：扫描 ${s.fetched ?? 0}，新入库 ${s.new ?? 0}，附件 ${s.attachments ?? 0}`);
+        message.success(t('pages.mailbox.msg.syncDone', { fetched: s.fetched ?? 0, n: s.new ?? 0, atts: s.attachments ?? 0 }));
         load();
       } else {
-        message.error(res.errorMessage || '同步失败');
+        message.error(res.errorMessage || t('pages.mailbox.msg.syncFailed'));
       }
     } finally {
       setSyncing(false);
     }
   };
 
-  // 客户端识别单个附件（下载 PDF → ITK validator），如启用 autoArchive 且匹配到商机则自动归档
   const parseAttachment = async (att: Att, silent = false): Promise<{ matched: boolean; archived: boolean }> => {
     if (autoParsing[att.id]) return { matched: false, archived: false };
     setAutoParsing((m) => ({ ...m, [att.id]: true }));
@@ -143,7 +146,7 @@ const Mailbox: React.FC = () => {
       const resp = await fetch(fileUrl(att.file_path), {
         headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` },
       });
-      if (!resp.ok) throw new Error('下载失败');
+      if (!resp.ok) throw new Error(t('pages.mailbox.msg.downloadFailed'));
       const blob = await resp.blob();
       const file = new File([blob], att.filename, { type: 'application/pdf' });
       const verdict = await validateItkFile(file);
@@ -157,7 +160,6 @@ const Mailbox: React.FC = () => {
         kind: verdict.fields.stayExpiry ? 'itk' : (att.kind || ''),
       };
       const r: any = await updateMailboxAttachment(payload);
-      // 优先看是否匹配到具体申请人（新口径），降级看商机
       const matchedApplicant = !!(r?.matched_task_id && r?.matched_applicant_idx);
       const matched = matchedApplicant || !!(r?.matched_customer_id && r?.matched_opportunity_id);
       let archived = false;
@@ -175,22 +177,22 @@ const Mailbox: React.FC = () => {
       }
       if (!silent) {
         if (archived) {
-          message.success(matchedApplicant ? '已自动挂到对应申请人' : '识别并自动归档成功');
+          message.success(matchedApplicant ? t('pages.mailbox.msg.autoLinkedApplicant') : t('pages.mailbox.msg.parsedAndArchived'));
         } else if (matchedApplicant) {
-          message.success('识别成功，已匹配到申请人（可点「归档」确认）');
+          message.success(t('pages.mailbox.msg.matchedApplicant'));
         } else if (matched) {
-          message.success('识别成功，已匹配到商机（可点「归档」确认）');
+          message.success(t('pages.mailbox.msg.matchedOpp'));
         } else if (r?.success) {
           message.success(
             verdict.fields.passportNumber
-              ? '识别成功，但该护照号未匹配到任何申请人（请在交付执行→申请人清单里补录护照号）'
-              : '识别成功，但未从 PDF 中提取到护照号',
+              ? t('pages.mailbox.msg.parsedNoMatch')
+              : t('pages.mailbox.msg.parsedNoPassport'),
           );
         }
       }
       return { matched, archived };
     } catch (e: any) {
-      if (!silent) message.error(e?.message || '识别失败');
+      if (!silent) message.error(e?.message || t('pages.mailbox.msg.parseFailed'));
       return { matched: false, archived: false };
     } finally {
       setAutoParsing((m) => ({ ...m, [att.id]: false }));
@@ -202,10 +204,12 @@ const Mailbox: React.FC = () => {
       .flatMap((m) => m.attachments)
       .filter((a) => a.status === 'pending');
     if (todo.length === 0) {
-      message.info('当前没有待识别的附件');
+      message.info(t('pages.mailbox.msg.noPending'));
       return;
     }
-    message.info(`开始识别 ${todo.length} 个附件${autoArchive ? '（识别后自动归档已启用）' : ''}...`);
+    message.info(autoArchive
+      ? t('pages.mailbox.msg.parseStartAuto', { n: todo.length })
+      : t('pages.mailbox.msg.parseStart', { n: todo.length }));
     let archived = 0;
     let matched = 0;
     for (const a of todo) {
@@ -216,23 +220,21 @@ const Mailbox: React.FC = () => {
     }
     await load();
     message.success(
-      `完成：${archived} 个自动归档 · ${matched} 个匹配到商机待确认 · ${todo.length - archived - matched} 个未匹配`,
+      t('pages.mailbox.msg.parseSummary', { archived, matched, unmatched: todo.length - archived - matched }),
     );
   };
 
-  // 一键：同步 + 识别 +（如启用）归档
   const syncAndProcess = async () => {
     setSyncing(true);
     try {
       const res: any = await syncMailbox();
       if (!res.success) {
-        message.error(res.errorMessage || '同步失败');
+        message.error(res.errorMessage || t('pages.mailbox.msg.syncFailed'));
         return;
       }
       const s = res.summary || {};
-      message.success(`同步完成：新入库 ${s.new ?? 0} 封邮件 / ${s.attachments ?? 0} 个附件`);
+      message.success(t('pages.mailbox.msg.syncDoneShort', { n: s.new ?? 0, atts: s.attachments ?? 0 }));
       await load();
-      // 拉取后立刻处理
       setTimeout(() => parseAll(), 100);
     } finally {
       setSyncing(false);
@@ -242,7 +244,6 @@ const Mailbox: React.FC = () => {
   const openLink = async (att: Att) => {
     setLinkAtt(att);
     setSelectedOppId(att.matched_opportunity_id || null);
-    // 预加载商机列表（按匹配到的客户优先显示）
     try {
       const params: any = { pageSize: 50 };
       if (att.matched_customer_id) params.customer_id = att.matched_customer_id;
@@ -257,7 +258,6 @@ const Mailbox: React.FC = () => {
 
   const handleLink = async () => {
     if (!linkAtt) return;
-    // 若附件已识别到具体申请人，直接走申请人路径
     const a: any = linkAtt;
     if (a.matched_task_id && a.matched_applicant_idx) {
       const res: any = await linkMailboxAttachment({
@@ -267,32 +267,32 @@ const Mailbox: React.FC = () => {
         kind: a.kind || 'evisa',
       });
       if (res.success) {
-        message.success('已挂到对应申请人');
+        message.success(t('pages.mailbox.msg.linkedApplicant'));
         setLinkOpen(false);
         load();
       } else {
-        message.error(res.errorMessage || '归档失败');
+        message.error(res.errorMessage || t('pages.mailbox.msg.archiveFailed'));
       }
       return;
     }
     if (!selectedOppId) {
-      message.warning('请选择商机');
+      message.warning(t('pages.mailbox.msg.selectOpp'));
       return;
     }
     const res: any = await linkMailboxAttachment({ id: linkAtt.id, opportunity_id: selectedOppId });
     if (res.success) {
-      message.success('已归档到商机文件');
+      message.success(t('pages.mailbox.msg.linkedOpp'));
       setLinkOpen(false);
       load();
     } else {
-      message.error(res.errorMessage || '归档失败');
+      message.error(res.errorMessage || t('pages.mailbox.msg.archiveFailed'));
     }
   };
 
   const handleIgnore = async (att: Att) => {
     const res: any = await ignoreMailboxAttachment(att.id);
     if (res.success) {
-      message.success('已忽略');
+      message.success(t('pages.mailbox.msg.ignored'));
       load();
     }
   };
@@ -301,7 +301,7 @@ const Mailbox: React.FC = () => {
     <Card
       title={
         <Space>
-          <MailOutlined /> 移民局收件箱（eVISA / ITK-ITAS 自动归档）
+          <MailOutlined /> {t('pages.mailbox.title')}
           {loading && <Spin size="small" />}
         </Space>
       }
@@ -316,16 +316,16 @@ const Mailbox: React.FC = () => {
               }}
               size="small"
             />{' '}
-            <span style={{ fontSize: 12 }}>识别后自动归档</span>
+            <span style={{ fontSize: 12 }}>{t('pages.mailbox.autoArchive')}</span>
           </span>
           <Button type="primary" icon={<SyncOutlined spin={syncing} />} onClick={syncAndProcess} loading={syncing}>
-            一键同步+归档
+            {t('pages.mailbox.btn.syncAndProcess')}
           </Button>
           <Button icon={<SyncOutlined />} onClick={handleSync} loading={syncing}>
-            仅同步
+            {t('pages.mailbox.btn.syncOnly')}
           </Button>
           <Button icon={<FileTextOutlined />} onClick={parseAll}>
-            识别待处理附件
+            {t('pages.mailbox.btn.parseAll')}
           </Button>
         </Space>
       }
@@ -334,7 +334,7 @@ const Mailbox: React.FC = () => {
         type="info"
         showIcon
         style={{ marginBottom: 12 }}
-        message="从配置的 Gmail 拉取主题为 Indonesia Immigration One Platform System 的邮件，附件 PDF 会在本地识别出护照号/有效期，按护照号自动匹配客户商机后一键归档。"
+        message={t('pages.mailbox.alert')}
       />
       <Tabs
         activeKey={tab}
@@ -342,7 +342,7 @@ const Mailbox: React.FC = () => {
         tabBarExtraContent={
           <Input.Search
             allowClear
-            placeholder="按护照号搜索"
+            placeholder={t('pages.mailbox.search.passport')}
             style={{ width: 220 }}
             value={passportFilter}
             onChange={(e) => setPassportFilter(e.target.value)}
@@ -350,8 +350,8 @@ const Mailbox: React.FC = () => {
           />
         }
         items={[
-          { key: 'pending', label: <span><ClockCircleOutlined /> 待处理</span> },
-          { key: 'done', label: <span><CheckCircleOutlined /> 已处理</span> },
+          { key: 'pending', label: <span><ClockCircleOutlined /> {t('pages.mailbox.tab.pending')}</span> },
+          { key: 'done', label: <span><CheckCircleOutlined /> {t('pages.mailbox.tab.done')}</span> },
         ]}
       />
       {(() => {
@@ -367,7 +367,7 @@ const Mailbox: React.FC = () => {
               }))
               .filter((m: any) => (m.attachments || []).length > 0);
         if (filtered.length === 0 && !loading) {
-          return <Empty description={kw ? `未找到护照号包含「${passportFilter}」的邮件` : '暂无邮件，点右上角「一键同步+归档」拉取'} />;
+          return <Empty description={kw ? t('pages.mailbox.empty.search', { kw: passportFilter }) : t('pages.mailbox.empty.default')} />;
         }
         return (
         <List
@@ -377,10 +377,10 @@ const Mailbox: React.FC = () => {
               <div style={{ width: '100%', marginBottom: 8 }}>
                 <Space>
                   {kindTag(m.kind)}
-                  <Text strong>{m.subject || '(无主题)'}</Text>
+                  <Text strong>{m.subject || t('pages.mailbox.list.noSubject')}</Text>
                 </Space>
                 <div style={{ color: '#888', fontSize: 12, marginTop: 2 }}>
-                  来自 {m.from_addr || '-'} · {m.received_at || '-'}
+                  {t('pages.mailbox.list.from', { addr: m.from_addr || '-', time: m.received_at || '-' })}
                 </div>
               </div>
               <List
@@ -392,39 +392,39 @@ const Mailbox: React.FC = () => {
                     key={a.id}
                     actions={[
                       <a key="dl" href={fileUrl(a.file_path)} target="_blank" rel="noreferrer">
-                        <DownloadOutlined /> 下载
+                        <DownloadOutlined /> {t('pages.mailbox.action.download')}
                       </a>,
                       a.status === 'pending' ? (
                         <a key="parse" onClick={() => parseAttachment(a)}>
-                          {autoParsing[a.id] ? <><Spin size="small" /> 识别中</> : '识别'}
+                          {autoParsing[a.id] ? <><Spin size="small" /> {t('pages.mailbox.action.parsing')}</> : t('pages.mailbox.action.parse')}
                         </a>
                       ) : null,
                       a.status !== 'linked' && a.status !== 'ignored' ? (
                         <a key="manual" onClick={() => {
                           let pn = a.passport_number || '';
                           Modal.confirm({
-                            title: '手动输入护照号',
+                            title: t('pages.mailbox.modal.manualTitle'),
                             content: (
                               <div>
                                 <div style={{ color: '#666', marginBottom: 8, fontSize: 12 }}>
-                                  自动识别失败时，销售可从 PDF 里复制护照号贴进来，系统会按护照号自动匹配申请人/商机。
+                                  {t('pages.mailbox.modal.manualDesc')}
                                 </div>
                                 <Input
                                   defaultValue={pn}
-                                  placeholder="例：EA5329086"
+                                  placeholder={t('pages.mailbox.modal.manualPlaceholder')}
                                   onChange={(e) => { pn = e.target.value.trim().toUpperCase(); }}
                                 />
                               </div>
                             ),
-                            okText: '保存并匹配',
+                            okText: t('pages.mailbox.modal.manualOk'),
                             onOk: async () => {
-                              if (!pn) { message.warning('请输入护照号'); return Promise.reject(); }
+                              if (!pn) { message.warning(t('pages.mailbox.msg.passportRequired')); return Promise.reject(); }
                               const r: any = await updateMailboxAttachment({
                                 id: a.id,
                                 passport_number: pn,
                                 kind: a.kind || 'evisa',
                               });
-                              if (!r?.success) { message.error(r?.errorMessage || '保存失败'); return; }
+                              if (!r?.success) { message.error(r?.errorMessage || t('pages.mailbox.msg.saveFailed')); return; }
                               if (r.matched_task_id && r.matched_applicant_idx) {
                                 const link: any = await linkMailboxAttachment({
                                   id: a.id,
@@ -432,24 +432,24 @@ const Mailbox: React.FC = () => {
                                   applicant_idx: r.matched_applicant_idx,
                                   kind: a.kind || 'evisa',
                                 });
-                                if (link?.success) { message.success('已保存并自动归档到申请人'); load(); return; }
+                                if (link?.success) { message.success(t('pages.mailbox.msg.savedAndLinked')); load(); return; }
                               }
-                              message.success('已保存护照号，请在列表点「归档」选择目标商机');
+                              message.success(t('pages.mailbox.msg.savedManual'));
                               load();
                             },
                           });
                         }}>
-                          手填护照号
+                          {t('pages.mailbox.action.manualPassport')}
                         </a>
                       ) : null,
                       a.status !== 'linked' && a.status !== 'ignored' ? (
                         <a key="link" onClick={() => openLink(a)}>
-                          <LinkOutlined /> 归档
+                          <LinkOutlined /> {t('pages.mailbox.action.archive')}
                         </a>
                       ) : null,
                       a.status !== 'linked' && a.status !== 'ignored' ? (
                         <a key="ignore" style={{ color: '#999' }} onClick={() => handleIgnore(a)}>
-                          <CloseOutlined /> 忽略
+                          <CloseOutlined /> {t('pages.mailbox.action.ignore')}
                         </a>
                       ) : null,
                     ].filter(Boolean)}
@@ -464,18 +464,18 @@ const Mailbox: React.FC = () => {
                       }
                       description={
                         <Space wrap size="small" style={{ fontSize: 12 }}>
-                          {a.passport_number ? <span>护照：<Text code>{a.passport_number}</Text></span> : null}
-                          {a.permit_number ? <span>Permit：<Text code>{a.permit_number}</Text></span> : null}
-                          {a.stay_expiry ? <span>到期：<Text type="warning">{a.stay_expiry}</Text></span> : null}
+                          {a.passport_number ? <span>{t('pages.mailbox.info.passport')}：<Text code>{a.passport_number}</Text></span> : null}
+                          {a.permit_number ? <span>{t('pages.mailbox.info.permit')}：<Text code>{a.permit_number}</Text></span> : null}
+                          {a.stay_expiry ? <span>{t('pages.mailbox.info.expiry')}：<Text type="warning">{a.stay_expiry}</Text></span> : null}
                           {a.matched_applicant_idx ? (
                             <span>
-                              <Tag color="blue" style={{ marginInlineEnd: 0 }}>申请人 #{a.matched_applicant_idx}</Tag>
+                              <Tag color="blue" style={{ marginInlineEnd: 0 }}>{t('pages.mailbox.info.applicant', { idx: a.matched_applicant_idx })}</Tag>
                               <Text strong style={{ marginLeft: 4 }}>{a.matched_applicant_name || '-'}</Text>
                               {a.matched_task_service ? <Text type="secondary" style={{ marginLeft: 4 }}>· {a.matched_task_service}</Text> : null}
                             </span>
                           ) : null}
-                          {!a.matched_applicant_idx && a.customer_name ? <span>客户：<Text strong>{a.customer_group || a.customer_name}</Text></span> : null}
-                          {!a.matched_applicant_idx && a.opp_name ? <span>商机：{a.opp_name}</span> : null}
+                          {!a.matched_applicant_idx && a.customer_name ? <span>{t('pages.mailbox.info.customer')}：<Text strong>{a.customer_group || a.customer_name}</Text></span> : null}
+                          {!a.matched_applicant_idx && a.opp_name ? <span>{t('pages.mailbox.info.opportunity')}：{a.opp_name}</span> : null}
                         </Space>
                       }
                     />
@@ -490,24 +490,24 @@ const Mailbox: React.FC = () => {
       })()}
 
       <Modal
-        title="归档到商机"
+        title={t('pages.mailbox.modal.archiveTitle')}
         open={linkOpen}
         onCancel={() => setLinkOpen(false)}
         onOk={handleLink}
-        okText="确认归档"
+        okText={t('pages.mailbox.modal.archiveOk')}
         destroyOnClose
       >
         {linkAtt && (
           <div style={{ marginBottom: 12 }}>
             <Text type="secondary" style={{ fontSize: 12 }}>
-              附件：{linkAtt.filename}
-              {linkAtt.passport_number ? ` · 护照 ${linkAtt.passport_number}` : ''}
-              {linkAtt.stay_expiry ? ` · 到期 ${linkAtt.stay_expiry}` : ''}
+              {t('pages.mailbox.modal.attachmentLine', { filename: linkAtt.filename })}
+              {linkAtt.passport_number ? ` · ${t('pages.mailbox.info.passport')} ${linkAtt.passport_number}` : ''}
+              {linkAtt.stay_expiry ? ` · ${t('pages.mailbox.info.expiry')} ${linkAtt.stay_expiry}` : ''}
             </Text>
           </div>
         )}
         <Input.Search
-          placeholder="搜索商机（名称/客户）"
+          placeholder={t('pages.mailbox.modal.searchOpp')}
           onSearch={async (v) => {
             setOppSearch(v);
             const res: any = await getOpportunities({ pageSize: 50, keyword: v } as any);
@@ -518,7 +518,7 @@ const Mailbox: React.FC = () => {
         <Select
           showSearch
           style={{ width: '100%' }}
-          placeholder="选择归档到的商机"
+          placeholder={t('pages.mailbox.modal.selectOpp')}
           value={selectedOppId || undefined}
           onChange={(v) => setSelectedOppId(v)}
           options={oppOptions.map((o: any) => ({
