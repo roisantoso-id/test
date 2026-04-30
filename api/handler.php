@@ -5447,6 +5447,7 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
         return (int)$a['id'] - (int)$b['id'];
     });
     $filledApplicantIdx = []; // 已写入 applicant 的索引 (ai)，避免重复 OCR 浪费费
+    $perApplicantErrors = []; // 按 applicant 索引收集的错误，最终成功填的 applicant 错误会被丢弃（避免 ITAS 失败但护照成功也报红）
 
     foreach ($docs as $d) {
         $docName = (string)($d['doc_name'] ?? '');
@@ -5502,7 +5503,8 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
 
         $bin = readFileBinaryByPath($pdo, (string)$d['file_path']);
         if (!$bin) {
-            $errors[] = "申请人 #{$idx}：文件读取失败 (path={$d['file_path']})";
+            // 文件读取失败先攒着，最终若该申请人仍未填上才暴露
+            $perApplicantErrors[$ai][] = "doc «{$docName}»：文件读取失败 (path={$d['file_path']})";
             continue;
         }
         $ocrCtx = [
@@ -5515,12 +5517,12 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
         ];
         $ocr = aliyunRecognizePassport($pdo, $bin, $ocrCtx);
         if (!$ocr['ok']) {
-            $errors[] = "申请人 #{$idx}：" . ($ocr['error'] ?? 'OCR 失败');
+            $perApplicantErrors[$ai][] = "doc «{$docName}»：" . ($ocr['error'] ?? 'OCR 失败');
             continue;
         }
         $data = $ocr['data'] ?? [];
         if (empty($data['passport_number'])) {
-            $errors[] = "申请人 #{$idx}：未抽出护照号 (doc «{$docName}»)";
+            $perApplicantErrors[$ai][] = "doc «{$docName}»：未抽出护照号";
             continue;
         }
         $applicants[$ai]['name_zh'] = (string)($data['name_zh'] ?? ($applicants[$ai]['name_zh'] ?? ''));
@@ -5531,6 +5533,15 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
             : $applicants[$ai]['name_pinyin'];
         $updated++;
         $filledApplicantIdx[$ai] = true;
+    }
+
+    // 把"最终未填上"的申请人的错误吐出来；已成功的 applicant 即便 ITAS 失败也不计为错误
+    foreach ($perApplicantErrors as $ai => $errs) {
+        if (isset($filledApplicantIdx[$ai])) continue;
+        $idx = $isSplitMode ? (int)$taskUnitKey : ($ai + 1);
+        foreach ($errs as $msg) {
+            $errors[] = "申请人 #{$idx}：{$msg}";
+        }
     }
 
     // 兜底：拆单任务 + 精确匹配 0 命中 + 有 unit_key='' 的孤儿护照
