@@ -2550,24 +2550,43 @@ function handleUpdateMailboxAttachment($pdo, $input) {
     $kind = trim((string)($input['kind'] ?? ''));
 
     // 按护照号匹配 delivery_tasks.applicants（per_unit 任务里的某个申请人）
+    // 多次续签场景：同一 passport 可能命中多个 task（首签 + N 次续签），优先级：
+    //   1) 状态为 in_progress / assigned 的活跃任务
+    //   2) 同等状态下取 id 最大（最新创建的续签任务）
     $matchedTaskId = 0; $matchedApplicantIdx = 0; $matchedOpp = 0; $matchedCustomer = 0;
     if ($passport) {
-        // LIKE 粗过滤 + PHP 精确比对
-        $candidates = $pdo->prepare("SELECT id, opportunity_id, applicants FROM delivery_tasks
+        $statusRank = ['in_progress' => 1, 'assigned' => 2, 'awaiting_assignment' => 3, 'suspended' => 4, 'completed' => 5];
+        $candidates = $pdo->prepare("SELECT id, opportunity_id, applicants, status FROM delivery_tasks
                                      WHERE applicants IS NOT NULL AND applicants LIKE ?
                                      ORDER BY id DESC LIMIT 50");
         $candidates->execute(['%' . $passport . '%']);
+        $hits = []; // [{ taskId, applicantIdx, oppId, status, id }]
         foreach ($candidates->fetchAll() as $row) {
             $apps = json_decode($row['applicants'] ?: '[]', true);
             if (!is_array($apps)) continue;
             foreach ($apps as $ap) {
                 if (strcasecmp((string)($ap['passport'] ?? ''), $passport) === 0) {
-                    $matchedTaskId = (int)$row['id'];
-                    $matchedApplicantIdx = (int)($ap['idx'] ?? 0);
-                    $matchedOpp = (int)$row['opportunity_id'];
-                    break 2;
+                    $hits[] = [
+                        'taskId' => (int)$row['id'],
+                        'applicantIdx' => (int)($ap['idx'] ?? 0),
+                        'oppId' => (int)$row['opportunity_id'],
+                        'status' => (string)$row['status'],
+                    ];
+                    break; // 同任务内同护照只取一条
                 }
             }
+        }
+        if (!empty($hits)) {
+            usort($hits, function ($a, $b) use ($statusRank) {
+                $ra = $statusRank[$a['status']] ?? 9;
+                $rb = $statusRank[$b['status']] ?? 9;
+                if ($ra !== $rb) return $ra - $rb;
+                return $b['taskId'] - $a['taskId']; // 同状态取最新 task id
+            });
+            $best = $hits[0];
+            $matchedTaskId = $best['taskId'];
+            $matchedApplicantIdx = $best['applicantIdx'];
+            $matchedOpp = $best['oppId'];
         }
         if ($matchedOpp) {
             $c = $pdo->prepare("SELECT customer_id FROM opportunities WHERE id=?");
