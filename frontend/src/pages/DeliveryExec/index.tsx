@@ -211,23 +211,23 @@ const DeliveryExec: React.FC = () => {
           const title =
             (typeof stepList[i] === 'string' ? stepList[i] : stepList[i]?.title) ||
             progList[i]?.title ||
-            `步骤 ${i + 1}`;
+            intl.formatMessage({ id: 'pages.deliveryExec.step.fallbackTitle' }, { n: i + 1 });
           unfinished.push({ index: i + 1, title, status: st });
         }
       }
       if (unfinished.length > 0) {
         const statusLabel: Record<string, string> = {
-          pending: '未开始',
-          doing: '进行中',
-          blocked: '阻塞',
+          pending: intl.formatMessage({ id: 'pages.deliveryExec.step.statusPending' }),
+          doing: intl.formatMessage({ id: 'pages.deliveryExec.step.statusDoing' }),
+          blocked: intl.formatMessage({ id: 'pages.deliveryExec.step.statusBlocked' }),
         };
         Modal.warning({
-          title: `还有 ${unfinished.length} 个步骤未完成`,
+          title: intl.formatMessage({ id: 'pages.deliveryExec.step.unfinishedTitle' }, { n: unfinished.length }),
           width: 520,
           content: (
             <div>
               <div style={{ marginBottom: 8, color: '#666' }}>
-                请先在「交付步骤」中把以下步骤状态改为「已完成」后，再点完成任务：
+                {intl.formatMessage({ id: 'pages.deliveryExec.step.unfinishedDesc' })}
               </div>
               <ul style={{ paddingLeft: 20, margin: 0 }}>
                 {unfinished.map((u) => (
@@ -241,7 +241,7 @@ const DeliveryExec: React.FC = () => {
               </ul>
             </div>
           ),
-          okText: '我知道了',
+          okText: intl.formatMessage({ id: 'pages.deliveryExec.step.ack' }),
         });
         return;
       }
@@ -1666,8 +1666,8 @@ const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: 
     try {
       const res: any = await updateApplicants(taskId, next);
       if (res?.success !== false) { onChange && onChange(); }
-      else message.error(res?.errorMessage || '保存失败');
-    } catch (e: any) { message.error(e?.message || '保存失败'); }
+      else message.error(res?.errorMessage || intl.formatMessage({ id: 'common.saveFail' }));
+    } catch (e: any) { message.error(e?.message || intl.formatMessage({ id: 'common.saveFail' })); }
   };
 
   const patchApplicant = (idx: number, patch: any) => {
@@ -1691,33 +1691,37 @@ const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: 
         if (Array.isArray(r.applicants)) setList(r.applicants);
         onChange && onChange();
 
-        // 诊断 Modal —— 直接告诉用户为什么 0 / 部分更新
+        // 诊断 Modal
         Modal.info({
-          title: ok > 0 ? `已同步 ${ok}/${total} 位申请人` : '未识别到任何申请人信息',
+          title: ok > 0
+            ? intl.formatMessage({ id: 'pages.deliveryExec.sync.title.syncedSome' }, { ok, total })
+            : intl.formatMessage({ id: 'pages.deliveryExec.sync.title.none' }),
           width: 640,
           content: (
             <div style={{ fontSize: 13, lineHeight: 1.7 }}>
               <div style={{ marginBottom: 8 }}>
-                <b>扫描统计</b>：客户资料 {stats.scanned ?? 0} 条，命中"护照/passport"关键字 {stats.passport_docs ?? 0} 条，
-                成功识别 {ok} 条
+                {intl.formatMessage(
+                  { id: 'pages.deliveryExec.sync.scanStats' },
+                  { scanned: stats.scanned ?? 0, hit: stats.passport_docs ?? 0, ok }
+                )}
               </div>
               {(stats.no_unit_key > 0 || stats.qi_mismatch > 0 || stats.idx_overflow > 0 || stats.unit_mismatch > 0) && (
                 <div style={{ marginBottom: 8 }}>
-                  <b>跳过原因</b>：
-                  {stats.no_unit_key > 0 ? <div>· {stats.no_unit_key} 条没有 unit_key（无法定位到具体申请人，常见于销售一次性整批上传）</div> : null}
-                  {stats.unit_mismatch > 0 ? <div>· {stats.unit_mismatch} 条 unit_key 与本任务不匹配（属于其他申请人）</div> : null}
-                  {stats.qi_mismatch > 0 ? <div>· {stats.qi_mismatch} 条报价项 ID 不匹配</div> : null}
-                  {stats.idx_overflow > 0 ? <div>· {stats.idx_overflow} 条 unit_key 超出申请人数量</div> : null}
+                  <b>{intl.formatMessage({ id: 'pages.deliveryExec.sync.skipReasons' })}</b>：
+                  {stats.no_unit_key > 0 ? <div>{intl.formatMessage({ id: 'pages.deliveryExec.sync.skip.noUnit' }, { n: stats.no_unit_key })}</div> : null}
+                  {stats.unit_mismatch > 0 ? <div>{intl.formatMessage({ id: 'pages.deliveryExec.sync.skip.unitMismatch' }, { n: stats.unit_mismatch })}</div> : null}
+                  {stats.qi_mismatch > 0 ? <div>{intl.formatMessage({ id: 'pages.deliveryExec.sync.skip.qiMismatch' }, { n: stats.qi_mismatch })}</div> : null}
+                  {stats.idx_overflow > 0 ? <div>{intl.formatMessage({ id: 'pages.deliveryExec.sync.skip.idxOverflow' }, { n: stats.idx_overflow })}</div> : null}
                 </div>
               )}
               {stats.auto_claimed > 0 && (
                 <div style={{ background: '#f6ffed', border: '1px solid #b7eb8f', padding: '8px 12px', borderRadius: 4, color: '#389e0d', marginBottom: 8 }}>
-                  ✅ 已按上传顺序自动归属 1 份护照（老数据没有 unit_key 时的兜底）。系统已把 doc.unit_key 写回，下次同步会直接精确命中。
+                  {intl.formatMessage({ id: 'pages.deliveryExec.sync.autoClaimed' })}
                 </div>
               )}
               {hints.length > 0 && (
                 <div style={{ marginBottom: 8 }}>
-                  <b>未匹配明细</b>：
+                  <b>{intl.formatMessage({ id: 'pages.deliveryExec.sync.unmatchedTitle' })}</b>：
                   <ul style={{ paddingLeft: 18, margin: 0 }}>
                     {hints.map((h, i) => <li key={i} style={{ color: '#666' }}>{h}</li>)}
                   </ul>
@@ -1725,7 +1729,7 @@ const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: 
               )}
               {errors.length > 0 && (
                 <div style={{ marginBottom: 8 }}>
-                  <b style={{ color: '#cf1322' }}>识别错误</b>：
+                  <b style={{ color: '#cf1322' }}>{intl.formatMessage({ id: 'pages.deliveryExec.sync.errorsTitle' })}</b>：
                   <ul style={{ paddingLeft: 18, margin: 0 }}>
                     {errors.map((e, i) => <li key={i} style={{ color: '#cf1322' }}>{e}</li>)}
                   </ul>
@@ -1733,23 +1737,23 @@ const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: 
               )}
               {ok === 0 && stats.passport_docs === 0 && (
                 <div style={{ background: '#fffbe6', border: '1px solid #ffe58f', padding: '8px 12px', borderRadius: 4, color: '#d46b08' }}>
-                  ⚠️ 没有任何文件名包含「护照」或「passport」的客户资料。请确认客户/销售已通过申请人对应的位置上传护照，且文件 doc_name 含相关关键字。
+                  {intl.formatMessage({ id: 'pages.deliveryExec.sync.warnNoPassport' })}
                 </div>
               )}
               {ok === 0 && stats.passport_docs > 0 && stats.no_unit_key === stats.passport_docs && (
                 <div style={{ background: '#fffbe6', border: '1px solid #ffe58f', padding: '8px 12px', borderRadius: 4, color: '#d46b08' }}>
-                  ⚠️ 所有护照文件都没带 unit_key（不知道属于哪位申请人）。请让客户通过门户里"申请人 #1 / #2 / #3"对应的位置上传，或销售在商机详情按申请人分别上传。
+                  {intl.formatMessage({ id: 'pages.deliveryExec.sync.warnNoUnitKey' })}
                 </div>
               )}
             </div>
           ),
-          okText: '我知道了',
+          okText: intl.formatMessage({ id: 'pages.deliveryExec.sync.ack' }),
         });
       } else {
-        message.error(r?.errorMessage || '同步失败');
+        message.error(r?.errorMessage || intl.formatMessage({ id: 'common.saveFail' }));
       }
     } catch (e: any) {
-      message.error(e?.message || '同步失败');
+      message.error(e?.message || intl.formatMessage({ id: 'common.saveFail' }));
     } finally {
       setSyncing(false);
     }
@@ -1844,7 +1848,7 @@ const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: 
                           {!readOnly && (
                             <Popconfirm title="删除该文件？" onConfirm={async () => {
                               const res: any = await deleteApplicantFile(taskId, a.idx, k.key);
-                              if (res?.success !== false) { onChange && onChange(); } else message.error(res?.errorMessage || '删除失败');
+                              if (res?.success !== false) { onChange && onChange(); } else message.error(res?.errorMessage || intl.formatMessage({ id: 'common.deleteFail' }));
                             }}>
                               <a style={{ color: '#ff4d4f', fontSize: 12 }}>删</a>
                             </Popconfirm>
@@ -1862,10 +1866,10 @@ const ApplicantsCard: React.FC<{ taskId: number; applicantsJson: any; readOnly: 
                             onChange={(info) => {
                               if (info.file.status === 'done') {
                                 const r: any = info.file.response;
-                                if (r?.success !== false) { message.success('已上传'); onChange && onChange(); }
-                                else message.error(r?.errorMessage || '上传失败');
+                                if (r?.success !== false) { message.success(intl.formatMessage({ id: 'common.uploadOk' })); onChange && onChange(); }
+                                else message.error(r?.errorMessage || intl.formatMessage({ id: 'common.uploadFail' }));
                               } else if (info.file.status === 'error') {
-                                message.error(`${info.file.name} 上传失败`);
+                                message.error(`${info.file.name} ${intl.formatMessage({ id: 'common.uploadFail' })}`);
                               }
                             }}
                           >
