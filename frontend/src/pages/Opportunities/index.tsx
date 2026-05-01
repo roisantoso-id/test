@@ -1045,6 +1045,7 @@ const Opportunities: React.FC = () => {
         rowKey="id"
         columns={columns}
         scroll={{ x: 1400 }}
+        sticky
         params={{ pool: poolTab }}
         request={async (params) => {
           const res = await getOpportunities(params);

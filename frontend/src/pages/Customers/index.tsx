@@ -217,6 +217,7 @@ const Customers: React.FC = () => {
         rowKey="id"
         columns={columns}
         scroll={{ x: 1850 }}
+        sticky
         request={async (params) => {
           const res = await getCustomers(params);
           return { data: res.data, total: res.total, success: res.success };
