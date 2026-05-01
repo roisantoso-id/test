@@ -1484,6 +1484,7 @@ export default {
   'pages.deliveryExec.filter.category': 'Kategori Layanan',
   'pages.deliveryExec.filter.allCategories': 'Semua Kategori',
   'pages.deliveryExec.filter.customer': 'Cari pelanggan (ID grup / singkat / lengkap / grup)',
+  'pages.deliveryExec.oppTooltip': 'No Peluang: {no}  Nama: {name}',
   'pages.deliveryExec.applicantCard.title': 'Daftar Pemohon',
   'pages.deliveryExec.applicantCard.peopleSuffix': 'orang',
   'pages.deliveryExec.applicantCard.syncBtn': 'Sinkron via OCR',

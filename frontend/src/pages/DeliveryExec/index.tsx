@@ -681,7 +681,11 @@ const DeliveryExec: React.FC = () => {
                   ellipsis: true,
                   render: (_: any, t: any) => {
                     const name = t.customer_group_name || t.customer_name;
-                    const oppLine = `#${t.opportunity_id || '-'} ${t.opportunity_name || ''}`.trim();
+                    const oppNo = t.opportunity_no || `#${t.opportunity_id || '-'}`;
+                    const oppLine = intl.formatMessage(
+                      { id: 'pages.deliveryExec.oppTooltip' },
+                      { no: oppNo, name: t.opportunity_name || '-' },
+                    );
                     return (
                       <span>
                         {t.opportunity_id ? (

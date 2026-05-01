@@ -1484,6 +1484,7 @@ export default {
   'pages.deliveryExec.filter.category': '服务分类',
   'pages.deliveryExec.filter.allCategories': '全部分类',
   'pages.deliveryExec.filter.customer': '按客户搜索（群编号 / 简称 / 全称 / 分组）',
+  'pages.deliveryExec.oppTooltip': '商机编号：{no}  商机名称：{name}',
   'pages.deliveryExec.applicantCard.title': '申请人清单',
   'pages.deliveryExec.applicantCard.peopleSuffix': '人',
   'pages.deliveryExec.applicantCard.syncBtn': '从护照 OCR 同步申请人',
