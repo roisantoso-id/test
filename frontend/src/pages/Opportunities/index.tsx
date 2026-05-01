@@ -965,7 +965,7 @@ const Opportunities: React.FC = () => {
     {
       title: t('pages.opportunities.col.actions'),
       valueType: 'option',
-      width: 220,
+      width: 280,
       fixed: 'right',
       render: (_, record) => {
         const isDeveloping = record.status === 'developing';
