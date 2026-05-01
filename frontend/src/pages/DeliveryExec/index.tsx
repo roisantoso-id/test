@@ -55,6 +55,7 @@ import {
   DeleteOutlined,
   PlusOutlined,
   DollarOutlined,
+  InfoCircleOutlined,
 } from '@ant-design/icons';
 import { InputNumber, Select, Checkbox, Table } from 'antd';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -634,7 +635,23 @@ const DeliveryExec: React.FC = () => {
                   dataIndex: 'customer_name',
                   width: 200,
                   ellipsis: true,
-                  render: (_: any, t: any) => t.customer_group_name || t.customer_name,
+                  render: (_: any, t: any) => {
+                    const name = t.customer_group_name || t.customer_name;
+                    const oppLine = `#${t.opportunity_id || '-'} ${t.opportunity_name || ''}`.trim();
+                    return (
+                      <span>
+                        {name}
+                        {t.opportunity_id ? (
+                          <Tooltip title={oppLine} placement="topLeft">
+                            <InfoCircleOutlined
+                              style={{ marginLeft: 6, color: '#8c8c8c', cursor: 'help' }}
+                              onClick={(e) => e.stopPropagation()}
+                            />
+                          </Tooltip>
+                        ) : null}
+                      </span>
+                    );
+                  },
                 },
                 {
                   title: intl.formatMessage({ id: 'pages.deliveryExec.col.applicant' }),
