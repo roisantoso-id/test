@@ -1163,6 +1163,7 @@ export default {
   'pages.customerLibrary.filter.cat.corp': 'Corporate Services',
   'pages.customerLibrary.filter.cat.tax': 'Tax Services',
   'pages.customerLibrary.filter.cat.cert': 'Certification',
+  'pages.customerLibrary.filter.customer': 'Search customer (group ID / short / full / group)',
 
   // Pages: Leads
   'pages.leads.source.website': 'Website',

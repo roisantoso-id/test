@@ -1163,6 +1163,7 @@ export default {
   'pages.customerLibrary.filter.cat.corp': 'Layanan Korporat',
   'pages.customerLibrary.filter.cat.tax': 'Layanan Pajak',
   'pages.customerLibrary.filter.cat.cert': 'Sertifikasi',
+  'pages.customerLibrary.filter.customer': 'Cari pelanggan (ID grup / singkat / lengkap / grup)',
 
   // Pages: Leads
   'pages.leads.source.website': 'Situs Web',

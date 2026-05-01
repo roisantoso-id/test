@@ -1163,6 +1163,7 @@ export default {
   'pages.customerLibrary.filter.cat.corp': '企业服务',
   'pages.customerLibrary.filter.cat.tax': '财税服务',
   'pages.customerLibrary.filter.cat.cert': '资质办理',
+  'pages.customerLibrary.filter.customer': '按客户搜索（群编号 / 简称 / 全称 / 分组）',
 
   // Pages: Leads
   'pages.leads.source.website': '官网',

@@ -1,4 +1,4 @@
-import { getCustomerLibrary } from '@/services/api';
+import { getCustomerLibrary, getCustomers } from '@/services/api';
 import { API_BASE_URL } from '@/services/config';
 import type { ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
@@ -76,6 +76,8 @@ const CustomerLibrary: React.FC = () => {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(false);
   const [keyword, setKeyword] = useState('');
+  const [customerId, setCustomerId] = useState<number | null>(null);
+  const [customerOptions, setCustomerOptions] = useState<{ label: string; value: number }[]>([]);
   const [categoryFilter, setCategoryFilter] = useState<string>('');
   const [expandedKeys, setExpandedKeys] = useState<React.Key[]>([]);
   const toggleExpand = (taskId: number) => {
@@ -85,7 +87,10 @@ const CustomerLibrary: React.FC = () => {
   const load = async () => {
     setLoading(true);
     try {
-      const res: any = await getCustomerLibrary(keyword.trim() ? { keyword: keyword.trim() } : {});
+      const params: any = {};
+      if (keyword.trim()) params.keyword = keyword.trim();
+      if (customerId) params.customer_id = customerId;
+      const res: any = await getCustomerLibrary(params);
       setRows(res.data || []);
     } finally {
       setLoading(false);
@@ -93,6 +98,27 @@ const CustomerLibrary: React.FC = () => {
   };
   useEffect(() => {
     load();
+  }, []);
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customerId]);
+  useEffect(() => {
+    getCustomers({ pageSize: 2000 }).then((res: any) => {
+      const opts = (res?.data || []).map((c: any) => {
+        const gid = c.group_id ? `[${c.group_id}] ` : '';
+        const short = c.short_name || '';
+        const name = c.name || '';
+        const group = c.group_name || '';
+        const display = group || short || name;
+        const aliases = [short, name, group].filter((x) => x && x !== display).join(' ');
+        return {
+          label: `${gid}${display}${aliases ? ' ' + aliases : ''}`,
+          value: c.id,
+        };
+      });
+      setCustomerOptions(opts);
+    }).catch(() => setCustomerOptions([]));
   }, []);
 
   const fileUrl = (rel: string) =>
@@ -330,6 +356,23 @@ const CustomerLibrary: React.FC = () => {
             { label: t('pages.customerLibrary.filter.cat.tax'), value: '财税服务' },
             { label: t('pages.customerLibrary.filter.cat.cert'), value: '资质办理' },
           ]}
+        />,
+        <Select
+          key="customer"
+          showSearch
+          allowClear
+          style={{ width: 260 }}
+          placeholder={t('pages.customerLibrary.filter.customer')}
+          value={customerId ?? undefined}
+          onChange={(v) => setCustomerId(v ?? null)}
+          optionFilterProp="label"
+          filterOption={(input, option: any) => {
+            const kw = (input || '').toLowerCase().trim();
+            if (!kw) return true;
+            return String(option?.label || '').toLowerCase().includes(kw);
+          }}
+          options={customerOptions}
+          loading={customerOptions.length === 0}
         />,
         <Input.Search
           key="search"
