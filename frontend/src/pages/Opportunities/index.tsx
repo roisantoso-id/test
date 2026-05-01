@@ -19,7 +19,7 @@ import {
   Popconfirm, Upload, Card, Descriptions, Form, Radio, Divider, List, Typography, Row, Col, Image, Cascader, Tooltip,
   Timeline, Spin, Empty,
 } from 'antd';
-import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined } from '@ant-design/icons';
+import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, DollarOutlined } from '@ant-design/icons';
 import { PassportUploadButton, PassportExampleButton, isPassportDoc } from '@/components/PassportValidator';
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
 import SchemaSection from './SchemaSection';
@@ -682,6 +682,26 @@ const Opportunities: React.FC = () => {
       render: (_: any, __: any, index: number) => (
         <Text strong>{quotationCurrency === 'CNY' ? '¥' : 'Rp'} {(quotationItems[index]?.amount || 0).toLocaleString()}</Text>
       ),
+    },
+    {
+      title: t('pages.opportunities.quot.col.cost'),
+      width: 40,
+      align: 'center' as const,
+      render: (_: any, __: any, index: number) => {
+        const pid = quotationItems[index]?.product_id;
+        const product: any = pid ? products.find((p) => p.id === pid) : undefined;
+        const cost = Number(product?.cost_price || 0);
+        const tip = product
+          ? (cost > 0
+              ? t('pages.opportunities.quot.cost.tip', { value: `Rp ${cost.toLocaleString()}` })
+              : t('pages.opportunities.quot.cost.none'))
+          : t('pages.opportunities.quot.cost.pickFirst');
+        return (
+          <Tooltip title={tip} placement="topLeft">
+            <DollarOutlined style={{ color: cost > 0 ? '#52c41a' : '#bfbfbf', cursor: 'help' }} />
+          </Tooltip>
+        );
+      },
     },
     {
       title: t('pages.opportunities.quot.col.notes'),
