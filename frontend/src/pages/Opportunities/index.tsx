@@ -2504,13 +2504,14 @@ const Opportunities: React.FC = () => {
         })()}
       </Drawer>
 
-      {/* File Preview Modal */}
+      {/* File Preview Modal — 必须 zIndex>=9999，否则二次打开会被 Drawer (1000) 累加压住 */}
       <Modal
         open={previewFileVisible}
         title={previewFileName}
         footer={null}
         onCancel={() => setPreviewFileVisible(false)}
         width={800}
+        zIndex={9999}
         styles={{ body: { textAlign: 'center', padding: 16 } }}
       >
         <img src={previewFileUrl} alt={previewFileName} style={{ maxWidth: '100%', maxHeight: '70vh' }} />
@@ -2521,6 +2522,7 @@ const Opportunities: React.FC = () => {
         title={t('pages.opportunities.docs.editModal.title')}
         open={!!editingProductDocs}
         onCancel={() => setEditingProductDocs(null)}
+        zIndex={9999}
         onOk={async () => {
           if (!editingProductDocs) return;
           const lines = editingProductDocs.docs.split('\n').filter((l) => l.trim());
@@ -2638,6 +2640,7 @@ const Opportunities: React.FC = () => {
         title={t('pages.opportunities.notes.title')}
         open={notesEditIndex !== null}
         onCancel={() => setNotesEditIndex(null)}
+        zIndex={9999}
         onOk={() => {
           if (notesEditIndex !== null) {
             // Trim whitespace but keep markers
