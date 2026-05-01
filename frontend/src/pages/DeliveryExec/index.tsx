@@ -640,15 +640,15 @@ const DeliveryExec: React.FC = () => {
                     const oppLine = `#${t.opportunity_id || '-'} ${t.opportunity_name || ''}`.trim();
                     return (
                       <span>
-                        {name}
                         {t.opportunity_id ? (
                           <Tooltip title={oppLine} placement="topLeft">
                             <InfoCircleOutlined
-                              style={{ marginLeft: 6, color: '#8c8c8c', cursor: 'help' }}
+                              style={{ marginRight: 6, color: '#8c8c8c', cursor: 'help' }}
                               onClick={(e) => e.stopPropagation()}
                             />
                           </Tooltip>
                         ) : null}
+                        {name}
                       </span>
                     );
                   },
