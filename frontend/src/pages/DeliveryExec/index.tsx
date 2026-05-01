@@ -1658,7 +1658,10 @@ const CustomerDocsCard: React.FC<{
       });
       if (res?.success !== false) {
         message.success(T('pages.deliveryExec.docs.saveOk'));
-        setTextDraft({ ...textDraft, [draftKey]: '' });
+        // 清掉草稿（不要置 ''，否则 ?? 不会回退到 doc.text_value，输入框会显示空）
+        const nextDraft = { ...textDraft };
+        delete nextDraft[draftKey];
+        setTextDraft(nextDraft);
         onChange && onChange();
       } else {
         message.error(res?.errorMessage || T('pages.deliveryExec.docs.saveFail'));
