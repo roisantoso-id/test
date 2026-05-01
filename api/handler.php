@@ -9585,10 +9585,16 @@ function handleUpdateUser($pdo, $input) {
         }
     }
 
+    // 取改名前的旧 name，用于把冗余存了用户姓名的表（opportunities.owner / delivery_tasks.assigned_to_name）一并同步
+    $oldNameStmt = $pdo->prepare("SELECT name FROM users WHERE id=?");
+    $oldNameStmt->execute([$id]);
+    $oldName = (string)($oldNameStmt->fetchColumn() ?: '');
+    $newName = (string)($input['name'] ?? '');
+
     $stmt = $pdo->prepare("UPDATE users SET username=?, name=?, role=?, email=?, phone=?, status=?, lang=?, team_id=?, wecom_userid=? WHERE id=?");
     $stmt->execute([
         $username,
-        $input['name'] ?? '',
+        $newName,
         $input['role'] ?? 'sales',
         $input['email'] ?? '',
         $input['phone'] ?? '',
@@ -9598,6 +9604,14 @@ function handleUpdateUser($pdo, $input) {
         trim((string)($input['wecom_userid'] ?? '')),
         $id,
     ]);
+
+    // 改名级联：把按"姓名字符串"冗余存的列同步为新名
+    if ($oldName !== '' && $newName !== '' && $oldName !== $newName) {
+        try {
+            $pdo->prepare("UPDATE opportunities SET owner=? WHERE owner=?")->execute([$newName, $oldName]);
+            $pdo->prepare("UPDATE delivery_tasks SET assigned_to_name=? WHERE assigned_to_name=?")->execute([$newName, $oldName]);
+        } catch (PDOException $e) { /* 表/列缺失时不阻断主流程 */ }
+    }
 
     jsonResponse(['success' => true]);
 }
