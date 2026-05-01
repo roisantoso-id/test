@@ -322,7 +322,7 @@ const CustomerLibrary: React.FC = () => {
       loading={loading}
       rowKey="task_id"
       pagination={{ pageSize: 30 }}
-      scroll={{ x: 1900 }}
+      scroll={{ x: 1900, y: 'calc(100vh - 320px)' }}
       expandable={{
         rowExpandable: (r) => !!r.document_schema_code,
         expandedRowKeys: expandedKeys,
