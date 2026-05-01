@@ -14,7 +14,7 @@ import {
 } from '@/services/api';
 import { useModel, useIntl } from '@umijs/max';
 import { API_BASE_URL } from '@/services/config';
-import { generateVendorPortal, getVendorPortal, updateVendorInstructions, listVendorUploads, approveVendorUpload, rejectVendorUpload, updateApplicants, deleteApplicantFile, saveOpportunityDocument, syncApplicantsFromPassports, translateBatch } from '@/services/api';
+import { generateVendorPortal, getVendorPortal, updateVendorInstructions, listVendorUploads, approveVendorUpload, rejectVendorUpload, updateApplicants, deleteApplicantFile, saveOpportunityDocument, syncApplicantsFromPassports, translateBatch, getCustomers } from '@/services/api';
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
 import SchemaTaskView from '@/components/SchemaRenderer/SchemaTaskView';
 import { intlLocaleToLang } from '@/components/SchemaRenderer';
@@ -147,6 +147,8 @@ const DeliveryExec: React.FC = () => {
 
   const [filter, setFilter] = useState<string>('');
   const [categoryFilter, setCategoryFilter] = useState<string>('');
+  const [customerFilter, setCustomerFilter] = useState<number | null>(null);
+  const [customerOptions, setCustomerOptions] = useState<{ label: string; value: number }[]>([]);
   const [scope, setScope] = useState<'mine' | 'team'>('mine');
   const [tasks, setTasks] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -174,6 +176,24 @@ const DeliveryExec: React.FC = () => {
   useEffect(() => {
     load();
   }, [filter, scope]);
+
+  useEffect(() => {
+    getCustomers({ pageSize: 2000 }).then((res: any) => {
+      const opts = (res?.data || []).map((c: any) => {
+        const gid = c.group_id ? `[${c.group_id}] ` : '';
+        const short = c.short_name || '';
+        const name = c.name || '';
+        const group = c.group_name || '';
+        const display = group || short || name;
+        const aliases = [short, name, group].filter((x) => x && x !== display).join(' ');
+        return {
+          label: `${gid}${display}${aliases ? ' ' + aliases : ''}`,
+          value: c.id,
+        };
+      });
+      setCustomerOptions(opts);
+    }).catch(() => setCustomerOptions([]));
+  }, []);
 
   // 支持 /delivery-exec?taskId=N 深链直接打开任务详情（admin/dispatcher 从中控跳转场景）
   useEffect(() => {
@@ -569,6 +589,23 @@ const DeliveryExec: React.FC = () => {
                     { label: intl.locale === 'id-ID' ? 'Sertifikasi' : (intl.locale === 'en-US' ? 'Certification' : '资质办理'), value: '资质办理' },
                   ]}
                 />
+                <Select
+                  size="small"
+                  style={{ width: 240 }}
+                  value={customerFilter ?? undefined}
+                  onChange={(v) => setCustomerFilter(v ?? null)}
+                  placeholder={intl.formatMessage({ id: 'pages.deliveryExec.filter.customer' })}
+                  showSearch
+                  allowClear
+                  optionFilterProp="label"
+                  filterOption={(input, option: any) => {
+                    const kw = (input || '').toLowerCase().trim();
+                    if (!kw) return true;
+                    return String(option?.label || '').toLowerCase().includes(kw);
+                  }}
+                  options={customerOptions}
+                  loading={customerOptions.length === 0}
+                />
               </Space>
             }
             extra={
@@ -583,15 +620,22 @@ const DeliveryExec: React.FC = () => {
               rowKey="id"
               scroll={{ x: 1500, y: 'calc(100vh - 380px)' }}
               loading={loading}
-              dataSource={categoryFilter
-                ? tasks.filter((x) => {
+              dataSource={(() => {
+                let list = tasks;
+                if (categoryFilter) {
+                  list = list.filter((x) => {
                     const c = String(x.product_category || '').trim();
                     // 兼容老数据别名：'签证办理' / '工商服务'
                     if (categoryFilter === '签证') return c === '签证' || c === '签证办理';
                     if (categoryFilter === '企业服务') return c === '企业服务' || c === '工商服务';
                     return c === categoryFilter;
-                  })
-                : tasks}
+                  });
+                }
+                if (customerFilter) {
+                  list = list.filter((x) => Number(x.customer_id) === customerFilter);
+                }
+                return list;
+              })()}
               pagination={{ pageSize: 30, showSizeChanger: true }}
               onRow={(t) => {
                 // 本组任务模式下，非己任务不可点击进详情

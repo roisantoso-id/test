@@ -1478,6 +1478,7 @@ export default {
   'pages.deliveryExec.col.due': 'Due / Assigned',
   'pages.deliveryExec.filter.category': 'Service Category',
   'pages.deliveryExec.filter.allCategories': 'All Categories',
+  'pages.deliveryExec.filter.customer': 'Search customer (group ID / short / full / group)',
   'pages.deliveryExec.applicantCard.title': 'Applicants',
   'pages.deliveryExec.applicantCard.peopleSuffix': 'people',
   'pages.deliveryExec.applicantCard.syncBtn': 'Sync via OCR',

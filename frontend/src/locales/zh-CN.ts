@@ -1478,6 +1478,7 @@ export default {
   'pages.deliveryExec.col.due': '截止 / 派单',
   'pages.deliveryExec.filter.category': '服务分类',
   'pages.deliveryExec.filter.allCategories': '全部分类',
+  'pages.deliveryExec.filter.customer': '按客户搜索（群编号 / 简称 / 全称 / 分组）',
   'pages.deliveryExec.applicantCard.title': '申请人清单',
   'pages.deliveryExec.applicantCard.peopleSuffix': '人',
   'pages.deliveryExec.applicantCard.syncBtn': '从护照 OCR 同步申请人',
