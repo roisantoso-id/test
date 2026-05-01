@@ -520,7 +520,7 @@ const Pricing: React.FC = () => {
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
-        scroll={{ x: 1600 }}
+        scroll={{ x: 1600, y: 'calc(100vh - 360px)' }}
         search={{ labelWidth: 80, defaultCollapsed: false, span: 6 }}
         request={async (params) => {
           const res = await getProducts(params);
