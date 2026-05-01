@@ -1,8 +1,8 @@
-import { getCustomers, saveCustomer, deleteCustomer, saveOpportunity, getCustomerSources, getChannels, backfillGroupIds } from '@/services/api';
+import { getCustomers, saveCustomer, deleteCustomer, saveOpportunity, getCustomerSources, getChannels, backfillGroupIds, getUsers } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDependency } from '@ant-design/pro-components';
 import { useIntl, useModel } from '@umijs/max';
-import { Button, message, Modal, Popconfirm, Space, Tooltip } from 'antd';
+import { Button, message, Modal, Popconfirm, Select, Space, Tooltip } from 'antd';
 import { PlusOutlined, ToolOutlined } from '@ant-design/icons';
 import React, { useRef, useState, useEffect } from 'react';
 
@@ -57,10 +57,15 @@ const Customers: React.FC = () => {
   const [oppCustomer, setOppCustomer] = useState<API.Customer | undefined>();
   const [customerSources, setCustomerSources] = useState<any[]>([]);
   const [channels, setChannels] = useState<any[]>([]);
+  const [userOptions, setUserOptions] = useState<{ label: string; value: number }[]>([]);
 
   useEffect(() => {
     getCustomerSources().then((res) => setCustomerSources((res.data || []).filter((s: any) => s.status === 'active')));
     getChannels({ pageSize: 999, status: 'active' }).then((res) => setChannels(res.data || []));
+    getUsers({ pageSize: 999 }).then((res: any) => {
+      const opts = (res?.data || []).map((u: any) => ({ label: u.name || u.username, value: u.id }));
+      setUserOptions(opts);
+    }).catch(() => setUserOptions([]));
   }, []);
 
   // 所有非固定操作列统一单行展示（不折行），溢出由 ellipsis 截断
@@ -163,10 +168,24 @@ const Customers: React.FC = () => {
     { title: t('pages.customers.col.phone'), dataIndex: 'phone', search: false, hideInTable: true },
     {
       title: t('pages.customers.col.createdBy'),
-      dataIndex: 'created_by_name',
+      dataIndex: 'created_by', // 顶部搜索按 user_id 提交后端做精确过滤
       width: 100,
-      search: false,
       onCell: nowrapCell,
+      renderFormItem: () => (
+        <Select
+          showSearch
+          allowClear
+          placeholder={t('pages.customers.col.createdBy')}
+          optionFilterProp="label"
+          filterOption={(input, option: any) => {
+            const kw = (input || '').toLowerCase().trim();
+            if (!kw) return true;
+            return String(option?.label || '').toLowerCase().includes(kw);
+          }}
+          options={userOptions}
+          loading={userOptions.length === 0}
+        />
+      ),
       render: (_, r: any) =>
         r.created_by_name ? <span>{r.created_by_name}</span> : <span style={{ color: '#ccc' }}>-</span>,
     },

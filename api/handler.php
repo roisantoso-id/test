@@ -2779,6 +2779,10 @@ function handleGetCustomers($pdo) {
         $where .= " AND level = ?";
         $params[] = $_GET['level'];
     }
+    if (!empty($_GET['created_by'])) {
+        $where .= " AND created_by = ?";
+        $params[] = (int)$_GET['created_by'];
+    }
 
     // Count total
     $countStmt = $pdo->prepare("SELECT COUNT(*) FROM customers $where");
@@ -9605,12 +9609,30 @@ function handleUpdateUser($pdo, $input) {
         $id,
     ]);
 
-    // 改名级联：把按"姓名字符串"冗余存的列同步为新名
-    if ($oldName !== '' && $newName !== '' && $oldName !== $newName) {
-        try {
-            $pdo->prepare("UPDATE opportunities SET owner=? WHERE owner=?")->execute([$newName, $oldName]);
-            $pdo->prepare("UPDATE delivery_tasks SET assigned_to_name=? WHERE assigned_to_name=?")->execute([$newName, $oldName]);
-        } catch (PDOException $e) { /* 表/列缺失时不阻断主流程 */ }
+    // 改名级联：项目里到处冗余存了用户姓名字符串，必须一并同步
+    if ($newName !== '') {
+        // (a) 有 user_id FK 的表：按 id 兜底重写（最稳，不依赖 oldName）
+        $byId = [
+            // [table, name_col, fk_col]
+            ['delivery_tasks',        'assigned_to_name', 'assigned_to'],
+            ['customers',             'created_by_name',  'created_by'],
+            ['vendor_settlements',    'created_by_name',  'created_by'],
+            ['vendor_settlements',    'settled_by_name',  'settled_by'],
+            ['executor_commissions',  'executor_name',    'executor_id'],
+            ['executor_commissions',  'created_by_name',  'created_by'],
+            ['channel_settlements',   'created_by_name',  'created_by'],
+        ];
+        foreach ($byId as [$tbl, $col, $fk]) {
+            try {
+                $pdo->prepare("UPDATE $tbl SET $col=? WHERE $fk=?")->execute([$newName, $id]);
+            } catch (PDOException $e) { /* 表/列缺失则跳过 */ }
+        }
+        // (b) 无 user_id 只能按"老名匹配"的表
+        if ($oldName !== '' && $oldName !== $newName) {
+            try {
+                $pdo->prepare("UPDATE opportunities SET owner=? WHERE owner=?")->execute([$newName, $oldName]);
+            } catch (PDOException $e) {}
+        }
     }
 
     jsonResponse(['success' => true]);
