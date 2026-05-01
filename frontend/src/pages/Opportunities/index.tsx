@@ -1148,7 +1148,9 @@ const Opportunities: React.FC = () => {
 
       {/* Detail Drawer with Stage Tabs */}
       <Drawer
-        title={detailOpp ? t('pages.opportunities.detail.titleWithName', { name: detailOpp.name }) : t('pages.opportunities.detail.title')}
+        title={detailOpp
+          ? `${t('pages.opportunities.detail.titleWithName', { name: detailOpp.name })}${(detailOpp as any).customer_group_name ? `（${(detailOpp as any).customer_group_name}）` : ''}`
+          : t('pages.opportunities.detail.title')}
         width="70vw"
         open={detailOpen}
         onClose={() => { setDetailOpen(false); setDetailOpp(undefined); }}
