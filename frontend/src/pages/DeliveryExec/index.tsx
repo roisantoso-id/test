@@ -618,7 +618,8 @@ const DeliveryExec: React.FC = () => {
             <Table
               size="small"
               rowKey="id"
-              scroll={{ x: 1500, y: 'calc(100vh - 380px)' }}
+              scroll={{ x: 1500 }}
+              sticky={{ offsetHeader: 0 }}
               loading={loading}
               dataSource={(() => {
                 let list = tasks;
