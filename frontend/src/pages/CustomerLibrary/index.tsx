@@ -47,6 +47,8 @@ interface Row {
   product_category: string;
   product_subcategory: string;
   product_name_zh: string;
+  product_name_en?: string;
+  product_name_id?: string;
   files: Array<{ id: string; name: string; path: string; url?: string; size?: number; uploaded_at?: string }>;
   customer_docs: Array<{ id: number; doc_name: string; doc_type: string; file_path?: string; file_name?: string; text_value?: string; status?: string; url?: string }>;
   document_schema_code?: string;
@@ -142,6 +144,15 @@ const CustomerLibrary: React.FC = () => {
       dataIndex: 'service_name',
       width: 200,
       ellipsis: { showTitle: true },
+      render: (_, r) => {
+        // 按当前语言挑产品名；缺译回退到中文 / service_name（service_name 是任务上的快照）
+        const localized = intl.locale === 'id-ID'
+          ? (r.product_name_id || r.product_name_zh || r.service_name)
+          : intl.locale === 'en-US'
+            ? (r.product_name_en || r.product_name_zh || r.service_name)
+            : (r.product_name_zh || r.service_name);
+        return <Tooltip title={localized}><span>{localized}</span></Tooltip>;
+      },
     },
     {
       title: t('pages.customerLibrary.col.category'),

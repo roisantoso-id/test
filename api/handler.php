@@ -2818,7 +2818,7 @@ function handleGetCustomerLibrary($pdo) {
                    dt.status, dt.completed_at, dt.delivery_files, dt.assigned_to_name,
                    o.name as opportunity_name,
                    c.id as customer_id, c.name as customer_name, c.short_name as customer_short, c.group_name as customer_group,
-                   p.category as product_category, p.subcategory as product_subcategory, p.name_zh as product_name_zh,
+                   p.category as product_category, p.subcategory as product_subcategory, p.name_zh as product_name_zh, p.name_en as product_name_en, p.name_id as product_name_id,
                    p.document_schema_code
             FROM delivery_tasks dt
             JOIN opportunities o ON dt.opportunity_id = o.id
