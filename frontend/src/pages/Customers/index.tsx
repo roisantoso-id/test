@@ -216,8 +216,7 @@ const Customers: React.FC = () => {
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
-        scroll={{ x: 1850 }}
-        sticky
+        scroll={{ x: 1850, y: 'calc(100vh - 320px)' }}
         request={async (params) => {
           const res = await getCustomers(params);
           return { data: res.data, total: res.total, success: res.success };

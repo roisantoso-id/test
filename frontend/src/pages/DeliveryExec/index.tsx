@@ -580,7 +580,7 @@ const DeliveryExec: React.FC = () => {
             <Table
               size="small"
               rowKey="id"
-              sticky
+              scroll={{ x: 1500, y: 'calc(100vh - 380px)' }}
               loading={loading}
               dataSource={categoryFilter
                 ? tasks.filter((x) => {
