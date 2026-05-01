@@ -10502,7 +10502,8 @@ function handleGetMyDeliveryTasks($pdo) {
     $rStmt->execute([$userId]);
     $role = $rStmt->fetchColumn() ?: '';
     $isPrivileged = in_array($role, ['admin', 'dispatcher'], true);
-    $baseSelect = "SELECT dt.*, u.name as assigned_user_name, p.name_zh as product_name_zh, p.name_en as product_name_en, p.name_id as product_name_id, p.code as product_code, p.category as product_category, c.group_name as customer_group_name, o.customer_id as customer_id, o.owner as opportunity_owner, o.opp_no as opportunity_no FROM delivery_tasks dt LEFT JOIN users u ON dt.assigned_to=u.id LEFT JOIN products p ON dt.product_id=p.id LEFT JOIN opportunities o ON dt.opportunity_id=o.id LEFT JOIN customers c ON o.customer_id=c.id";
+    // 注意：o.opp_no 在部分老库里可能不存在，不要直接 SELECT，前端用 opportunity_id 拼接 # 即可
+    $baseSelect = "SELECT dt.*, u.name as assigned_user_name, p.name_zh as product_name_zh, p.name_en as product_name_en, p.name_id as product_name_id, p.code as product_code, p.category as product_category, c.group_name as customer_group_name, o.customer_id as customer_id, o.owner as opportunity_owner FROM delivery_tasks dt LEFT JOIN users u ON dt.assigned_to=u.id LEFT JOIN products p ON dt.product_id=p.id LEFT JOIN opportunities o ON dt.opportunity_id=o.id LEFT JOIN customers c ON o.customer_id=c.id";
     if ($isPrivileged) {
         $sql = $baseSelect . " WHERE 1=1";
         $params = [];
