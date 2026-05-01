@@ -664,29 +664,7 @@ const Opportunities: React.FC = () => {
     {
       title: t('pages.opportunities.quot.col.unitPrice', { ccy: quotationCurrency }),
       dataIndex: 'unit_price',
-      width: 120,
-      render: (_: any, __: any, index: number) => (
-        <InputNumber
-          min={0}
-          value={quotationItems[index]?.unit_price}
-          onChange={(v) => handleItemChange(index, 'unit_price', v || 0)}
-          style={{ width: '100%' }}
-          formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-        />
-      ),
-    },
-    {
-      title: t('pages.opportunities.quot.col.subtotal', { ccy: quotationCurrency }),
-      dataIndex: 'amount',
-      width: 100,
-      render: (_: any, __: any, index: number) => (
-        <Text strong>{quotationCurrency === 'CNY' ? '¥' : 'Rp'} {(quotationItems[index]?.amount || 0).toLocaleString()}</Text>
-      ),
-    },
-    {
-      title: t('pages.opportunities.quot.col.cost'),
-      width: 40,
-      align: 'center' as const,
+      width: 150,
       render: (_: any, __: any, index: number) => {
         const pid = quotationItems[index]?.product_id;
         const product: any = pid ? products.find((p) => p.id === pid) : undefined;
@@ -697,11 +675,32 @@ const Opportunities: React.FC = () => {
               : t('pages.opportunities.quot.cost.none'))
           : t('pages.opportunities.quot.cost.pickFirst');
         return (
-          <Tooltip title={tip} placement="topLeft">
-            <DollarOutlined style={{ color: cost > 0 ? '#52c41a' : '#bfbfbf', cursor: 'help' }} />
-          </Tooltip>
+          <Space.Compact style={{ width: '100%' }}>
+            <InputNumber
+              min={0}
+              value={quotationItems[index]?.unit_price}
+              onChange={(v) => handleItemChange(index, 'unit_price', v || 0)}
+              style={{ flex: 1 }}
+              formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+            />
+            <Tooltip title={tip} placement="topLeft">
+              <Button
+                type="default"
+                icon={<DollarOutlined style={{ color: cost > 0 ? '#52c41a' : '#bfbfbf' }} />}
+                style={{ cursor: 'help' }}
+              />
+            </Tooltip>
+          </Space.Compact>
         );
       },
+    },
+    {
+      title: t('pages.opportunities.quot.col.subtotal', { ccy: quotationCurrency }),
+      dataIndex: 'amount',
+      width: 100,
+      render: (_: any, __: any, index: number) => (
+        <Text strong>{quotationCurrency === 'CNY' ? '¥' : 'Rp'} {(quotationItems[index]?.amount || 0).toLocaleString()}</Text>
+      ),
     },
     {
       title: t('pages.opportunities.quot.col.notes'),
