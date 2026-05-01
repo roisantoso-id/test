@@ -837,11 +837,11 @@ const Opportunities: React.FC = () => {
 
   // ==================== Columns ====================
   const columns: ProColumns<API.Opportunity>[] = [
-    { title: t('pages.opportunities.col.id'), dataIndex: 'id', width: 80, search: false, fixed: 'left' },
+    { title: t('pages.opportunities.col.id'), dataIndex: 'id', width: 60, search: false, fixed: 'left' },
     {
       title: t('pages.opportunities.col.name'),
       dataIndex: 'name',
-      width: 280,
+      width: 220,
       ellipsis: { showTitle: true },
       fixed: 'left',
       render: (_, r: any) => {
