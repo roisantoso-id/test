@@ -5779,16 +5779,30 @@ function handleUpdateOpportunityStage($pdo, $input) {
     $stmt = $pdo->prepare("UPDATE opportunities SET stage=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
     $stmt->execute([$stage, $id]);
 
-    // 关键阶段推进：通知交付中控
+    // 关键阶段推进：通知交付中控 + 商机所有者销售
     if ($oldOpp && $oldOpp['stage'] !== $stage && in_array($stage, ['contract', 'payment'], true)) {
         $stageLabel = $stage === 'contract' ? '已签约' : '已付款';
         $oppName = $oldOpp['name'] ?? '';
         $ownerName = $oldOpp['owner'] ?? '';
-        notifyByRoles($pdo, ['admin', 'dispatcher'], 'opportunity_stage_advanced',
-            "商机进入{$stageLabel}：{$oppName}",
-            "销售 {$ownerName} 的商机阶段已推进到「{$stageLabel}」。",
-            '/opportunities?oppId=' . (int)$id,
-            'opportunity', (int)$id);
+        $title = "商机进入{$stageLabel}：{$oppName}";
+        $content = "销售 {$ownerName} 的商机阶段已推进到「{$stageLabel}」。";
+        $link = '/opportunities?oppId=' . (int)$id;
+        notifyByRoles($pdo, ['dispatcher'], 'opportunity_stage_advanced', $title, $content, $link, 'opportunity', (int)$id);
+        // 通知商机所有者（销售本人）：先看 owner_id；fallback 按 owner 名字查 user
+        try {
+            $ownerUid = 0;
+            $oid = $pdo->prepare("SELECT owner_id FROM opportunities WHERE id=?");
+            $oid->execute([(int)$id]);
+            $ownerUid = (int)($oid->fetchColumn() ?: 0);
+            if ($ownerUid <= 0 && $ownerName !== '') {
+                $u = $pdo->prepare("SELECT id FROM users WHERE name=? AND status='active' LIMIT 1");
+                $u->execute([$ownerName]);
+                $ownerUid = (int)($u->fetchColumn() ?: 0);
+            }
+            if ($ownerUid > 0) {
+                createNotification($pdo, $ownerUid, 'opportunity_stage_advanced', $title, $content, $link, 'opportunity', (int)$id);
+            }
+        } catch (Exception $e) { error_log('owner notify failed: ' . $e->getMessage()); }
     }
 
     jsonResponse(['success' => true]);
@@ -5848,7 +5862,7 @@ function handleUploadFile($pdo, $input) {
 
     $fileId = (int)$pdo->lastInsertId();
 
-    // 付款凭证上传：即时通知财务/管理员 + 该商机负责人的销售经理（由当前上传用户排除）
+    // 付款凭证上传：即时通知财务 + 该商机负责人的销售经理（由当前上传用户排除）
     if ($fileType === 'payment_proof') {
         $uploader = (int)(function_exists('currentUserIdSafe') ? currentUserIdSafe() : 0);
 
@@ -5863,7 +5877,7 @@ function handleUploadFile($pdo, $input) {
         // 查候选收件人（每一段独立 try，避免一错全崩）
         $candidates = [];
         try {
-            $cs = $pdo->prepare("SELECT id, username, role FROM users WHERE status='active' AND role IN ('finance_team','admin')");
+            $cs = $pdo->prepare("SELECT id, username, role FROM users WHERE status='active' AND role='finance_team'");
             $cs->execute();
             $candidates = $cs->fetchAll() ?: [];
         } catch (Exception $e) { error_log('candidates scan failed: ' . $e->getMessage()); }
@@ -5899,7 +5913,7 @@ function handleUploadFile($pdo, $input) {
 
         $sent = 0;
         try {
-            $sent = notifyByRoles($pdo, ['finance_team', 'admin'], 'payment_proof_uploaded', $title, $content, $link, 'opportunity', (int)$opportunityId, $uploader);
+            $sent = notifyByRoles($pdo, ['finance_team'], 'payment_proof_uploaded', $title, $content, $link, 'opportunity', (int)$opportunityId, $uploader);
         } catch (Exception $e) { error_log('notifyByRoles failed: ' . $e->getMessage()); }
         error_log('[payment_proof] opp=' . (int)$opportunityId . ' uploader=' . $uploader . ' notified=' . $sent);
 
@@ -7810,8 +7824,8 @@ function autoScanPaymentProofReminders($pdo) {
                     }
                 } catch (PDOException $e) {}
             }
-            // 内部财务负责人：finance_team / admin
-            notifyByRoles($pdo, ['finance_team', 'admin'], 'payment_proof_pending',
+            // 内部财务负责人：finance_team
+            notifyByRoles($pdo, ['finance_team'], 'payment_proof_pending',
                 $title, $content, $link, 'opportunity', (int)$r['opportunity_id'], $ownerId ?: 0);
             // createNotification 已内置企微推送（双通道）
             try {
@@ -8601,7 +8615,7 @@ function handleUnsuspendDeliveryTask($pdo, $input) {
                 '/opportunities?oppId=' . (int)$task['opportunity_id'] . '&tab=documents',
                 'opportunity', (int)$task['opportunity_id']);
         }
-        notifyByRoles($pdo, ['admin', 'dispatcher'], 'delivery_ready_for_dispatch',
+        notifyByRoles($pdo, ['dispatcher'], 'delivery_ready_for_dispatch',
             "新增待派单：{$oppName}",
             "中台已手动释放挂起任务「{$svc}」，可派单。",
             '/dispatch?oppId=' . (int)$task['opportunity_id'],
@@ -10436,7 +10450,7 @@ function handleConfirmStartDelivery($pdo, $input) {
     if ($created > 0) {
         $dispatchableCount = $created - count($suspendedTasks);
         $suffix = empty($suspendedTasks) ? '' : "（其中 " . count($suspendedTasks) . " 个因「公司注册+长期签证」组合单规则已挂起，待公司注册完成后自动释放）";
-        notifyByRoles($pdo, ['admin', 'dispatcher'], 'delivery_ready_for_dispatch',
+        notifyByRoles($pdo, ['dispatcher'], 'delivery_ready_for_dispatch',
             "待派单：{$opp['name']}",
             "销售 " . ($opp['owner'] ?? '') . " 已确认开始交付，共 {$dispatchableCount} 个交付任务待派单{$suffix}。",
             '/dispatch?oppId=' . (int)$oppId,
