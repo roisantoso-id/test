@@ -19,7 +19,7 @@ import {
   Popconfirm, Upload, Card, Descriptions, Form, Radio, Divider, List, Typography, Row, Col, Image, Cascader, Tooltip,
   Timeline, Spin, Empty,
 } from 'antd';
-import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, DollarOutlined } from '@ant-design/icons';
+import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, DollarOutlined, FieldTimeOutlined } from '@ant-design/icons';
 import { PassportUploadButton, PassportExampleButton, isPassportDoc } from '@/components/PassportValidator';
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
 import SchemaSection from './SchemaSection';
@@ -836,7 +836,27 @@ const Opportunities: React.FC = () => {
 
   // ==================== Columns ====================
   const columns: ProColumns<API.Opportunity>[] = [
-    { title: t('pages.opportunities.col.id'), dataIndex: 'id', width: 100, search: false, fixed: 'left' },
+    {
+      title: t('pages.opportunities.col.id'),
+      dataIndex: 'id',
+      width: 100,
+      search: false,
+      fixed: 'left',
+      render: (_, r: any) => {
+        const ratio = String(r?.first_payment_ratio || '');
+        const isZeroAdvance = ratio === '0%' || /^\s*0\s*%?\s*$/.test(ratio);
+        return (
+          <span>
+            {isZeroAdvance && (
+              <Tooltip title={t('pages.opportunities.zeroAdvance.tip')} placement="topLeft">
+                <FieldTimeOutlined style={{ color: '#cf1322', marginRight: 4 }} />
+              </Tooltip>
+            )}
+            {r.id}
+          </span>
+        );
+      },
+    },
     {
       title: t('pages.opportunities.col.name'),
       dataIndex: 'name',
@@ -1065,6 +1085,14 @@ const Opportunities: React.FC = () => {
         columns={columns}
         scroll={{ x: 1400, y: 'calc(100vh - 360px)' }}
         params={{ pool: poolTab }}
+        onRow={(record: any) => {
+          const r = String(record?.first_payment_ratio || '');
+          const isZeroAdvance = r === '0%' || /^\s*0\s*%?\s*$/.test(r);
+          if (isZeroAdvance) {
+            return { style: { color: '#cf1322' } };
+          }
+          return {};
+        }}
         request={async (params) => {
           const res = await getOpportunities(params);
           if (res.recycle_days !== undefined) setRecycleDays(res.recycle_days);

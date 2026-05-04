@@ -1380,6 +1380,7 @@ export default {
   'pages.opportunities.invoice.ratio.50': '50%',
   'pages.opportunities.invoice.ratio.25': '25%',
   'pages.opportunities.invoice.ratio.0': '0% (no advance, full balance later)',
+  'pages.opportunities.zeroAdvance.tip': 'Execute first, pay later (0% advance, full balance after delivery)',
   'pages.opportunities.invoice.fxLabel': 'Exchange Rate (1 {from} = ? {to})',
   'pages.opportunities.invoice.fxPlaceholder': 'Enter how many {to} for 1 {from}',
   'pages.opportunities.invoice.ccy.cny': 'CNY',

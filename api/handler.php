@@ -3527,7 +3527,8 @@ function handleGetOpportunities($pdo) {
 
     // Fetch page
     $sql = "SELECT o.*, COALESCE(c.short_name, c.name) as customer_name, c.name as customer_full_name, c.group_name as customer_group_name,
-                   (SELECT COUNT(*) FROM quotation_items WHERE opportunity_id = o.id) as quotation_item_count
+                   (SELECT COUNT(*) FROM quotation_items WHERE opportunity_id = o.id) as quotation_item_count,
+                   (SELECT payment_ratio FROM opportunity_payments WHERE opportunity_id = o.id ORDER BY id ASC LIMIT 1) as first_payment_ratio
             FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id $where ORDER BY o.created_at DESC LIMIT $pageSize OFFSET $offset";
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
