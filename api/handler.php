@@ -4031,9 +4031,15 @@ function handleSaveQuotationItems($pdo, $input) {
         $content = "销售「{$owner}」对商机「{$oppName}」的报价中，以下服务报价超出直客价 20%：\n" . implode("\n", $lines);
         $link = '/opportunities?oppId=' . (int)$opportunityId . '&tab=quotation';
         try {
-            notifyByRoles($pdo, ['sales_manager'], 'quotation_overpriced',
-                "报价超直客价 20%：{$oppName}",
-                $content, $link, 'opportunity', (int)$opportunityId);
+            // 仅通知该销售所属销售组的销售经理（避免跨组打扰）
+            $mgrStmt = $pdo->prepare("SELECT st.manager_id FROM users u JOIN sales_teams st ON st.id = u.team_id WHERE u.name = ? LIMIT 1");
+            $mgrStmt->execute([$owner]);
+            $mgrId = (int)($mgrStmt->fetchColumn() ?: 0);
+            if ($mgrId > 0) {
+                createNotification($pdo, $mgrId, 'quotation_overpriced',
+                    "报价超直客价 20%：{$oppName}",
+                    $content, $link, 'opportunity', (int)$opportunityId);
+            }
         } catch (Exception $e) { error_log('notify quotation_overpriced failed: ' . $e->getMessage()); }
     }
 
@@ -7824,8 +7830,19 @@ function sendTailPaymentReminder($pdo, array $o, array $agg, $isAuto) {
     if ($ownerUserId) {
         createNotification($pdo, $ownerUserId, 'tail_payment_overdue', $title, $content, $link, 'opportunity', $oppId);
     }
-    // 销售经理 + 财务（排除刚刚已通知的销售本人）
-    notifyByRoles($pdo, ['sales_manager', 'finance_team'], 'tail_payment_overdue', $title, $content, $link, 'opportunity', $oppId, $ownerUserId ?: 0);
+    // 该商机所属销售组的销售经理（仅通知本组经理，避免跨组打扰）
+    if ($ownerUserId > 0) {
+        try {
+            $mgrStmt = $pdo->prepare("SELECT st.manager_id FROM users u JOIN sales_teams st ON st.id = u.team_id WHERE u.id = ? LIMIT 1");
+            $mgrStmt->execute([$ownerUserId]);
+            $mgrId = (int)($mgrStmt->fetchColumn() ?: 0);
+            if ($mgrId > 0 && $mgrId !== $ownerUserId) {
+                createNotification($pdo, $mgrId, 'tail_payment_overdue', $title, $content, $link, 'opportunity', $oppId);
+            }
+        } catch (PDOException $e) {}
+    }
+    // 财务组（全组通知，排除刚刚已通知的销售本人）
+    notifyByRoles($pdo, ['finance_team'], 'tail_payment_overdue', $title, $content, $link, 'opportunity', $oppId, $ownerUserId ?: 0);
 
     try {
         $pdo->prepare("UPDATE opportunities SET tail_payment_last_notified_at=(datetime('now','+7 hours')) WHERE id=?")->execute([$oppId]);
