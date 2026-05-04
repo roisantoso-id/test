@@ -1117,6 +1117,7 @@ const Opportunities: React.FC = () => {
           <Select
             showSearch
             placeholder={t('pages.opportunities.form.customer')}
+            style={{ width: '100%' }}
             // 把所有可搜的别名拼到 label 字符串里（默认 optionFilterProp='value' 不行，需要按 label 子串匹配）
             optionFilterProp="label"
             filterOption={(input, option: any) => {
