@@ -1109,27 +1109,25 @@ const Opportunities: React.FC = () => {
         }}
       >
         <ProFormText name="name" label={t('pages.opportunities.form.name')} rules={[{ required: true }]} />
-        <Form.Item
+        <ProFormSelect
           name="customer_id"
           label={t('pages.opportunities.form.customer')}
           rules={[{ required: true, message: t('pages.opportunities.form.customerRequired') }]}
           colProps={{ span: 24 }}
-        >
-          <Select
-            showSearch
-            placeholder={t('pages.opportunities.form.customer')}
-            style={{ width: '100%' }}
-            // 把所有可搜的别名拼到 label 字符串里（默认 optionFilterProp='value' 不行，需要按 label 子串匹配）
-            optionFilterProp="label"
-            filterOption={(input, option: any) => {
+          options={customerOptions}
+          placeholder={t('pages.opportunities.form.customer')}
+          fieldProps={{
+            showSearch: true,
+            // label 已把"群编号 / 简称 / 全称 / 分组"用空格拼在一起，子串大小写不敏感匹配
+            optionFilterProp: 'label',
+            filterOption: (input: string, option: any) => {
               const kw = (input || '').toLowerCase().trim();
               if (!kw) return true;
               return String(option?.label || '').toLowerCase().includes(kw);
-            }}
-            options={customerOptions}
-            loading={customerOptions.length === 0}
-          />
-        </Form.Item>
+            },
+            loading: customerOptions.length === 0,
+          }}
+        />
         <ProFormText name="contact_person" label={t('pages.opportunities.form.contactPerson')} />
         <ProFormTextArea colProps={{ span: 24 }} name="requirement" label={t('pages.opportunities.form.requirement')} />
         {/* 状态 / 负责人 不在表单中手动编辑：
