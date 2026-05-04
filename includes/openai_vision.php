@@ -131,12 +131,14 @@ function logPassportOcr($pdo, array $context, array $result): void {
             'error'     => $result['error'] ?? '',
             'data'      => $result['data'] ?? null,
         ];
+        $docId = (int)($context['doc_id'] ?? 0);
+        $taskId = (int)($context['task_id'] ?? 0);
         $stmt = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, 'passport_ocr', ?, ?, ?, ?)");
         $stmt->execute([
             $userId,
             $username,
-            (int)($context['doc_id'] ?? 0) > 0 ? 'opportunity_document' : ($context['task_id'] ? 'delivery_task' : ''),
-            (int)($context['doc_id'] ?? $context['task_id'] ?? 0),
+            $docId > 0 ? 'opportunity_document' : ($taskId > 0 ? 'delivery_task' : ''),
+            $docId > 0 ? $docId : $taskId,
             json_encode($detail, JSON_UNESCAPED_UNICODE),
             $_SERVER['REMOTE_ADDR'] ?? '',
         ]);
