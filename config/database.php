@@ -4,6 +4,11 @@
  * Uses SQLite for easy deployment
  */
 
+// 全系统统一时区 UTC+7（Asia/Jakarta）
+// PHP date()/DateTime + SQLite datetime('now','localtime') 都跟着这个走
+date_default_timezone_set('Asia/Jakarta');
+putenv('TZ=Asia/Jakarta');
+
 class Database {
     private static $instance = null;
     private $pdo;

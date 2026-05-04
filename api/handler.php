@@ -4,6 +4,13 @@
  * JWT-based authentication for Ant Design Pro frontend
  */
 
+// 全系统统一时区 UTC+7（Asia/Jakarta）
+// - PHP date()/DateTime/strtotime() 输出 Jakarta 时间
+// - SQLite datetime('now','localtime') 读 TZ env，跟着走 Jakarta
+// - DB 里所有 created_at / updated_at 等都是 Jakarta，前端拿到字符串直接渲染即正确
+date_default_timezone_set('Asia/Jakarta');
+putenv('TZ=Asia/Jakarta');
+
 // CORS headers
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, OPTIONS, PUT, DELETE');
@@ -295,9 +302,9 @@ function finalizeOperationLog($response) {
         try {
             $lastPrune = (int)($db->query("SELECT setting_value FROM system_settings WHERE setting_key='operation_logs_last_prune'")->fetchColumn() ?: 0);
             if (time() - $lastPrune > 86400) {
-                $db->exec("DELETE FROM operation_logs WHERE created_at < datetime('now', '-30 days')");
-                $db->exec("DELETE FROM login_logs WHERE created_at < datetime('now', '-30 days')");
-                $up = $db->prepare("INSERT INTO system_settings (setting_key, setting_value, updated_at) VALUES ('operation_logs_last_prune', ?, CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value, updated_at=CURRENT_TIMESTAMP");
+                $db->exec("DELETE FROM operation_logs WHERE created_at < datetime('now','localtime','-30 days')");
+                $db->exec("DELETE FROM login_logs WHERE created_at < datetime('now','localtime','-30 days')");
+                $up = $db->prepare("INSERT INTO system_settings (setting_key, setting_value, updated_at) VALUES ('operation_logs_last_prune', ?, (datetime('now','localtime'))) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value, updated_at=(datetime('now','localtime'))");
                 $up->execute([(string)time()]);
                 // 尾款逾期自动提醒（每日一次）
                 if (function_exists('autoScanTailPaymentReminders')) {
@@ -1336,7 +1343,7 @@ function handleSaveRolePermissions($pdo, $input) {
     $existing = $pdo->prepare("SELECT id FROM role_permissions WHERE role = ?");
     $existing->execute([$role]);
     if ($existing->fetch()) {
-        $stmt = $pdo->prepare("UPDATE role_permissions SET modules = ?, updated_at = CURRENT_TIMESTAMP WHERE role = ?");
+        $stmt = $pdo->prepare("UPDATE role_permissions SET modules = ?, updated_at = (datetime('now','localtime')) WHERE role = ?");
         $stmt->execute([$modulesJson, $role]);
     } else {
         $stmt = $pdo->prepare("INSERT INTO role_permissions (role, modules) VALUES (?, ?)");
@@ -1380,7 +1387,7 @@ function handleSaveSystemSettings($pdo, $input) {
         $existing = $pdo->prepare("SELECT id FROM system_settings WHERE setting_key = ?");
         $existing->execute([$key]);
         if ($existing->fetch()) {
-            $stmt = $pdo->prepare("UPDATE system_settings SET setting_value = ?, updated_at = CURRENT_TIMESTAMP WHERE setting_key = ?");
+            $stmt = $pdo->prepare("UPDATE system_settings SET setting_value = ?, updated_at = (datetime('now','localtime')) WHERE setting_key = ?");
             $stmt->execute([$value, $key]);
         } else {
             $stmt = $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?)");
@@ -1832,7 +1839,7 @@ function handleDebugAnalytics($pdo) {
     jsonResponse(['success' => true, 'data' => $result]);
 }
 
-// 把本地日期（默认 JKT, UTC+7）转成 UTC 字符串，与 SQLite CURRENT_TIMESTAMP（UTC）直接比较
+// 把本地日期（默认 JKT, UTC+7）转成 UTC 字符串，与 SQLite (datetime('now','localtime'))（UTC）直接比较
 function jktLocalToUtc(string $localDT): string {
     try {
         $d = new DateTime($localDT, new DateTimeZone('Asia/Jakarta'));
@@ -2013,7 +2020,7 @@ function handleGetAnalytics($pdo) {
     if ($start === '' || $end === '') {
         jsonResponse(['success' => false, 'errorMessage' => 'start/end required (YYYY-MM-DD)'], 400);
     }
-    // 保证 end 包含全天；雅加达本地时间转 UTC 与 SQLite CURRENT_TIMESTAMP 比较
+    // 保证 end 包含全天；雅加达本地时间转 UTC 与 SQLite (datetime('now','localtime')) 比较
     $startFull = jktLocalToUtc($start . ' 00:00:00');
     $endPlus = jktLocalToUtc($end . ' 23:59:59');
 
@@ -2383,7 +2390,7 @@ function handleSaveOssSettings($pdo, $input) {
         $kv['oss.access_key_secret'] = encryptSecret($keySecret);
     }
     $up = $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?)
-                         ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value, updated_at=CURRENT_TIMESTAMP");
+                         ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value, updated_at=(datetime('now','localtime'))");
     foreach ($kv as $k => $v) $up->execute([$k, $v]);
     jsonResponse(['success' => true]);
 }
@@ -2423,7 +2430,7 @@ function handleSaveOcrSettings($pdo, $input) {
         $kv['ocr.openai.api_key'] = encryptSecret($apiKey);
     }
     $up = $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?)
-                         ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value, updated_at=CURRENT_TIMESTAMP");
+                         ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value, updated_at=(datetime('now','localtime'))");
     foreach ($kv as $k => $v) $up->execute([$k, $v]);
     jsonResponse(['success' => true]);
 }
@@ -2483,7 +2490,7 @@ function handleSaveMailSettings($pdo, $input) {
         $kv['mail.password'] = encryptSecret($pass);
     }
     $up = $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?)
-                         ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value, updated_at=CURRENT_TIMESTAMP");
+                         ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value, updated_at=(datetime('now','localtime'))");
     foreach ($kv as $k => $v) $up->execute([$k, $v]);
     jsonResponse(['success' => true]);
 }
@@ -2637,7 +2644,7 @@ function handleUpdateMailboxAttachment($pdo, $input) {
                        SET passport_number=?, permit_number=?, stay_expiry=?, kind=?,
                            matched_customer_id=?, matched_opportunity_id=?,
                            matched_task_id=?, matched_applicant_idx=?, status=?,
-                           updated_at=CURRENT_TIMESTAMP
+                           updated_at=(datetime('now','localtime'))
                        WHERE id=?")
             ->execute([$passport, $permit, $expiry ?: null, $kind ?: '', $matchedCustomer, $matchedOpp, $matchedTaskId, $matchedApplicantIdx, $status, $id]);
     } catch (PDOException $e) {
@@ -2645,7 +2652,7 @@ function handleUpdateMailboxAttachment($pdo, $input) {
         $pdo->prepare("UPDATE mailbox_attachments
                        SET passport_number=?, permit_number=?, stay_expiry=?, kind=?,
                            matched_customer_id=?, matched_opportunity_id=?, status=?,
-                           updated_at=CURRENT_TIMESTAMP
+                           updated_at=(datetime('now','localtime'))
                        WHERE id=?")
             ->execute([$passport, $permit, $expiry ?: null, $kind ?: '', $matchedCustomer, $matchedOpp, $status, $id]);
     }
@@ -2710,7 +2717,7 @@ function handleLinkMailboxAttachment($pdo, $input) {
         }
         unset($ap);
         if (!$hit) jsonResponse(['success' => false, 'errorMessage' => '申请人 idx 不存在'], 404);
-        $pdo->prepare("UPDATE delivery_tasks SET applicants=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+        $pdo->prepare("UPDATE delivery_tasks SET applicants=?, updated_at=(datetime('now','localtime')) WHERE id=?")
             ->execute([json_encode($applicants, JSON_UNESCAPED_UNICODE), $taskId]);
     } else {
         // 路径 2：兼容老路径，落到 opportunity_files
@@ -2726,14 +2733,14 @@ function handleLinkMailboxAttachment($pdo, $input) {
         $fileId = (int)$pdo->lastInsertId();
     }
 
-    $pdo->prepare("UPDATE mailbox_attachments SET status='linked', matched_opportunity_id=?, linked_doc_id=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+    $pdo->prepare("UPDATE mailbox_attachments SET status='linked', matched_opportunity_id=?, linked_doc_id=?, updated_at=(datetime('now','localtime')) WHERE id=?")
         ->execute([$oppId, $fileId, $id]);
 
     // 如果消息的所有附件都处理完了，标记 processed_at
     $pending = $pdo->prepare("SELECT COUNT(*) FROM mailbox_attachments WHERE message_id=? AND status IN ('pending','recognized')");
     $pending->execute([(int)$a['message_id']]);
     if ((int)$pending->fetchColumn() === 0) {
-        $pdo->prepare("UPDATE mailbox_messages SET processed_at=CURRENT_TIMESTAMP WHERE id=?")
+        $pdo->prepare("UPDATE mailbox_messages SET processed_at=(datetime('now','localtime')) WHERE id=?")
             ->execute([(int)$a['message_id']]);
     }
 
@@ -2747,7 +2754,7 @@ function handleIgnoreMailboxAttachment($pdo, $input) {
     }
     $id = (int)($input['id'] ?? 0);
     if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
-    $pdo->prepare("UPDATE mailbox_attachments SET status='ignored', updated_at=CURRENT_TIMESTAMP WHERE id=?")
+    $pdo->prepare("UPDATE mailbox_attachments SET status='ignored', updated_at=(datetime('now','localtime')) WHERE id=?")
         ->execute([$id]);
     jsonResponse(['success' => true]);
 }
@@ -3108,7 +3115,7 @@ function handleUpdateCustomer($pdo, $input) {
         if (ctype_digit($sd)) $autoChannelId = (int)$sd;
     }
 
-    $stmt = $pdo->prepare("UPDATE customers SET name=?, short_name=?, contact_person=?, email=?, phone=?, wechat=?, type=?, industry=?, country=?, address=?, level=?, group_id=?, group_name=?, source=?, source_detail=?, notes=?, channel_id=?, passport_number=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt = $pdo->prepare("UPDATE customers SET name=?, short_name=?, contact_person=?, email=?, phone=?, wechat=?, type=?, industry=?, country=?, address=?, level=?, group_id=?, group_name=?, source=?, source_detail=?, notes=?, channel_id=?, passport_number=?, updated_at=(datetime('now','localtime')) WHERE id=?");
     $stmt->execute([
         $input['name'] ?? '',
         $shortName,
@@ -3162,7 +3169,7 @@ function handleDeleteCustomer($pdo, $input) {
 
 function handleGetLeads($pdo) {
     // Auto-release leads older than 7 days in private pool with status='new'
-    $pdo->exec("UPDATE leads SET pool_type='public', released_at=datetime('now') WHERE pool_type='private' AND status='new' AND created_at < datetime('now', '-7 days')");
+    $pdo->exec("UPDATE leads SET pool_type='public', released_at=datetime('now','localtime') WHERE pool_type='private' AND status='new' AND created_at < datetime('now','localtime','-7 days')");
 
     $current = max(1, (int)($_GET['current'] ?? 1));
     $pageSize = max(1, min(100, (int)($_GET['pageSize'] ?? 10)));
@@ -3237,7 +3244,7 @@ function handleUpdateLead($pdo, $input) {
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
-    $stmt = $pdo->prepare("UPDATE leads SET name=?, contact_person=?, email=?, phone=?, source=?, status=?, expected_amount=?, service_type=?, owner=?, notes=?, requirement=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt = $pdo->prepare("UPDATE leads SET name=?, contact_person=?, email=?, phone=?, source=?, status=?, expected_amount=?, service_type=?, owner=?, notes=?, requirement=?, updated_at=(datetime('now','localtime')) WHERE id=?");
     $stmt->execute([
         $input['name'] ?? '',
         $input['contact_person'] ?? '',
@@ -3273,7 +3280,7 @@ function handleReleaseLeadToPublic($pdo, $input) {
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
-    $stmt = $pdo->prepare("UPDATE leads SET pool_type='public', released_at=datetime('now'), updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt = $pdo->prepare("UPDATE leads SET pool_type='public', released_at=datetime('now','localtime'), updated_at=(datetime('now','localtime')) WHERE id=?");
     $stmt->execute([$id]);
     jsonResponse(['success' => true]);
 }
@@ -3284,7 +3291,7 @@ function handleClaimLead($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
     $currentUserName = getCurrentUserName($pdo);
-    $stmt = $pdo->prepare("UPDATE leads SET pool_type='private', owner=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND pool_type='public'");
+    $stmt = $pdo->prepare("UPDATE leads SET pool_type='private', owner=?, updated_at=(datetime('now','localtime')) WHERE id=? AND pool_type='public'");
     $stmt->execute([$currentUserName, $id]);
     if ($stmt->rowCount() === 0) {
         jsonResponse(['success' => false, 'errorMessage' => 'Lead is not in public pool or does not exist'], 400);
@@ -3332,7 +3339,7 @@ function handleConvertToOpportunity($pdo, $input) {
     }
 
     // Create opportunity from lead
-    $stmt = $pdo->prepare("INSERT INTO opportunities (lead_id, customer_id, name, contact_person, phone, requirement, status, owner, notes, pool, status_changed_at) VALUES (?, ?, ?, ?, ?, ?, 'developing', ?, ?, 'private', CURRENT_TIMESTAMP)");
+    $stmt = $pdo->prepare("INSERT INTO opportunities (lead_id, customer_id, name, contact_person, phone, requirement, status, owner, notes, pool, status_changed_at) VALUES (?, ?, ?, ?, ?, ?, 'developing', ?, ?, 'private', (datetime('now','localtime')))");
     $stmt->execute([
         $leadId,
         $lead['customer_id'] ?? null,
@@ -3346,7 +3353,7 @@ function handleConvertToOpportunity($pdo, $input) {
     $opportunityId = (int)$pdo->lastInsertId();
 
     // Update lead status to 'won'
-    $stmt = $pdo->prepare("UPDATE leads SET status='won', updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt = $pdo->prepare("UPDATE leads SET status='won', updated_at=(datetime('now','localtime')) WHERE id=?");
     $stmt->execute([$leadId]);
 
     jsonResponse(['success' => true, 'id' => $opportunityId]);
@@ -3428,15 +3435,15 @@ function autoRecycleOpportunities($pdo) {
             $la = $opp['last_activity'];
             if (!$la) continue;
             // 比较：last_activity 距今 ≥ $days 天才触发
-            $chk = $pdo->prepare("SELECT CASE WHEN datetime(?) <= datetime('now', '-' || ? || ' days') THEN 1 ELSE 0 END");
+            $chk = $pdo->prepare("SELECT CASE WHEN datetime(?) <= datetime('now','localtime','-' || ? || ' days') THEN 1 ELSE 0 END");
             $chk->execute([$la, $days]);
             if ((int)$chk->fetchColumn() !== 1) continue;
 
-            $upd = $pdo->prepare("UPDATE opportunities SET pool='public', owner='', updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
+            $upd = $pdo->prepare("UPDATE opportunities SET pool='public', owner='', updated_at=(datetime('now','localtime')), status_changed_at=(datetime('now','localtime')) WHERE id=?");
             $upd->execute([$opp['id']]);
             logTransfer($pdo, $opp['id'], 'auto_recycle', $opp['owner'], '', 'private', 'public', 'system',
                 "{$days} 天无跟进记录，系统自动流转回公海");
-            $actStmt = $pdo->prepare("INSERT INTO activities (content_zh, content_en, content_id, created_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)");
+            $actStmt = $pdo->prepare("INSERT INTO activities (content_zh, content_en, content_id, created_at) VALUES (?, ?, ?, (datetime('now','localtime')))");
             $actStmt->execute([
                 "商机【{$opp['name']}】超过 {$days} 天无跟进记录，已自动流转回公海（原负责人: {$opp['owner']}）",
                 "Opportunity [{$opp['name']}] auto-recycled to public pool after {$days} days without follow-up (previous owner: {$opp['owner']})",
@@ -3603,7 +3610,7 @@ function handleCreateOpportunity($pdo, $input) {
         $pool,
     ];
     try {
-        $stmt = $pdo->prepare("INSERT INTO opportunities (lead_id, customer_id, name, contact_person, phone, requirement, status, currency, total_amount, owner, notes, pool, status_changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)");
+        $stmt = $pdo->prepare("INSERT INTO opportunities (lead_id, customer_id, name, contact_person, phone, requirement, status, currency, total_amount, owner, notes, pool, status_changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (datetime('now','localtime')))");
         $stmt->execute($insertParams);
     } catch (PDOException $e) {
         // 回退：缺少 status_changed_at 列时，不包含该字段
@@ -3751,9 +3758,9 @@ function handleUpdateOpportunity($pdo, $input) {
         $merged['pool'],
         $id,
     ];
-    $baseSql = "UPDATE opportunities SET lead_id=?, customer_id=?, name=?, contact_person=?, phone=?, requirement=?, status=?, currency=?, total_amount=?, owner=?, notes=?, pool=?, updated_at=CURRENT_TIMESTAMP";
+    $baseSql = "UPDATE opportunities SET lead_id=?, customer_id=?, name=?, contact_person=?, phone=?, requirement=?, status=?, currency=?, total_amount=?, owner=?, notes=?, pool=?, updated_at=(datetime('now','localtime'))";
     try {
-        $sql = $statusChanged ? ($baseSql . ", status_changed_at=CURRENT_TIMESTAMP WHERE id=?") : ($baseSql . " WHERE id=?");
+        $sql = $statusChanged ? ($baseSql . ", status_changed_at=(datetime('now','localtime')) WHERE id=?") : ($baseSql . " WHERE id=?");
         $stmt = $pdo->prepare($sql);
         $stmt->execute($updateParams);
     } catch (PDOException $e) {
@@ -3793,16 +3800,16 @@ function handleClaimOpportunity($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => '只有开发中的商机可以认领'], 400);
     }
     try {
-        $stmt = $pdo->prepare("UPDATE opportunities SET pool='private', owner=?, updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
+        $stmt = $pdo->prepare("UPDATE opportunities SET pool='private', owner=?, updated_at=(datetime('now','localtime')), status_changed_at=(datetime('now','localtime')) WHERE id=?");
         $stmt->execute([$currentUserName, $id]);
     } catch (PDOException $e) {
         // 回退：如果 status_changed_at 列确实不存在，先加列再重试；若仍失败则不更新该列
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN status_changed_at DATETIME DEFAULT CURRENT_TIMESTAMP"); } catch (PDOException $e2) {}
         try {
-            $stmt = $pdo->prepare("UPDATE opportunities SET pool='private', owner=?, updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
+            $stmt = $pdo->prepare("UPDATE opportunities SET pool='private', owner=?, updated_at=(datetime('now','localtime')), status_changed_at=(datetime('now','localtime')) WHERE id=?");
             $stmt->execute([$currentUserName, $id]);
         } catch (PDOException $e3) {
-            $stmt = $pdo->prepare("UPDATE opportunities SET pool='private', owner=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+            $stmt = $pdo->prepare("UPDATE opportunities SET pool='private', owner=?, updated_at=(datetime('now','localtime')) WHERE id=?");
             $stmt->execute([$currentUserName, $id]);
         }
     }
@@ -3843,10 +3850,10 @@ function handleTransferOpportunity($pdo, $input) {
     if ($toPool === 'public') {
         // 退回公海
         try {
-            $stmt = $pdo->prepare("UPDATE opportunities SET pool='public', owner='', updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
+            $stmt = $pdo->prepare("UPDATE opportunities SET pool='public', owner='', updated_at=(datetime('now','localtime')), status_changed_at=(datetime('now','localtime')) WHERE id=?");
             $stmt->execute([$id]);
         } catch (PDOException $e) {
-            $stmt = $pdo->prepare("UPDATE opportunities SET pool='public', owner='', updated_at=CURRENT_TIMESTAMP WHERE id=?");
+            $stmt = $pdo->prepare("UPDATE opportunities SET pool='public', owner='', updated_at=(datetime('now','localtime')) WHERE id=?");
             $stmt->execute([$id]);
         }
         logTransfer($pdo, $id, 'release', $opp['owner'] ?? '', '', $opp['pool'] ?? 'private', 'public', $currentUserName, '退回公海');
@@ -3874,10 +3881,10 @@ function handleTransferOpportunity($pdo, $input) {
             jsonResponse(['success' => false, 'errorMessage' => '请选择转移目标'], 400);
         }
         try {
-            $stmt = $pdo->prepare("UPDATE opportunities SET owner=?, pool='private', updated_at=CURRENT_TIMESTAMP, status_changed_at=CURRENT_TIMESTAMP WHERE id=?");
+            $stmt = $pdo->prepare("UPDATE opportunities SET owner=?, pool='private', updated_at=(datetime('now','localtime')), status_changed_at=(datetime('now','localtime')) WHERE id=?");
             $stmt->execute([$newOwner, $id]);
         } catch (PDOException $e) {
-            $stmt = $pdo->prepare("UPDATE opportunities SET owner=?, pool='private', updated_at=CURRENT_TIMESTAMP WHERE id=?");
+            $stmt = $pdo->prepare("UPDATE opportunities SET owner=?, pool='private', updated_at=(datetime('now','localtime')) WHERE id=?");
             $stmt->execute([$newOwner, $id]);
         }
         logTransfer($pdo, $id, 'transfer', $opp['owner'] ?? '', $newOwner, $opp['pool'] ?? 'private', 'private', $currentUserName, "转移给{$newOwner}");
@@ -4096,16 +4103,16 @@ function handleSaveQuotationItems($pdo, $input) {
 
     // Update opportunity total_amount + discount (fallback if columns missing)
     try {
-        $stmt = $pdo->prepare("UPDATE opportunities SET total_amount=?, quotation_discount_type=?, quotation_discount_value=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+        $stmt = $pdo->prepare("UPDATE opportunities SET total_amount=?, quotation_discount_type=?, quotation_discount_value=?, updated_at=(datetime('now','localtime')) WHERE id=?");
         $stmt->execute([$finalAmount, $discountType, $discountValue, $opportunityId]);
     } catch (PDOException $e) {
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN quotation_discount_type TEXT DEFAULT ''"); } catch (PDOException $e2) {}
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN quotation_discount_value REAL DEFAULT 0"); } catch (PDOException $e2) {}
         try {
-            $stmt = $pdo->prepare("UPDATE opportunities SET total_amount=?, quotation_discount_type=?, quotation_discount_value=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+            $stmt = $pdo->prepare("UPDATE opportunities SET total_amount=?, quotation_discount_type=?, quotation_discount_value=?, updated_at=(datetime('now','localtime')) WHERE id=?");
             $stmt->execute([$finalAmount, $discountType, $discountValue, $opportunityId]);
         } catch (PDOException $e3) {
-            $stmt = $pdo->prepare("UPDATE opportunities SET total_amount=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+            $stmt = $pdo->prepare("UPDATE opportunities SET total_amount=?, updated_at=(datetime('now','localtime')) WHERE id=?");
             $stmt->execute([$finalAmount, $opportunityId]);
         }
     }
@@ -4309,7 +4316,7 @@ function handleUpdateContract($pdo, $input) {
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
-    $stmt = $pdo->prepare("UPDATE contracts SET name=?, customer_id=?, type=?, amount=?, sign_date=?, start_date=?, end_date=?, status=?, progress=?, notes=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt = $pdo->prepare("UPDATE contracts SET name=?, customer_id=?, type=?, amount=?, sign_date=?, start_date=?, end_date=?, status=?, progress=?, notes=?, updated_at=(datetime('now','localtime')) WHERE id=?");
     $stmt->execute([
         $input['name'] ?? '',
         $input['customer_id'] ?? 0,
@@ -4452,7 +4459,7 @@ function handleUpdateProduct($pdo, $input) {
         if ($err) jsonResponse(['success' => false, 'errorMessage' => $err], 400);
     }
     try {
-        $stmt = $pdo->prepare("UPDATE products SET code=?, name_zh=?, name_en=?, name_id=?, type=?, category=?, subcategory=?, delivery_time=?, channel_delivery_time=?, required_documents=?, delivery_documents=?, sla=?, commission_rate=?, has_executor_commission=?, cost_price=?, channel_price_idr=?, channel_price_cny=?, price_idr=?, price_cny=?, price=?, status=?, description=?, sort_order=?, document_schema_code=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+        $stmt = $pdo->prepare("UPDATE products SET code=?, name_zh=?, name_en=?, name_id=?, type=?, category=?, subcategory=?, delivery_time=?, channel_delivery_time=?, required_documents=?, delivery_documents=?, sla=?, commission_rate=?, has_executor_commission=?, cost_price=?, channel_price_idr=?, channel_price_cny=?, price_idr=?, price_cny=?, price=?, status=?, description=?, sort_order=?, document_schema_code=?, updated_at=(datetime('now','localtime')) WHERE id=?");
         $stmt->execute([
             $input['code'] ?? '', $input['name_zh'] ?? '', $input['name_en'] ?? '', $input['name_id'] ?? '',
             $input['type'] ?? '', $input['category'] ?? '',
@@ -4468,7 +4475,7 @@ function handleUpdateProduct($pdo, $input) {
             $id,
         ]);
     } catch (PDOException $e) {
-        $stmt = $pdo->prepare("UPDATE products SET code=?, name_zh=?, name_en=?, name_id=?, type=?, category=?, cost_price=?, channel_price_idr=?, channel_price_cny=?, price_idr=?, price_cny=?, price=?, status=?, description=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+        $stmt = $pdo->prepare("UPDATE products SET code=?, name_zh=?, name_en=?, name_id=?, type=?, category=?, cost_price=?, channel_price_idr=?, channel_price_cny=?, price_idr=?, price_cny=?, price=?, status=?, description=?, updated_at=(datetime('now','localtime')) WHERE id=?");
         $stmt->execute([
             $input['code'] ?? '', $input['name_zh'] ?? '', $input['name_en'] ?? '', $input['name_id'] ?? '',
             $input['type'] ?? '', $input['category'] ?? '',
@@ -4639,7 +4646,7 @@ function handleGenerateCustomerPortal($pdo, $input) {
         $token = portalRandomToken(24);
         $password = portalRandomPassword();
     }
-    $upd = $pdo->prepare("UPDATE opportunities SET customer_portal_token=?, customer_portal_password=?, customer_portal_enabled=1, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $upd = $pdo->prepare("UPDATE opportunities SET customer_portal_token=?, customer_portal_password=?, customer_portal_enabled=1, updated_at=(datetime('now','localtime')) WHERE id=?");
     $upd->execute([$token, $password, $id]);
 
     jsonResponse(['success' => true, 'token' => $token, 'password' => $password, 'enabled' => 1]);
@@ -4941,7 +4948,7 @@ function handlePortalSaveFormData($pdo, $input) {
             $data = mergeSecretsFromOld($data, $oldData, $secrets);
             $dataJson = json_encode($data, JSON_UNESCAPED_UNICODE);
         }
-        $pdo->prepare("UPDATE opportunity_form_data SET schema_code=?, schema_version=?, data_json=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+        $pdo->prepare("UPDATE opportunity_form_data SET schema_code=?, schema_version=?, data_json=?, updated_at=(datetime('now','localtime')) WHERE id=?")
             ->execute([$schemaCode, $schemaVersion, $dataJson, (int)$row['id']]);
         $newId = (int)$row['id'];
     } else {
@@ -5009,7 +5016,7 @@ function handleGenerateVendorPortal($pdo, $input) {
         $token = portalRandomToken(24);
         $password = portalRandomPassword();
     }
-    $upd = $pdo->prepare("UPDATE delivery_tasks SET vendor_portal_token=?, vendor_portal_password=?, vendor_portal_enabled=1, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $upd = $pdo->prepare("UPDATE delivery_tasks SET vendor_portal_token=?, vendor_portal_password=?, vendor_portal_enabled=1, updated_at=(datetime('now','localtime')) WHERE id=?");
     $upd->execute([$token, $password, $taskId]);
 
     jsonResponse(['success' => true, 'token' => $token, 'password' => $password, 'enabled' => 1]);
@@ -5036,7 +5043,7 @@ function handleUpdateVendorInstructions($pdo, $input) {
     $taskId = (int)($input['task_id'] ?? $input['id'] ?? 0);
     $instructions = (string)($input['instructions'] ?? '');
     if (!$taskId) jsonResponse(['success' => false, 'errorMessage' => 'task_id required'], 400);
-    $pdo->prepare("UPDATE delivery_tasks SET vendor_instructions=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+    $pdo->prepare("UPDATE delivery_tasks SET vendor_instructions=?, updated_at=(datetime('now','localtime')) WHERE id=?")
         ->execute([$instructions, $taskId]);
     jsonResponse(['success' => true]);
 }
@@ -5195,10 +5202,10 @@ function handleApproveVendorUpload($pdo, $input) {
         'source' => 'vendor_portal',
         'vendor_upload_id' => (int)$u['id'],
     ];
-    $pdo->prepare("UPDATE delivery_tasks SET delivery_files=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+    $pdo->prepare("UPDATE delivery_tasks SET delivery_files=?, updated_at=(datetime('now','localtime')) WHERE id=?")
         ->execute([json_encode($list, JSON_UNESCAPED_UNICODE), $u['task_id']]);
 
-    $pdo->prepare("UPDATE vendor_portal_uploads SET status='approved', reviewed_by=?, reviewed_at=CURRENT_TIMESTAMP, review_notes=? WHERE id=?")
+    $pdo->prepare("UPDATE vendor_portal_uploads SET status='approved', reviewed_by=?, reviewed_at=(datetime('now','localtime')), review_notes=? WHERE id=?")
         ->execute([$userId, (string)($input['notes'] ?? ''), $id]);
 
     jsonResponse(['success' => true]);
@@ -5209,7 +5216,7 @@ function handleRejectVendorUpload($pdo, $input) {
     $id = (int)($input['id'] ?? 0);
     $reason = trim((string)($input['reason'] ?? ''));
     if (!$id || !$reason) jsonResponse(['success' => false, 'errorMessage' => 'id and reason required'], 400);
-    $pdo->prepare("UPDATE vendor_portal_uploads SET status='rejected', reviewed_by=?, reviewed_at=CURRENT_TIMESTAMP, review_notes=? WHERE id=?")
+    $pdo->prepare("UPDATE vendor_portal_uploads SET status='rejected', reviewed_by=?, reviewed_at=(datetime('now','localtime')), review_notes=? WHERE id=?")
         ->execute([$userId, $reason, $id]);
     jsonResponse(['success' => true]);
 }
@@ -5329,7 +5336,7 @@ function handleTranslateBatch($pdo, $input) {
             foreach ($translated as $src => $tgt) {
                 $result[$src] = $tgt;
                 try {
-                    $pdo->prepare("INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)")
+                    $pdo->prepare("INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, ?, ?, (datetime('now','localtime')))")
                         ->execute([$src, $target, $tgt]);
                 } catch (PDOException $e) { error_log('translations cache write failed: ' . $e->getMessage()); }
             }
@@ -5434,10 +5441,10 @@ function handleUpdateApplicants($pdo, $input) {
     if ($isSplit && !empty($clean[0]) && (!empty($clean[0]['name_zh']) || !empty($clean[0]['name_pinyin']))) {
         $base = stripTaskApplicantSuffix((string)($row['service_name'] ?? ''));
         $newName = taskServiceNameWithApplicant($base, $taskUnitKey, $clean[0]);
-        $pdo->prepare("UPDATE delivery_tasks SET applicants=?, service_name=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+        $pdo->prepare("UPDATE delivery_tasks SET applicants=?, service_name=?, updated_at=(datetime('now','localtime')) WHERE id=?")
             ->execute([json_encode($clean, JSON_UNESCAPED_UNICODE), $newName, $taskId]);
     } else {
-        $pdo->prepare("UPDATE delivery_tasks SET applicants=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+        $pdo->prepare("UPDATE delivery_tasks SET applicants=?, updated_at=(datetime('now','localtime')) WHERE id=?")
             ->execute([json_encode($clean, JSON_UNESCAPED_UNICODE), $taskId]);
     }
     jsonResponse(['success' => true, 'applicants' => $clean]);
@@ -5674,10 +5681,10 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
         $serviceName = taskServiceNameWithApplicant($base, $taskUnitKey, $applicants[0]);
     }
     if ($serviceName !== null) {
-        $pdo->prepare("UPDATE delivery_tasks SET applicants = ?, service_name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+        $pdo->prepare("UPDATE delivery_tasks SET applicants = ?, service_name = ?, updated_at = (datetime('now','localtime')) WHERE id = ?")
             ->execute([json_encode($applicants, JSON_UNESCAPED_UNICODE), $serviceName, $taskId]);
     } else {
-        $pdo->prepare("UPDATE delivery_tasks SET applicants = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+        $pdo->prepare("UPDATE delivery_tasks SET applicants = ?, updated_at = (datetime('now','localtime')) WHERE id = ?")
             ->execute([json_encode($applicants, JSON_UNESCAPED_UNICODE), $taskId]);
     }
 
@@ -5741,7 +5748,7 @@ function handleUploadApplicantFile($pdo) {
     unset($a);
     if (!$hit) jsonResponse(['success' => false, 'errorMessage' => '申请人 idx 不存在'], 404);
 
-    $pdo->prepare("UPDATE delivery_tasks SET applicants=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+    $pdo->prepare("UPDATE delivery_tasks SET applicants=?, updated_at=(datetime('now','localtime')) WHERE id=?")
         ->execute([json_encode($applicants, JSON_UNESCAPED_UNICODE), $taskId]);
 
     jsonResponse(['success' => true, 'applicants' => $applicants]);
@@ -5768,7 +5775,7 @@ function handleDeleteApplicantFile($pdo, $input) {
         }
     }
     unset($a);
-    $pdo->prepare("UPDATE delivery_tasks SET applicants=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+    $pdo->prepare("UPDATE delivery_tasks SET applicants=?, updated_at=(datetime('now','localtime')) WHERE id=?")
         ->execute([json_encode($applicants, JSON_UNESCAPED_UNICODE), $taskId]);
     jsonResponse(['success' => true, 'applicants' => $applicants]);
 }
@@ -5789,7 +5796,7 @@ function handleUpdateOpportunityStage($pdo, $input) {
     $oldRow = $pdo->prepare("SELECT stage, name, owner FROM opportunities WHERE id=?");
     $oldRow->execute([$id]);
     $oldOpp = $oldRow->fetch();
-    $stmt = $pdo->prepare("UPDATE opportunities SET stage=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt = $pdo->prepare("UPDATE opportunities SET stage=?, updated_at=(datetime('now','localtime')) WHERE id=?");
     $stmt->execute([$stage, $id]);
 
     // 关键阶段推进：通知交付中控 + 商机所有者销售
@@ -6187,7 +6194,7 @@ function handleUpdateChannel($pdo, $input) {
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'id is required'], 400);
     }
-    $stmt = $pdo->prepare("UPDATE channels SET name = ?, settlement_cycle = ?, contact_person = ?, contact_phone = ?, contact_email = ?, status = ?, notes = ?, commission_ratio = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
+    $stmt = $pdo->prepare("UPDATE channels SET name = ?, settlement_cycle = ?, contact_person = ?, contact_phone = ?, contact_email = ?, status = ?, notes = ?, commission_ratio = ?, updated_at = (datetime('now','localtime')) WHERE id = ?");
     $stmt->execute([
         $input['name'] ?? '',
         $input['settlement_cycle'] ?? 'monthly',
@@ -6406,7 +6413,7 @@ function translateKbliTitleToZh($pdo, string $title): string {
         $zh = $r[$title] ?? '';
         if ($zh !== '') {
             try {
-                $pdo->prepare("INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, CURRENT_TIMESTAMP)")
+                $pdo->prepare("INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, (datetime('now','localtime')))")
                     ->execute([$title, $zh]);
             } catch (PDOException $e) {}
         }
@@ -6419,7 +6426,7 @@ function upsertKbliCache($pdo, array $row): void {
     if (empty($row['code']) || empty($row['title'])) return;
     try {
         $pdo->prepare("INSERT INTO kbli_cache (code, title, title_zh, description, risk_level, min_capital, source, fetched_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, (datetime('now','localtime')))
                        ON CONFLICT(code) DO UPDATE SET
                            title=excluded.title,
                            title_zh=CASE WHEN excluded.title_zh != '' THEN excluded.title_zh ELSE kbli_cache.title_zh END,
@@ -6427,7 +6434,7 @@ function upsertKbliCache($pdo, array $row): void {
                            risk_level=excluded.risk_level,
                            min_capital=excluded.min_capital,
                            source=excluded.source,
-                           fetched_at=CURRENT_TIMESTAMP")
+                           fetched_at=(datetime('now','localtime'))")
             ->execute([
                 $row['code'],
                 $row['title'],
@@ -6820,7 +6827,7 @@ function handleSaveOpportunityFormData($pdo, $input) {
                 $data = mergeSecretsFromOld($data, $oldData, $secrets);
                 $dataJson = json_encode($data, JSON_UNESCAPED_UNICODE);
             }
-            $pdo->prepare("UPDATE opportunity_form_data SET schema_code=?, schema_version=?, data_json=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+            $pdo->prepare("UPDATE opportunity_form_data SET schema_code=?, schema_version=?, data_json=?, updated_at=(datetime('now','localtime')) WHERE id=?")
                 ->execute([$schemaCode, $schemaVersion, $dataJson, (int)$row['id']]);
             jsonResponse(['success' => true, 'data' => ['id' => (int)$row['id']]]);
         } else {
@@ -7466,7 +7473,7 @@ function handleConfirmOpportunityPayment($pdo, $input) {
 
     if ($actualAmount <= 0) $actualAmount = (float)$p['amount'];
 
-    $upd = $pdo->prepare("UPDATE opportunity_payments SET status='confirmed', confirmed_by=?, confirmed_at=CURRENT_TIMESTAMP, actual_amount=?, confirmation_notes=? WHERE id=?");
+    $upd = $pdo->prepare("UPDATE opportunity_payments SET status='confirmed', confirmed_by=?, confirmed_at=(datetime('now','localtime')), actual_amount=?, confirmation_notes=? WHERE id=?");
     $upd->execute([$userId, $actualAmount, $notes, $id]);
 
     // 通知商机 owner
@@ -7660,7 +7667,7 @@ function handleIssueInvoice($pdo, $input) {
 
     $pdo->prepare("UPDATE opportunity_payments
                    SET invoice_status='issued', invoice_files=?, invoice_notes=?,
-                       invoice_issued_at=CURRENT_TIMESTAMP, invoice_issued_by=?, invoice_issued_by_name=?
+                       invoice_issued_at=(datetime('now','localtime')), invoice_issued_by=?, invoice_issued_by_name=?
                    WHERE id=?")
         ->execute([json_encode($files), $notes, $userId, $uname, $id]);
 
@@ -7814,7 +7821,7 @@ function sendTailPaymentReminder($pdo, array $o, array $agg, $isAuto) {
     notifyByRoles($pdo, ['sales_manager', 'finance_team'], 'tail_payment_overdue', $title, $content, $link, 'opportunity', $oppId, $ownerUserId ?: 0);
 
     try {
-        $pdo->prepare("UPDATE opportunities SET tail_payment_last_notified_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$oppId]);
+        $pdo->prepare("UPDATE opportunities SET tail_payment_last_notified_at=(datetime('now','localtime')) WHERE id=?")->execute([$oppId]);
     } catch (PDOException $e) {}
 }
 
@@ -7869,8 +7876,8 @@ function autoScanPaymentProofReminders($pdo) {
                     WHERE of.opportunity_id = op.opportunity_id AND of.file_type = 'payment_proof'
                 )
                   AND op.amount > 0
-                  AND op.created_at <= datetime('now', '-2 days')
-                  AND (op.last_proof_reminder_at IS NULL OR op.last_proof_reminder_at <= datetime('now', '-1 day'))
+                  AND op.created_at <= datetime('now','localtime','-2 days')
+                  AND (op.last_proof_reminder_at IS NULL OR op.last_proof_reminder_at <= datetime('now','localtime','-1 day'))
                 LIMIT 200";
         $rows = $pdo->query($sql)->fetchAll();
         foreach ($rows as $r) {
@@ -7897,7 +7904,7 @@ function autoScanPaymentProofReminders($pdo) {
                 $title, $content, $link, 'opportunity', (int)$r['opportunity_id'], $ownerId ?: 0);
             // createNotification 已内置企微推送（双通道）
             try {
-                $pdo->prepare("UPDATE opportunity_payments SET last_proof_reminder_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$r['id']]);
+                $pdo->prepare("UPDATE opportunity_payments SET last_proof_reminder_at=(datetime('now','localtime')) WHERE id=?")->execute([$r['id']]);
             } catch (PDOException $e) {}
         }
     } catch (Exception $e) {
@@ -7911,7 +7918,7 @@ function autoScanDocsReminders($pdo) {
         $sql = "SELECT o.id, o.name, o.owner
                 FROM opportunities o
                 WHERE o.status NOT IN ('delivering', 'pending_payment', 'completed', 'lost', 'cancelled')
-                  AND (o.docs_reminder_last_at IS NULL OR o.docs_reminder_last_at <= datetime('now', '-1 day'))
+                  AND (o.docs_reminder_last_at IS NULL OR o.docs_reminder_last_at <= datetime('now','localtime','-1 day'))
                 LIMIT 200";
         $rows = $pdo->query($sql)->fetchAll();
         foreach ($rows as $o) {
@@ -7937,7 +7944,7 @@ function autoScanDocsReminders($pdo) {
                 ]);
             } catch (PDOException $e) {}
             try {
-                $pdo->prepare("UPDATE opportunities SET docs_reminder_last_at=CURRENT_TIMESTAMP WHERE id=?")->execute([(int)$o['id']]);
+                $pdo->prepare("UPDATE opportunities SET docs_reminder_last_at=(datetime('now','localtime')) WHERE id=?")->execute([(int)$o['id']]);
             } catch (PDOException $e) {}
         }
     } catch (Exception $e) {
@@ -7991,9 +7998,9 @@ function autoScanTailPaymentReminders($pdo) {
                 FROM opportunities o
                 LEFT JOIN customers c ON o.customer_id = c.id
                 WHERE o.delivery_completed_at IS NOT NULL
-                  AND o.delivery_completed_at <= datetime('now', '-30 days')
+                  AND o.delivery_completed_at <= datetime('now','localtime','-30 days')
                   AND (o.tail_payment_last_notified_at IS NULL
-                       OR o.tail_payment_last_notified_at <= datetime('now', '-7 days'))
+                       OR o.tail_payment_last_notified_at <= datetime('now','localtime','-7 days'))
                 LIMIT 100";
         $rows = $pdo->query($sql)->fetchAll();
         foreach ($rows as $o) {
@@ -8070,7 +8077,7 @@ function handleSaveVendor($pdo, $input) {
         $vals = [];
         foreach ($fields as $k => $v) { $sets[] = "$k=?"; $vals[] = $v; }
         $vals[] = $id;
-        $sql = "UPDATE vendors SET " . implode(',', $sets) . ", updated_at=CURRENT_TIMESTAMP WHERE id=?";
+        $sql = "UPDATE vendors SET " . implode(',', $sets) . ", updated_at=(datetime('now','localtime')) WHERE id=?";
         $pdo->prepare($sql)->execute($vals);
         if (is_array($categories)) syncVendorCategories($pdo, $id, $categories);
         jsonResponse(['success' => true, 'id' => $id]);
@@ -8113,7 +8120,7 @@ function handleDeleteVendor($pdo, $input) {
         $used += (int)$c2->fetchColumn();
     } catch (PDOException $e) {}
     if ($used > 0) {
-        $pdo->prepare("UPDATE vendors SET status='inactive', updated_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$id]);
+        $pdo->prepare("UPDATE vendors SET status='inactive', updated_at=(datetime('now','localtime')) WHERE id=?")->execute([$id]);
         jsonResponse(['success' => true, 'message' => '已停用（存在历史成本/结算记录，不能硬删除）']);
     } else {
         // 清掉分类映射 + 删主记录
@@ -8281,7 +8288,7 @@ function handleCancelTaskCost($pdo, $input) {
     }
 
     $userId = verifyToken();
-    $pdo->prepare("UPDATE task_costs SET status='cancelled', cancelled_reason=?, cancelled_by=?, cancelled_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+    $pdo->prepare("UPDATE task_costs SET status='cancelled', cancelled_reason=?, cancelled_by=?, cancelled_at=(datetime('now','localtime')), updated_at=(datetime('now','localtime')) WHERE id=?")
         ->execute([$reason, $userId, $id]);
 
     // 通知原执行人 + 该商机销售 + 财务组
@@ -8427,7 +8434,7 @@ function handleCreateVendorSettlement($pdo, $input) {
         $validIds = array_map(fn($r) => (int)$r['id'], $valid);
         $upPH = implode(',', array_fill(0, count($validIds), '?'));
         // task_costs 状态保持 pending，仅记录 settlement_batch_id 占位，防止重复勾选
-        $pdo->prepare("UPDATE task_costs SET settlement_batch_id=?, updated_at=CURRENT_TIMESTAMP WHERE id IN ($upPH)")
+        $pdo->prepare("UPDATE task_costs SET settlement_batch_id=?, updated_at=(datetime('now','localtime')) WHERE id IN ($upPH)")
             ->execute(array_merge([$batchId], $validIds));
 
         $pdo->commit();
@@ -8458,10 +8465,10 @@ function handleUploadVendorSettlementProof($pdo) {
 
     $pdo->beginTransaction();
     try {
-        $pdo->prepare("UPDATE vendor_settlements SET proof_files=?, status='settled', settled_at=CURRENT_TIMESTAMP, settled_by=?, settled_by_name=? WHERE id=?")
+        $pdo->prepare("UPDATE vendor_settlements SET proof_files=?, status='settled', settled_at=(datetime('now','localtime')), settled_by=?, settled_by_name=? WHERE id=?")
             ->execute([json_encode($all, JSON_UNESCAPED_UNICODE), $userId, $uname, $batchId]);
         // 此时才把 task_costs 正式标为 settled
-        $pdo->prepare("UPDATE task_costs SET status='settled', updated_at=CURRENT_TIMESTAMP WHERE settlement_batch_id=?")
+        $pdo->prepare("UPDATE task_costs SET status='settled', updated_at=(datetime('now','localtime')) WHERE settlement_batch_id=?")
             ->execute([$batchId]);
         $pdo->commit();
     } catch (Exception $e) {
@@ -8629,11 +8636,11 @@ function handleRecomputeSuspensions($pdo, $input) {
             if ($curStatus === 'completed') continue;
             $shouldSuspend = $isCombo && !$regCompleted && !isCompanyRegProduct($t);
             if ($shouldSuspend && $curStatus === 'awaiting_assignment') {
-                $pdo->prepare("UPDATE delivery_tasks SET status='suspended', updated_at=CURRENT_TIMESTAMP WHERE id=?")
+                $pdo->prepare("UPDATE delivery_tasks SET status='suspended', updated_at=(datetime('now','localtime')) WHERE id=?")
                     ->execute([(int)$t['id']]);
                 $summary['suspended']++;
             } elseif (!$shouldSuspend && $curStatus === 'suspended') {
-                $pdo->prepare("UPDATE delivery_tasks SET status='awaiting_assignment', updated_at=CURRENT_TIMESTAMP WHERE id=?")
+                $pdo->prepare("UPDATE delivery_tasks SET status='awaiting_assignment', updated_at=(datetime('now','localtime')) WHERE id=?")
                     ->execute([(int)$t['id']]);
                 $summary['released']++;
             }
@@ -8665,7 +8672,7 @@ function handleUnsuspendDeliveryTask($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => '该任务当前状态不是挂起'], 400);
     }
 
-    $pdo->prepare("UPDATE delivery_tasks SET status='awaiting_assignment', updated_at=CURRENT_TIMESTAMP WHERE id=?")
+    $pdo->prepare("UPDATE delivery_tasks SET status='awaiting_assignment', updated_at=(datetime('now','localtime')) WHERE id=?")
         ->execute([$id]);
 
     // 通知销售负责人
@@ -8907,7 +8914,7 @@ function handleReleaseExecutorCommission($pdo, $input) {
     $row = $s->fetch();
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => '记录不存在'], 404);
     if (!empty($row['released_at'])) jsonResponse(['success' => false, 'errorMessage' => '已发放，不能重复'], 400);
-    $pdo->prepare("UPDATE executor_commissions SET released_at=CURRENT_TIMESTAMP, released_by=?, released_by_name=?, released_notes=? WHERE id=?")
+    $pdo->prepare("UPDATE executor_commissions SET released_at=(datetime('now','localtime')), released_by=?, released_by_name=?, released_notes=? WHERE id=?")
         ->execute([$userId, $uname, $notes, $id]);
     jsonResponse(['success' => true]);
 }
@@ -8966,7 +8973,7 @@ function handleReleaseCommission($pdo, $input) {
     $row = $s->fetch();
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => '记录不存在'], 404);
     if (!empty($row['released_at'])) jsonResponse(['success' => false, 'errorMessage' => '已发放，不能重复'], 400);
-    $pdo->prepare("UPDATE opportunity_profits SET released_at=CURRENT_TIMESTAMP, released_by=?, released_by_name=?, released_notes=? WHERE id=?")
+    $pdo->prepare("UPDATE opportunity_profits SET released_at=(datetime('now','localtime')), released_by=?, released_by_name=?, released_notes=? WHERE id=?")
         ->execute([$userId, $uname, $notes, $id]);
     jsonResponse(['success' => true]);
 }
@@ -9112,10 +9119,10 @@ function handleUploadCommissionSettlementProof($pdo) {
     $existing = json_decode((string)$b['proof_files'] ?: '[]', true) ?: [];
     $all = array_merge($existing, $saved);
 
-    $pdo->prepare("UPDATE commission_settlements SET proof_files=?, status='settled', settled_at=CURRENT_TIMESTAMP, settled_by=?, settled_by_name=? WHERE id=?")
+    $pdo->prepare("UPDATE commission_settlements SET proof_files=?, status='settled', settled_at=(datetime('now','localtime')), settled_by=?, settled_by_name=? WHERE id=?")
         ->execute([json_encode($all, JSON_UNESCAPED_UNICODE), $userId, $uname, $batchId]);
     // 同步明细的 released_at（方便被打款方 & 兼容旧逻辑）
-    $pdo->prepare("UPDATE opportunity_profits SET released_at=CURRENT_TIMESTAMP, released_by=?, released_by_name=? WHERE settlement_batch_id=?")
+    $pdo->prepare("UPDATE opportunity_profits SET released_at=(datetime('now','localtime')), released_by=?, released_by_name=? WHERE settlement_batch_id=?")
         ->execute([$userId, $uname, $batchId]);
 
     // 通知销售
@@ -9273,9 +9280,9 @@ function handleUploadExecutorCommissionSettlementProof($pdo) {
     $existing = json_decode((string)$b['proof_files'] ?: '[]', true) ?: [];
     $all = array_merge($existing, $saved);
 
-    $pdo->prepare("UPDATE executor_commission_settlements SET proof_files=?, status='settled', settled_at=CURRENT_TIMESTAMP, settled_by=?, settled_by_name=? WHERE id=?")
+    $pdo->prepare("UPDATE executor_commission_settlements SET proof_files=?, status='settled', settled_at=(datetime('now','localtime')), settled_by=?, settled_by_name=? WHERE id=?")
         ->execute([json_encode($all, JSON_UNESCAPED_UNICODE), $userId, $uname, $batchId]);
-    $pdo->prepare("UPDATE executor_commissions SET released_at=CURRENT_TIMESTAMP, released_by=?, released_by_name=? WHERE settlement_batch_id=?")
+    $pdo->prepare("UPDATE executor_commissions SET released_at=(datetime('now','localtime')), released_by=?, released_by_name=? WHERE settlement_batch_id=?")
         ->execute([$userId, $uname, $batchId]);
     try {
         createNotification($pdo, (int)$b['executor_id'], 'executor_commission_released',
@@ -9422,9 +9429,9 @@ function handleUploadChannelSettlementProof($pdo) {
     $existing = json_decode((string)$b['proof_files'] ?: '[]', true) ?: [];
     $all = array_merge($existing, $saved);
 
-    $pdo->prepare("UPDATE channel_settlements SET proof_files=?, status='settled', settled_at=CURRENT_TIMESTAMP, settled_by=?, settled_by_name=? WHERE id=?")
+    $pdo->prepare("UPDATE channel_settlements SET proof_files=?, status='settled', settled_at=(datetime('now','localtime')), settled_by=?, settled_by_name=? WHERE id=?")
         ->execute([json_encode($all, JSON_UNESCAPED_UNICODE), $userId, $uname, $batchId]);
-    $pdo->prepare("UPDATE channel_commissions SET released_at=CURRENT_TIMESTAMP, released_by=?, released_by_name=? WHERE settlement_batch_id=?")
+    $pdo->prepare("UPDATE channel_commissions SET released_at=(datetime('now','localtime')), released_by=?, released_by_name=? WHERE settlement_batch_id=?")
         ->execute([$userId, $uname, $batchId]);
     jsonResponse(['success' => true, 'proof_files' => $all]);
 }
@@ -9873,7 +9880,7 @@ function handleUpdateDeliveryTask($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
     }
 
-    $stmt = $pdo->prepare("UPDATE delivery_tasks SET assigned_team=?, assigned_to=?, assigned_to_name=?, status=?, priority=?, due_date=?, notes=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt = $pdo->prepare("UPDATE delivery_tasks SET assigned_team=?, assigned_to=?, assigned_to_name=?, status=?, priority=?, due_date=?, notes=?, updated_at=(datetime('now','localtime')) WHERE id=?");
     $stmt->execute([
         $input['assigned_team'] ?? '',
         $input['assigned_to'] ?? 0,
@@ -9963,7 +9970,7 @@ function handleUpdateSalesTeam($pdo, $input) {
 
     $groupPrefix = $input['group_number_prefix'] ?? '';
 
-    $stmt = $pdo->prepare("UPDATE sales_teams SET name=?, manager_id=?, dispatcher_id=?, notes=?, status=?, group_number_prefix=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt = $pdo->prepare("UPDATE sales_teams SET name=?, manager_id=?, dispatcher_id=?, notes=?, status=?, group_number_prefix=?, updated_at=(datetime('now','localtime')) WHERE id=?");
     $stmt->execute([$name, $managerId, $dispatcherId, $notes, $status, $groupPrefix, $id]);
 
     jsonResponse(['success' => true]);
@@ -10048,7 +10055,7 @@ function handleSaveCategoryTeamMap($pdo, $input) {
     $exists = $pdo->prepare("SELECT id FROM system_settings WHERE setting_key='category_team_map'");
     $exists->execute();
     if ($exists->fetch()) {
-        $pdo->prepare("UPDATE system_settings SET setting_value=?, updated_at=CURRENT_TIMESTAMP WHERE setting_key='category_team_map'")
+        $pdo->prepare("UPDATE system_settings SET setting_value=?, updated_at=(datetime('now','localtime')) WHERE setting_key='category_team_map'")
             ->execute([$json]);
     } else {
         $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?)")
@@ -10125,7 +10132,7 @@ function handleSaveCategoryCollectionModes($pdo, $input) {
         $exists = $pdo->prepare("SELECT id FROM system_settings WHERE setting_key = ?");
         $exists->execute(['category_collection_modes']);
         if ($exists->fetch()) {
-            $pdo->prepare("UPDATE system_settings SET setting_value=?, updated_at=CURRENT_TIMESTAMP WHERE setting_key=?")
+            $pdo->prepare("UPDATE system_settings SET setting_value=?, updated_at=(datetime('now','localtime')) WHERE setting_key=?")
                 ->execute([$json, 'category_collection_modes']);
         } else {
             $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?)")
@@ -10512,7 +10519,7 @@ function handleConfirmStartDelivery($pdo, $input) {
     }
 
     // Advance opp stage → delivering
-    try { $pdo->prepare("UPDATE opportunities SET status='delivering', updated_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$oppId]); } catch (PDOException $e) {}
+    try { $pdo->prepare("UPDATE opportunities SET status='delivering', updated_at=(datetime('now','localtime')) WHERE id=?")->execute([$oppId]); } catch (PDOException $e) {}
 
     // 通知交付中控：销售已确认开始交付，可派单
     if ($created > 0) {
@@ -10680,14 +10687,14 @@ function handleMarkNotificationRead($pdo, $input) {
     $userId = verifyToken();
     $id = (int)($input['id'] ?? 0);
     if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
-    $s = $pdo->prepare("UPDATE notifications SET is_read = 1, read_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?");
+    $s = $pdo->prepare("UPDATE notifications SET is_read = 1, read_at = (datetime('now','localtime')) WHERE id = ? AND user_id = ?");
     $s->execute([$id, $userId]);
     jsonResponse(['success' => true]);
 }
 
 function handleMarkAllNotificationsRead($pdo) {
     $userId = verifyToken();
-    $s = $pdo->prepare("UPDATE notifications SET is_read = 1, read_at = CURRENT_TIMESTAMP WHERE user_id = ? AND is_read = 0");
+    $s = $pdo->prepare("UPDATE notifications SET is_read = 1, read_at = (datetime('now','localtime')) WHERE user_id = ? AND is_read = 0");
     $s->execute([$userId]);
     jsonResponse(['success' => true]);
 }
@@ -10838,8 +10845,8 @@ function getSystemSettingsMap($pdo) {
 
 function setSystemSetting($pdo, $key, $value) {
     try {
-        $s = $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
-                           ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value, updated_at=CURRENT_TIMESTAMP");
+        $s = $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value, updated_at) VALUES (?, ?, (datetime('now','localtime')))
+                           ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value, updated_at=(datetime('now','localtime'))");
         $s->execute([$key, (string)$value]);
     } catch (PDOException $e) { error_log('setSystemSetting failed: ' . $e->getMessage()); }
 }
@@ -11286,7 +11293,7 @@ function handleAssignDeliveryTask($pdo, $input) {
 
     $dueDate = $input['due_date'] ?? '';
     $priority = $input['priority'] ?? 'normal';
-    $stmt = $pdo->prepare("UPDATE delivery_tasks SET assigned_to=?, assigned_to_name=?, status='assigned', assigned_at=CURRENT_TIMESTAMP, due_date=?, priority=?, rejection_reason='', updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $stmt = $pdo->prepare("UPDATE delivery_tasks SET assigned_to=?, assigned_to_name=?, status='assigned', assigned_at=(datetime('now','localtime')), due_date=?, priority=?, rejection_reason='', updated_at=(datetime('now','localtime')) WHERE id=?");
     $stmt->execute([$assignTo, $user['name'], $dueDate, $priority, $id]);
 
     // 通知被派单人
@@ -11312,10 +11319,10 @@ function handleStartDeliveryTask($pdo, $input) {
     $id = (int)($input['id'] ?? 0);
     if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
     if (isUserAdmin($pdo, $userId)) {
-        $stmt = $pdo->prepare("UPDATE delivery_tasks SET status='in_progress', started_at=COALESCE(started_at, CURRENT_TIMESTAMP), updated_at=CURRENT_TIMESTAMP WHERE id=?");
+        $stmt = $pdo->prepare("UPDATE delivery_tasks SET status='in_progress', started_at=COALESCE(started_at, (datetime('now','localtime'))), updated_at=(datetime('now','localtime')) WHERE id=?");
         $stmt->execute([$id]);
     } else {
-        $stmt = $pdo->prepare("UPDATE delivery_tasks SET status='in_progress', started_at=COALESCE(started_at, CURRENT_TIMESTAMP), updated_at=CURRENT_TIMESTAMP WHERE id=? AND assigned_to=?");
+        $stmt = $pdo->prepare("UPDATE delivery_tasks SET status='in_progress', started_at=COALESCE(started_at, (datetime('now','localtime'))), updated_at=(datetime('now','localtime')) WHERE id=? AND assigned_to=?");
         $stmt->execute([$id, $userId]);
     }
     jsonResponse(['success' => true]);
@@ -11425,9 +11432,9 @@ function handleUpdateDeliveryStep($pdo, $input) {
     // If task still 'assigned', mark as in_progress on first step update
     $updateStatus = '';
     if ($row['task_status'] === 'assigned') {
-        $updateStatus = ", status='in_progress', started_at=COALESCE(started_at, CURRENT_TIMESTAMP)";
+        $updateStatus = ", status='in_progress', started_at=COALESCE(started_at, (datetime('now','localtime')))";
     }
-    $upd = $pdo->prepare("UPDATE delivery_tasks SET step_progress=? $updateStatus, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $upd = $pdo->prepare("UPDATE delivery_tasks SET step_progress=? $updateStatus, updated_at=(datetime('now','localtime')) WHERE id=?");
     $upd->execute([json_encode($progress, JSON_UNESCAPED_UNICODE), $id]);
     jsonResponse(['success' => true]);
 }
@@ -11471,7 +11478,7 @@ function handleUploadDeliveryFile($pdo) {
         'uploaded_at' => date('Y-m-d H:i:s'),
         'uploaded_by' => $userId,
     ];
-    $upd = $pdo->prepare("UPDATE delivery_tasks SET delivery_files=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $upd = $pdo->prepare("UPDATE delivery_tasks SET delivery_files=?, updated_at=(datetime('now','localtime')) WHERE id=?");
     $upd->execute([json_encode($list, JSON_UNESCAPED_UNICODE), $id]);
     jsonResponse(['success' => true, 'files' => $list]);
 }
@@ -11497,7 +11504,7 @@ function handleDeleteDeliveryFile($pdo, $input) {
         }
         $newList[] = $f;
     }
-    $upd = $pdo->prepare("UPDATE delivery_tasks SET delivery_files=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $upd = $pdo->prepare("UPDATE delivery_tasks SET delivery_files=?, updated_at=(datetime('now','localtime')) WHERE id=?");
     $upd->execute([json_encode($newList, JSON_UNESCAPED_UNICODE), $id]);
     jsonResponse(['success' => true, 'files' => $newList]);
 }
@@ -11527,7 +11534,7 @@ function handleCompleteDeliveryTask($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => '请先登记交付成本再完成任务', 'error_code' => 'costs_required'], 400);
     }
 
-    $upd = $pdo->prepare("UPDATE delivery_tasks SET status='completed', completed_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $upd = $pdo->prepare("UPDATE delivery_tasks SET status='completed', completed_at=(datetime('now','localtime')), updated_at=(datetime('now','localtime')) WHERE id=?");
     $upd->execute([$id]);
 
     // 发送站内信：通知该商机的销售负责人
@@ -11561,7 +11568,7 @@ function handleCompleteDeliveryTask($pdo, $input) {
                     $rel->execute([$row['opportunity_id']]);
                     $releaseList = $rel->fetchAll();
                     if (!empty($releaseList)) {
-                        $pdo->prepare("UPDATE delivery_tasks SET status='awaiting_assignment', updated_at=CURRENT_TIMESTAMP WHERE opportunity_id=? AND status='suspended'")
+                        $pdo->prepare("UPDATE delivery_tasks SET status='awaiting_assignment', updated_at=(datetime('now','localtime')) WHERE opportunity_id=? AND status='suspended'")
                             ->execute([$row['opportunity_id']]);
                         // 通知销售
                         if ($ownerUserId) {
@@ -11605,7 +11612,7 @@ function handleCompleteDeliveryTask($pdo, $input) {
         $newStatus = ($total > 0 && $paid >= $total) ? 'completed' : 'pending_payment';
         // 记录交付完成时间（只在首次全部完成时写入，避免任务反复完成覆盖掉）
         try {
-            $pdo->prepare("UPDATE opportunities SET status=?, delivery_completed_at=COALESCE(delivery_completed_at, CURRENT_TIMESTAMP), updated_at=CURRENT_TIMESTAMP WHERE id=?")
+            $pdo->prepare("UPDATE opportunities SET status=?, delivery_completed_at=COALESCE(delivery_completed_at, (datetime('now','localtime'))), updated_at=(datetime('now','localtime')) WHERE id=?")
                 ->execute([$newStatus, $oppId]);
         } catch (PDOException $e) {}
     }
@@ -11625,7 +11632,7 @@ function handleRejectDeliveryTask($pdo, $input) {
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
     if ((int)$row['assigned_to'] !== $userId && !isUserAdmin($pdo, $userId)) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
 
-    $upd = $pdo->prepare("UPDATE delivery_tasks SET status='awaiting_assignment', assigned_to=0, assigned_to_name='', rejection_reason=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $upd = $pdo->prepare("UPDATE delivery_tasks SET status='awaiting_assignment', assigned_to=0, assigned_to_name='', rejection_reason=?, updated_at=(datetime('now','localtime')) WHERE id=?");
     $upd->execute([$reason, $id]);
 
     // 通知交付中控：任务被打回
@@ -11668,7 +11675,7 @@ function handleSubmitDailyReport($pdo, $input) {
         'author_name' => $authorName,
         'created_at' => date('Y-m-d H:i:s'),
     ];
-    $upd = $pdo->prepare("UPDATE delivery_tasks SET daily_reports=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $upd = $pdo->prepare("UPDATE delivery_tasks SET daily_reports=?, updated_at=(datetime('now','localtime')) WHERE id=?");
     $upd->execute([json_encode($list, JSON_UNESCAPED_UNICODE), $id]);
 
     // 通知该商机的销售负责人
@@ -11713,7 +11720,7 @@ function handleDeleteDailyReport($pdo, $input) {
         }
         $newList[] = $r;
     }
-    $upd = $pdo->prepare("UPDATE delivery_tasks SET daily_reports=?, updated_at=CURRENT_TIMESTAMP WHERE id=?");
+    $upd = $pdo->prepare("UPDATE delivery_tasks SET daily_reports=?, updated_at=(datetime('now','localtime')) WHERE id=?");
     $upd->execute([json_encode($newList, JSON_UNESCAPED_UNICODE), $id]);
     jsonResponse(['success' => true, 'reports' => $newList]);
 }
