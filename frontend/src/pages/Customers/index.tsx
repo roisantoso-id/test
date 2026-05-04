@@ -58,6 +58,8 @@ const Customers: React.FC = () => {
   const [customerSources, setCustomerSources] = useState<any[]>([]);
   const [channels, setChannels] = useState<any[]>([]);
   const [userOptions, setUserOptions] = useState<{ label: string; value: number }[]>([]);
+  // 客户联想搜索（公司名称列顶部搜索用）：label 已把 [群编号] 显示名 + 全称/简称/分组拼好
+  const [customerLookup, setCustomerLookup] = useState<{ label: string; value: number }[]>([]);
 
   useEffect(() => {
     getCustomerSources().then((res) => setCustomerSources((res.data || []).filter((s: any) => s.status === 'active')));
@@ -66,6 +68,21 @@ const Customers: React.FC = () => {
       const opts = (res?.data || []).map((u: any) => ({ label: u.name || u.username, value: u.id }));
       setUserOptions(opts);
     }).catch(() => setUserOptions([]));
+    getCustomers({ pageSize: 2000 }).then((res: any) => {
+      const opts = (res?.data || []).map((c: any) => {
+        const gid = c.group_id ? `[${c.group_id}] ` : '';
+        const short = c.short_name || '';
+        const name = c.name || '';
+        const group = c.group_name || '';
+        const display = group || short || name;
+        const aliases = [short, name, group].filter((x) => x && x !== display).join(' ');
+        return {
+          label: `${gid}${display}${aliases ? ' ' + aliases : ''}`,
+          value: c.id,
+        };
+      });
+      setCustomerLookup(opts);
+    }).catch(() => setCustomerLookup([]));
   }, []);
 
   // 所有非固定操作列统一单行展示（不折行），溢出由 ellipsis 截断
@@ -104,10 +121,29 @@ const Customers: React.FC = () => {
     },
     {
       title: t('pages.customers.col.companyName'),
-      dataIndex: 'name',
+      // 顶部搜索按 id 精确过滤；列表内仍按 name 渲染
+      dataIndex: 'id',
       width: 220,
       ellipsis: { showTitle: true },
       onCell: nowrapCell,
+      // 联想搜索：按 群编号 / 简称 / 全称 / 分组 任一片段匹配（label 已把别名空格拼一起）
+      renderFormItem: () => (
+        <Select
+          showSearch
+          allowClear
+          placeholder={t('pages.customers.col.companyName')}
+          optionFilterProp="label"
+          filterOption={(input, option: any) => {
+            const kw = (input || '').toLowerCase().trim();
+            if (!kw) return true;
+            return String(option?.label || '').toLowerCase().includes(kw);
+          }}
+          // popupMatchSelectWidth 关掉让长群名能完整显示
+          popupMatchSelectWidth={false as any}
+          options={customerLookup}
+          loading={customerLookup.length === 0}
+        />
+      ),
       render: (_, r: any) => (
         <Tooltip title={r.name} placement="topLeft">
           <span style={{ whiteSpace: 'nowrap' }}>{r.name}</span>

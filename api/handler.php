@@ -2780,6 +2780,10 @@ function handleGetCustomers($pdo) {
     $where = "WHERE 1=1";
     $params = [];
 
+    if (!empty($_GET['id'])) {
+        $where .= " AND id = ?";
+        $params[] = (int)$_GET['id'];
+    }
     if (!empty($_GET['name'])) {
         // 同时模糊匹配 name / short_name / group_id / group_name，方便用客户编号搜索
         $where .= " AND (name LIKE ? OR short_name LIKE ? OR group_id LIKE ? OR group_name LIKE ?)";
