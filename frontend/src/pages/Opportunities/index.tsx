@@ -1113,7 +1113,7 @@ const Opportunities: React.FC = () => {
           name="customer_id"
           label={t('pages.opportunities.form.customer')}
           rules={[{ required: true, message: t('pages.opportunities.form.customerRequired') }]}
-          colProps={{ span: 24 }}
+          colProps={{ span: 12 }}
           options={customerOptions}
           placeholder={t('pages.opportunities.form.customer')}
           fieldProps={{
