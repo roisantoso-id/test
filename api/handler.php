@@ -3087,7 +3087,10 @@ function handleUpdateCustomer($pdo, $input) {
         if (!ctype_digit($inputGroupId)) {
             jsonResponse(['success' => false, 'errorCode' => 'invalid_group_id', 'errorMessage' => '群编号必须是纯数字'], 400);
         }
-        if (strpos($inputGroupId, '4') !== false) {
+        // 含 4 校验：仅对"新输入的、不含 4 的可选号段"生效；
+        // 历史遗留含 4 的老客户编辑时即使 group_id 字符串被前端归一化导致与 DB 略有差异，也放行
+        $currentHas4 = strpos($currentGroupId, '4') !== false;
+        if (strpos($inputGroupId, '4') !== false && !$currentHas4) {
             jsonResponse(['success' => false, 'errorCode' => 'invalid_group_id', 'errorMessage' => '群编号不能包含数字 4'], 400);
         }
         // 查重：同 group_id 但不是当前客户
