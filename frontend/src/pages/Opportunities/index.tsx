@@ -887,6 +887,8 @@ const Opportunities: React.FC = () => {
         const total = Number((r as any).total_amount || 0);
         const ccy = (r as any).currency || (r as any).quotation_currency || 'IDR';
         const sym = ccy === 'CNY' ? '¥' : 'Rp';
+        // 零元成交：合计 = 0 且至少有 1 个报价项（避免把"还没填报价"的草稿误认成零元）
+        const isFreeOpp = total === 0 && itemCount > 0;
         return (
           <div>
             <Tooltip title={r.name} placement="topLeft">
@@ -895,7 +897,7 @@ const Opportunities: React.FC = () => {
             {itemCount > 0 || total > 0 ? (
               <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>
                 {itemCount > 0 ? <Tag style={{ marginRight: 4 }}>{itemCount} 项</Tag> : null}
-                {total > 0 ? <Tag color="blue">{sym} {total.toLocaleString()}</Tag> : null}
+                {isFreeOpp ? <Tag color="gold">{t('pages.opportunities.freeOpp.tag')}</Tag> : (total > 0 ? <Tag color="blue">{sym} {total.toLocaleString()}</Tag> : null)}
               </div>
             ) : null}
           </div>

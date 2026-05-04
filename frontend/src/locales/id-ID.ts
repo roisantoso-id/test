@@ -1381,6 +1381,7 @@ export default {
   'pages.opportunities.invoice.ratio.25': '25%',
   'pages.opportunities.invoice.ratio.0': '0% (tanpa uang muka, semua di akhir)',
   'pages.opportunities.zeroAdvance.tip': 'Eksekusi dulu, bayar kemudian (0% uang muka, lunas setelah pengiriman)',
+  'pages.opportunities.freeOpp.tag': 'Gratis',
   'pages.opportunities.invoice.fxLabel': 'Kurs (1 {from} = ? {to})',
   'pages.opportunities.invoice.fxPlaceholder': 'Masukkan berapa {to} untuk 1 {from}',
   'pages.opportunities.invoice.ccy.cny': 'CNY',

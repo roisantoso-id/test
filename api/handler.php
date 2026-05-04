@@ -10327,26 +10327,33 @@ function handleConfirmStartDelivery($pdo, $input) {
     // Gate 2: 付款已完成
     //   规则：至少创建 1 笔付款记录 且 所有付款记录均为 confirmed
     //   场景：支持"首款 50% 启动交付 / 尾款交付后结清"，由用户自行决定创建几笔发票
-    $pays = $pdo->prepare("SELECT status FROM opportunity_payments WHERE opportunity_id = ?");
-    $pays->execute([$oppId]);
-    $rows = $pays->fetchAll();
-    $hasAnyPayment = count($rows) > 0;
-    $pendingCount = 0;
-    foreach ($rows as $p) {
-        if (($p['status'] ?? '') !== 'confirmed') $pendingCount++;
+    //   例外：合同总额 = 0（零元成交，赠送/内部测试/渠道引流）跳过付款 Gate 直接放行
+    $totalAmtStmt = $pdo->prepare("SELECT COALESCE(total_amount, 0) FROM opportunities WHERE id = ?");
+    $totalAmtStmt->execute([$oppId]);
+    $oppTotalAmount = (float)$totalAmtStmt->fetchColumn();
+    if ($oppTotalAmount > 0) {
+        $pays = $pdo->prepare("SELECT status FROM opportunity_payments WHERE opportunity_id = ?");
+        $pays->execute([$oppId]);
+        $rows = $pays->fetchAll();
+        $hasAnyPayment = count($rows) > 0;
+        $pendingCount = 0;
+        foreach ($rows as $p) {
+            if (($p['status'] ?? '') !== 'confirmed') $pendingCount++;
+        }
+        if (!$hasAnyPayment) {
+            jsonResponse([
+                'success' => false,
+                'errorMessage' => '尚未创建收款记录，无法开始交付',
+            ], 400);
+        }
+        if ($pendingCount > 0) {
+            jsonResponse([
+                'success' => false,
+                'errorMessage' => '尚有 ' . $pendingCount . ' 笔收款未确认，无法开始交付',
+            ], 400);
+        }
     }
-    if (!$hasAnyPayment) {
-        jsonResponse([
-            'success' => false,
-            'errorMessage' => '尚未创建收款记录，无法开始交付',
-        ], 400);
-    }
-    if ($pendingCount > 0) {
-        jsonResponse([
-            'success' => false,
-            'errorMessage' => '尚有 ' . $pendingCount . ' 笔收款未确认，无法开始交付',
-        ], 400);
-    }
+    // total = 0 → 零元成交，无需付款记录直接进交付
 
     // Fetch opp + quotation items + products
     $oppStmt = $pdo->prepare("SELECT o.*, c.name as customer_name FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id WHERE o.id = ?");
