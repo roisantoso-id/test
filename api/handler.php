@@ -7505,6 +7505,9 @@ function handleConfirmOpportunityPayment($pdo, $input) {
     // 尝试锁定商机毛利快照（若所有条件已就绪）
     maybeLockOpportunityProfit($pdo, (int)$p['opportunity_id']);
 
+    // 全部付款已确认 → 自动开始交付（销售不再需要手动点"确认开始交付"）
+    tryAutoStartDeliveryAfterPayment($pdo, (int)$p['opportunity_id'], $userId);
+
     jsonResponse(['success' => true]);
 }
 
@@ -10309,52 +10312,48 @@ function detectComboSuspension(array $items): array {
     return [$hasReg && $hasOther, $hasReg];
 }
 
+/**
+ * 检查商机是否满足开始交付的付款门禁
+ * 规则：合同总额 = 0 直接通过；> 0 时要求至少 1 笔付款 + 全部 confirmed。
+ * @return string '' 表示通过，否则返回拒绝原因（中文，给 jsonResponse 用）
+ */
+function checkOpportunityPaymentGate($pdo, $oppId) {
+    $stmt = $pdo->prepare("SELECT COALESCE(total_amount, 0) FROM opportunities WHERE id = ?");
+    $stmt->execute([$oppId]);
+    $total = (float)$stmt->fetchColumn();
+    if ($total <= 0) return '';
+    $pays = $pdo->prepare("SELECT status FROM opportunity_payments WHERE opportunity_id = ?");
+    $pays->execute([$oppId]);
+    $rows = $pays->fetchAll();
+    if (empty($rows)) return '尚未创建收款记录，无法开始交付';
+    $pending = 0;
+    foreach ($rows as $p) if (($p['status'] ?? '') !== 'confirmed') $pending++;
+    if ($pending > 0) return '尚有 ' . $pending . ' 笔收款未确认，无法开始交付';
+    return '';
+}
+
 function handleConfirmStartDelivery($pdo, $input) {
     $userId = verifyToken();
     $oppId = (int)($input['opportunity_id'] ?? 0);
     if (!$oppId) jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id required'], 400);
-
-    // 先判是否组合单（公司注册 + 其他服务），组合单跳过资料齐全校验
-    // 理由：组合单里非注册任务一开始就挂起，不需要资料。
-    $itemsForCombo = $pdo->prepare("SELECT qi.product_id, p.category, p.subcategory, p.name_zh, p.name_zh as product_name_zh FROM quotation_items qi LEFT JOIN products p ON qi.product_id = p.id WHERE qi.opportunity_id = ?");
-    $itemsForCombo->execute([$oppId]);
-    [$isComboEarly, ] = detectComboSuspension($itemsForCombo->fetchAll());
 
     // Gate 1: 客户资料齐全 —— 已废除
     // 业务共识：启动交付只卡付款状态（见 Gate 2），资料齐全由交付执行环节自己把关。
     // 保留 allDocsSubmitted 函数以便前端/报表需要时引用。
 
     // Gate 2: 付款已完成
-    //   规则：至少创建 1 笔付款记录 且 所有付款记录均为 confirmed
-    //   场景：支持"首款 50% 启动交付 / 尾款交付后结清"，由用户自行决定创建几笔发票
-    //   例外：合同总额 = 0（零元成交，赠送/内部测试/渠道引流）跳过付款 Gate 直接放行
-    $totalAmtStmt = $pdo->prepare("SELECT COALESCE(total_amount, 0) FROM opportunities WHERE id = ?");
-    $totalAmtStmt->execute([$oppId]);
-    $oppTotalAmount = (float)$totalAmtStmt->fetchColumn();
-    if ($oppTotalAmount > 0) {
-        $pays = $pdo->prepare("SELECT status FROM opportunity_payments WHERE opportunity_id = ?");
-        $pays->execute([$oppId]);
-        $rows = $pays->fetchAll();
-        $hasAnyPayment = count($rows) > 0;
-        $pendingCount = 0;
-        foreach ($rows as $p) {
-            if (($p['status'] ?? '') !== 'confirmed') $pendingCount++;
-        }
-        if (!$hasAnyPayment) {
-            jsonResponse([
-                'success' => false,
-                'errorMessage' => '尚未创建收款记录，无法开始交付',
-            ], 400);
-        }
-        if ($pendingCount > 0) {
-            jsonResponse([
-                'success' => false,
-                'errorMessage' => '尚有 ' . $pendingCount . ' 笔收款未确认，无法开始交付',
-            ], 400);
-        }
-    }
-    // total = 0 → 零元成交，无需付款记录直接进交付
+    $reject = checkOpportunityPaymentGate($pdo, $oppId);
+    if ($reject !== '') jsonResponse(['success' => false, 'errorMessage' => $reject], 400);
 
+    $r = executeStartDelivery($pdo, $oppId, $userId);
+    jsonResponse(['success' => true, 'created' => $r['created'], 'suspended' => $r['suspended'], 'is_combo' => $r['is_combo']]);
+}
+
+/**
+ * 真正生成交付任务的核心逻辑（供 handleConfirmStartDelivery 与 tryAutoStartDeliveryAfterPayment 复用）
+ * 调用方需自行确认付款 Gate 已通过。幂等：已存在 (opportunity_id, product_id) 任务的报价项跳过。
+ */
+function executeStartDelivery($pdo, $oppId, $userId) {
     // Fetch opp + quotation items + products
     $oppStmt = $pdo->prepare("SELECT o.*, c.name as customer_name FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id WHERE o.id = ?");
     $oppStmt->execute([$oppId]);
@@ -10558,7 +10557,28 @@ function handleConfirmStartDelivery($pdo, $input) {
         } catch (Exception $e) { error_log('notify task_suspended failed: ' . $e->getMessage()); }
     }
 
-    jsonResponse(['success' => true, 'created' => $created, 'suspended' => count($suspendedTasks), 'is_combo' => $isCombo]);
+    return ['created' => $created, 'suspended' => count($suspendedTasks), 'is_combo' => $isCombo];
+}
+
+/**
+ * 财务确认收款后调用：若该商机付款 Gate 已全部通过，自动触发开始交付。
+ * 静默失败（已 delivering / 还没全部确认 等），不影响主流程。
+ */
+function tryAutoStartDeliveryAfterPayment($pdo, $oppId, $userId) {
+    if (!$oppId) return;
+    try {
+        // 跳过已经 delivering / completed 的商机，避免重复创建
+        $st = $pdo->prepare("SELECT status FROM opportunities WHERE id=?");
+        $st->execute([$oppId]);
+        $status = (string)$st->fetchColumn();
+        if (in_array($status, ['delivering', 'completed'], true)) return;
+        // 检查付款 Gate
+        if (checkOpportunityPaymentGate($pdo, $oppId) !== '') return;
+        // 通过 → 自动生成交付任务
+        executeStartDelivery($pdo, $oppId, $userId);
+    } catch (Exception $e) {
+        error_log('tryAutoStartDeliveryAfterPayment failed for opp ' . $oppId . ': ' . $e->getMessage());
+    }
 }
 
 function handleGetDispatchTasks($pdo) {
