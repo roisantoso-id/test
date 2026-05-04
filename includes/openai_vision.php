@@ -89,10 +89,14 @@ function readFileBinaryByPath($pdo, string $filePath): ?string {
     if (preg_match('#^oss://#', $filePath)) {
         require_once __DIR__ . '/oss.php';
         try {
-            $bin = ossDownloadObjectBinary($pdo, $filePath);
-            return $bin ?: null;
+            [$bucket, $key] = parseOssPath($filePath);
+            if (!$bucket || !$key) return null;
+            $client = ossPublicClient($pdo);
+            if (!$client) return null;
+            $bin = $client->getObject($bucket, $key);
+            return is_string($bin) && $bin !== '' ? $bin : null;
         } catch (Exception $e) {
-            error_log('OSS download failed: ' . $e->getMessage());
+            error_log('OSS read failed for ' . $filePath . ': ' . $e->getMessage());
             return null;
         }
     }
