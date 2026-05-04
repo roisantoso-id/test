@@ -42,6 +42,7 @@ const Dashboard: React.FC = () => {
   const topSalesByRevenue = stats?.topSalesByRevenue || [];
   const pendingPayments = stats?.pendingPayments || [];
   const pendingFinalPayments = stats?.pendingFinalPayments || [];
+  const myZeroAdvancePending = stats?.myZeroAdvancePending || [];
   const recentDailyReports = stats?.recentDailyReports || [];
   const recentOppFollowups = stats?.recentOppFollowups || [];
   const revenueThisMonth = stats?.revenueThisMonth || 0;
@@ -461,6 +462,46 @@ const Dashboard: React.FC = () => {
           </ProCard>
         </Col>
       </Row>
+
+      {/* ====== 销售经理：待我审批 0% 首款 (仅有数据时显示) ====== */}
+      {myZeroAdvancePending.length > 0 && (
+        <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+          <Col xs={24}>
+            <ProCard
+              title={<><AlertOutlined style={{ color: '#cf1322' }} /> 待我审批 0% 首款（先执行 后付费） · {myZeroAdvancePending.length} 笔</>}
+              bordered
+              bodyStyle={{ padding: '8px 16px' }}
+            >
+              <List
+                dataSource={myZeroAdvancePending}
+                renderItem={(p: any) => (
+                  <List.Item
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => history.push(`/opportunities?id=${p.opportunity_id}`)}
+                  >
+                    <List.Item.Meta
+                      title={
+                        <span>
+                          <Tag color="red">0% 首款</Tag>
+                          <Text strong>{p.opp_name}</Text>
+                          <Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>
+                            · {p.customer_name || '-'} · 销售 {p.opp_owner || '-'}
+                          </Text>
+                        </span>
+                      }
+                      description={
+                        <Text type="secondary" style={{ fontSize: 12 }}>
+                          提交时间 {p.created_at} — 点击进入商机详情，到「收款」Tab 点"确认收款到账"完成审批
+                        </Text>
+                      }
+                    />
+                  </List.Item>
+                )}
+              />
+            </ProCard>
+          </Col>
+        </Row>
+      )}
 
       {/* ====== Recent opportunities + Recent customers ====== */}
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>

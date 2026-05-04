@@ -1955,6 +1955,7 @@ export default {
   'pages.settings.notification.triggers.type.payment_revoked': '收款确认被撤销',
   'pages.settings.notification.triggers.type.payment_proof_pending': '付款凭证逾期未上传',
   'pages.settings.notification.triggers.type.payment_proof_uploaded': '付款凭证已上传（即时通知财务）',
+  'pages.settings.notification.triggers.type.payment_zero_advance_pending': '0% 首款待审批（先执行 后付费）',
   'pages.settings.notification.triggers.type.invoice_request_created': '新发票申请',
   'pages.settings.notification.triggers.type.invoice_issued': '发票已开',
   'pages.settings.notification.triggers.type.tail_payment_overdue': '尾款逾期 30 天',

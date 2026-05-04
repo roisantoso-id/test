@@ -1334,6 +1334,7 @@ const NOTIF_TRIGGERS: Array<{ type: string; channel: 'both' | 'inapp' | 'wecom';
   { type: 'payment_created', channel: 'both', recipients: '商机销售负责人（创建人不通知自己）' },
   { type: 'payment_confirmed', channel: 'both', recipients: '商机销售负责人' },
   { type: 'payment_revoked', channel: 'both', recipients: '商机销售负责人' },
+  { type: 'payment_zero_advance_pending', channel: 'both', recipients: '该商机所属销售组的销售经理（0% 首款待审批）' },
   { type: 'payment_proof_pending', channel: 'both', recipients: '商机销售 + 销售经理 + finance_team（到期未上传催办）' },
   { type: 'payment_proof_uploaded', channel: 'both', recipients: 'finance_team + 销售经理（凭证上传即时）' },
   { type: 'invoice_request_created', channel: 'both', recipients: 'finance_team（财务组）' },

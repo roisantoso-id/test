@@ -1711,6 +1711,29 @@ function handleGetDashboard($pdo) {
     $pfpStmt->execute([$myName]);
     $pendingFinalPayments = $pfpStmt->fetchAll();
 
+    // 我作为销售经理：待我审批的 0% 首款（销售组成员的商机）
+    $myZeroAdvancePending = [];
+    try {
+        $sql = "SELECT op.id as payment_id, op.payment_ratio, op.amount, op.created_at,
+                       o.id as opportunity_id, o.name as opp_name, o.owner as opp_owner,
+                       c.name as customer_name
+                FROM opportunity_payments op
+                JOIN opportunities o ON op.opportunity_id = o.id
+                LEFT JOIN customers c ON o.customer_id = c.id
+                JOIN users u ON u.name = o.owner
+                JOIN sales_teams st ON st.id = u.team_id
+                WHERE st.manager_id = ?
+                  AND op.status = 'pending'
+                  AND (op.payment_ratio LIKE '0%' OR op.amount <= 0)
+                ORDER BY op.created_at DESC
+                LIMIT 20";
+        $st = $pdo->prepare($sql);
+        $st->execute([$userId]);
+        $myZeroAdvancePending = $st->fetchAll() ?: [];
+    } catch (PDOException $e) {
+        error_log('myZeroAdvancePending query failed: ' . $e->getMessage());
+    }
+
     jsonResponse([
         'success' => true,
         'data' => [
@@ -1743,6 +1766,7 @@ function handleGetDashboard($pdo) {
             'topSalesByRevenue' => $topSalesByRevenue,
             'pendingPayments' => $pendingPayments,
             'pendingFinalPayments' => $pendingFinalPayments,
+            'myZeroAdvancePending' => $myZeroAdvancePending,
             'recentDailyReports' => $recentDailyReports,
             'recentOppFollowups' => $recentOppFollowups,
             'myName' => $myName,
@@ -7124,12 +7148,12 @@ function handleCreateOpportunityPayment($pdo, $input) {
     $oppRow = $pdo->prepare("SELECT name, owner, currency FROM opportunities WHERE id=?");
     $oppRow->execute([$opportunityId]);
     $oppInfo = $oppRow->fetch();
+    $oppName = $oppInfo['name'] ?? '';
+    $myId = (int)currentUserIdSafe();
     if ($oppInfo) {
         $amt = $input['amount'] ?? 0;
         $ccy = $input['quotation_currency'] ?: ($oppInfo['currency'] ?? '');
-        $oppName = $oppInfo['name'] ?? '';
         $creator = getCurrentUserName($pdo);
-        $myId = currentUserIdSafe();
         $ownerUserId = findUserIdByName($pdo, $oppInfo['owner'] ?? '');
         if ($ownerUserId && $ownerUserId !== $myId) {
             createNotification($pdo, $ownerUserId, 'payment_created',
@@ -7138,6 +7162,25 @@ function handleCreateOpportunityPayment($pdo, $input) {
                 '/opportunities?oppId=' . (int)$opportunityId . '&tab=payment',
                 'opportunity', (int)$opportunityId);
         }
+    }
+
+    // 0% 首款：立即通知该商机所有者所在销售组的销售经理审批
+    $ratioPct = (int)preg_replace('/[^0-9]/', '', (string)($input['payment_ratio'] ?? '100%'));
+    $isZeroAdvance = ($ratioPct === 0) || ((float)($input['amount'] ?? 0) <= 0);
+    if ($isZeroAdvance && $oppInfo) {
+        try {
+            $mgrStmt = $pdo->prepare("SELECT st.manager_id FROM users u JOIN sales_teams st ON st.id = u.team_id WHERE u.name = ? LIMIT 1");
+            $mgrStmt->execute([(string)($oppInfo['owner'] ?? '')]);
+            $mgrId = (int)($mgrStmt->fetchColumn() ?: 0);
+            if ($mgrId > 0 && $mgrId !== $myId) {
+                $creator2 = getCurrentUserName($pdo);
+                createNotification($pdo, $mgrId, 'payment_zero_advance_pending',
+                    "0% 首款待审批：{$oppName}",
+                    "销售 {$creator2} 提交了 0% 首款（先执行 后付费）的收款记录，请审批确认后销售才能开始交付。",
+                    '/opportunities?oppId=' . (int)$opportunityId . '&tab=payment',
+                    'opportunity', (int)$opportunityId);
+            }
+        } catch (Exception $e) { error_log('notify zero advance failed: ' . $e->getMessage()); }
     }
 
     jsonResponse(['success' => true, 'id' => $newPaymentId]);
