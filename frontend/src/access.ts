@@ -15,7 +15,7 @@ export default function access(initialState: { currentUser?: API.CurrentUser } |
       currentUser?.role === 'visa_team' ||
       currentUser?.role === 'legal_team' ||
       currentUser?.role === 'tax_team',
-    canAccessOpportunities: isAdmin || modules.includes('opportunities'),
+    canAccessOpportunities: isAdmin || modules.includes('opportunities') || currentUser?.role === 'dispatcher',
     // Old key kept for backward compat (not used in routes)
     canAccessDelivery: isAdmin || modules.includes('delivery'),
     // 中控管理（中台负责人）
