@@ -27,6 +27,12 @@ const Dashboard: React.FC = () => {
   // umi useRequest may auto-unwrap {success,data}; fall back to raw if already unwrapped
   const stats: any = (data as any)?.data ?? data;
 
+  // 0% 首款审批 Modal 状态 — 必须放在任何条件 return 之前，避免 hook 数量在两次渲染之间变化（React #310）
+  const [approveOpen, setApproveOpen] = useState(false);
+  const [approveTarget, setApproveTarget] = useState<any>(null);
+  const [approveNotes, setApproveNotes] = useState('');
+  const [approving, setApproving] = useState(false);
+
   if (loading) return <Spin size="large" style={{ display: 'block', margin: '100px auto' }} />;
 
   const oppByStatus = stats?.oppByStatus || {};
@@ -44,11 +50,6 @@ const Dashboard: React.FC = () => {
   const pendingFinalPayments = stats?.pendingFinalPayments || [];
   const myZeroAdvancePending = stats?.myZeroAdvancePending || [];
 
-  // 0% 首款审批 Modal 状态
-  const [approveOpen, setApproveOpen] = useState(false);
-  const [approveTarget, setApproveTarget] = useState<any>(null);
-  const [approveNotes, setApproveNotes] = useState('');
-  const [approving, setApproving] = useState(false);
   const openApprove = (p: any) => {
     setApproveTarget(p);
     setApproveNotes('');
