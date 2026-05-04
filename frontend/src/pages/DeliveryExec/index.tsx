@@ -591,7 +591,7 @@ const DeliveryExec: React.FC = () => {
                 />
                 <Select
                   size="small"
-                  style={{ width: 240 }}
+                  style={{ width: 360 }}
                   value={customerFilter ?? undefined}
                   onChange={(v) => setCustomerFilter(v ?? null)}
                   placeholder={intl.formatMessage({ id: 'pages.deliveryExec.filter.customer' })}
@@ -603,6 +603,9 @@ const DeliveryExec: React.FC = () => {
                     if (!kw) return true;
                     return String(option?.label || '').toLowerCase().includes(kw);
                   }}
+                  // 下拉面板再宽一点，避免长群名被截断（auto+min:360）
+                  dropdownMatchSelectWidth={false}
+                  popupMatchSelectWidth={false as any}
                   options={customerOptions}
                   loading={customerOptions.length === 0}
                 />
