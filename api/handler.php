@@ -7373,7 +7373,15 @@ function ensureFinanceRole($pdo) {
 }
 
 function handleConfirmOpportunityPayment($pdo, $input) {
-    $userId = ensureFinanceRole($pdo);
+    $userId = verifyToken();
+    if (!$userId) jsonResponse(['success' => false, 'errorMessage' => 'Unauthorized'], 401);
+    $myRole = '';
+    try {
+        $rs = $pdo->prepare("SELECT role FROM users WHERE id=?");
+        $rs->execute([$userId]);
+        $myRole = (string)$rs->fetchColumn();
+    } catch (PDOException $e) {}
+
     $id = (int)($input['id'] ?? 0);
     if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
     $actualAmount = isset($input['actual_amount']) ? (float)$input['actual_amount'] : 0.0;
@@ -7385,14 +7393,30 @@ function handleConfirmOpportunityPayment($pdo, $input) {
     if (!$p) jsonResponse(['success' => false, 'errorMessage' => '收款记录不存在'], 404);
     if ($p['status'] === 'confirmed') jsonResponse(['success' => false, 'errorMessage' => '该收款已确认'], 400);
 
-    // 0% 首款（金额为 0 / 比例 0%）必须管理员审批，财务不能直接确认
+    // 角色门禁：
+    //  - 普通收款（amount > 0）：admin / finance_team 可确认
+    //  - 0% 首款（无预付款）：仅该商机所有者所在销售组的销售经理可审批确认（admin / finance 都不可代签）
     $ratioPct = (int)preg_replace('/[^0-9]/', '', (string)($p['payment_ratio'] ?? ''));
     $isZeroAdvance = ($ratioPct === 0) || ((float)$p['amount'] <= 0);
     if ($isZeroAdvance) {
-        $rs = $pdo->prepare("SELECT role FROM users WHERE id=?");
-        $rs->execute([$userId]);
-        if ((string)$rs->fetchColumn() !== 'admin') {
-            jsonResponse(['success' => false, 'errorMessage' => '0% 首款（无预付款）需管理员审批确认后才能开始交付'], 403);
+        $oppOwnerName = (string)($p['opp_owner'] ?? '');
+        $ownerTeamMgrId = 0;
+        if ($oppOwnerName !== '') {
+            try {
+                $mgrStmt = $pdo->prepare("SELECT st.manager_id FROM users u JOIN sales_teams st ON st.id = u.team_id WHERE u.name = ? LIMIT 1");
+                $mgrStmt->execute([$oppOwnerName]);
+                $ownerTeamMgrId = (int)($mgrStmt->fetchColumn() ?: 0);
+            } catch (PDOException $e) {}
+        }
+        if ($ownerTeamMgrId <= 0 || $userId !== $ownerTeamMgrId) {
+            jsonResponse([
+                'success' => false,
+                'errorMessage' => '0% 首款（无预付款）需该商机所属销售组的销售经理审批确认后才能开始交付',
+            ], 403);
+        }
+    } else {
+        if (!in_array($myRole, ['admin', 'finance_team'], true)) {
+            jsonResponse(['success' => false, 'errorMessage' => '仅管理员和内部财务可操作'], 403);
         }
     }
 
