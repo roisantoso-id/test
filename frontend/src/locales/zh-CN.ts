@@ -1379,6 +1379,7 @@ export default {
   'pages.opportunities.invoice.ratio.70': '70%',
   'pages.opportunities.invoice.ratio.50': '50%',
   'pages.opportunities.invoice.ratio.25': '25%',
+  'pages.opportunities.invoice.ratio.0': '0%（无首款，全部走尾款）',
   'pages.opportunities.invoice.fxLabel': '汇率 (1 {from} = ? {to})',
   'pages.opportunities.invoice.fxPlaceholder': '请输入 1 {from} 兑换多少 {to}',
   'pages.opportunities.invoice.ccy.cny': '人民币',

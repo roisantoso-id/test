@@ -7789,6 +7789,7 @@ function autoScanPaymentProofReminders($pdo) {
                     SELECT 1 FROM opportunity_files of
                     WHERE of.opportunity_id = op.opportunity_id AND of.file_type = 'payment_proof'
                 )
+                  AND op.amount > 0
                   AND op.created_at <= datetime('now', '-2 days')
                   AND (op.last_proof_reminder_at IS NULL OR op.last_proof_reminder_at <= datetime('now', '-1 day'))
                 LIMIT 200";

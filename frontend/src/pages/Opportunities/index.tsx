@@ -1731,6 +1731,7 @@ const Opportunities: React.FC = () => {
                           <Radio value="70%">{t('pages.opportunities.invoice.ratio.70')}</Radio>
                           <Radio value="50%">{t('pages.opportunities.invoice.ratio.50')}</Radio>
                           <Radio value="25%">{t('pages.opportunities.invoice.ratio.25')}</Radio>
+                          <Radio value="0%">{t('pages.opportunities.invoice.ratio.0')}</Radio>
                         </Radio.Group>
                       </Form.Item>
                       <Form.Item name="amount" hidden><Input /></Form.Item>
@@ -1770,7 +1771,10 @@ const Opportunities: React.FC = () => {
                           const paymentCcy = selectedMethod?.startsWith('idr') ? 'IDR' : selectedMethod?.startsWith('rmb') ? 'CNY' : '';
                           const isCross = paymentCcy && paymentCcy !== quotationCurrency;
                           // Base amount in quotation currency
-                          const quotBase = ratio === '70%' ? totalAmount * 0.7 : ratio === '50%' ? totalAmount * 0.5 : ratio === '25%' ? totalAmount * 0.25 : totalAmount;
+                          // 把 "70%" / "0%" 等解析成 0..1 的小数；非法值兜底到 1（100%）
+                          const ratioPct = parseInt(String(ratio || '').replace(/[^0-9]/g, ''), 10);
+                          const ratioDec = Number.isFinite(ratioPct) && ratioPct >= 0 && ratioPct <= 100 ? ratioPct / 100 : 1;
+                          const quotBase = totalAmount * ratioDec;
                           // Convert to payment currency if cross-currency
                           const baseAmount = isCross && exchangeRate > 0 ? Math.round(quotBase * exchangeRate) : quotBase;
                           const payCs = paymentCcy === 'IDR' ? 'Rp' : paymentCcy === 'CNY' ? '¥' : (quotationCurrency === 'CNY' ? '¥' : 'Rp');

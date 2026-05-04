@@ -1379,6 +1379,7 @@ export default {
   'pages.opportunities.invoice.ratio.70': '70%',
   'pages.opportunities.invoice.ratio.50': '50%',
   'pages.opportunities.invoice.ratio.25': '25%',
+  'pages.opportunities.invoice.ratio.0': '0% (tanpa uang muka, semua di akhir)',
   'pages.opportunities.invoice.fxLabel': 'Kurs (1 {from} = ? {to})',
   'pages.opportunities.invoice.fxPlaceholder': 'Masukkan berapa {to} untuk 1 {from}',
   'pages.opportunities.invoice.ccy.cny': 'CNY',
