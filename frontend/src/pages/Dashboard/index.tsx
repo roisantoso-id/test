@@ -477,7 +477,7 @@ const Dashboard: React.FC = () => {
                 renderItem={(p: any) => (
                   <List.Item
                     style={{ cursor: 'pointer' }}
-                    onClick={() => history.push(`/opportunities?id=${p.opportunity_id}`)}
+                    onClick={() => history.push(`/opportunities?id=${p.opportunity_id}&tab=payment`)}
                   >
                     <List.Item.Meta
                       title={

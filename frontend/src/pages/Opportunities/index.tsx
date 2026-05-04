@@ -389,6 +389,25 @@ const Opportunities: React.FC = () => {
     });
   }, []);
 
+  // 深链：?id=N 或 ?oppId=N → 自动打开商机详情抽屉（仪表盘/站内信跳转用）
+  useEffect(() => {
+    const qs = new URLSearchParams(window.location.search);
+    const idParam = parseInt(qs.get('id') || qs.get('oppId') || '', 10);
+    const tabParam = qs.get('tab');
+    if (!idParam || idParam <= 0) return;
+    (async () => {
+      try {
+        const res: any = await getOpportunities({ id: idParam, pageSize: 1 } as any);
+        const row = (res?.data || [])[0];
+        if (row) {
+          await openDetail(row);
+          if (tabParam) setActiveTab(tabParam);
+        }
+      } catch (e) { /* ignore */ }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const openDetail = useCallback(async (record: API.Opportunity) => {
     setDetailOpp(record);
     setActiveTab('quotation');

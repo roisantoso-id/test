@@ -3491,6 +3491,10 @@ function handleGetOpportunities($pdo) {
     $where = "WHERE 1=1";
     $params = [];
 
+    if (!empty($_GET['id'])) {
+        $where .= " AND o.id = ?";
+        $params[] = (int)$_GET['id'];
+    }
     if (!empty($_GET['name'])) {
         $where .= " AND o.name LIKE ?";
         $params[] = '%' . $_GET['name'] . '%';
