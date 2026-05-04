@@ -7385,6 +7385,17 @@ function handleConfirmOpportunityPayment($pdo, $input) {
     if (!$p) jsonResponse(['success' => false, 'errorMessage' => '收款记录不存在'], 404);
     if ($p['status'] === 'confirmed') jsonResponse(['success' => false, 'errorMessage' => '该收款已确认'], 400);
 
+    // 0% 首款（金额为 0 / 比例 0%）必须管理员审批，财务不能直接确认
+    $ratioPct = (int)preg_replace('/[^0-9]/', '', (string)($p['payment_ratio'] ?? ''));
+    $isZeroAdvance = ($ratioPct === 0) || ((float)$p['amount'] <= 0);
+    if ($isZeroAdvance) {
+        $rs = $pdo->prepare("SELECT role FROM users WHERE id=?");
+        $rs->execute([$userId]);
+        if ((string)$rs->fetchColumn() !== 'admin') {
+            jsonResponse(['success' => false, 'errorMessage' => '0% 首款（无预付款）需管理员审批确认后才能开始交付'], 403);
+        }
+    }
+
     if ($actualAmount <= 0) $actualAmount = (float)$p['amount'];
 
     $upd = $pdo->prepare("UPDATE opportunity_payments SET status='confirmed', confirmed_by=?, confirmed_at=CURRENT_TIMESTAMP, actual_amount=?, confirmation_notes=? WHERE id=?");
