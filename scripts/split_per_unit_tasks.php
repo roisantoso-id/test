@@ -91,7 +91,7 @@ try {
         $firstServiceName = taskServiceNameWithApplicant($base, (string)$firstIdx, $first);
 
         $u = $pdo->prepare("UPDATE delivery_tasks
-                            SET service_name = ?, applicants = ?, unit_key = ?, collection_mode = 'per_unit', updated_at = (datetime('now','localtime'))
+                            SET service_name = ?, applicants = ?, unit_key = ?, collection_mode = 'per_unit', updated_at = (datetime('now','+7 hours'))
                             WHERE id = ?");
         $u->execute([$firstServiceName, $firstApplicants, (string)$firstIdx, $t['id']]);
         echo "  [#{$t['id']}] 更新为「{$firstServiceName}」\n";

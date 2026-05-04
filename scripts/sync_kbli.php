@@ -172,7 +172,7 @@ function translateAndUpdate($pdo, array $codes): int {
                 if (!$code) continue;
                 $pdo->prepare("UPDATE kbli_cache SET title_zh=? WHERE code=?")->execute([$tgt, $code]);
                 // 同步进 translations 缓存
-                $pdo->prepare("INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, (datetime('now','localtime')))")
+                $pdo->prepare("INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, (datetime('now','+7 hours')))")
                     ->execute([$src, $tgt]);
                 $translated++;
             }
@@ -235,13 +235,13 @@ foreach ($prefixes as $prefix) {
         if ($existRow && !$REFRESH) { $totalSkipped++; continue; }
         try {
             $pdo->prepare("INSERT INTO kbli_cache (code, title, title_zh, description, risk_level, source, fetched_at)
-                           VALUES (?, ?, '', ?, ?, ?, (datetime('now','localtime')))
+                           VALUES (?, ?, '', ?, ?, ?, (datetime('now','+7 hours')))
                            ON CONFLICT(code) DO UPDATE SET
                                title=excluded.title,
                                description=excluded.description,
                                risk_level=excluded.risk_level,
                                source=excluded.source,
-                               fetched_at=(datetime('now','localtime'))")
+                               fetched_at=(datetime('now','+7 hours'))")
                 ->execute([$row['code'], $row['title'], $row['description'], $row['risk_level'], $row['source']]);
             $totalNew++;
         } catch (PDOException $e) {

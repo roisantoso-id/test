@@ -5,9 +5,8 @@
  */
 
 // 全系统统一时区 UTC+7（Asia/Jakarta）
-// PHP date()/DateTime + SQLite datetime('now','localtime') 都跟着这个走
-date_default_timezone_set('Asia/Jakarta');
-putenv('TZ=Asia/Jakarta');
+// PHP date()/DateTime 用这个；SQLite 那边在 SQL 里硬编码 '+7 hours'（不依赖 TZ env）
+@date_default_timezone_set('Asia/Jakarta');
 
 class Database {
     private static $instance = null;
