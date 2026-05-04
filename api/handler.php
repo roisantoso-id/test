@@ -2938,7 +2938,8 @@ function handleCreateCustomer($pdo, $input) {
             $teamPrefix = $tRow['group_number_prefix'];
         }
     }
-    $groupId = $teamPrefix ? generateGroupIdForTeam($pdo, $teamPrefix) : generateNextGroupId($pdo);
+    // admin / 无团队用户走专属前缀 "9"，固定 5 位（90001..99999）；与销售团队的号段不冲突
+    $groupId = generateGroupIdForTeam($pdo, $teamPrefix ?: '9');
     $shortName = $input['short_name'] ?? '';
     $groupName = '[斑兔企服' . $groupId . '] ' . $shortName;
 
