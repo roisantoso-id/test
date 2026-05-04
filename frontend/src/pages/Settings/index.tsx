@@ -1687,13 +1687,11 @@ const OssSettingsTab: React.FC = () => {
   );
 };
 
-// ==================== 阿里云 OCR 配置 ====================
+// ==================== OpenAI 护照识别配置 ====================
 const OcrSettingsTab: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [form] = Form.useForm();
-  const [hasSecret, setHasSecret] = useState(false);
-  const [hasOssFallback, setHasOssFallback] = useState(false);
-  const [hasAppcode, setHasAppcode] = useState(false);
+  const [hasApiKey, setHasApiKey] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -1701,15 +1699,11 @@ const OcrSettingsTab: React.FC = () => {
       const res: any = await request('', { params: { action: 'getOcrSettings' } });
       if (res.success && res.data) {
         form.setFieldsValue({
-          marketplace_url: res.data.marketplace_url || '',
-          appcode: '',
-          endpoint: res.data.endpoint || 'ocr-api.cn-shanghai.aliyuncs.com',
-          access_key_id: res.data.access_key_id,
-          access_key_secret: '',
+          api_key: '',
+          model: res.data.model || 'gpt-4.1-mini',
+          endpoint: res.data.endpoint || 'https://api.openai.com/v1/chat/completions',
         });
-        setHasSecret(!!res.data.has_access_key_secret);
-        setHasOssFallback(!!res.data.has_oss_fallback);
-        setHasAppcode(!!res.data.has_appcode);
+        setHasApiKey(!!res.data.has_api_key);
       }
     } finally {
       setLoading(false);
@@ -1732,57 +1726,27 @@ const OcrSettingsTab: React.FC = () => {
   return (
     <div style={{ maxWidth: 720 }}>
       <Typography.Paragraph type="secondary">
-        配置阿里云护照 OCR — 当前端本地 Tesseract MRZ 识别失败时，会自动调用云端做二次识别。
-        支持两种模式，<b>填一种即可</b>，APPCODE 优先：
+        配置 OpenAI Vision 护照识别 — 前端浏览器先用 Tesseract MRZ 本地识别，识别失败时自动回退到云端 OpenAI 二次识别。
       </Typography.Paragraph>
       <Form form={form} layout="vertical" disabled={loading}>
-        {/* 模式 A：APPCODE（境外服务器推荐） */}
         <div style={{ background: '#f6ffed', border: '1px solid #b7eb8f', borderRadius: 6, padding: 12, marginBottom: 16 }}>
-          <Typography.Title level={5} style={{ marginTop: 0 }}>模式 A · 阿里云市场 APPCODE（推荐）</Typography.Title>
+          <Typography.Title level={5} style={{ marginTop: 0 }}>OpenAI Vision API</Typography.Title>
           <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 8 }}>
-            阿里云市场搜索「中国护照识别」订阅一个 API（如文通、联机等），拿到接口 URL 和 APPCODE 填这里。
-            域名走 <code>*.market.alicloudapi.com</code>，全球可达，<b>境外服务器优先用这个</b>。
+            到 <code>platform.openai.com</code> → API keys 创建一个 secret key。
+            模型默认 <code>gpt-4.1-mini</code>（便宜、对护照识别足够），需更高准度可改 <code>gpt-4o</code> 或 <code>gpt-4.1</code>。
           </Typography.Paragraph>
           <Form.Item
-            name="marketplace_url"
-            label="API URL"
-            extra="例如 https://chinaocrpassport.market.alicloudapi.com/passport/recognize（vendor 给的）"
+            name="api_key"
+            label={hasApiKey ? 'API Key（已保存，留空不修改）' : 'API Key'}
+            extra="格式 sk-... ；保存后加密存储，不会回显"
           >
-            <Input placeholder="https://xxx.market.alicloudapi.com/..." />
+            <Input.Password autoComplete="new-password" placeholder={hasApiKey ? '已保存（不回显）' : 'sk-...'} />
           </Form.Item>
-          <Form.Item
-            name="appcode"
-            label={hasAppcode ? 'APPCODE（已保存，留空不修改）' : 'APPCODE'}
-            extra="阿里云市场控制台 → 已购买的服务 → 复制 AppCode"
-          >
-            <Input.Password autoComplete="new-password" placeholder={hasAppcode ? '已保存（不回显）' : ''} />
+          <Form.Item name="model" label="Model" extra="推荐 gpt-4.1-mini（成本最低）">
+            <Input placeholder="gpt-4.1-mini" />
           </Form.Item>
-        </div>
-
-        {/* 模式 B：POP v3 AccessKey */}
-        <div style={{ background: '#fafafa', border: '1px solid #e8e8e8', borderRadius: 6, padding: 12, marginBottom: 16 }}>
-          <Typography.Title level={5} style={{ marginTop: 0 }}>模式 B · 阿里云 OCR API（AccessKey）</Typography.Title>
-          <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 8 }}>
-            官方 OCR API 产品（<code>ocr-api</code>，仅 cn-shanghai 部署）。
-            需 RAM 用户开通 <code>AliyunOCRApiFullAccess</code>。
-            ⚠️ 境外服务器可能解析不到 cn-shanghai 域名，建议改用模式 A。
-          </Typography.Paragraph>
-          {hasOssFallback && !hasSecret && (
-            <Typography.Paragraph style={{ background: '#fffbe6', border: '1px solid #ffe58f', padding: '6px 10px', borderRadius: 4, fontSize: 12, marginBottom: 8 }}>
-              检测到 OSS 已配置 AccessKey。若该 RAM 已开通 OCR API 权限，下面 AK 可留空，自动用 OSS 的。
-            </Typography.Paragraph>
-          )}
-          <Form.Item name="endpoint" label="Endpoint">
-            <Input placeholder="ocr-api.cn-shanghai.aliyuncs.com" />
-          </Form.Item>
-          <Form.Item name="access_key_id" label="AccessKey ID" extra="留空 = 用 OSS 的 AK">
-            <Input />
-          </Form.Item>
-          <Form.Item
-            name="access_key_secret"
-            label={hasSecret ? 'AccessKey Secret（已保存，留空不修改）' : 'AccessKey Secret（留空 = 用 OSS 的）'}
-          >
-            <Input.Password autoComplete="new-password" placeholder={hasSecret ? '已保存（不回显）' : ''} />
+          <Form.Item name="endpoint" label="Endpoint" extra="默认 OpenAI 官方；如走代理/Azure 兼容网关可改">
+            <Input placeholder="https://api.openai.com/v1/chat/completions" />
           </Form.Item>
         </div>
 
@@ -2115,7 +2079,7 @@ const Settings: React.FC = () => {
           { key: 'payment', label: <span><AccountBookOutlined /> {t('pages.settings.tab.payment')}</span>, children: <PaymentAccountTab /> },
           { key: 'source', label: <span><ShopOutlined /> {t('pages.settings.tab.source')}</span>, children: <CustomerSourceTab /> },
           { key: 'oss', label: <span><SafetyOutlined /> OSS 存储</span>, children: <OssSettingsTab /> },
-          { key: 'ocr', label: <span><SafetyOutlined /> 阿里云 OCR</span>, children: <OcrSettingsTab /> },
+          { key: 'ocr', label: <span><SafetyOutlined /> OpenAI 护照识别</span>, children: <OcrSettingsTab /> },
           { key: 'ocrLogs', label: <span><FileTextOutlined /> OCR 识别日志</span>, children: <OcrLogsTab /> },
           { key: 'mail', label: <span><BellOutlined /> 邮件同步</span>, children: <MailSettingsTab /> },
           { key: 'translate', label: <span><GlobalOutlined /> 翻译服务</span>, children: <TranslateSettingsTab /> },

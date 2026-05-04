@@ -1,0 +1,268 @@
+<?php
+/**
+ * OpenAI Vision 护照识别 — 替换原阿里云 OCR
+ *
+ * 对外接口（兼容旧 aliyunRecognizePassport 的返回结构）：
+ *   - openaiRecognizePassport($pdo, $imageBinary, $logContext)
+ *   - flattenPassportFields($raw)        — 复用旧的字段扁平化逻辑
+ *   - readFileBinaryByPath($pdo, $path)  — 兼容本地路径 / OSS 路径
+ *   - logPassportOcr($pdo, $context, $result) — 写 operation_logs 表
+ *
+ * Prompt 让 OpenAI 输出阿里云市场返回的 JSON 格式：
+ *   {"success":true,"code":200,"data":{"passportNumber":...,"name":...,"namePinyin":...,
+ *    "countryNumber":"CHN","birthDate":"YYYY-MM-DD","validDate":"YYYY-MM-DD",
+ *    "issueDate":"YYYY-MM-DD","sex":"M|F","birthPlace":"..."}}
+ * 这样 flattenPassportFields 不需要任何改动就能 parse。
+ */
+
+require_once __DIR__ . '/oss.php'; // encryptSecret / decryptSecret
+
+function openaiOcrConfig($pdo): ?array {
+    try {
+        $stmt = $pdo->query("SELECT setting_key, setting_value FROM system_settings WHERE setting_key LIKE 'ocr.openai.%'");
+        $map = [];
+        foreach ($stmt->fetchAll() as $r) $map[$r['setting_key']] = (string)$r['setting_value'];
+
+        $apiKey = (string)($map['ocr.openai.api_key'] ?? '');
+        if ($apiKey !== '' && function_exists('decryptSecret')) {
+            try { $apiKey = decryptSecret($apiKey); } catch (Exception $e) {}
+        }
+        if ($apiKey === '') return null;
+
+        return [
+            'api_key'  => $apiKey,
+            'model'    => trim((string)($map['ocr.openai.model'] ?? 'gpt-4.1-mini')) ?: 'gpt-4.1-mini',
+            'endpoint' => trim((string)($map['ocr.openai.endpoint'] ?? '')) ?: 'https://api.openai.com/v1/chat/completions',
+        ];
+    } catch (Exception $e) {
+        return null;
+    }
+}
+
+/**
+ * 把任意 vendor 的 JSON 扁平抽出统一字段（保留旧名称兼容）
+ */
+function flattenPassportFields(array $raw): array {
+    $flat = [];
+    array_walk_recursive($raw, function ($v, $k) use (&$flat) {
+        if (is_string($v) || is_numeric($v)) {
+            $flat[strtolower((string)$k)] = (string)$v;
+        }
+    });
+    $get = function (array $keys) use ($flat) {
+        foreach ($keys as $k) {
+            $lk = strtolower($k);
+            if (isset($flat[$lk]) && $flat[$lk] !== '') return $flat[$lk];
+        }
+        return '';
+    };
+    $explicitZh = $get(['ChineseName', 'NameInChinese', 'cn_name', 'name_cn', 'chinese_name', 'chineseName']);
+    $explicitPinyin = $get(['NameInPinyin', 'EnglishName', 'NameEn', 'name_en', 'pinyin', 'name_pinyin', 'englishName', 'namePY', 'name_py', 'NamePY', 'NamePinYin', 'pinyinName', 'namePinyin']);
+    $genericName = $get(['Name', 'name']);
+    $nameZh = $explicitZh;
+    $namePinyin = $explicitPinyin;
+    if ($genericName !== '') {
+        $isAscii = preg_match('/^[A-Za-z\s\.\-<,]+$/u', $genericName) === 1;
+        if ($isAscii) {
+            if ($namePinyin === '') $namePinyin = $genericName;
+        } else {
+            if ($nameZh === '') $nameZh = $genericName;
+        }
+    }
+
+    return [
+        'name'            => $nameZh !== '' ? $nameZh : $namePinyin,
+        'name_zh'         => $nameZh,
+        'name_pinyin'     => $namePinyin,
+        'passport_number' => $get(['PassportNo', 'PassportNumber', 'passportNumber', 'passport_no', 'passportno', 'passport_number', 'number', 'idnumber']),
+        'nationality'     => $get(['countryNumber', 'CountryNumber', 'country_number', 'IssuingCountry', 'Nationality', 'nationality']) ?: ($get(['Country', 'country']) ?: 'CHN'),
+        'birth_date'      => $get(['BirthDate', 'DateOfBirth', 'birth_date', 'birthday', 'dob', 'brith', 'birthDate']),
+        'expiry_date'     => $get(['ExpiryDate', 'DateOfExpiry', 'expiry_date', 'expiry', 'date_of_expiry', 'validuntil', 'valid_until', 'expiration', 'validDate', 'valid_date', 'expiryDate']),
+        'issue_date'      => $get(['IssueDate', 'DateOfIssue', 'issue_date', 'date_of_issue', 'issueDate']),
+        'gender'          => $get(['Sex', 'Gender', 'sex', 'gender']),
+        'birth_place'     => $get(['BirthPlace', 'PlaceOfBirth', 'birth_place', 'place_of_birth', 'birthPlace']),
+    ];
+}
+
+function readFileBinaryByPath($pdo, string $filePath): ?string {
+    if ($filePath === '') return null;
+    if (preg_match('#^oss://#', $filePath)) {
+        require_once __DIR__ . '/oss.php';
+        try {
+            $bin = ossDownloadObjectBinary($pdo, $filePath);
+            return $bin ?: null;
+        } catch (Exception $e) {
+            error_log('OSS download failed: ' . $e->getMessage());
+            return null;
+        }
+    }
+    $abs = $filePath;
+    if (!preg_match('#^/#', $abs)) {
+        $abs = __DIR__ . '/../' . ltrim($abs, '/');
+    }
+    if (!is_readable($abs)) return null;
+    $bin = @file_get_contents($abs);
+    return $bin === false ? null : $bin;
+}
+
+function logPassportOcr($pdo, array $context, array $result): void {
+    try {
+        $userId = function_exists('currentUserIdSafe') ? (int)currentUserIdSafe() : 0;
+        $username = '';
+        if ($userId) {
+            try {
+                $u = $pdo->prepare("SELECT name FROM users WHERE id = ?");
+                $u->execute([$userId]);
+                $username = (string)($u->fetchColumn() ?: '');
+            } catch (Exception $e) {}
+        }
+        $detail = [
+            'trigger'   => $context['trigger'] ?? '',
+            'doc_id'    => $context['doc_id'] ?? 0,
+            'doc_name'  => $context['doc_name'] ?? '',
+            'file_path' => $context['file_path'] ?? '',
+            'task_id'   => $context['task_id'] ?? 0,
+            'opp_id'    => $context['opp_id'] ?? 0,
+            'ok'        => !empty($result['ok']),
+            'mode'      => $result['mode'] ?? 'openai',
+            'model'     => $result['model'] ?? '',
+            'http_code' => $result['http_code'] ?? 0,
+            'usage'     => $result['usage'] ?? null,
+            'error'     => $result['error'] ?? '',
+            'data'      => $result['data'] ?? null,
+        ];
+        $stmt = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, 'passport_ocr', ?, ?, ?, ?)");
+        $stmt->execute([
+            $userId,
+            $username,
+            (int)($context['doc_id'] ?? 0) > 0 ? 'opportunity_document' : ($context['task_id'] ? 'delivery_task' : ''),
+            (int)($context['doc_id'] ?? $context['task_id'] ?? 0),
+            json_encode($detail, JSON_UNESCAPED_UNICODE),
+            $_SERVER['REMOTE_ADDR'] ?? '',
+        ]);
+    } catch (Exception $e) {
+        error_log('logPassportOcr failed: ' . $e->getMessage());
+    }
+}
+
+/**
+ * 用 OpenAI Vision 识别护照
+ * @param string $imageBinary 图片二进制（≤ 10MB；OpenAI 接受 PNG/JPEG/WebP/GIF）
+ * @param array  $logContext  日志上下文：doc_id / task_id / opp_id / doc_name / file_path / trigger
+ * @return array  ['ok' => bool, 'data' => [normalized fields], 'raw' => array, 'error' => string|null]
+ */
+function openaiRecognizePassport($pdo, string $imageBinary, array $logContext = []): array {
+    $cfg = openaiOcrConfig($pdo);
+    if (!$cfg) {
+        $r = ['ok' => false, 'error' => 'OCR 未配置：请在系统设置中配置 OpenAI API Key'];
+        if (!empty($logContext)) logPassportOcr($pdo, $logContext, $r);
+        return $r;
+    }
+
+    // 简单嗅探 mime（默认 jpeg）
+    $mime = 'image/jpeg';
+    $head = substr($imageBinary, 0, 8);
+    if (strncmp($head, "\x89PNG\r\n\x1a\n", 8) === 0) $mime = 'image/png';
+    elseif (strncmp($head, "GIF8", 4) === 0) $mime = 'image/gif';
+    elseif (strncmp($head, "RIFF", 4) === 0 && substr($imageBinary, 8, 4) === 'WEBP') $mime = 'image/webp';
+
+    $base64 = base64_encode($imageBinary);
+    $dataUrl = 'data:' . $mime . ';base64,' . $base64;
+
+    $systemPrompt = "你是护照 OCR 工具。看图后必须只输出一个 JSON 对象，结构严格如下：\n"
+        . "{\"success\":true,\"code\":200,\"data\":{"
+        . "\"passportNumber\":\"<护照号，仅大写字母+数字，无空格>\","
+        . "\"name\":\"<中国护照填中文姓名；非中国护照填空字符串>\","
+        . "\"namePinyin\":\"<姓名拼音/拉丁转写；中国护照填签发拼音；非中国护照填本地拉丁姓名>\","
+        . "\"countryNumber\":\"<ISO 3166 三字母国籍代码，如 CHN/IDN/USA/GBR>\","
+        . "\"birthDate\":\"<出生日期 YYYY-MM-DD>\","
+        . "\"validDate\":\"<护照到期日期 YYYY-MM-DD>\","
+        . "\"issueDate\":\"<护照签发日期 YYYY-MM-DD>\","
+        . "\"sex\":\"<M 或 F>\","
+        . "\"birthPlace\":\"<出生地，可读取则填，否则空>\""
+        . "}}\n"
+        . "识别不到的字段填空字符串而非 null。如完全不是护照图片，返回 {\"success\":false,\"code\":400,\"data\":{}}。"
+        . "只输出 JSON，不要 markdown，不要解释。";
+
+    $body = json_encode([
+        'model' => $cfg['model'],
+        'messages' => [
+            ['role' => 'system', 'content' => $systemPrompt],
+            ['role' => 'user', 'content' => [
+                ['type' => 'text', 'text' => '请识别这张护照。'],
+                ['type' => 'image_url', 'image_url' => ['url' => $dataUrl]],
+            ]],
+        ],
+        'response_format' => ['type' => 'json_object'],
+        'temperature' => 0,
+    ], JSON_UNESCAPED_UNICODE);
+
+    $ch = curl_init($cfg['endpoint']);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $body,
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $cfg['api_key'],
+        ],
+        CURLOPT_TIMEOUT => 60,
+        CURLOPT_CONNECTTIMEOUT => 15,
+    ]);
+    $resp = curl_exec($ch);
+    $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err = curl_error($ch);
+    curl_close($ch);
+
+    if ($resp === false) {
+        $r = ['ok' => false, 'error' => 'OpenAI 网络错误: ' . $err, 'http_code' => $httpCode];
+        logPassportOcr($pdo, $logContext, $r);
+        return $r;
+    }
+    if ($httpCode !== 200) {
+        $r = ['ok' => false, 'error' => 'OpenAI HTTP ' . $httpCode . ': ' . substr($resp, 0, 500), 'http_code' => $httpCode];
+        logPassportOcr($pdo, $logContext, $r);
+        return $r;
+    }
+
+    $json = json_decode($resp, true);
+    if (!is_array($json) || empty($json['choices'][0]['message']['content'])) {
+        $r = ['ok' => false, 'error' => 'OpenAI 响应解析失败', 'http_code' => $httpCode, 'raw' => substr($resp, 0, 500)];
+        logPassportOcr($pdo, $logContext, $r);
+        return $r;
+    }
+
+    $content = (string)$json['choices'][0]['message']['content'];
+    $parsed = json_decode($content, true);
+    if (!is_array($parsed)) {
+        $r = ['ok' => false, 'error' => 'OpenAI 输出非 JSON: ' . substr($content, 0, 300), 'http_code' => $httpCode];
+        logPassportOcr($pdo, $logContext, $r);
+        return $r;
+    }
+
+    if (isset($parsed['success']) && $parsed['success'] === false) {
+        $r = ['ok' => false, 'error' => 'OpenAI 判定为非护照图片', 'mode' => 'openai', 'raw' => $parsed, 'http_code' => $httpCode];
+        logPassportOcr($pdo, $logContext, $r);
+        return $r;
+    }
+
+    $fields = flattenPassportFields($parsed);
+    if (empty($fields['passport_number'])) {
+        $r = ['ok' => false, 'error' => '识别成功但未抽出护照号', 'mode' => 'openai', 'raw' => $parsed, 'data' => $fields, 'http_code' => $httpCode];
+        logPassportOcr($pdo, $logContext, $r);
+        return $r;
+    }
+
+    $usage = $json['usage'] ?? null;
+    $r = [
+        'ok'        => true,
+        'mode'      => 'openai',
+        'model'     => $cfg['model'],
+        'usage'     => $usage,
+        'data'      => $fields,
+        'raw'       => $parsed,
+        'http_code' => $httpCode,
+    ];
+    logPassportOcr($pdo, $logContext, $r);
+    return $r;
+}

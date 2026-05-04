@@ -2370,22 +2370,15 @@ function handleGetOcrSettings($pdo) {
     if (!isUserAdmin($pdo, $userId)) {
         jsonResponse(['success' => false, 'errorMessage' => '仅管理员可查看'], 403);
     }
-    $stmt = $pdo->query("SELECT setting_key, setting_value FROM system_settings WHERE setting_key LIKE 'ocr.aliyun.%' OR setting_key LIKE 'oss.access_key%'");
+    $stmt = $pdo->query("SELECT setting_key, setting_value FROM system_settings WHERE setting_key LIKE 'ocr.openai.%'");
     $rows = $stmt->fetchAll();
     $map = [];
     foreach ($rows as $r) $map[$r['setting_key']] = (string)$r['setting_value'];
-    $hasOwnSecret = !empty($map['ocr.aliyun.access_key_secret']);
-    $hasOssFallback = !empty($map['oss.access_key_id']) && !empty($map['oss.access_key_secret']);
-    $hasAppcode = !empty($map['ocr.aliyun.appcode']);
+    $hasApiKey = !empty($map['ocr.openai.api_key']);
     jsonResponse(['success' => true, 'data' => [
-        // 阿里云市场 APPCODE 模式（推荐境外服务器）
-        'marketplace_url' => $map['ocr.aliyun.marketplace_url'] ?? '',
-        'has_appcode' => $hasAppcode,
-        // POP v3 模式
-        'endpoint' => $map['ocr.aliyun.endpoint'] ?? 'ocr-api.cn-shanghai.aliyuncs.com',
-        'access_key_id' => $map['ocr.aliyun.access_key_id'] ?? '',
-        'has_access_key_secret' => $hasOwnSecret,
-        'has_oss_fallback' => $hasOssFallback,
+        'has_api_key' => $hasApiKey,
+        'model' => $map['ocr.openai.model'] ?? 'gpt-4.1-mini',
+        'endpoint' => $map['ocr.openai.endpoint'] ?? 'https://api.openai.com/v1/chat/completions',
     ]]);
 }
 
@@ -2395,21 +2388,15 @@ function handleSaveOcrSettings($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => '仅管理员可修改'], 403);
     }
     require_once __DIR__ . '/../includes/oss.php'; // 复用 encryptSecret
-    $endpoint = trim((string)($input['endpoint'] ?? 'ocr-api.cn-shanghai.aliyuncs.com'));
-    $keyId = trim((string)($input['access_key_id'] ?? ''));
-    $keySecret = (string)($input['access_key_secret'] ?? ''); // 空串表示不修改
-    $marketplaceUrl = trim((string)($input['marketplace_url'] ?? ''));
-    $appcode = (string)($input['appcode'] ?? ''); // 空串表示不修改
+    $apiKey = (string)($input['api_key'] ?? ''); // 空串表示不修改
+    $model = trim((string)($input['model'] ?? '')) ?: 'gpt-4.1-mini';
+    $endpoint = trim((string)($input['endpoint'] ?? '')) ?: 'https://api.openai.com/v1/chat/completions';
     $kv = [
-        'ocr.aliyun.endpoint' => $endpoint,
-        'ocr.aliyun.access_key_id' => $keyId,
-        'ocr.aliyun.marketplace_url' => $marketplaceUrl,
+        'ocr.openai.model' => $model,
+        'ocr.openai.endpoint' => $endpoint,
     ];
-    if ($keySecret !== '') {
-        $kv['ocr.aliyun.access_key_secret'] = encryptSecret($keySecret);
-    }
-    if ($appcode !== '') {
-        $kv['ocr.aliyun.appcode'] = $appcode;
+    if ($apiKey !== '') {
+        $kv['ocr.openai.api_key'] = encryptSecret($apiKey);
     }
     $up = $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?)
                          ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value, updated_at=CURRENT_TIMESTAMP");
@@ -5470,7 +5457,7 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
     $docStmt->execute([(int)$row['opportunity_id'], (int)$row['product_id']]);
     $docs = $docStmt->fetchAll();
 
-    require_once __DIR__ . '/../includes/aliyun_ocr.php';
+    require_once __DIR__ . '/../includes/openai_vision.php';
 
     $updated = 0;
     $errors = [];
@@ -5560,7 +5547,7 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
             'opp_id' => (int)$row['opportunity_id'],
             'trigger' => 'sync',
         ];
-        $ocr = aliyunRecognizePassport($pdo, $bin, $ocrCtx);
+        $ocr = openaiRecognizePassport($pdo, $bin, $ocrCtx);
         if (!$ocr['ok']) {
             $perApplicantErrors[$ai][] = "doc «{$docName}»：" . ($ocr['error'] ?? 'OCR 失败');
             continue;
@@ -5619,7 +5606,7 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
                     'opp_id' => (int)$row['opportunity_id'],
                     'trigger' => 'sync_fallback',
                 ];
-                $ocr = aliyunRecognizePassport($pdo, $bin, $fallbackCtx);
+                $ocr = openaiRecognizePassport($pdo, $bin, $fallbackCtx);
                 if (!$ocr['ok']) {
                     $errors[] = '兜底 OCR 失败：' . ($ocr['error'] ?? '未知');
                 } else {
@@ -7024,8 +7011,8 @@ function handleAliyunPassportOcr($pdo) {
     if ($bin === false) {
         jsonResponse(['success' => false, 'errorMessage' => '读取临时文件失败'], 500);
     }
-    require_once __DIR__ . '/../includes/aliyun_ocr.php';
-    $r = aliyunRecognizePassport($pdo, $bin, [
+    require_once __DIR__ . '/../includes/openai_vision.php';
+    $r = openaiRecognizePassport($pdo, $bin, [
         'doc_name' => $f['name'] ?? '',
         'trigger' => 'oneshot',
     ]);
