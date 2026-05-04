@@ -356,10 +356,19 @@ const Customers: React.FC = () => {
           <ProFormText
             name="group_id"
             label="群编号"
-            tooltip="纯数字，不能含 4；保存时会自动查重，占用则弹窗提示"
+            tooltip="纯数字，不能含 4（历史遗留已含 4 的老客户保留可编辑）"
             rules={[
               { pattern: /^\d+$/, message: '群编号必须是纯数字' },
-              { validator: (_, v) => (v && String(v).includes('4') ? Promise.reject('群编号不能包含数字 4') : Promise.resolve()) },
+              {
+                validator: (_, v) => {
+                  if (!v) return Promise.resolve();
+                  const original = String((currentRow as any)?.group_id ?? '');
+                  // 老客户原本就含 4 → 放行，不阻止编辑保存
+                  if (original.includes('4')) return Promise.resolve();
+                  if (String(v).includes('4')) return Promise.reject('群编号不能包含数字 4');
+                  return Promise.resolve();
+                },
+              },
             ]}
           />
         ) : null}
