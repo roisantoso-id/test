@@ -1,14 +1,14 @@
-import { getDashboardStats } from '@/services/api';
+import { getDashboardStats, confirmOpportunityPayment } from '@/services/api';
 import { ProCard } from '@ant-design/pro-components';
 import { useRequest, history, useIntl } from '@umijs/max';
-import { Col, Row, Table, Tag, Spin, Progress, Card, Typography, Tooltip, Badge, Empty, List, Avatar } from 'antd';
+import { Col, Row, Table, Tag, Spin, Progress, Card, Typography, Tooltip, Badge, Empty, List, Avatar, Modal, Input, Button, message } from 'antd';
 import {
   DollarOutlined, RiseOutlined, FallOutlined,
   FundProjectionScreenOutlined, FilterOutlined,
   TrophyOutlined, AlertOutlined, CarryOutOutlined,
   CheckCircleOutlined, FileTextOutlined, WarningOutlined, TeamOutlined,
 } from '@ant-design/icons';
-import React from 'react';
+import React, { useState } from 'react';
 
 const { Text, Title } = Typography;
 
@@ -43,6 +43,40 @@ const Dashboard: React.FC = () => {
   const pendingPayments = stats?.pendingPayments || [];
   const pendingFinalPayments = stats?.pendingFinalPayments || [];
   const myZeroAdvancePending = stats?.myZeroAdvancePending || [];
+
+  // 0% 首款审批 Modal 状态
+  const [approveOpen, setApproveOpen] = useState(false);
+  const [approveTarget, setApproveTarget] = useState<any>(null);
+  const [approveNotes, setApproveNotes] = useState('');
+  const [approving, setApproving] = useState(false);
+  const openApprove = (p: any) => {
+    setApproveTarget(p);
+    setApproveNotes('');
+    setApproveOpen(true);
+  };
+  const submitApprove = async () => {
+    if (!approveTarget) return;
+    setApproving(true);
+    try {
+      const res: any = await confirmOpportunityPayment({
+        id: approveTarget.payment_id,
+        actual_amount: 0,
+        confirmation_notes: approveNotes ? `[0% 首款审批] ${approveNotes}` : '[0% 首款审批] 同意进入交付',
+      });
+      if (res?.success) {
+        message.success('已通过审批，销售可点"确认开始交付"了');
+        setApproveOpen(false);
+        // 重新拉仪表盘数据，带审批的卡片会自动刷新
+        window.location.reload();
+      } else {
+        message.error(res?.errorMessage || '审批失败');
+      }
+    } catch (e: any) {
+      message.error(e?.message || '审批请求异常');
+    } finally {
+      setApproving(false);
+    }
+  };
   const recentDailyReports = stats?.recentDailyReports || [];
   const recentOppFollowups = stats?.recentOppFollowups || [];
   const revenueThisMonth = stats?.revenueThisMonth || 0;
@@ -476,8 +510,14 @@ const Dashboard: React.FC = () => {
                 dataSource={myZeroAdvancePending}
                 renderItem={(p: any) => (
                   <List.Item
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => history.push(`/opportunities?id=${p.opportunity_id}&tab=payment`)}
+                    actions={[
+                      <Button key="approve" type="primary" danger onClick={() => openApprove(p)}>
+                        审批通过
+                      </Button>,
+                      <a key="detail" onClick={(e) => { e.stopPropagation(); history.push(`/opportunities?id=${p.opportunity_id}`); }}>
+                        查看商机
+                      </a>,
+                    ]}
                   >
                     <List.Item.Meta
                       title={
@@ -491,7 +531,7 @@ const Dashboard: React.FC = () => {
                       }
                       description={
                         <Text type="secondary" style={{ fontSize: 12 }}>
-                          提交时间 {p.created_at} — 点击进入商机详情，到「收款」Tab 点"确认收款到账"完成审批
+                          提交时间 {p.created_at} — 审批通过后销售可点"确认开始交付"进入交付环节
                         </Text>
                       }
                     />
@@ -614,6 +654,41 @@ const Dashboard: React.FC = () => {
           </ProCard>
         </Col>
       </Row>
+
+      {/* 0% 首款审批 Modal */}
+      <Modal
+        title="0% 首款审批（先执行 后付费）"
+        open={approveOpen}
+        onCancel={() => setApproveOpen(false)}
+        onOk={submitApprove}
+        confirmLoading={approving}
+        okText="审批通过"
+        okButtonProps={{ danger: true }}
+        cancelText="取消"
+        zIndex={9999}
+        destroyOnClose
+      >
+        {approveTarget && (
+          <div style={{ fontSize: 13, lineHeight: 1.8 }}>
+            <div><Text type="secondary">商机：</Text><Text strong>{approveTarget.opp_name}</Text></div>
+            <div><Text type="secondary">客户：</Text>{approveTarget.customer_name || '-'}</div>
+            <div><Text type="secondary">销售：</Text>{approveTarget.opp_owner || '-'}</div>
+            <div><Text type="secondary">提交时间：</Text>{approveTarget.created_at}</div>
+            <div style={{ background: '#fffbe6', border: '1px solid #ffe58f', padding: '8px 12px', borderRadius: 4, marginTop: 12, color: '#874d00' }}>
+              ⚠️ 你确认这笔商机是「先执行、后付费」吗？审批通过后该商机即可进入交付环节，请承担信用风险。
+            </div>
+            <div style={{ marginTop: 12 }}>
+              <Text type="secondary" style={{ fontSize: 12 }}>审批备注（可选）：</Text>
+              <Input.TextArea
+                rows={3}
+                value={approveNotes}
+                onChange={(e) => setApproveNotes(e.target.value)}
+                placeholder="例：客户长期合作，信用良好；2026-05-15 前必须收齐尾款"
+              />
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };
