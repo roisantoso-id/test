@@ -2,6 +2,7 @@ import {
   getPendingPaymentsForFinance,
   confirmOpportunityPayment,
   revokeOpportunityPayment,
+  getCustomers,
 } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
@@ -13,6 +14,7 @@ import {
   Form,
   InputNumber,
   Input,
+  Select,
   Tabs,
   message,
   Tooltip,
@@ -26,7 +28,7 @@ import {
   CheckCircleOutlined,
   AppstoreOutlined,
 } from '@ant-design/icons';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 const { Text } = Typography;
 
@@ -51,6 +53,23 @@ const PaymentConfirm: React.FC = () => {
 
   const actionRef = useRef<ActionType>();
   const [status, setStatus] = useState<'pending' | 'confirmed' | 'all'>('pending');
+
+  // 客户联想搜索 options（label 已把 [群编号] 显示名 + 别名拼好）
+  const [customerOptions, setCustomerOptions] = useState<{ label: string; value: number }[]>([]);
+  useEffect(() => {
+    getCustomers({ pageSize: 2000 }).then((res: any) => {
+      const opts = (res?.data || []).map((c: any) => {
+        const gid = c.group_id ? `[${c.group_id}] ` : '';
+        const short = c.short_name || '';
+        const name = c.name || '';
+        const group = c.group_name || '';
+        const display = group || short || name;
+        const aliases = [short, name, group].filter((x) => x && x !== display).join(' ');
+        return { label: `${gid}${display}${aliases ? ' ' + aliases : ''}`, value: c.id };
+      });
+      setCustomerOptions(opts);
+    }).catch(() => setCustomerOptions([]));
+  }, []);
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [revokeOpen, setRevokeOpen] = useState(false);
@@ -130,7 +149,35 @@ const PaymentConfirm: React.FC = () => {
         ),
     },
     { title: t('pages.paymentConfirm.col.opportunity'), dataIndex: 'opportunity_name', ellipsis: true, width: 200 },
-    { title: t('pages.paymentConfirm.col.customer'), dataIndex: 'customer_name', width: 160, ellipsis: true },
+    {
+      title: t('pages.paymentConfirm.col.customer'),
+      dataIndex: 'opp_customer_id', // 顶部搜索按 customer_id 精确过滤
+      width: 200,
+      ellipsis: true,
+      renderFormItem: () => (
+        <Select
+          showSearch
+          allowClear
+          placeholder={t('pages.paymentConfirm.col.customer')}
+          optionFilterProp="label"
+          filterOption={(input, option: any) => {
+            const kw = (input || '').toLowerCase().trim();
+            if (!kw) return true;
+            return String(option?.label || '').toLowerCase().includes(kw);
+          }}
+          popupMatchSelectWidth={false as any}
+          dropdownStyle={{ maxWidth: 360 }}
+          optionRender={(opt) => (
+            <span style={{ display: 'inline-block', maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {opt.label}
+            </span>
+          )}
+          options={customerOptions}
+          loading={customerOptions.length === 0}
+        />
+      ),
+      render: (_, r: any) => r.customer_group_name || r.customer_short_name || r.customer_name || '-',
+    },
     { title: t('pages.paymentConfirm.col.sales'), dataIndex: 'opportunity_owner', width: 100, search: false },
     {
       title: t('pages.paymentConfirm.col.paymentRatio'),
@@ -287,7 +334,6 @@ const PaymentConfirm: React.FC = () => {
         request={async (params) => {
           const res: any = await getPendingPaymentsForFinance({ status });
           let data = res.data || [];
-          // Client-side filter by opportunity / customer name if provided
           const p = params as any;
           if (p.opportunity_name) {
             const q = String(p.opportunity_name).toLowerCase();
@@ -295,9 +341,10 @@ const PaymentConfirm: React.FC = () => {
               (x.opportunity_name || '').toLowerCase().includes(q),
             );
           }
-          if (p.customer_name) {
-            const q = String(p.customer_name).toLowerCase();
-            data = data.filter((x: any) => (x.customer_name || '').toLowerCase().includes(q));
+          // 客户：按 customer_id 精确过滤（联想 Select 提交的就是 id）
+          if (p.opp_customer_id) {
+            const cid = Number(p.opp_customer_id);
+            data = data.filter((x: any) => Number(x.opp_customer_id) === cid);
           }
           return { data, total: data.length, success: true };
         }}
