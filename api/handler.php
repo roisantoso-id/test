@@ -10747,6 +10747,7 @@ function handleGetDispatchTasks($pdo) {
                    p.subcategory as product_subcategory,
                    p.name_id as product_name_id,
                    p.code as product_code,
+                   o.customer_id as customer_id,
                    c.group_name as customer_group_name,
                    c.short_name as customer_short_name,
                    d.name as assigned_dispatcher_name
@@ -10764,6 +10765,10 @@ function handleGetDispatchTasks($pdo) {
         $params[] = $userId;
     }
     if ($status) { $sql .= " AND dt.status = ?"; $params[] = $status; }
+    if (!empty($_GET['customer_id'])) {
+        $sql .= " AND o.customer_id = ?";
+        $params[] = (int)$_GET['customer_id'];
+    }
     $sql .= " ORDER BY CASE dt.status WHEN 'awaiting_assignment' THEN 1 WHEN 'assigned' THEN 2 WHEN 'in_progress' THEN 3 WHEN 'suspended' THEN 4 WHEN 'completed' THEN 5 ELSE 9 END, dt.created_at DESC";
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);

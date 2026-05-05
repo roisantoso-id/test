@@ -7,6 +7,7 @@ import {
   getDeliveryTaskDetail,
   generateVendorPortal,
   getVendorPortal,
+  getCustomers,
 } from '@/services/api';
 import SchemaTaskView from '@/components/SchemaRenderer/SchemaTaskView';
 import { intlLocaleToLang } from '@/components/SchemaRenderer';
@@ -133,6 +134,23 @@ const Dispatch: React.FC = () => {
   // 状态 Tab 过滤（'' = 全部）
   const [statusTab, setStatusTab] = useState<string>('awaiting_assignment');
 
+  // 客户联想搜索 options（label 已把 [群编号] / 显示名 / 别名 拼好）
+  const [customerOptions, setCustomerOptions] = useState<{ label: string; value: number }[]>([]);
+  useEffect(() => {
+    getCustomers({ pageSize: 2000 }).then((res: any) => {
+      const opts = (res?.data || []).map((c: any) => {
+        const gid = c.group_id ? `[${c.group_id}] ` : '';
+        const short = c.short_name || '';
+        const name = c.name || '';
+        const group = c.group_name || '';
+        const display = group || short || name;
+        const aliases = [short, name, group].filter((x) => x && x !== display).join(' ');
+        return { label: `${gid}${display}${aliases ? ' ' + aliases : ''}`, value: c.id };
+      });
+      setCustomerOptions(opts);
+    }).catch(() => setCustomerOptions([]));
+  }, []);
+
   const openAssign = async (row: any) => {
     setCurrent(row);
     form.resetFields();
@@ -217,10 +235,27 @@ const Dispatch: React.FC = () => {
     },
     {
       title: t('pages.dispatch.col.groupName'),
-      dataIndex: 'customer_group_name',
+      // 顶部搜索按 customer_id 精确过滤；列表渲染仍按 customer_group_name
+      dataIndex: 'customer_id',
       width: 240,
       ellipsis: { showTitle: true },
       onCell: nowrapCell,
+      renderFormItem: () => (
+        <Select
+          showSearch
+          allowClear
+          placeholder={t('pages.dispatch.col.groupName')}
+          optionFilterProp="label"
+          filterOption={(input, option: any) => {
+            const kw = (input || '').toLowerCase().trim();
+            if (!kw) return true;
+            return String(option?.label || '').toLowerCase().includes(kw);
+          }}
+          popupMatchSelectWidth={false as any}
+          options={customerOptions}
+          loading={customerOptions.length === 0}
+        />
+      ),
       render: (_, r: any) => {
         const group = r.customer_group_name;
         if (!group) return <span style={{ color: '#ccc' }}>-</span>;
