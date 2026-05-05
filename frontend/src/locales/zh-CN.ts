@@ -495,7 +495,7 @@ export default {
   'pages.dispatch.col.status': '状态',
   'pages.dispatch.col.priority': '优先级',
   'pages.dispatch.col.opportunity': '商机',
-  'pages.dispatch.col.groupName': '群名',
+  'pages.dispatch.col.groupName': '客户',
   'pages.dispatch.col.serviceCategory': '服务分类',
   'pages.dispatch.col.service': '服务项目',
   'pages.dispatch.col.team': '执行组',

@@ -495,7 +495,7 @@ export default {
   'pages.dispatch.col.status': 'Status',
   'pages.dispatch.col.priority': 'Priority',
   'pages.dispatch.col.opportunity': 'Opportunity',
-  'pages.dispatch.col.groupName': 'Group Name',
+  'pages.dispatch.col.groupName': 'Customer',
   'pages.dispatch.col.serviceCategory': 'Category',
   'pages.dispatch.col.service': 'Service',
   'pages.dispatch.col.team': 'Team',

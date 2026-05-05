@@ -227,6 +227,7 @@ const Dispatch: React.FC = () => {
       ellipsis: { showTitle: true },
       width: 220,
       onCell: nowrapCell,
+      search: false,
       render: (_, r: any) => (
         <Tooltip title={r.opportunity_name} placement="topLeft">
           <span>{r.opportunity_name}</span>
