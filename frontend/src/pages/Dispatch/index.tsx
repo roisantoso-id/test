@@ -252,7 +252,14 @@ const Dispatch: React.FC = () => {
             if (!kw) return true;
             return String(option?.label || '').toLowerCase().includes(kw);
           }}
+          // 弹层不强制对齐输入框宽度，但限定上限；选项内长文本截断显示
           popupMatchSelectWidth={false as any}
+          dropdownStyle={{ maxWidth: 360 }}
+          optionRender={(opt) => (
+            <span style={{ display: 'inline-block', maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {opt.label}
+            </span>
+          )}
           options={customerOptions}
           loading={customerOptions.length === 0}
         />
