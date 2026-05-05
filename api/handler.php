@@ -225,6 +225,7 @@ function getOperationLogSkipActions() {
         'getCustomerLibrary',
         'getInvoiceRequests',
         'getWecomUsers',
+        'getCustomerVisits',
     ];
 }
 
@@ -655,6 +656,15 @@ try {
             break;
         case 'backfillGroupIds':
             handleBackfillGroupIds($pdo);
+            break;
+        case 'getCustomerVisits':
+            handleGetCustomerVisits($pdo);
+            break;
+        case 'saveCustomerVisit':
+            handleSaveCustomerVisit($pdo, $input);
+            break;
+        case 'deleteCustomerVisit':
+            handleDeleteCustomerVisit($pdo, $input);
             break;
 
         // --- Leads ---
@@ -2772,6 +2782,7 @@ function handleTestOssConnection($pdo) {
 // ==================== CUSTOMERS ====================
 
 function handleGetCustomers($pdo) {
+    ensureCustomerVisitsTable($pdo); // 子查询会读 customer_visits，确保表存在
     $current = max(1, (int)($_GET['current'] ?? 1));
     // 上限拉到 2000，方便商机新增等下拉一次性把客户加载完
     $pageSize = max(1, min(2000, (int)($_GET['pageSize'] ?? 10)));
@@ -2811,8 +2822,12 @@ function handleGetCustomers($pdo) {
     $countStmt->execute($params);
     $total = (int)$countStmt->fetchColumn();
 
-    // Fetch page
-    $sql = "SELECT * FROM customers $where ORDER BY created_at DESC LIMIT $pageSize OFFSET $offset";
+    // Fetch page（带上最近一次回访摘要，避免前端再调一次）
+    $sql = "SELECT customers.*,
+                   (SELECT visit_at FROM customer_visits WHERE customer_id = customers.id ORDER BY visit_at DESC LIMIT 1) AS last_visit_at,
+                   (SELECT channel  FROM customer_visits WHERE customer_id = customers.id ORDER BY visit_at DESC LIMIT 1) AS last_visit_channel,
+                   (SELECT content  FROM customer_visits WHERE customer_id = customers.id ORDER BY visit_at DESC LIMIT 1) AS last_visit_content
+            FROM customers $where ORDER BY created_at DESC LIMIT $pageSize OFFSET $offset";
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     $data = $stmt->fetchAll();
@@ -3056,6 +3071,122 @@ function handleImportCustomers($pdo, $input) {
 }
 
 // 为所有空群编号的客户补齐编号
+// ==================== CUSTOMER VISITS（客户回访） ====================
+function ensureCustomerVisitsTable($pdo) {
+    static $ensured = false;
+    if ($ensured) return;
+    try {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS customer_visits (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            customer_id INTEGER NOT NULL,
+            visit_at DATETIME NOT NULL,
+            channel TEXT DEFAULT '',
+            content TEXT DEFAULT '',
+            next_follow_up_at DATETIME,
+            created_by INTEGER DEFAULT 0,
+            created_by_name TEXT DEFAULT '',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+        $pdo->exec("CREATE INDEX IF NOT EXISTS idx_customer_visits_customer ON customer_visits (customer_id)");
+        $pdo->exec("CREATE INDEX IF NOT EXISTS idx_customer_visits_visit_at ON customer_visits (visit_at DESC)");
+    } catch (PDOException $e) {}
+    $ensured = true;
+}
+
+function handleGetCustomerVisits($pdo) {
+    verifyToken();
+    ensureCustomerVisitsTable($pdo);
+    $current = max(1, (int)($_GET['current'] ?? 1));
+    $pageSize = max(1, min(500, (int)($_GET['pageSize'] ?? 50)));
+    $offset = ($current - 1) * $pageSize;
+    $where = 'WHERE 1=1';
+    $params = [];
+    if (!empty($_GET['customer_id'])) { $where .= ' AND v.customer_id = ?'; $params[] = (int)$_GET['customer_id']; }
+    if (!empty($_GET['channel']))     { $where .= ' AND v.channel = ?';     $params[] = (string)$_GET['channel']; }
+    if (!empty($_GET['keyword']))     {
+        $kw = '%' . $_GET['keyword'] . '%';
+        $where .= ' AND (v.content LIKE ? OR c.name LIKE ? OR c.short_name LIKE ? OR c.group_name LIKE ?)';
+        $params[] = $kw; $params[] = $kw; $params[] = $kw; $params[] = $kw;
+    }
+    $totalStmt = $pdo->prepare("SELECT COUNT(*) FROM customer_visits v LEFT JOIN customers c ON c.id = v.customer_id $where");
+    $totalStmt->execute($params);
+    $total = (int)$totalStmt->fetchColumn();
+
+    $sql = "SELECT v.*,
+                   c.name AS customer_name,
+                   c.short_name AS customer_short,
+                   c.group_name AS customer_group_name
+            FROM customer_visits v
+            LEFT JOIN customers c ON c.id = v.customer_id
+            $where
+            ORDER BY v.visit_at DESC, v.id DESC
+            LIMIT $pageSize OFFSET $offset";
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    $rows = $stmt->fetchAll();
+    jsonResponse(['success' => true, 'data' => $rows, 'total' => $total]);
+}
+
+function handleSaveCustomerVisit($pdo, $input) {
+    $userId = (int)verifyToken();
+    if (!$userId) jsonResponse(['success' => false, 'errorMessage' => 'Unauthorized'], 401);
+    ensureCustomerVisitsTable($pdo);
+
+    $customerId = (int)($input['customer_id'] ?? 0);
+    $visitAt    = trim((string)($input['visit_at'] ?? ''));
+    $channel    = trim((string)($input['channel'] ?? ''));
+    $content    = trim((string)($input['content'] ?? ''));
+    $nextFollow = trim((string)($input['next_follow_up_at'] ?? ''));
+    if ($customerId <= 0) jsonResponse(['success' => false, 'errorMessage' => '客户必填'], 400);
+    if ($content === '')  jsonResponse(['success' => false, 'errorMessage' => '回访内容必填'], 400);
+    if ($visitAt === '')  $visitAt = date('Y-m-d H:i:s');
+
+    $myName = (string)getCurrentUserName($pdo);
+
+    $id = (int)($input['id'] ?? 0);
+    if ($id > 0) {
+        // 编辑：仅创建人 / admin 可改
+        $row = $pdo->prepare("SELECT created_by FROM customer_visits WHERE id = ?");
+        $row->execute([$id]);
+        $cb = (int)$row->fetchColumn();
+        if ($cb !== $userId) {
+            $rs = $pdo->prepare("SELECT role FROM users WHERE id=?");
+            $rs->execute([$userId]);
+            if ((string)$rs->fetchColumn() !== 'admin') {
+                jsonResponse(['success' => false, 'errorMessage' => '仅创建人或管理员可编辑该回访'], 403);
+            }
+        }
+        $upd = $pdo->prepare("UPDATE customer_visits SET customer_id=?, visit_at=?, channel=?, content=?, next_follow_up_at=? WHERE id=?");
+        $upd->execute([$customerId, $visitAt, $channel, $content, ($nextFollow !== '' ? $nextFollow : null), $id]);
+    } else {
+        $ins = $pdo->prepare("INSERT INTO customer_visits (customer_id, visit_at, channel, content, next_follow_up_at, created_by, created_by_name) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        $ins->execute([$customerId, $visitAt, $channel, $content, ($nextFollow !== '' ? $nextFollow : null), $userId, $myName]);
+        $id = (int)$pdo->lastInsertId();
+    }
+    jsonResponse(['success' => true, 'id' => $id]);
+}
+
+function handleDeleteCustomerVisit($pdo, $input) {
+    $userId = (int)verifyToken();
+    if (!$userId) jsonResponse(['success' => false, 'errorMessage' => 'Unauthorized'], 401);
+    ensureCustomerVisitsTable($pdo);
+    $id = (int)($input['id'] ?? 0);
+    if ($id <= 0) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $row = $pdo->prepare("SELECT created_by FROM customer_visits WHERE id = ?");
+    $row->execute([$id]);
+    $cb = (int)$row->fetchColumn();
+    if ($cb !== $userId) {
+        $rs = $pdo->prepare("SELECT role FROM users WHERE id=?");
+        $rs->execute([$userId]);
+        if ((string)$rs->fetchColumn() !== 'admin') {
+            jsonResponse(['success' => false, 'errorMessage' => '仅创建人或管理员可删除该回访'], 403);
+        }
+    }
+    $del = $pdo->prepare("DELETE FROM customer_visits WHERE id = ?");
+    $del->execute([$id]);
+    jsonResponse(['success' => true]);
+}
+
 function handleBackfillGroupIds($pdo) {
     $stmt = $pdo->query("SELECT id, short_name FROM customers WHERE group_id IS NULL OR group_id = '' ORDER BY id ASC");
     $updated = 0;

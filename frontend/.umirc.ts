@@ -68,6 +68,13 @@ export default defineConfig({
       component: './CustomerLibrary',
       access: 'canAccessCustomerLibrary',
     },
+    {
+      name: 'customerVisits',
+      icon: 'PhoneOutlined',
+      path: '/customer-visits',
+      component: './CustomerVisits',
+      access: 'canAccessCustomerVisits',
+    },
     // 兼容老路径：/customers/library → /customer-library
     { path: '/customers/library', redirect: '/customer-library' },
     { path: '/customers/list', redirect: '/customers' },

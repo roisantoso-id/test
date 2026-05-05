@@ -234,6 +234,25 @@ const Customers: React.FC = () => {
       onCell: nowrapCell,
     },
     {
+      title: t('pages.customers.col.lastVisit'),
+      dataIndex: 'last_visit_at',
+      width: 240,
+      search: false,
+      onCell: nowrapCell,
+      render: (_, r: any) => {
+        if (!r.last_visit_at) return <span style={{ color: '#ccc' }}>—</span>;
+        const snippet = String(r.last_visit_content || '').replace(/\s+/g, ' ').slice(0, 30);
+        return (
+          <Tooltip title={r.last_visit_content} placement="topLeft">
+            <div style={{ fontSize: 12, lineHeight: 1.4 }}>
+              <div>{r.last_visit_at}{r.last_visit_channel ? ` · ${r.last_visit_channel}` : ''}</div>
+              {snippet ? <div style={{ color: '#888' }}>{snippet}{String(r.last_visit_content || '').length > 30 ? '…' : ''}</div> : null}
+            </div>
+          </Tooltip>
+        );
+      },
+    },
+    {
       title: t('common.actions'),
       valueType: 'option',
       width: 220,

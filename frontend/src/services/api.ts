@@ -127,6 +127,17 @@ export async function getDashboardStats() {
 }
 
 // Customers
+// ============== Customer Visits（客户回访） ==============
+export async function getCustomerVisits(params?: any) {
+  return request('', { params: { action: 'getCustomerVisits', ...(params || {}) } });
+}
+export async function saveCustomerVisit(data: any) {
+  return request('', { method: 'POST', params: { action: 'saveCustomerVisit' }, data });
+}
+export async function deleteCustomerVisit(id: number) {
+  return request('', { method: 'POST', params: { action: 'deleteCustomerVisit' }, data: { id } });
+}
+
 export async function getCustomers(params?: any) {
   return request('', { params: { action: 'getCustomers', ...params } });
 }
