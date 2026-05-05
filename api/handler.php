@@ -7722,7 +7722,9 @@ function handleGetPendingPaymentsForFinance($pdo) {
 
     // 按 opportunity_id 批量载入凭证，附加到每行上
     if (!empty($rows)) {
-        $oppIds = array_unique(array_map(fn($r) => (int)$r['opportunity_id'], $rows));
+        // ⚠️ array_unique 保留原 key，传给 execute() 当占位符位置会跳号
+        // 必须 array_values 重置成 0..N-1，否则 PDO 报「column index out of range」
+        $oppIds = array_values(array_unique(array_map(fn($r) => (int)$r['opportunity_id'], $rows)));
         if (!empty($oppIds)) {
             $ph = implode(',', array_fill(0, count($oppIds), '?'));
             $pStmt = $pdo->prepare("SELECT id, opportunity_id, file_name, file_path, amount, notes, created_at
