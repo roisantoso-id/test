@@ -382,11 +382,12 @@ function enforceOpportunityEditable($pdo, $oppId, $isPortal = false, $allowExecu
     $role = (string)($rs->fetchColumn() ?: '');
     $allowed = ['admin', 'dispatcher'];
     if ($allowExecutors) {
-        $allowed = array_merge($allowed, ['visa_team', 'tax_team', 'legal_team']);
+        // 办理资料类接口：交付执行组 + 销售/销售经理也放行（客户门户由 $isPortal 单独锁，不会进到这里）
+        $allowed = array_merge($allowed, ['visa_team', 'tax_team', 'legal_team', 'sales', 'sales_manager']);
     }
     if (!in_array($role, $allowed, true)) {
         $msg = $allowExecutors
-            ? '商机已进入交付阶段，仅管理员/中台/交付执行组可修改'
+            ? '商机已进入交付阶段，仅管理员/中台/交付执行组/销售可修改办理资料'
             : '商机已进入交付阶段，仅管理员/中台可修改';
         jsonResponse(['success' => false, 'errorMessage' => $msg], 403);
     }
