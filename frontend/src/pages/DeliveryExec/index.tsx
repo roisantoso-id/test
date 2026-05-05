@@ -989,8 +989,10 @@ const DeliveryExec: React.FC = () => {
                 canEdit={(() => {
                   const r = (initialState as any)?.currentUser?.role;
                   const uid = (initialState as any)?.currentUser?.id;
-                  const can = r === 'admin' || r === 'dispatcher' || Number(detail.data.assigned_to) === Number(uid);
-                  return can && detail.data.status !== 'completed' && detail.data.status !== 'awaiting_assignment';
+                  // admin/dispatcher 可以在派单前就先上传办理资料；执行人需要先被分到才能编辑
+                  if (r === 'admin' || r === 'dispatcher') return detail.data.status !== 'completed';
+                  const isAssignee = Number(detail.data.assigned_to) === Number(uid);
+                  return isAssignee && detail.data.status !== 'completed' && detail.data.status !== 'awaiting_assignment';
                 })()}
                 onChange={reloadDetail}
               />
@@ -1001,8 +1003,11 @@ const DeliveryExec: React.FC = () => {
               applicantsJson={detail.data.applicants}
               readOnly={((() => {
                 const r = (initialState as any)?.currentUser?.role;
-                const canEdit = r === 'admin' || r === 'dispatcher' || Number(detail.data.assigned_to) === Number((initialState as any)?.currentUser?.id);
-                return !canEdit || detail.data.status === 'completed' || detail.data.status === 'awaiting_assignment';
+                const uid = (initialState as any)?.currentUser?.id;
+                // admin/dispatcher 派单前可先填申请人信息；执行人需要被分配后才能改
+                if (r === 'admin' || r === 'dispatcher') return detail.data.status === 'completed';
+                const isAssignee = Number(detail.data.assigned_to) === Number(uid);
+                return !isAssignee || detail.data.status === 'completed' || detail.data.status === 'awaiting_assignment';
               })())}
               onChange={reloadDetail}
             />
