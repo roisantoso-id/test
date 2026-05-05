@@ -7702,7 +7702,10 @@ function handleGetPendingPaymentsForFinance($pdo) {
 
     $sql = "SELECT op.*,
                    o.name as opportunity_name, o.owner as opportunity_owner,
+                   o.customer_id as opp_customer_id,
                    c.name as customer_name,
+                   c.short_name as customer_short_name,
+                   c.group_name as customer_group_name,
                    pa.company_name as account_company, pa.bank_name as account_bank, pa.account_number, pa.account_name,
                    u.name as confirmed_by_name
             FROM opportunity_payments op
