@@ -7908,7 +7908,10 @@ function handleGetTailPayments($pdo) {
 
     $sql = "SELECT o.id, o.name, o.owner, o.currency, o.total_amount,
                    o.delivery_completed_at, o.tail_payment_last_notified_at,
+                   o.customer_id,
                    c.name as customer_name,
+                   c.short_name as customer_short_name,
+                   c.group_name as customer_group_name,
                    COALESCE((SELECT SUM(actual_amount) FROM opportunity_payments
                              WHERE opportunity_id=o.id AND status='confirmed'), 0) as paid_confirmed
             FROM opportunities o

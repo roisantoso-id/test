@@ -1,15 +1,15 @@
-import { getTailPayments, remindTailPayment } from '@/services/api';
+import { getTailPayments, remindTailPayment, getCustomers } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
-import { Tag, Tabs, Tooltip, Typography, Modal, message, Progress } from 'antd';
+import { Tag, Tabs, Tooltip, Typography, Modal, message, Progress, Select } from 'antd';
 import {
   ClockCircleOutlined,
   ExclamationCircleOutlined,
   CheckCircleOutlined,
   AppstoreOutlined,
 } from '@ant-design/icons';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 const { Text } = Typography;
 
@@ -18,7 +18,10 @@ interface TailPaymentRow {
   name: string;
   owner: string;
   currency: string;
+  customer_id?: number;
   customer_name: string;
+  customer_short_name?: string;
+  customer_group_name?: string;
   total_amount: number;
   paid_confirmed: number;
   remaining: number;
@@ -41,6 +44,22 @@ const TailPayment: React.FC = () => {
   const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
   const actionRef = useRef<ActionType>();
   const [status, setStatus] = useState<'pending' | 'overdue' | 'settled' | 'all'>('pending');
+
+  const [customerOptions, setCustomerOptions] = useState<{ label: string; value: number }[]>([]);
+  useEffect(() => {
+    getCustomers({ pageSize: 2000 }).then((res: any) => {
+      const opts = (res?.data || []).map((c: any) => {
+        const gid = c.group_id ? `[${c.group_id}] ` : '';
+        const short = c.short_name || '';
+        const name = c.name || '';
+        const group = c.group_name || '';
+        const display = group || short || name;
+        const aliases = [short, name, group].filter((x) => x && x !== display).join(' ');
+        return { label: `${gid}${display}${aliases ? ' ' + aliases : ''}`, value: c.id };
+      });
+      setCustomerOptions(opts);
+    }).catch(() => setCustomerOptions([]));
+  }, []);
 
   const handleRemind = (r: TailPaymentRow) => {
     Modal.confirm({
@@ -93,7 +112,36 @@ const TailPayment: React.FC = () => {
       },
     },
     { title: t('pages.tailPayment.col.opportunity'), dataIndex: 'name', ellipsis: true, width: 220 },
-    { title: t('pages.tailPayment.col.customer'), dataIndex: 'customer_name', width: 160, ellipsis: true },
+    {
+      title: t('pages.tailPayment.col.customer'),
+      // 顶部搜索按 customer_id 精确过滤；列表渲染按 group_name → short_name → name 兜底
+      dataIndex: 'customer_id',
+      width: 200,
+      ellipsis: true,
+      renderFormItem: () => (
+        <Select
+          showSearch
+          allowClear
+          placeholder={t('pages.tailPayment.col.customer')}
+          optionFilterProp="label"
+          filterOption={(input, option: any) => {
+            const kw = (input || '').toLowerCase().trim();
+            if (!kw) return true;
+            return String(option?.label || '').toLowerCase().includes(kw);
+          }}
+          popupMatchSelectWidth={false as any}
+          dropdownStyle={{ maxWidth: 360 }}
+          optionRender={(opt) => (
+            <span style={{ display: 'inline-block', maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {opt.label}
+            </span>
+          )}
+          options={customerOptions}
+          loading={customerOptions.length === 0}
+        />
+      ),
+      render: (_, r: any) => r.customer_group_name || r.customer_short_name || r.customer_name || '-',
+    },
     { title: t('pages.tailPayment.col.sales'), dataIndex: 'owner', width: 100, search: false },
     {
       title: t('pages.tailPayment.col.totalAmount'),
@@ -251,9 +299,9 @@ const TailPayment: React.FC = () => {
             const q = String(p.name).toLowerCase();
             data = data.filter((x) => (x.name || '').toLowerCase().includes(q));
           }
-          if (p.customer_name) {
-            const q = String(p.customer_name).toLowerCase();
-            data = data.filter((x) => (x.customer_name || '').toLowerCase().includes(q));
+          if (p.customer_id) {
+            const cid = Number(p.customer_id);
+            data = data.filter((x) => Number(x.customer_id) === cid);
           }
           return { data, total: data.length, success: true };
         }}
