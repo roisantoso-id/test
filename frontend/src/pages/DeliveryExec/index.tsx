@@ -603,9 +603,14 @@ const DeliveryExec: React.FC = () => {
                     if (!kw) return true;
                     return String(option?.label || '').toLowerCase().includes(kw);
                   }}
-                  // 下拉面板再宽一点，避免长群名被截断（auto+min:360）
-                  dropdownMatchSelectWidth={false}
+                  // 弹层不对齐输入框，但限制最大宽度，超长选项截断
                   popupMatchSelectWidth={false as any}
+                  dropdownStyle={{ maxWidth: 420 }}
+                  optionRender={(opt) => (
+                    <span style={{ display: 'inline-block', maxWidth: 380, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {opt.label}
+                    </span>
+                  )}
                   options={customerOptions}
                   loading={customerOptions.length === 0}
                 />
