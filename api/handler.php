@@ -5707,7 +5707,8 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
     $isPassportName = function (string $n): bool {
         return (bool)preg_match('/护照|passport/iu', $n);
     };
-    usort($docs, fn($a, $b) => (int)$a['id'] - (int)$b['id']);
+    // 按 id 降序：同一申请人有多份护照（客户重传修正版）时，取最新那份当事实来源
+    usort($docs, fn($a, $b) => (int)$b['id'] - (int)$a['id']);
     $filledApplicantIdx = []; // 已写入 applicant 的索引 (ai)，避免重复 OCR 浪费费
     $perApplicantErrors = []; // 按 applicant 索引收集的错误，最终成功填的 applicant 错误会被丢弃（避免 ITAS 失败但护照成功也报红）
 
