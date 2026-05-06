@@ -73,8 +73,9 @@ export async function seedProducts() {
     params: { action: 'seedProducts' },
   });
 }
-export async function deleteProduct(id: number) {
-  return request('', { method: 'POST', params: { action: 'deleteProduct' }, data: { id } });
+export async function deleteProduct(idOrPayload: number | { id: number; archive_instead?: boolean }) {
+  const data = typeof idOrPayload === 'number' ? { id: idOrPayload } : idOrPayload;
+  return request('', { method: 'POST', params: { action: 'deleteProduct' }, data });
 }
 export async function renumberProductCodes(dryRun = false) {
   return request('', { method: 'POST', params: { action: 'renumberProductCodes' }, data: { dry_run: dryRun } });

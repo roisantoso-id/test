@@ -4712,11 +4712,54 @@ function handleSeedProducts($pdo, $input) {
 }
 
 function handleDeleteProduct($pdo, $input) {
-    $id = $input['id'] ?? 0;
+    $id = (int)($input['id'] ?? 0);
     if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'ID is required'], 400);
-    $stmt = $pdo->prepare("DELETE FROM products WHERE id=?");
-    $stmt->execute([$id]);
-    jsonResponse(['success' => true]);
+
+    // 检测引用：曾在商机/交付里用过的产品不允许硬删（保留历史），改为下架（status=archived）
+    $refs = [];
+    foreach ([
+        ['quotation_items',       '报价项'],
+        ['delivery_tasks',        '交付任务'],
+        ['opportunity_documents', '客户资料行'],
+        ['vendor_products',       '供应商对应关系'],
+    ] as [$tbl, $label]) {
+        try {
+            $c = $pdo->prepare("SELECT COUNT(*) FROM $tbl WHERE product_id = ?");
+            $c->execute([$id]);
+            $n = (int)$c->fetchColumn();
+            if ($n > 0) $refs[] = "$label × $n";
+        } catch (PDOException $e) { /* 表不存在则跳过 */ }
+    }
+
+    if (!empty($refs)) {
+        // 一键下架：把 status 改为 archived，列表里默认看不到，但历史商机仍能正常显示
+        $force = !empty($input['archive_instead']);
+        if ($force) {
+            try {
+                $pdo->prepare("UPDATE products SET status='archived', updated_at=(datetime('now','+7 hours')) WHERE id=?")->execute([$id]);
+                jsonResponse(['success' => true, 'archived' => true]);
+            } catch (PDOException $e) {
+                jsonResponse(['success' => false, 'errorMessage' => '下架失败：' . $e->getMessage()], 500);
+            }
+        }
+        jsonResponse([
+            'success' => false,
+            'errorCode' => 'product_in_use',
+            'errorMessage' => '该产品已被使用（' . implode('、', $refs) . '），无法直接删除。可改为「下架」保留历史数据。',
+            'refs' => $refs,
+        ], 409);
+    }
+
+    try {
+        $stmt = $pdo->prepare("DELETE FROM products WHERE id=?");
+        $stmt->execute([$id]);
+        jsonResponse(['success' => true]);
+    } catch (PDOException $e) {
+        jsonResponse([
+            'success' => false,
+            'errorMessage' => '删除失败：' . $e->getMessage() . '。如该产品已被业务记录引用，请改用下架。',
+        ], 500);
+    }
 }
 
 function insertProducts($pdo, $products) {

@@ -412,9 +412,52 @@ const Pricing: React.FC = () => {
         <a key="edit" onClick={() => { setCurrentRow(record); setModalOpen(true); }}>编辑</a>,
         <a key="steps" onClick={() => openStepsEditor(record)}>交付步骤</a>,
         <Popconfirm key="del" title="确认删除？" onConfirm={async () => {
-          await deleteProduct(record.id);
-          message.success('已删除');
-          actionRef.current?.reload();
+          try {
+            const res: any = await deleteProduct(record.id);
+            if (res?.success) {
+              message.success('已删除');
+              actionRef.current?.reload();
+              return;
+            }
+            // 被引用 → 弹下架确认
+            if (res?.errorCode === 'product_in_use') {
+              Modal.confirm({
+                title: '该产品已被业务使用',
+                icon: null,
+                width: 480,
+                zIndex: 9999,
+                okText: '下架',
+                okButtonProps: { danger: true },
+                cancelText: '取消',
+                content: (
+                  <div style={{ fontSize: 13, lineHeight: 1.7 }}>
+                    <div style={{ background: '#fffbe6', border: '1px solid #ffe58f', padding: '8px 12px', borderRadius: 4, color: '#874d00', marginBottom: 12 }}>
+                      被引用情况：{(res?.refs || []).join('、')}
+                    </div>
+                    <div>无法直接删除，避免历史商机/交付任务出错。</div>
+                    <div>是否改为「<b>下架</b>」（status = archived）？下架后服务定价列表默认看不到，但历史记录仍可正常显示。</div>
+                  </div>
+                ),
+                onOk: async () => {
+                  try {
+                    const r2: any = await deleteProduct({ id: record.id, archive_instead: true } as any);
+                    if (r2?.success) {
+                      message.success(r2.archived ? '已下架' : '已删除');
+                      actionRef.current?.reload();
+                    } else {
+                      message.error(r2?.errorMessage || '操作失败');
+                    }
+                  } catch (e: any) {
+                    message.error(e?.response?.data?.errorMessage || e?.message || '操作失败');
+                  }
+                },
+              });
+              return;
+            }
+            message.error(res?.errorMessage || '删除失败');
+          } catch (e: any) {
+            message.error(e?.response?.data?.errorMessage || e?.message || '删除失败');
+          }
         }}>
           <a style={{ color: '#ff4d4f' }}>删除</a>
         </Popconfirm>,
