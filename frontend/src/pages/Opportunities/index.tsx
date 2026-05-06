@@ -1,7 +1,7 @@
 import {
   getOpportunities, saveOpportunity, deleteOpportunity, getQuotationItems, saveQuotationItems, getQuotationPriceLogs,
   getCustomers, getProducts, getOpportunityFiles, deleteOpportunityFile,
-  getOpportunityPayments, createOpportunityPayment, deleteOpportunityPayment,
+  getOpportunityPayments, createOpportunityPayment, deleteOpportunityPayment, revokeOpportunityPayment,
   getPaymentAccounts, updateOpportunityStage,
   getOpportunityDocuments, saveOpportunityDocument, deleteOpportunityDocument,
   updateProductDocuments, createDeliveryTasks, confirmStartDelivery,
@@ -1667,6 +1667,66 @@ const Opportunities: React.FC = () => {
                               <span style={{ color: '#bfbfbf', cursor: 'not-allowed' }}>撤销收据</span>
                             </Tooltip>
                           )}
+                          {/* 0% 首款已审批：仅 admin 可撤销审批，让收据回到 pending 重新审 */}
+                          {(() => {
+                            const ratioPct = parseInt(String(p.payment_ratio || '').replace(/[^0-9]/g, ''), 10);
+                            const isZeroAdvance = ratioPct === 0 || (Number(p.amount) || 0) <= 0;
+                            const isAdmin = currentUser?.role === 'admin';
+                            if (!(isZeroAdvance && p.status === 'confirmed' && isAdmin)) return null;
+                            return (
+                              <a
+                                style={{ color: '#cf1322' }}
+                                onClick={() => {
+                                  let reason = '';
+                                  Modal.confirm({
+                                    title: '撤销 0% 首款审批',
+                                    icon: null,
+                                    width: 480,
+                                    zIndex: 9999,
+                                    okText: '确认撤销',
+                                    okButtonProps: { danger: true },
+                                    cancelText: '取消',
+                                    content: (
+                                      <div>
+                                        <div style={{ background: '#fffbe6', border: '1px solid #ffe58f', padding: '8px 12px', borderRadius: 4, color: '#874d00', fontSize: 12, marginBottom: 12 }}>
+                                          ⚠️ 撤销后该收款回到 pending 状态，需销售经理重新审批。若该商机已自动生成交付任务，需人工处理。
+                                        </div>
+                                        <div style={{ fontSize: 12, marginBottom: 6 }}>撤销原因（必填）：</div>
+                                        <Input.TextArea
+                                          autoFocus
+                                          rows={3}
+                                          placeholder="例：客户取消订单 / 审批信息有误 / 等..."
+                                          onChange={(e) => { reason = e.target.value; }}
+                                        />
+                                      </div>
+                                    ),
+                                    onOk: async () => {
+                                      const r = reason.trim();
+                                      if (!r) {
+                                        message.warning('请填写撤销原因');
+                                        return Promise.reject();
+                                      }
+                                      try {
+                                        const res: any = await revokeOpportunityPayment({ id: p.id, reason: r });
+                                        if (res?.success) {
+                                          message.success('已撤销 0% 首款审批');
+                                          loadTabData('invoice');
+                                        } else {
+                                          message.error(res?.errorMessage || '撤销失败');
+                                          return Promise.reject();
+                                        }
+                                      } catch (e: any) {
+                                        message.error(e?.response?.data?.errorMessage || e?.message || '撤销失败');
+                                        return Promise.reject();
+                                      }
+                                    },
+                                  });
+                                }}
+                              >
+                                撤销审批
+                              </a>
+                            );
+                          })()}
                         </div>
                         <Descriptions column={3} size="small" style={{ width: '100%' }}>
                           <Descriptions.Item label={t('pages.opportunities.invoice.paymentRatio')}>
