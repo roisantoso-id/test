@@ -1,5 +1,5 @@
 import React from 'react';
-import { Card, Table, Tag, Button, Space, Typography, Empty } from 'antd';
+import { Card, Table, Tag, Button, Space, Typography, Empty, Tooltip, message } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
 import type { FormData, Subject } from './types';
 import { getSubjects } from './utils';
@@ -164,8 +164,28 @@ const AktaExport: React.FC<Props> = ({ data, lang = 'zh' }) => {
         return v === undefined ? '-' : v.toLocaleString();
       },
     },
-    { title: '邮箱', dataIndex: 'email', ellipsis: true },
-    { title: '手机', dataIndex: 'phone', width: 130 },
+    {
+      title: '邮箱',
+      dataIndex: 'email',
+      width: 240,
+      render: (v?: string) => {
+        const s = v || '';
+        if (!s) return '-';
+        return (
+          <Tooltip title={s} placement="topLeft">
+            <span
+              style={{ cursor: 'pointer', userSelect: 'all', wordBreak: 'break-all' }}
+              onClick={() => {
+                try { navigator.clipboard.writeText(s); message.success('已复制邮箱'); } catch {}
+              }}
+            >
+              {s}
+            </span>
+          </Tooltip>
+        );
+      },
+    },
+    { title: '手机', dataIndex: 'phone', width: 140, render: (v?: string) => (v || '-') },
   ];
 
   // 计算 footer 合计

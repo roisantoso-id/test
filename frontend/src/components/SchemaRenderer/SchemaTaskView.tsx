@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Card, Tag, Space, Descriptions, Table, Empty, Spin, Collapse, Typography } from 'antd';
+import { Card, Tag, Space, Descriptions, Table, Empty, Spin, Collapse, Typography, Tooltip, message } from 'antd';
 import { FileTextOutlined, EyeOutlined, DownOutlined } from '@ant-design/icons';
 import SchemaRenderer from '@/components/SchemaRenderer';
 import AktaExport from '@/components/SchemaRenderer/AktaExport';
@@ -247,13 +247,31 @@ const SchemaTaskView: React.FC<Props> = ({ schemaCode, formData, customerDocs, l
                 ),
               },
               {
-                title: tt('colContact', lang), width: 180, ellipsis: true,
-                render: (_: any, r: any) => (
-                  <div style={{ fontSize: 12 }}>
-                    {r.email ? <div>📧 {r.email}</div> : null}
-                    {r.phone ? <div>📱 {r.phone}</div> : null}
-                  </div>
-                ),
+                title: tt('colContact', lang), width: 240,
+                render: (_: any, r: any) => {
+                  const copy = (s: string) => {
+                    if (!s) return;
+                    try { navigator.clipboard.writeText(s); message.success('已复制'); } catch {}
+                  };
+                  return (
+                    <div style={{ fontSize: 12, wordBreak: 'break-all' }}>
+                      {r.email ? (
+                        <Tooltip title={r.email} placement="topLeft">
+                          <div style={{ cursor: 'pointer', userSelect: 'all' }} onClick={() => copy(r.email)}>
+                            📧 {r.email}
+                          </div>
+                        </Tooltip>
+                      ) : null}
+                      {r.phone ? (
+                        <Tooltip title={r.phone} placement="topLeft">
+                          <div style={{ cursor: 'pointer', userSelect: 'all' }} onClick={() => copy(r.phone)}>
+                            📱 {r.phone}
+                          </div>
+                        </Tooltip>
+                      ) : null}
+                    </div>
+                  );
+                },
               },
               {
                 title: tt('colFiles', lang), width: 200,
