@@ -646,17 +646,11 @@ const DeliveryExec: React.FC = () => {
               })()}
               pagination={{ pageSize: 30, showSizeChanger: true }}
               onRow={(t) => {
-                // 本组任务模式下，非己任务不可点击进详情
+                // 本组任务模式下：非己任务可打开查看（只读）+ 下载资料；编辑/提交由 detail 抽屉里的 canEdit 控件统一拒
                 const isOthers = scope === 'team' && Number(t.assigned_to) !== currentUserId && Number(t.assigned_to) > 0;
                 return {
-                  onClick: () => {
-                    if (isOthers) {
-                      message.info(intl.formatMessage({ id: 'pages.deliveryExec.scope.othersHint' }));
-                      return;
-                    }
-                    openDetail(t.id);
-                  },
-                  style: { cursor: isOthers ? 'not-allowed' : 'pointer', opacity: isOthers ? 0.7 : 1 },
+                  onClick: () => openDetail(t.id),
+                  style: { cursor: 'pointer', opacity: isOthers ? 0.85 : 1 },
                 };
               }}
               locale={{ emptyText: <Empty description={intl.formatMessage({ id: 'common.noData2' })} /> }}
