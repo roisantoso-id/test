@@ -135,6 +135,8 @@ const Opportunities: React.FC = () => {
 
   // Quotation state
   const [quotationItems, setQuotationItems] = useState<API.QuotationItem[]>([]);
+  // 加载报价时的快照，用来在保存时与当前 quotationItems 对比，给"商机已进入交付"场景做改动 diff 提示
+  const quotationOriginalRef = useRef<API.QuotationItem[]>([]);
   const [quotationLoading, setQuotationLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [products, setProducts] = useState<API.Product[]>([]);
@@ -428,9 +430,13 @@ const Opportunities: React.FC = () => {
     setQuotationLoading(true);
     try {
       const res = await getQuotationItems(record.id);
-      setQuotationItems(res.data || []);
+      const items = res.data || [];
+      setQuotationItems(items);
+      // 深拷快照（按 product_id + service_name + quantity + unit_price 比对，深拷防引用同步）
+      quotationOriginalRef.current = JSON.parse(JSON.stringify(items));
     } catch {
       setQuotationItems([]);
+      quotationOriginalRef.current = [];
     } finally {
       setQuotationLoading(false);
     }
@@ -555,6 +561,94 @@ const Opportunities: React.FC = () => {
 
   const handleSaveQuotation = useCallback(async () => {
     if (!detailOpp) return;
+
+    // 已进入交付/付款/完成阶段，且报价有变动 → 弹改动 diff 提示
+    const status = String(detailOpp.status || '');
+    const isDelivering = status !== '' && status !== 'developing';
+    if (isDelivering) {
+      const oldItems = quotationOriginalRef.current || [];
+      const keyOf = (it: any) => `${it.product_id || 0}|${it.service_name || ''}`;
+      const oldByKey = new Map(oldItems.map((it: any) => [keyOf(it), it]));
+      const newByKey = new Map(quotationItems.map((it: any) => [keyOf(it), it]));
+      const added: any[] = [];
+      const removed: any[] = [];
+      const changed: { from: any; to: any }[] = [];
+      newByKey.forEach((nv, k) => {
+        const ov = oldByKey.get(k);
+        if (!ov) added.push(nv);
+        else {
+          const numChanged = Number(ov.quantity || 0) !== Number(nv.quantity || 0)
+            || Number(ov.unit_price || 0) !== Number(nv.unit_price || 0);
+          if (numChanged) changed.push({ from: ov, to: nv });
+        }
+      });
+      oldByKey.forEach((ov, k) => { if (!newByKey.has(k)) removed.push(ov); });
+
+      const hasDiff = added.length || removed.length || changed.length;
+      if (hasDiff) {
+        const proceed = await new Promise<boolean>((resolve) => {
+          Modal.confirm({
+            title: '⚠️ 该商机已进入交付/付款阶段，确认改动？',
+            icon: null,
+            width: 640,
+            zIndex: 9999,
+            okText: '我了解风险，继续保存',
+            okButtonProps: { danger: true },
+            cancelText: '取消',
+            content: (
+              <div style={{ fontSize: 13, lineHeight: 1.7 }}>
+                <div style={{ background: '#fff1f0', border: '1px solid #ffa39e', padding: '8px 12px', borderRadius: 4, color: '#820014', marginBottom: 12 }}>
+                  保存后系统不会自动同步以下数据，请人工核对：
+                  <ul style={{ margin: '6px 0 0 18px', padding: 0 }}>
+                    <li>已发收据 / 已开发票金额不会重算（差额需走退款或补单）</li>
+                    <li>已生成的交付任务不会自动新增 / 取消（要 admin 重新派单或挂起）</li>
+                    <li>提成快照 / 渠道分成 / 供应商成本：已锁定的不会更新</li>
+                  </ul>
+                </div>
+                {added.length > 0 && (
+                  <div style={{ marginBottom: 8 }}>
+                    <Text strong style={{ color: '#52c41a' }}>+ 新增（{added.length}）：</Text>
+                    <ul style={{ margin: '4px 0 0 18px' }}>
+                      {added.map((it: any, i: number) => (
+                        <li key={i}>{it.service_name || `产品 #${it.product_id}`} — 数量 {it.quantity || 1} × 单价 {(it.unit_price || 0).toLocaleString()}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {removed.length > 0 && (
+                  <div style={{ marginBottom: 8 }}>
+                    <Text strong style={{ color: '#cf1322' }}>- 删除（{removed.length}）：</Text>
+                    <ul style={{ margin: '4px 0 0 18px' }}>
+                      {removed.map((it: any, i: number) => (
+                        <li key={i}>{it.service_name || `产品 #${it.product_id}`} — 原数量 {it.quantity || 1} × 单价 {(it.unit_price || 0).toLocaleString()}（对应交付任务可能已开始/完成，需人工处理）</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {changed.length > 0 && (
+                  <div style={{ marginBottom: 4 }}>
+                    <Text strong style={{ color: '#d48806' }}>~ 修改（{changed.length}）：</Text>
+                    <ul style={{ margin: '4px 0 0 18px' }}>
+                      {changed.map((c, i) => (
+                        <li key={i}>
+                          {c.to.service_name || `产品 #${c.to.product_id}`}：
+                          数量 {c.from.quantity || 1} → {c.to.quantity || 1}，
+                          单价 {(c.from.unit_price || 0).toLocaleString()} → {(c.to.unit_price || 0).toLocaleString()}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            ),
+            onOk: () => resolve(true),
+            onCancel: () => resolve(false),
+          });
+        });
+        if (!proceed) return;
+      }
+    }
+
     setSaving(true);
     try {
       await saveQuotationItems({
@@ -566,6 +660,8 @@ const Opportunities: React.FC = () => {
         customer_type: customerType,
       } as any);
       message.success(t('pages.opportunities.msg.saveSuccess'));
+      // 保存成功后把当前内容设为新基线，避免再次"改动"误报
+      quotationOriginalRef.current = JSON.parse(JSON.stringify(quotationItems));
       actionRef.current?.reload();
     } finally {
       setSaving(false);
