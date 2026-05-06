@@ -5726,8 +5726,11 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
         $docUnitKey = (string)($d['unit_key'] ?? '');
 
         if ($isSplitMode) {
-            // 拆单任务：只接受 unit_key 完全等于 task.unit_key 的 doc，写到 applicants[0]
-            if ($docUnitKey !== $taskUnitKey) {
+            // 拆单任务：接受 unit_key 完全等于 task.unit_key 的 doc；
+            // 兼容老数据：task.unit_key='1' 时也接受 doc.unit_key=''（拆单前上传的单一申请人资料），
+            // 其他 unit_key（'2'/'3'...）保持严格匹配，多余的 unit_key='' 老数据交给下面的 fallback。
+            $isLegacyForUnit1 = ($docUnitKey === '' && $taskUnitKey === '1');
+            if ($docUnitKey !== $taskUnitKey && !$isLegacyForUnit1) {
                 $stats['unit_mismatch']++;
                 $hint[] = "doc #{$d['id']} 「{$docName}」unit_key='{$docUnitKey}' ≠ 当前任务 unit_key='{$taskUnitKey}'";
                 continue;
@@ -5795,6 +5798,14 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
             : $applicants[$ai]['name_pinyin'];
         $updated++;
         $filledApplicantIdx[$ai] = true;
+
+        // 拆单兼容：刚刚把 doc.unit_key='' 的老数据归到 task.unit_key='1' 时，写回 unit_key 让下次精确命中
+        if ($isSplitMode && (string)$d['unit_key'] === '' && $taskUnitKey === '1') {
+            try {
+                $pdo->prepare("UPDATE opportunity_documents SET unit_key=? WHERE id=?")
+                    ->execute([$taskUnitKey, (int)$d['id']]);
+            } catch (PDOException $e) {}
+        }
     }
 
     // 把"最终未填上"的申请人的错误吐出来；已成功的 applicant 即便 ITAS 失败也不计为错误
