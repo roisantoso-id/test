@@ -1,6 +1,6 @@
 import React from 'react';
 import { Card, Table, Tag, Button, Space, Typography, Empty, Tooltip, message } from 'antd';
-import { DownloadOutlined } from '@ant-design/icons';
+import { DownloadOutlined, CopyOutlined } from '@ant-design/icons';
 import type { FormData, Subject } from './types';
 import { getSubjects } from './utils';
 
@@ -167,21 +167,25 @@ const AktaExport: React.FC<Props> = ({ data, lang = 'zh' }) => {
     {
       title: '邮箱',
       dataIndex: 'email',
-      width: 240,
+      width: 260,
       render: (v?: string) => {
         const s = v || '';
         if (!s) return '-';
         return (
-          <Tooltip title={s} placement="topLeft">
-            <span
-              style={{ cursor: 'pointer', userSelect: 'all', wordBreak: 'break-all' }}
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: '100%' }}>
+            <Tooltip title={s} placement="topLeft">
+              <span style={{ userSelect: 'all', wordBreak: 'break-all', flex: 1 }}>{s}</span>
+            </Tooltip>
+            <Button
+              type="text"
+              size="small"
+              icon={<CopyOutlined />}
+              title="复制邮箱"
               onClick={() => {
                 try { navigator.clipboard.writeText(s); message.success('已复制邮箱'); } catch {}
               }}
-            >
-              {s}
-            </span>
-          </Tooltip>
+            />
+          </span>
         );
       },
     },

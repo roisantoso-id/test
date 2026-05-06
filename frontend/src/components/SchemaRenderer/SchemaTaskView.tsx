@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Card, Tag, Space, Descriptions, Table, Empty, Spin, Collapse, Typography, Tooltip, message } from 'antd';
-import { FileTextOutlined, EyeOutlined, DownOutlined } from '@ant-design/icons';
+import { FileTextOutlined, EyeOutlined, DownOutlined, CopyOutlined } from '@ant-design/icons';
 import SchemaRenderer from '@/components/SchemaRenderer';
 import AktaExport from '@/components/SchemaRenderer/AktaExport';
 import type { Schema, FormData, DocFile, Lang } from '@/components/SchemaRenderer/types';
@@ -247,7 +247,7 @@ const SchemaTaskView: React.FC<Props> = ({ schemaCode, formData, customerDocs, l
                 ),
               },
               {
-                title: tt('colContact', lang), width: 240,
+                title: tt('colContact', lang), width: 260,
                 render: (_: any, r: any) => {
                   const copy = (s: string) => {
                     if (!s) return;
@@ -256,18 +256,30 @@ const SchemaTaskView: React.FC<Props> = ({ schemaCode, formData, customerDocs, l
                   return (
                     <div style={{ fontSize: 12, wordBreak: 'break-all' }}>
                       {r.email ? (
-                        <Tooltip title={r.email} placement="topLeft">
-                          <div style={{ cursor: 'pointer', userSelect: 'all' }} onClick={() => copy(r.email)}>
-                            📧 {r.email}
-                          </div>
-                        </Tooltip>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <span>📧</span>
+                          <Tooltip title={r.email} placement="topLeft">
+                            <span style={{ userSelect: 'all', flex: 1 }}>{r.email}</span>
+                          </Tooltip>
+                          <CopyOutlined
+                            style={{ color: '#1677ff', cursor: 'pointer' }}
+                            title="复制邮箱"
+                            onClick={() => copy(r.email)}
+                          />
+                        </div>
                       ) : null}
                       {r.phone ? (
-                        <Tooltip title={r.phone} placement="topLeft">
-                          <div style={{ cursor: 'pointer', userSelect: 'all' }} onClick={() => copy(r.phone)}>
-                            📱 {r.phone}
-                          </div>
-                        </Tooltip>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                          <span>📱</span>
+                          <Tooltip title={r.phone} placement="topLeft">
+                            <span style={{ userSelect: 'all', flex: 1 }}>{r.phone}</span>
+                          </Tooltip>
+                          <CopyOutlined
+                            style={{ color: '#1677ff', cursor: 'pointer' }}
+                            title="复制手机号"
+                            onClick={() => copy(r.phone)}
+                          />
+                        </div>
                       ) : null}
                     </div>
                   );
