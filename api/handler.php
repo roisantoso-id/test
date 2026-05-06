@@ -7302,6 +7302,13 @@ function handleCreateOpportunityPayment($pdo, $input) {
     // 对公人民币 + 填了发票抬头 → 自动置为发票申请 pending
     $invoiceStatus = ($paymentMethod === 'rmb_public' && $billingCompany !== '') ? 'pending' : '';
 
+    // 0% 首款 / 0 金额：业务上不存在"客户付款待确认"环节，直接置 confirmed
+    // 销售点开始交付时 Gate 2 立即通过，无需审批、无需上传付款凭证
+    $ratioPct = (int)preg_replace('/[^0-9]/', '', (string)($input['payment_ratio'] ?? '100%'));
+    $isZeroAdvance = ($ratioPct === 0) || ((float)($input['amount'] ?? 0) <= 0);
+    $initialStatus = $input['status'] ?? 'pending';
+    if ($isZeroAdvance) $initialStatus = 'confirmed';
+
     $stmt = $pdo->prepare("INSERT INTO opportunity_payments (opportunity_id, payment_method, payment_ratio, account_id, amount, tax_type, tax_rate, tax_amount, untaxed_amount, exchange_rate, quotation_currency, receipt_customer_name, billing_company, billing_tax_number, billing_address, billing_phone, billing_bank_info, status, notes, invoice_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     $stmt->execute([
         $opportunityId,
@@ -7321,12 +7328,21 @@ function handleCreateOpportunityPayment($pdo, $input) {
         $input['billing_address'] ?? '',
         $input['billing_phone'] ?? '',
         $input['billing_bank_info'] ?? '',
-        $input['status'] ?? 'pending',
+        $initialStatus,
         $input['notes'] ?? '',
         $invoiceStatus,
     ]);
 
     $newPaymentId = (int)$pdo->lastInsertId();
+
+    // 0% 首款 → 写一笔自动确认元数据（confirmed_by/at + 备注），方便后续审计
+    if ($isZeroAdvance) {
+        try {
+            $myUid = (int)currentUserIdSafe();
+            $u = $pdo->prepare("UPDATE opportunity_payments SET confirmed_by=?, confirmed_at=(datetime('now','+7 hours')), actual_amount=0, confirmation_notes=? WHERE id=?");
+            $u->execute([$myUid, '[0% 首款 自动确认 ' . date('Y-m-d H:i') . ']', $newPaymentId]);
+        } catch (PDOException $e) {}
+    }
 
     // 如果产生了发票申请，通知财务组
     if ($invoiceStatus === 'pending') {
@@ -7363,23 +7379,9 @@ function handleCreateOpportunityPayment($pdo, $input) {
         }
     }
 
-    // 0% 首款：立即通知该商机所有者所在销售组的销售经理审批
-    $ratioPct = (int)preg_replace('/[^0-9]/', '', (string)($input['payment_ratio'] ?? '100%'));
-    $isZeroAdvance = ($ratioPct === 0) || ((float)($input['amount'] ?? 0) <= 0);
-    if ($isZeroAdvance && $oppInfo) {
-        try {
-            $mgrStmt = $pdo->prepare("SELECT st.manager_id FROM users u JOIN sales_teams st ON st.id = u.team_id WHERE u.name = ? LIMIT 1");
-            $mgrStmt->execute([(string)($oppInfo['owner'] ?? '')]);
-            $mgrId = (int)($mgrStmt->fetchColumn() ?: 0);
-            if ($mgrId > 0 && $mgrId !== $myId) {
-                $creator2 = getCurrentUserName($pdo);
-                createNotification($pdo, $mgrId, 'payment_zero_advance_pending',
-                    "0% 首款待审批：{$oppName}",
-                    "销售 {$creator2} 提交了 0% 首款（先执行 后付费）的收款记录，请审批确认后销售才能开始交付。",
-                    '/opportunities?oppId=' . (int)$opportunityId . '&tab=payment',
-                    'opportunity', (int)$opportunityId);
-            }
-        } catch (Exception $e) { error_log('notify zero advance failed: ' . $e->getMessage()); }
+    // 0% 首款：自动确认 → 顺手触发自动开始交付（销售点开始交付时也会通过 Gate 2）
+    if ($isZeroAdvance) {
+        tryAutoStartDeliveryAfterPayment($pdo, (int)$opportunityId, (int)currentUserIdSafe());
     }
 
     jsonResponse(['success' => true, 'id' => $newPaymentId]);
@@ -7616,15 +7618,7 @@ function ensureFinanceRole($pdo) {
 }
 
 function handleConfirmOpportunityPayment($pdo, $input) {
-    $userId = verifyToken();
-    if (!$userId) jsonResponse(['success' => false, 'errorMessage' => 'Unauthorized'], 401);
-    $myRole = '';
-    try {
-        $rs = $pdo->prepare("SELECT role FROM users WHERE id=?");
-        $rs->execute([$userId]);
-        $myRole = (string)$rs->fetchColumn();
-    } catch (PDOException $e) {}
-
+    $userId = ensureFinanceRole($pdo);
     $id = (int)($input['id'] ?? 0);
     if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
     $actualAmount = isset($input['actual_amount']) ? (float)$input['actual_amount'] : 0.0;
@@ -7635,33 +7629,6 @@ function handleConfirmOpportunityPayment($pdo, $input) {
     $p = $row->fetch();
     if (!$p) jsonResponse(['success' => false, 'errorMessage' => '收款记录不存在'], 404);
     if ($p['status'] === 'confirmed') jsonResponse(['success' => false, 'errorMessage' => '该收款已确认'], 400);
-
-    // 角色门禁：
-    //  - 普通收款（amount > 0）：admin / finance_team 可确认
-    //  - 0% 首款（无预付款）：仅该商机所有者所在销售组的销售经理可审批确认（admin / finance 都不可代签）
-    $ratioPct = (int)preg_replace('/[^0-9]/', '', (string)($p['payment_ratio'] ?? ''));
-    $isZeroAdvance = ($ratioPct === 0) || ((float)$p['amount'] <= 0);
-    if ($isZeroAdvance) {
-        $oppOwnerName = (string)($p['opp_owner'] ?? '');
-        $ownerTeamMgrId = 0;
-        if ($oppOwnerName !== '') {
-            try {
-                $mgrStmt = $pdo->prepare("SELECT st.manager_id FROM users u JOIN sales_teams st ON st.id = u.team_id WHERE u.name = ? LIMIT 1");
-                $mgrStmt->execute([$oppOwnerName]);
-                $ownerTeamMgrId = (int)($mgrStmt->fetchColumn() ?: 0);
-            } catch (PDOException $e) {}
-        }
-        if ($ownerTeamMgrId <= 0 || $userId !== $ownerTeamMgrId) {
-            jsonResponse([
-                'success' => false,
-                'errorMessage' => '0% 首款（无预付款）需该商机所属销售组的销售经理审批确认后才能开始交付',
-            ], 403);
-        }
-    } else {
-        if (!in_array($myRole, ['admin', 'finance_team'], true)) {
-            jsonResponse(['success' => false, 'errorMessage' => '仅管理员和内部财务可操作'], 403);
-        }
-    }
 
     if ($actualAmount <= 0) $actualAmount = (float)$p['amount'];
 
