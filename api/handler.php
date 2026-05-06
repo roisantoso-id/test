@@ -3477,8 +3477,8 @@ function handleConvertToOpportunity($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => 'Lead not found'], 404);
     }
 
-    // Create opportunity from lead
-    $stmt = $pdo->prepare("INSERT INTO opportunities (lead_id, customer_id, name, contact_person, phone, requirement, status, owner, notes, pool, status_changed_at) VALUES (?, ?, ?, ?, ?, ?, 'developing', ?, ?, 'private', (datetime('now','+7 hours')))");
+    // Create opportunity from lead — 显式写 created_at/updated_at 用 +7 hours
+    $stmt = $pdo->prepare("INSERT INTO opportunities (lead_id, customer_id, name, contact_person, phone, requirement, status, owner, notes, pool, status_changed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'developing', ?, ?, 'private', (datetime('now','+7 hours')), (datetime('now','+7 hours')), (datetime('now','+7 hours')))");
     $stmt->execute([
         $leadId,
         $lead['customer_id'] ?? null,
@@ -3752,13 +3752,19 @@ function handleCreateOpportunity($pdo, $input) {
         $input['notes'] ?? '',
         $pool,
     ];
+    // 显式写 created_at / updated_at 用 +7 hours，避免依赖 DEFAULT CURRENT_TIMESTAMP（SQLite 默认是 UTC）
     try {
-        $stmt = $pdo->prepare("INSERT INTO opportunities (lead_id, customer_id, name, contact_person, phone, requirement, status, currency, total_amount, owner, notes, pool, status_changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))");
+        $stmt = $pdo->prepare("INSERT INTO opportunities (lead_id, customer_id, name, contact_person, phone, requirement, status, currency, total_amount, owner, notes, pool, status_changed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')), (datetime('now','+7 hours')), (datetime('now','+7 hours')))");
         $stmt->execute($insertParams);
     } catch (PDOException $e) {
-        // 回退：缺少 status_changed_at 列时，不包含该字段
-        $stmt = $pdo->prepare("INSERT INTO opportunities (lead_id, customer_id, name, contact_person, phone, requirement, status, currency, total_amount, owner, notes, pool) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-        $stmt->execute($insertParams);
+        // 回退：缺少 status_changed_at / updated_at 列时
+        try {
+            $stmt = $pdo->prepare("INSERT INTO opportunities (lead_id, customer_id, name, contact_person, phone, requirement, status, currency, total_amount, owner, notes, pool, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))");
+            $stmt->execute($insertParams);
+        } catch (PDOException $e2) {
+            $stmt = $pdo->prepare("INSERT INTO opportunities (lead_id, customer_id, name, contact_person, phone, requirement, status, currency, total_amount, owner, notes, pool) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->execute($insertParams);
+        }
     }
     $newId = (int)$pdo->lastInsertId();
 
