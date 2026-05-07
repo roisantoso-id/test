@@ -1575,15 +1575,18 @@ function handleGetDashboard($pdo) {
 
     $contractCount = (int)$pdo->query("SELECT COUNT(*) FROM contracts")->fetchColumn();
     $customerCount = (int)$pdo->query("SELECT COUNT(*) FROM customers")->fetchColumn();
-    // 累计营收 = 已确认收款总额（按币种分桶，IDR / CNY）
+    // 累计营收 = 已确认收款总额（按"实收币种"分桶；payment_method 前缀 idr_ → IDR，rmb_ → CNY，回退 quotation_currency）
+    $actualCcySql = "CASE WHEN LOWER(op.payment_method) LIKE 'idr%' THEN 'IDR'
+                          WHEN LOWER(op.payment_method) LIKE 'rmb%' THEN 'CNY'
+                          ELSE UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR')) END";
     $totalRevenue = 0;
     $totalRevenueCNY = 0;
     try {
-        $trStmt = $pdo->query("SELECT UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR')) ccy, COALESCE(SUM(COALESCE(op.actual_amount, op.amount, 0)),0) amt
+        $trStmt = $pdo->query("SELECT $actualCcySql ccy, COALESCE(SUM(COALESCE(op.actual_amount, op.amount, 0)),0) amt
                                FROM opportunity_payments op
                                LEFT JOIN opportunities o ON op.opportunity_id = o.id
                                WHERE op.status='confirmed'
-                               GROUP BY UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR'))");
+                               GROUP BY $actualCcySql");
         foreach ($trStmt as $row) {
             if ($row['ccy'] === 'CNY') $totalRevenueCNY = (float)$row['amt'];
             else $totalRevenue += (float)$row['amt'];
@@ -1648,11 +1651,11 @@ function handleGetDashboard($pdo) {
         $label = date('Y-m', strtotime("-{$i} months"));
         $idr = 0; $cny = 0;
         try {
-            $stmt = $pdo->prepare("SELECT UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR')) ccy, COALESCE(SUM(COALESCE(op.actual_amount, op.amount, 0)),0) amt
+            $stmt = $pdo->prepare("SELECT $actualCcySql ccy, COALESCE(SUM(COALESCE(op.actual_amount, op.amount, 0)),0) amt
                                    FROM opportunity_payments op
                                    LEFT JOIN opportunities o ON op.opportunity_id = o.id
                                    WHERE op.status='confirmed' AND op.confirmed_at BETWEEN ? AND ?
-                                   GROUP BY UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR'))");
+                                   GROUP BY $actualCcySql");
             $stmt->execute([$monthStart, $monthEnd]);
             foreach ($stmt as $r) {
                 if ($r['ccy'] === 'CNY') $cny = (float)$r['amt'];
@@ -2016,12 +2019,16 @@ function computeAnalyticsSummary($pdo, string $start, string $end): array {
         else $won['amt'] += (float)$r['amt'];
     }
 
-    $s3 = $pdo->prepare("SELECT UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR')) ccy, COALESCE(SUM(op.amount),0) amt
+    // 营收按"实收币种"分桶（payment_method 推断），不用 quotation_currency
+    $actualCcySql = "CASE WHEN LOWER(op.payment_method) LIKE 'idr%' THEN 'IDR'
+                          WHEN LOWER(op.payment_method) LIKE 'rmb%' THEN 'CNY'
+                          ELSE UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR')) END";
+    $s3 = $pdo->prepare("SELECT $actualCcySql ccy, COALESCE(SUM(COALESCE(op.actual_amount, op.amount, 0)),0) amt
                           FROM opportunity_payments op
                           LEFT JOIN opportunities o ON op.opportunity_id = o.id
                           WHERE op.$dateCol BETWEEN ? AND ?
                             AND op.opportunity_id NOT IN ($exclOpp)
-                          GROUP BY UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR'))");
+                          GROUP BY $actualCcySql");
     $s3->execute([$startFull, $endPlus]);
     $rev = 0; $revCny = 0;
     foreach ($s3 as $r) {
