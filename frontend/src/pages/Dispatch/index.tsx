@@ -308,10 +308,10 @@ const Dispatch: React.FC = () => {
           allowClear
           placeholder={t('pages.dispatch.col.serviceCategory')}
           options={[
-            { label: '签证', value: '签证' },
-            { label: '企业服务', value: '企业服务' },
-            { label: '财税服务', value: '财税服务' },
-            { label: '资质办理', value: '资质办理' },
+            { label: intl.locale === 'id-ID' ? 'Visa' : (intl.locale === 'en-US' ? 'Visa' : '签证'), value: '签证' },
+            { label: intl.locale === 'id-ID' ? 'Layanan Korporat' : (intl.locale === 'en-US' ? 'Corporate Services' : '企业服务'), value: '企业服务' },
+            { label: intl.locale === 'id-ID' ? 'Layanan Pajak' : (intl.locale === 'en-US' ? 'Tax Services' : '财税服务'), value: '财税服务' },
+            { label: intl.locale === 'id-ID' ? 'Sertifikasi' : (intl.locale === 'en-US' ? 'Certification' : '资质办理'), value: '资质办理' },
           ]}
         />
       ),
