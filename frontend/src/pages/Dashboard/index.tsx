@@ -478,9 +478,23 @@ const Dashboard: React.FC = () => {
         <Col xs={24} lg={12}>
           <ProCard title={<><FundProjectionScreenOutlined /> 商机阶段分布</>} bordered bodyStyle={{ padding: '20px 24px' }} style={{ height: '100%' }}>
             {Object.entries(stageMeta).map(([key, { label, color }]) => {
-              const count = oppByStatus[key] || 0;
-              const amount = oppValueByStatus[key] || 0;
-              const amountCny = oppValueByStatusCNY[key] || 0;
+              // 待回款 / 已完成 与"尾款追踪"对齐：用"已交付"口径，避免 status 滞后导致计数偏差
+              let count: number;
+              let amount: number;
+              let amountCny: number;
+              if (key === 'pending_payment') {
+                count = awaitingPaymentCount;
+                amount = stats?.deliveredAwaitingAmount || 0;
+                amountCny = stats?.deliveredAwaitingAmountCNY || 0;
+              } else if (key === 'completed') {
+                count = completedCount;
+                amount = stats?.deliveredCompletedAmount || 0;
+                amountCny = stats?.deliveredCompletedAmountCNY || 0;
+              } else {
+                count = oppByStatus[key] || 0;
+                amount = oppValueByStatus[key] || 0;
+                amountCny = oppValueByStatusCNY[key] || 0;
+              }
               const pct = oppTotal > 0 ? Math.round((count / oppTotal) * 100) : 0;
               return (
                 <div key={key} style={{ marginBottom: 14 }}>

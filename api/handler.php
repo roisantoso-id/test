@@ -1806,6 +1806,34 @@ function handleGetDashboard($pdo) {
     $deliveredCompletedCount = (int)($dvCnt['completed_cnt'] ?? 0);
     $deliveredAwaitingCount = (int)($dvCnt['awaiting_cnt'] ?? 0);
 
+    // 已交付桶的金额（按币种分桶）
+    $deliveredCompletedAmount = 0; $deliveredCompletedAmountCNY = 0;
+    $deliveredAwaitingAmount = 0; $deliveredAwaitingAmountCNY = 0;
+    $dvAmt = $pdo->query("
+        SELECT bucket, ccy, SUM(total) amt FROM (
+            SELECT CASE WHEN paid >= total AND total > 0 THEN 'completed' ELSE 'awaiting' END as bucket,
+                   ccy, total
+            FROM (
+                SELECT o.total_amount as total,
+                       UPPER(COALESCE(o.currency,'IDR')) as ccy,
+                       COALESCE((SELECT SUM(actual_amount) FROM opportunity_payments WHERE opportunity_id=o.id AND status='confirmed'), 0) as paid
+                FROM opportunities o
+                WHERE o.delivery_completed_at IS NOT NULL
+            )
+        )
+        GROUP BY bucket, ccy
+    ");
+    foreach ($dvAmt as $row) {
+        $isCny = $row['ccy'] === 'CNY';
+        if ($row['bucket'] === 'completed') {
+            if ($isCny) $deliveredCompletedAmountCNY += (float)$row['amt'];
+            else $deliveredCompletedAmount += (float)$row['amt'];
+        } else {
+            if ($isCny) $deliveredAwaitingAmountCNY += (float)$row['amt'];
+            else $deliveredAwaitingAmount += (float)$row['amt'];
+        }
+    }
+
     // Pending payments —— 与"尾款追踪"同口径：已交付且未结清
     $pendingPayments = $pdo->query("
         SELECT o.id, o.name, o.total_amount, COALESCE(o.currency,'IDR') as currency, o.owner, c.name as customer_name
@@ -1926,6 +1954,10 @@ function handleGetDashboard($pdo) {
             'pendingFinalPayments' => $pendingFinalPayments,
             'deliveredCompletedCount' => $deliveredCompletedCount,
             'deliveredAwaitingCount' => $deliveredAwaitingCount,
+            'deliveredCompletedAmount' => $deliveredCompletedAmount,
+            'deliveredCompletedAmountCNY' => $deliveredCompletedAmountCNY,
+            'deliveredAwaitingAmount' => $deliveredAwaitingAmount,
+            'deliveredAwaitingAmountCNY' => $deliveredAwaitingAmountCNY,
             'customersWithoutOpp' => $customersWithoutOpp,
             'unconvertedOpportunities' => $unconvertedOpportunities,
             'myZeroAdvancePending' => $myZeroAdvancePending,
