@@ -4498,12 +4498,15 @@ function handleGetProducts($pdo) {
     $where = "WHERE 1=1";
     $params = [];
 
-    if (!empty($_GET['name'])) {
+    // 关键字搜索：兼容 ?name= 和 ?name_zh=（前端 ProTable 的列 dataIndex='name_zh' 会以 name_zh 提交）
+    $kw = trim((string)($_GET['name'] ?? $_GET['name_zh'] ?? ''));
+    if ($kw !== '') {
         $where .= " AND (name_zh LIKE ? OR name_en LIKE ? OR name_id LIKE ? OR code LIKE ?)";
-        $params[] = '%' . $_GET['name'] . '%';
-        $params[] = '%' . $_GET['name'] . '%';
-        $params[] = '%' . $_GET['name'] . '%';
-        $params[] = '%' . $_GET['name'] . '%';
+        $kwLike = '%' . $kw . '%';
+        $params[] = $kwLike;
+        $params[] = $kwLike;
+        $params[] = $kwLike;
+        $params[] = $kwLike;
     }
     if (!empty($_GET['category'])) {
         $where .= " AND category = ?";
