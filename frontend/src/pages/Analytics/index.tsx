@@ -97,6 +97,16 @@ const renderMulti = (rec: any, key: string) => {
     </div>
   );
 };
+// 总览卡用：双币种两行渲染，参数直接传金额
+const renderDual = (idr: number, cny: number) => {
+  if (!idr && !cny) return <span style={{ color: '#bbb' }}>-</span>;
+  return (
+    <div style={{ lineHeight: 1.35 }}>
+      {idr > 0 ? <div>Rp {nfmt(idr)}</div> : null}
+      {cny > 0 ? <div>¥ {nfmt(cny)}</div> : null}
+    </div>
+  );
+};
 // 文本版本（用于 sorter / tooltip）
 const multiTotalText = (rec: any, key: string) => {
   const cny = Number(rec?.[`${key}_cny`] || 0);
@@ -413,7 +423,7 @@ const Analytics: React.FC = () => {
           <Card size="small" loading={loading}>
             <Statistic title={t('pages.analytics.stat.newOpps')} value={summary.new_opps_count || 0} />
             <div style={{ marginTop: 4, color: '#888', fontSize: 12 }}>
-              {fmtIdr(summary.new_opps_amount || 0)}
+              {renderDual(summary.new_opps_amount || 0, summary.new_opps_amount_cny || 0)}
             </div>
             <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
               <DeltaTag label={t('pages.analytics.label.qoq')} cur={summary.new_opps_count} prev={summaryPrev.new_opps_count} />
@@ -429,7 +439,7 @@ const Analytics: React.FC = () => {
               valueStyle={{ color: '#52c41a' }}
             />
             <div style={{ marginTop: 4, color: '#888', fontSize: 12 }}>
-              {fmtIdr(summary.won_opps_amount || 0)}
+              {renderDual(summary.won_opps_amount || 0, summary.won_opps_amount_cny || 0)}
             </div>
             <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
               <DeltaTag label={t('pages.analytics.label.qoq')} cur={summary.won_opps_amount} prev={summaryPrev.won_opps_amount} />
@@ -439,13 +449,10 @@ const Analytics: React.FC = () => {
         </Col>
         <Col xs={12} sm={8} md={6}>
           <Card size="small" loading={loading}>
-            <Statistic
-              title={t('pages.analytics.stat.revenue')}
-              value={summary.revenue || 0}
-              prefix="IDR"
-              precision={0}
-              valueStyle={{ color: '#1677ff' }}
-            />
+            <div style={{ color: 'rgba(0,0,0,0.45)', fontSize: 14 }}>{t('pages.analytics.stat.revenue')}</div>
+            <div style={{ color: '#1677ff', fontSize: 18, fontWeight: 500, marginTop: 4, lineHeight: 1.35 }}>
+              {renderDual(summary.revenue || 0, summary.revenue_cny || 0)}
+            </div>
             <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
               <DeltaTag label={t('pages.analytics.label.qoq')} cur={summary.revenue} prev={summaryPrev.revenue} />
               <DeltaTag label={t('pages.analytics.label.yoy')} cur={summary.revenue} prev={summaryYoy.revenue} />

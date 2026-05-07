@@ -1991,23 +1991,43 @@ function computeAnalyticsSummary($pdo, string $start, string $end): array {
 
     $exclOpp = analyticsExcludedOppSubquery();
 
-    $s1 = $pdo->prepare("SELECT COUNT(*) c, COALESCE(SUM(total_amount),0) amt
+    // 按币种分桶（IDR / CNY），同时保留原 c/amt 作 IDR 兼容字段
+    $s1 = $pdo->prepare("SELECT UPPER(COALESCE(currency,'IDR')) ccy, COUNT(*) c, COALESCE(SUM(total_amount),0) amt
                           FROM opportunities WHERE created_at BETWEEN ? AND ?
-                            AND id NOT IN ($exclOpp)");
+                            AND id NOT IN ($exclOpp)
+                          GROUP BY UPPER(COALESCE(currency,'IDR'))");
     $s1->execute([$startFull, $endPlus]);
-    $new = $s1->fetch() ?: ['c' => 0, 'amt' => 0];
+    $new = ['c' => 0, 'amt' => 0, 'amt_cny' => 0];
+    foreach ($s1 as $r) {
+        $new['c'] += (int)$r['c'];
+        if ($r['ccy'] === 'CNY') $new['amt_cny'] += (float)$r['amt'];
+        else $new['amt'] += (float)$r['amt'];
+    }
 
-    $s2 = $pdo->prepare("SELECT COUNT(*) c, COALESCE(SUM(total_amount),0) amt
+    $s2 = $pdo->prepare("SELECT UPPER(COALESCE(currency,'IDR')) ccy, COUNT(*) c, COALESCE(SUM(total_amount),0) amt
                           FROM opportunities WHERE status='completed' AND status_changed_at BETWEEN ? AND ?
-                            AND id NOT IN ($exclOpp)");
+                            AND id NOT IN ($exclOpp)
+                          GROUP BY UPPER(COALESCE(currency,'IDR'))");
     $s2->execute([$startFull, $endPlus]);
-    $won = $s2->fetch() ?: ['c' => 0, 'amt' => 0];
+    $won = ['c' => 0, 'amt' => 0, 'amt_cny' => 0];
+    foreach ($s2 as $r) {
+        $won['c'] += (int)$r['c'];
+        if ($r['ccy'] === 'CNY') $won['amt_cny'] += (float)$r['amt'];
+        else $won['amt'] += (float)$r['amt'];
+    }
 
-    $s3 = $pdo->prepare("SELECT COALESCE(SUM(op.amount),0) amt
-                          FROM opportunity_payments op WHERE op.$dateCol BETWEEN ? AND ?
-                            AND op.opportunity_id NOT IN ($exclOpp)");
+    $s3 = $pdo->prepare("SELECT UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR')) ccy, COALESCE(SUM(op.amount),0) amt
+                          FROM opportunity_payments op
+                          LEFT JOIN opportunities o ON op.opportunity_id = o.id
+                          WHERE op.$dateCol BETWEEN ? AND ?
+                            AND op.opportunity_id NOT IN ($exclOpp)
+                          GROUP BY UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR'))");
     $s3->execute([$startFull, $endPlus]);
-    $rev = (float)$s3->fetchColumn();
+    $rev = 0; $revCny = 0;
+    foreach ($s3 as $r) {
+        if ($r['ccy'] === 'CNY') $revCny += (float)$r['amt'];
+        else $rev += (float)$r['amt'];
+    }
 
     $s4 = $pdo->prepare("SELECT COALESCE(SUM(commission),0)
                           FROM opportunity_profits WHERE locked_at BETWEEN ? AND ?
@@ -2042,9 +2062,12 @@ function computeAnalyticsSummary($pdo, string $start, string $end): array {
     return [
         'new_opps_count' => (int)$new['c'],
         'new_opps_amount' => (float)$new['amt'],
+        'new_opps_amount_cny' => (float)$new['amt_cny'],
         'won_opps_count' => (int)$won['c'],
         'won_opps_amount' => (float)$won['amt'],
+        'won_opps_amount_cny' => (float)$won['amt_cny'],
         'revenue' => $rev,
+        'revenue_cny' => $revCny,
         'sales_commission_locked' => $commL,
         'sales_commission_released' => $commR,
         'executor_commission_locked' => $ecL,
