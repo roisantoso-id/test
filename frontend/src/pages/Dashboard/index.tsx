@@ -59,7 +59,8 @@ const Dashboard: React.FC = () => {
   const [approveNotes, setApproveNotes] = useState('');
   const [approving, setApproving] = useState(false);
 
-  if (loading) return <Spin size="large" style={{ display: 'block', margin: '100px auto' }} />;
+  // 只在首屏加载时显示满屏 Spin；后续切月份/部门 ajax 刷新，不卸载页面避免跳到顶部
+  if (loading && !stats) return <Spin size="large" style={{ display: 'block', margin: '100px auto' }} />;
 
   const oppByStatus = stats?.oppByStatus || {};
   const oppValueByStatus = stats?.oppValueByStatus || {};
