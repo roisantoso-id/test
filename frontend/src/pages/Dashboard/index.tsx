@@ -468,7 +468,7 @@ const Dashboard: React.FC = () => {
       {/* ====== Delivery + Sales ranking + Pending payments ====== */}
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col xs={24} lg={8}>
-          <ProCard title={<><CarryOutOutlined /> 交付任务总览</>} bordered bodyStyle={{ padding: '16px 24px' }}>
+          <ProCard title={<><CarryOutOutlined /> 交付任务总览</>} bordered bodyStyle={{ padding: '16px 24px' }} style={{ height: '100%' }}>
             <div style={{ textAlign: 'center', marginBottom: 16 }}>
               <Progress
                 type="dashboard"
@@ -494,10 +494,11 @@ const Dashboard: React.FC = () => {
           </ProCard>
         </Col>
         <Col xs={24} lg={8}>
-          <ProCard title={<><TrophyOutlined /> 销售业绩榜（按成交额）</>} bordered bodyStyle={{ padding: '16px 24px' }}>
+          <ProCard title={<><TrophyOutlined /> 销售业绩榜（按成交额）</>} bordered bodyStyle={{ padding: '16px 24px' }} style={{ height: '100%' }}>
             {topSalesByRevenue.length === 0 ? (
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无数据" />
             ) : (
+              <div style={{ maxHeight: 360, overflowY: 'auto' }}>{
               topSalesByRevenue.map((s: any, i: number) => {
                 const medals = ['#FFD700', '#C0C0C0', '#CD7F32'];
                 const maxAmt = Math.max(...topSalesByRevenue.map((x: any) => x.won_amount), 1);
@@ -520,14 +521,16 @@ const Dashboard: React.FC = () => {
                   </div>
                 );
               })
+              }</div>
             )}
           </ProCard>
         </Col>
         <Col xs={24} lg={8}>
-          <ProCard title={<><AlertOutlined style={{ color: '#fa8c16' }} /> 待回款商机</>} bordered bodyStyle={{ padding: '16px 24px' }}>
+          <ProCard title={<><AlertOutlined style={{ color: '#fa8c16' }} /> 待回款商机</>} bordered bodyStyle={{ padding: '16px 24px' }} style={{ height: '100%' }}>
             {pendingPayments.length === 0 ? (
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无待回款" />
             ) : (
+              <div style={{ maxHeight: 360, overflowY: 'auto' }}>{
               pendingPayments.map((p: any) => (
                 <div
                   key={p.id}
@@ -544,6 +547,7 @@ const Dashboard: React.FC = () => {
                   </div>
                 </div>
               ))
+              }</div>
             )}
           </ProCard>
         </Col>
@@ -650,10 +654,11 @@ const Dashboard: React.FC = () => {
       {/* ====== 交付日报 + 商机跟进 ====== */}
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col xs={24} lg={12}>
-          <ProCard title={<><FileTextOutlined /> {T('pages.dashboard.deliveryReports')}</>} bordered bodyStyle={{ padding: '8px 16px' }}>
+          <ProCard title={<><FileTextOutlined /> {T('pages.dashboard.deliveryReports')}</>} bordered bodyStyle={{ padding: '8px 16px' }} style={{ height: '100%' }}>
             {recentDailyReports.length === 0 ? (
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={T('pages.dashboard.deliveryReports.empty')} />
             ) : (
+              <div style={{ maxHeight: 360, overflowY: 'auto' }}>
               <List
                 dataSource={recentDailyReports}
                 renderItem={(r: any) => (
@@ -671,14 +676,16 @@ const Dashboard: React.FC = () => {
                   </List.Item>
                 )}
               />
+              </div>
             )}
           </ProCard>
         </Col>
         <Col xs={24} lg={12}>
-          <ProCard title={<><FileTextOutlined /> {T('pages.dashboard.oppFollowups')}</>} bordered bodyStyle={{ padding: '8px 16px' }}>
+          <ProCard title={<><FileTextOutlined /> {T('pages.dashboard.oppFollowups')}</>} bordered bodyStyle={{ padding: '8px 16px' }} style={{ height: '100%' }}>
             {recentOppFollowups.length === 0 ? (
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={T('pages.dashboard.oppFollowups.empty')} />
             ) : (
+              <div style={{ maxHeight: 360, overflowY: 'auto' }}>
               <List
                 dataSource={recentOppFollowups}
                 renderItem={(r: any) => (
@@ -702,6 +709,7 @@ const Dashboard: React.FC = () => {
                   </List.Item>
                 )}
               />
+              </div>
             )}
           </ProCard>
         </Col>
