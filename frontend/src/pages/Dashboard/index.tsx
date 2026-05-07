@@ -282,7 +282,7 @@ const Dashboard: React.FC = () => {
       </Row>
 
       {/* ====== Overdue alert + Customers without opportunity + Pending final payments ====== */}
-      {(overdueTasks.length > 0 || customersWithoutOpp.length > 0 || pendingFinalPayments.length > 0) && (
+      {(overdueTasks.length > 0 || customersWithoutOpp.length > 0 || unconvertedOpportunities.length > 0 || pendingFinalPayments.length > 0) && (
         <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
           {overdueTasks.length > 0 && (
             <Col xs={24} lg={12}>
@@ -357,6 +357,55 @@ const Dashboard: React.FC = () => {
               </Card>
             </Col>
           )}
+          {unconvertedOpportunities.length > 0 && (
+            <Col xs={24} lg={12}>
+              <Card
+                style={{ borderLeft: '4px solid #fa541c', height: '100%' }}
+                bodyStyle={{ padding: '14px 18px' }}
+                title={<><AlertOutlined style={{ color: '#fa541c' }} /> 未转化商机提醒 <Tag color="volcano">{unconvertedOpportunities.length}</Tag></>}
+                size="small"
+              >
+                <Table
+                  size="small"
+                  dataSource={unconvertedOpportunities}
+                  rowKey="id"
+                  pagination={false}
+                  scroll={{ y: 260 }}
+                  onRow={(r: any) => ({ onClick: () => history.push(`/opportunities?oppId=${r.id}`), style: { cursor: 'pointer' } })}
+                  columns={[
+                    { title: '商机', dataIndex: 'name', ellipsis: true },
+                    {
+                      title: '客户群',
+                      dataIndex: 'customer_group_name',
+                      onCell: () => ({ onClick: (e: any) => e.stopPropagation() }),
+                      render: (v: string, r: any) => {
+                        const display = v || r.customer_short || r.customer_name;
+                        if (!display) return <span style={{ color: '#ccc' }}>-</span>;
+                        const m = String(display).match(/\[\D*(\d+)\]/);
+                        const copyText = m ? m[1] : display;
+                        return (
+                          <Tooltip title={`点击复制群编号 ${copyText}`} placement="topLeft">
+                            <span
+                              style={{ color: '#1677ff', cursor: 'pointer' }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigator.clipboard.writeText(copyText);
+                                message.success('已复制群编号');
+                              }}
+                            >
+                              {display}
+                            </span>
+                          </Tooltip>
+                        );
+                      },
+                    },
+                    { title: '负责人', dataIndex: 'owner', width: 90, ellipsis: true },
+                    { title: '创建日', dataIndex: 'created_at', width: 100, render: (v: string) => <Text type="warning">{(v || '').slice(0, 10)}</Text> },
+                  ]}
+                />
+              </Card>
+            </Col>
+          )}
           {pendingFinalPayments.length > 0 && (
             <Col xs={24} lg={12}>
               <Card
@@ -394,57 +443,36 @@ const Dashboard: React.FC = () => {
         </Row>
       )}
 
-      {/* ====== 未转化商机提醒 + 商机阶段分布 ====== */}
+      {/* ====== 转化漏斗 + 商机阶段分布 ====== */}
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col xs={24} lg={12}>
-          <ProCard
-            title={<><AlertOutlined style={{ color: '#fa541c' }} /> 未转化商机提醒 <Tag color="volcano">{unconvertedOpportunities.length}</Tag></>}
-            bordered
-            bodyStyle={{ padding: '8px 16px' }}
-            style={{ height: '100%', borderLeft: '4px solid #fa541c' }}
-          >
-            {unconvertedOpportunities.length === 0 ? (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无超期未转交付商机" />
-            ) : (
-              <Table
-                size="small"
-                dataSource={unconvertedOpportunities}
-                rowKey="id"
-                pagination={false}
-                scroll={{ y: 260 }}
-                onRow={(r: any) => ({ onClick: () => history.push(`/opportunities?oppId=${r.id}`), style: { cursor: 'pointer' } })}
-                columns={[
-                  { title: '商机', dataIndex: 'name', ellipsis: true },
-                  {
-                    title: '客户群',
-                    dataIndex: 'customer_group_name',
-                    onCell: () => ({ onClick: (e: any) => e.stopPropagation() }),
-                    render: (v: string, r: any) => {
-                      const display = v || r.customer_short || r.customer_name;
-                      if (!display) return <span style={{ color: '#ccc' }}>-</span>;
-                      const m = String(display).match(/\[\D*(\d+)\]/);
-                      const copyText = m ? m[1] : display;
-                      return (
-                        <Tooltip title={`点击复制群编号 ${copyText}`} placement="topLeft">
-                          <span
-                            style={{ color: '#1677ff', cursor: 'pointer' }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              navigator.clipboard.writeText(copyText);
-                              message.success('已复制群编号');
-                            }}
-                          >
-                            {display}
-                          </span>
-                        </Tooltip>
-                      );
-                    },
-                  },
-                  { title: '负责人', dataIndex: 'owner', width: 90, ellipsis: true },
-                  { title: '创建日', dataIndex: 'created_at', width: 100, render: (v: string) => <Text type="warning">{(v || '').slice(0, 10)}</Text> },
-                ]}
-              />
-            )}
+          <ProCard title={<><FilterOutlined /> 转化漏斗</>} bordered bodyStyle={{ padding: '20px 24px' }} style={{ height: '100%' }}>
+            <div style={{ marginBottom: 20 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                <Text>客户</Text><Text strong>{customerCount}</Text>
+              </div>
+              <div style={{ height: 28, background: '#e6f4ff', borderRadius: 4, display: 'flex', alignItems: 'center', paddingLeft: 12 }}>
+                <Text style={{ color: '#1890ff', fontSize: 12 }}>本月新增 {newCustomersThisMonth}</Text>
+              </div>
+            </div>
+            <div style={{ textAlign: 'center', color: '#999', fontSize: 12, marginBottom: 8 }}>↓ 商机转化率 {customerToOpp}%</div>
+            <div style={{ marginBottom: 20 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                <Text>商机</Text><Text strong>{oppTotal}</Text>
+              </div>
+              <div style={{ height: 28, background: '#fff7e6', borderRadius: 4, display: 'flex', alignItems: 'center', paddingLeft: 12, width: '80%' }}>
+                <Text style={{ color: '#faad14', fontSize: 12 }}>本月新增 {newOppsThisMonth} · 开发中 {oppByStatus.developing || 0} · 交付中 {oppByStatus.delivering || 0}</Text>
+              </div>
+            </div>
+            <div style={{ textAlign: 'center', color: '#999', fontSize: 12, marginBottom: 8 }}>↓ 赢单率 {oppToWon}%</div>
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                <Text>成交</Text><Text strong>{wonCount}</Text>
+              </div>
+              <div style={{ height: 28, background: '#f6ffed', borderRadius: 4, display: 'flex', alignItems: 'center', paddingLeft: 12, width: '60%' }}>
+                <Text style={{ color: '#52c41a', fontSize: 12 }}>已完成 {completedCount} · 待回款 {awaitingPaymentCount}</Text>
+              </div>
+            </div>
           </ProCard>
         </Col>
         <Col xs={24} lg={12}>
@@ -482,10 +510,10 @@ const Dashboard: React.FC = () => {
         </Col>
       </Row>
 
-      {/* ====== Revenue trend + Conversion funnel ====== */}
+      {/* ====== Revenue trend ====== */}
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-        <Col xs={24} lg={12}>
-          <ProCard title={<><DollarOutlined /> 近 6 个月营收走势</>} bordered bodyStyle={{ padding: '16px 24px' }} style={{ height: '100%' }}>
+        <Col xs={24}>
+          <ProCard title={<><DollarOutlined /> 近 6 个月营收走势</>} bordered bodyStyle={{ padding: '16px 24px' }}>
             <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, height: 180 }}>
               {monthlyRevenue.map((m: any, i: number) => {
                 const combined = (m.amount || 0) + (m.amount_cny || 0) * 2300;
@@ -515,36 +543,6 @@ const Dashboard: React.FC = () => {
                   </Tooltip>
                 );
               })}
-            </div>
-          </ProCard>
-        </Col>
-        <Col xs={24} lg={12}>
-          <ProCard title={<><FilterOutlined /> 转化漏斗</>} bordered bodyStyle={{ padding: '20px 24px' }} style={{ height: '100%' }}>
-            <div style={{ marginBottom: 20 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <Text>客户</Text><Text strong>{customerCount}</Text>
-              </div>
-              <div style={{ height: 28, background: '#e6f4ff', borderRadius: 4, display: 'flex', alignItems: 'center', paddingLeft: 12 }}>
-                <Text style={{ color: '#1890ff', fontSize: 12 }}>本月新增 {newCustomersThisMonth}</Text>
-              </div>
-            </div>
-            <div style={{ textAlign: 'center', color: '#999', fontSize: 12, marginBottom: 8 }}>↓ 商机转化率 {customerToOpp}%</div>
-            <div style={{ marginBottom: 20 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <Text>商机</Text><Text strong>{oppTotal}</Text>
-              </div>
-              <div style={{ height: 28, background: '#fff7e6', borderRadius: 4, display: 'flex', alignItems: 'center', paddingLeft: 12, width: '80%' }}>
-                <Text style={{ color: '#faad14', fontSize: 12 }}>本月新增 {newOppsThisMonth} · 开发中 {oppByStatus.developing || 0} · 交付中 {oppByStatus.delivering || 0}</Text>
-              </div>
-            </div>
-            <div style={{ textAlign: 'center', color: '#999', fontSize: 12, marginBottom: 8 }}>↓ 赢单率 {oppToWon}%</div>
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <Text>成交</Text><Text strong>{wonCount}</Text>
-              </div>
-              <div style={{ height: 28, background: '#f6ffed', borderRadius: 4, display: 'flex', alignItems: 'center', paddingLeft: 12, width: '60%' }}>
-                <Text style={{ color: '#52c41a', fontSize: 12 }}>已完成 {completedCount} · 待回款 {awaitingPaymentCount}</Text>
-              </div>
             </div>
           </ProCard>
         </Col>
