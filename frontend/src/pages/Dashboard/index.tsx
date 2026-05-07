@@ -806,9 +806,9 @@ const Dashboard: React.FC = () => {
                 {
                   title: '金额',
                   dataIndex: 'total_amount',
-                  width: 100,
+                  width: 110,
                   align: 'right',
-                  render: (v: number) => formatIDR(v || 0),
+                  render: (v: number, r: any) => r.currency === 'CNY' ? `¥ ${formatCNY(v || 0)}` : `Rp ${formatIDR(v || 0)}`,
                 },
               ]}
             />

@@ -1597,7 +1597,7 @@ function handleGetDashboard($pdo) {
 
     // Recent opportunities (last 8)
     $recentOpportunities = $pdo->query("
-        SELECT o.id, o.name, o.status, o.total_amount, o.owner, o.created_at,
+        SELECT o.id, o.name, o.status, o.total_amount, COALESCE(o.currency,'IDR') as currency, o.owner, o.created_at,
                c.group_name as customer_group_name
         FROM opportunities o
         LEFT JOIN customers c ON o.customer_id = c.id
