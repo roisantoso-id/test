@@ -121,9 +121,9 @@ export async function syncApplicantsFromPassports(task_id: number) {
   return request('', { method: 'POST', params: { action: 'syncApplicantsFromPassports' }, data: { task_id }, timeout: 120000 });
 }
 
-export async function getDashboardStats() {
+export async function getDashboardStats(params?: any) {
   return request<{ success: boolean; data: any }>('', {
-    params: { action: 'getDashboard' },
+    params: { action: 'getDashboard', ...(params || {}) },
   });
 }
 

@@ -1,7 +1,7 @@
 import { getDashboardStats, confirmOpportunityPayment } from '@/services/api';
 import { ProCard } from '@ant-design/pro-components';
 import { useRequest, history, useIntl } from '@umijs/max';
-import { Col, Row, Table, Tag, Spin, Progress, Card, Typography, Tooltip, Badge, Empty, List, Avatar, Modal, Input, Button, message } from 'antd';
+import { Col, Row, Table, Tag, Spin, Progress, Card, Typography, Tooltip, Badge, Empty, List, Avatar, Modal, Input, Button, Select, message } from 'antd';
 import {
   DollarOutlined, RiseOutlined, FallOutlined,
   FundProjectionScreenOutlined, FilterOutlined,
@@ -19,11 +19,29 @@ const formatIDR = (v: number) => {
   if (v >= 1_000) return `${(v / 1_000).toFixed(1)}K`;
   return String(Math.round(v));
 };
+const formatCNY = (v: number) => {
+  if (!v) return '0';
+  if (v >= 100_000_000) return `${(v / 100_000_000).toFixed(2)}亿`;
+  if (v >= 10_000) return `${(v / 10_000).toFixed(1)}万`;
+  return String(Math.round(v));
+};
+// 双币种显示：IDR 在前、CNY 在后；为 0 一侧省略；都为 0 显示 "0"
+const formatMoney = (idr: number, cny: number) => {
+  const a = idr ? `Rp ${formatIDR(idr)}` : '';
+  const b = cny ? `¥ ${formatCNY(cny)}` : '';
+  if (!a && !b) return '0';
+  if (a && b) return `${a} / ${b}`;
+  return a || b;
+};
 
 const Dashboard: React.FC = () => {
   const intl = useIntl();
   const T = (id: string) => intl.formatMessage({ id });
-  const { data, loading } = useRequest(getDashboardStats);
+  const [topSalesMonth, setTopSalesMonth] = useState<string>(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const { data, loading } = useRequest(() => getDashboardStats({ topSalesMonth }), { refreshDeps: [topSalesMonth] });
   // umi useRequest may auto-unwrap {success,data}; fall back to raw if already unwrapped
   const stats: any = (data as any)?.data ?? data;
 
@@ -37,8 +55,12 @@ const Dashboard: React.FC = () => {
 
   const oppByStatus = stats?.oppByStatus || {};
   const oppValueByStatus = stats?.oppValueByStatus || {};
+  const oppValueByStatusCNY = stats?.oppValueByStatusCNY || {};
   const oppTotal = stats?.oppTotal || 0;
   const pipelineValue = stats?.pipelineValue || 0;
+  const pipelineValueCNY = stats?.pipelineValueCNY || 0;
+  const totalRevenue = stats?.totalRevenue || 0;
+  const totalRevenueCNY = stats?.totalRevenueCNY || 0;
   const monthlyRevenue = stats?.monthlyRevenue || [];
   const deliveryByStatus = stats?.deliveryByStatus || {};
   const deliveryTotal = stats?.deliveryTotal || 0;
@@ -83,12 +105,14 @@ const Dashboard: React.FC = () => {
   const recentDailyReports = stats?.recentDailyReports || [];
   const recentOppFollowups = stats?.recentOppFollowups || [];
   const revenueThisMonth = stats?.revenueThisMonth || 0;
+  const revenueThisMonthCNY = stats?.revenueThisMonthCNY || 0;
   const revenueGrowth = stats?.revenueGrowth || 0;
   const wonThisMonthCount = stats?.wonThisMonthCount || 0;
   const wonThisMonthAmount = stats?.wonThisMonthAmount || 0;
+  const wonThisMonthAmountCNY = stats?.wonThisMonthAmountCNY || 0;
   const newCustomersThisMonth = stats?.newCustomersThisMonth || 0;
   const newOppsThisMonth = stats?.newOppsThisMonth || 0;
-  const maxMonthly = Math.max(...monthlyRevenue.map((m: any) => m.amount), 1);
+  const maxMonthly = Math.max(...monthlyRevenue.map((m: any) => (m.amount || 0) + (m.amount_cny || 0) * 2300), 1);
 
   // Conversion funnel: 客户 → 商机 → 成交
   const customerCount = stats?.customerCount || 0;
@@ -170,9 +194,9 @@ const Dashboard: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
                 <Text type="secondary" style={{ fontSize: 13 }}>累计营收</Text>
-                <Title level={3} style={{ margin: '4px 0 0', color: '#faad14' }}>{formatIDR(stats?.totalRevenue || 0)}</Title>
+                <Title level={3} style={{ margin: '4px 0 0', color: '#faad14' }}>{formatMoney(totalRevenue, totalRevenueCNY)}</Title>
                 <div style={{ marginTop: 6, fontSize: 12 }}>
-                  <Text type="secondary">IDR（全部回款）</Text>
+                  <Text type="secondary">全部回款 (IDR / CNY)</Text>
                 </div>
               </div>
               <div style={{ width: 44, height: 44, borderRadius: 10, background: '#fffbe6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -190,7 +214,7 @@ const Dashboard: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
                 <Text type="secondary" style={{ fontSize: 13 }}>本月营收</Text>
-                <Title level={3} style={{ margin: '4px 0 0', color: '#faad14' }}>{formatIDR(revenueThisMonth)}</Title>
+                <Title level={3} style={{ margin: '4px 0 0', color: '#faad14' }}>{formatMoney(revenueThisMonth, revenueThisMonthCNY)}</Title>
                 <div style={{ marginTop: 6, fontSize: 12 }}>
                   {revenueGrowth >= 0 ? (
                     <Text type="success"><RiseOutlined /> {revenueGrowth}% 环比</Text>
@@ -212,7 +236,7 @@ const Dashboard: React.FC = () => {
                 <Text type="secondary" style={{ fontSize: 13 }}>本月成交</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: '#52c41a' }}>{wonThisMonthCount}</Title>
                 <div style={{ marginTop: 6, fontSize: 12 }}>
-                  <Text type="secondary">金额 {formatIDR(wonThisMonthAmount)}</Text>
+                  <Text type="secondary">金额 {formatMoney(wonThisMonthAmount, wonThisMonthAmountCNY)}</Text>
                 </div>
               </div>
               <div style={{ width: 44, height: 44, borderRadius: 10, background: '#f6ffed', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -226,7 +250,7 @@ const Dashboard: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
                 <Text type="secondary" style={{ fontSize: 13 }}>在途商机总额</Text>
-                <Title level={3} style={{ margin: '4px 0 0', color: '#1890ff' }}>{formatIDR(pipelineValue)}</Title>
+                <Title level={3} style={{ margin: '4px 0 0', color: '#1890ff' }}>{formatMoney(pipelineValue, pipelineValueCNY)}</Title>
                 <div style={{ marginTop: 6, fontSize: 12 }}>
                   <Text type="secondary">开发 + 交付 + 待回款</Text>
                 </div>
@@ -355,7 +379,9 @@ const Dashboard: React.FC = () => {
                       align: 'right',
                       render: (_: any, r: any) => {
                         const bal = (r.total_amount || 0) - (r.paid_amount || 0);
-                        return <Text strong style={{ color: '#fa8c16' }}>{formatIDR(bal)}</Text>;
+                        const sym = r.currency === 'CNY' ? '¥' : 'Rp';
+                        const txt = r.currency === 'CNY' ? formatCNY(bal) : formatIDR(bal);
+                        return <Text strong style={{ color: '#fa8c16' }}>{`${sym} ${txt}`}</Text>;
                       },
                     },
                   ]}
@@ -424,6 +450,7 @@ const Dashboard: React.FC = () => {
             {Object.entries(stageMeta).map(([key, { label, color }]) => {
               const count = oppByStatus[key] || 0;
               const amount = oppValueByStatus[key] || 0;
+              const amountCny = oppValueByStatusCNY[key] || 0;
               const pct = oppTotal > 0 ? Math.round((count / oppTotal) * 100) : 0;
               return (
                 <div key={key} style={{ marginBottom: 14 }}>
@@ -432,7 +459,7 @@ const Dashboard: React.FC = () => {
                     <div>
                       <Text strong>{count}</Text>
                       <Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>({pct}%)</Text>
-                      <Text style={{ marginLeft: 12, color }} strong>{formatIDR(amount)}</Text>
+                      <Text style={{ marginLeft: 12, color }} strong>{formatMoney(amount, amountCny)}</Text>
                     </div>
                   </div>
                   <Progress percent={pct} strokeColor={color} showInfo={false} size="small" />
@@ -459,14 +486,18 @@ const Dashboard: React.FC = () => {
           <ProCard title={<><DollarOutlined /> 近 6 个月营收走势</>} bordered bodyStyle={{ padding: '16px 24px' }} style={{ height: '100%' }}>
             <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, height: 180 }}>
               {monthlyRevenue.map((m: any, i: number) => {
-                const h = maxMonthly > 0 ? Math.max((m.amount / maxMonthly) * 160, 4) : 4;
+                const combined = (m.amount || 0) + (m.amount_cny || 0) * 2300;
+                const h = maxMonthly > 0 ? Math.max((combined / maxMonthly) * 160, 4) : 4;
                 const isLast = i === monthlyRevenue.length - 1;
+                const cny = m.amount_cny || 0;
                 return (
-                  <Tooltip key={m.month} title={`${m.month}: IDR ${m.amount.toLocaleString()}`}>
+                  <Tooltip key={m.month} title={`${m.month}: Rp ${(m.amount||0).toLocaleString()}${cny ? `  /  ¥ ${cny.toLocaleString()}` : ''}`}>
                     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                      <Text style={{ fontSize: 11, color: '#999', marginBottom: 4 }}>
-                        {m.amount > 0 ? formatIDR(m.amount) : '-'}
-                      </Text>
+                      <div style={{ fontSize: 11, color: '#999', marginBottom: 4, textAlign: 'center', lineHeight: 1.2 }}>
+                        {m.amount > 0 ? <div>Rp {formatIDR(m.amount)}</div> : null}
+                        {cny > 0 ? <div>¥ {formatCNY(cny)}</div> : null}
+                        {!m.amount && !cny ? '-' : null}
+                      </div>
                       <div style={{
                         width: '100%',
                         maxWidth: 64,
@@ -546,15 +577,42 @@ const Dashboard: React.FC = () => {
           </ProCard>
         </Col>
         <Col xs={24} lg={8}>
-          <ProCard title={<><TrophyOutlined /> 销售业绩榜（按成交额）</>} bordered bodyStyle={{ padding: '16px 24px' }} style={{ height: '100%' }}>
+          <ProCard
+            title={<><TrophyOutlined /> 销售业绩榜（按成交额）</>}
+            extra={
+              (() => {
+                const months: { label: string; value: string }[] = [{ label: '全部', value: 'all' }];
+                const now = new Date();
+                for (let i = 0; i < 12; i++) {
+                  const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+                  const v = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                  const label = i === 0 ? `本月 (${v})` : i === 1 ? `上月 (${v})` : v;
+                  months.push({ label, value: v });
+                }
+                return (
+                  <Select
+                    size="small"
+                    style={{ width: 150 }}
+                    value={topSalesMonth}
+                    onChange={(v) => setTopSalesMonth(v)}
+                    options={months}
+                  />
+                );
+              })()
+            }
+            bordered
+            bodyStyle={{ padding: '16px 24px' }}
+            style={{ height: '100%' }}
+          >
             {topSalesByRevenue.length === 0 ? (
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无数据" />
             ) : (
               <div style={{ maxHeight: 360, overflowY: 'auto' }}>{
               topSalesByRevenue.map((s: any, i: number) => {
                 const medals = ['#FFD700', '#C0C0C0', '#CD7F32'];
-                const maxAmt = Math.max(...topSalesByRevenue.map((x: any) => x.won_amount), 1);
-                const pct = Math.round((s.won_amount / maxAmt) * 100);
+                const sortKey = (x: any) => (x.won_amount || 0) + (x.won_amount_cny || 0) * 2300;
+                const maxAmt = Math.max(...topSalesByRevenue.map((x: any) => sortKey(x)), 1);
+                const pct = Math.round((sortKey(s) / maxAmt) * 100);
                 return (
                   <div key={s.owner} style={{ padding: '8px 0', borderBottom: '1px solid #fafafa' }}>
                     <div style={{ display: 'flex', alignItems: 'center', marginBottom: 4 }}>
@@ -566,7 +624,7 @@ const Dashboard: React.FC = () => {
                         fontSize: 11, fontWeight: 700,
                       }}>{i + 1}</div>
                       <Text style={{ fontSize: 13, flex: 1 }}>{s.owner}</Text>
-                      <Text strong style={{ fontSize: 13, color: '#faad14' }}>{formatIDR(s.won_amount)}</Text>
+                      <Text strong style={{ fontSize: 13, color: '#faad14' }}>{formatMoney(s.won_amount, s.won_amount_cny)}</Text>
                     </div>
                     <Progress percent={pct} showInfo={false} size="small" strokeColor="#faad14" />
                     <Text type="secondary" style={{ fontSize: 11 }}>{s.won_count} 单成交</Text>
@@ -591,7 +649,7 @@ const Dashboard: React.FC = () => {
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <Text style={{ fontSize: 13 }} ellipsis={{ tooltip: p.name }}>{p.name}</Text>
-                    <Text strong style={{ color: '#fa8c16', fontSize: 13 }}>{formatIDR(p.total_amount || 0)}</Text>
+                    <Text strong style={{ color: '#fa8c16', fontSize: 13 }}>{p.currency === 'CNY' ? `¥ ${formatCNY(p.total_amount || 0)}` : `Rp ${formatIDR(p.total_amount || 0)}`}</Text>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 2 }}>
                     <Text type="secondary" style={{ fontSize: 11 }}>{p.customer_name}</Text>

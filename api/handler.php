@@ -1575,8 +1575,22 @@ function handleGetDashboard($pdo) {
 
     $contractCount = (int)$pdo->query("SELECT COUNT(*) FROM contracts")->fetchColumn();
     $customerCount = (int)$pdo->query("SELECT COUNT(*) FROM customers")->fetchColumn();
-    // 累计营收 = 已确认收款总额（之前用 finance.income 但该表从未写入，永远是 0）
-    $totalRevenue = (float)$pdo->query("SELECT COALESCE(SUM(COALESCE(actual_amount, amount, 0)), 0) FROM opportunity_payments WHERE status='confirmed'")->fetchColumn();
+    // 累计营收 = 已确认收款总额（按币种分桶，IDR / CNY）
+    $totalRevenue = 0;
+    $totalRevenueCNY = 0;
+    try {
+        $trStmt = $pdo->query("SELECT UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR')) ccy, COALESCE(SUM(COALESCE(op.actual_amount, op.amount, 0)),0) amt
+                               FROM opportunity_payments op
+                               LEFT JOIN opportunities o ON op.opportunity_id = o.id
+                               WHERE op.status='confirmed'
+                               GROUP BY UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR'))");
+        foreach ($trStmt as $row) {
+            if ($row['ccy'] === 'CNY') $totalRevenueCNY = (float)$row['amt'];
+            else $totalRevenue += (float)$row['amt'];
+        }
+    } catch (PDOException $e) {
+        $totalRevenue = (float)$pdo->query("SELECT COALESCE(SUM(COALESCE(actual_amount, amount, 0)), 0) FROM opportunity_payments WHERE status='confirmed'")->fetchColumn();
+    }
 
     // Recent opportunities (last 8)
     $recentOpportunities = $pdo->query("
@@ -1598,18 +1612,26 @@ function handleGetDashboard($pdo) {
 
     // --- Enhanced stats ---
 
-    // Opportunity counts by status
-    $oppByStatus = $pdo->query("SELECT status, COUNT(*) as count, COALESCE(SUM(total_amount),0) as amount FROM opportunities GROUP BY status")->fetchAll();
+    // Opportunity counts by status —— 金额按币种分桶
+    $oppByStatus = $pdo->query("SELECT status, UPPER(COALESCE(currency,'IDR')) ccy, COUNT(*) as count, COALESCE(SUM(total_amount),0) as amount FROM opportunities GROUP BY status, UPPER(COALESCE(currency,'IDR'))")->fetchAll();
     $oppStatusMap = [];
     $oppValueByStatus = [];
+    $oppValueByStatusCNY = [];
     $oppTotal = 0;
     $pipelineValue = 0;
+    $pipelineValueCNY = 0;
     foreach ($oppByStatus as $row) {
-        $oppStatusMap[$row['status']] = (int)$row['count'];
-        $oppValueByStatus[$row['status']] = (float)$row['amount'];
+        $st = $row['status'];
+        $oppStatusMap[$st] = ($oppStatusMap[$st] ?? 0) + (int)$row['count'];
+        if ($row['ccy'] === 'CNY') {
+            $oppValueByStatusCNY[$st] = ($oppValueByStatusCNY[$st] ?? 0) + (float)$row['amount'];
+        } else {
+            $oppValueByStatus[$st] = ($oppValueByStatus[$st] ?? 0) + (float)$row['amount'];
+        }
         $oppTotal += (int)$row['count'];
-        if (in_array($row['status'], ['developing', 'delivering', 'pending_payment'])) {
-            $pipelineValue += (float)$row['amount'];
+        if (in_array($st, ['developing', 'delivering', 'pending_payment'])) {
+            if ($row['ccy'] === 'CNY') $pipelineValueCNY += (float)$row['amount'];
+            else $pipelineValue += (float)$row['amount'];
         }
     }
 
@@ -1618,15 +1640,30 @@ function handleGetDashboard($pdo) {
     $oppPoolMap = [];
     foreach ($oppByPool as $row) { $oppPoolMap[$row['pool']] = (int)$row['count']; }
 
-    // 月度营收（近 6 个月）— 改用已确认收款的 confirmed_at
+    // 月度营收（近 6 个月）— 按币种分桶
     $monthlyRevenue = [];
     for ($i = 5; $i >= 0; $i--) {
         $monthStart = date('Y-m-01 00:00:00', strtotime("-{$i} months"));
         $monthEnd = date('Y-m-t 23:59:59', strtotime("-{$i} months"));
         $label = date('Y-m', strtotime("-{$i} months"));
-        $stmt = $pdo->prepare("SELECT COALESCE(SUM(COALESCE(actual_amount, amount, 0)), 0) FROM opportunity_payments WHERE status='confirmed' AND confirmed_at BETWEEN ? AND ?");
-        $stmt->execute([$monthStart, $monthEnd]);
-        $monthlyRevenue[] = ['month' => $label, 'amount' => (float)$stmt->fetchColumn()];
+        $idr = 0; $cny = 0;
+        try {
+            $stmt = $pdo->prepare("SELECT UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR')) ccy, COALESCE(SUM(COALESCE(op.actual_amount, op.amount, 0)),0) amt
+                                   FROM opportunity_payments op
+                                   LEFT JOIN opportunities o ON op.opportunity_id = o.id
+                                   WHERE op.status='confirmed' AND op.confirmed_at BETWEEN ? AND ?
+                                   GROUP BY UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR'))");
+            $stmt->execute([$monthStart, $monthEnd]);
+            foreach ($stmt as $r) {
+                if ($r['ccy'] === 'CNY') $cny = (float)$r['amt'];
+                else $idr += (float)$r['amt'];
+            }
+        } catch (PDOException $e) {
+            $stmtFb = $pdo->prepare("SELECT COALESCE(SUM(COALESCE(actual_amount, amount, 0)), 0) FROM opportunity_payments WHERE status='confirmed' AND confirmed_at BETWEEN ? AND ?");
+            $stmtFb->execute([$monthStart, $monthEnd]);
+            $idr = (float)$stmtFb->fetchColumn();
+        }
+        $monthlyRevenue[] = ['month' => $label, 'amount' => $idr, 'amount_cny' => $cny];
     }
 
     // This month stats — 修原有奇怪的 prepare->execute->三元 写法
@@ -1666,20 +1703,58 @@ function handleGetDashboard($pdo) {
 
     // 本月成交：商机本月转入 pending_payment / completed —— 用 status_changed_at（更准），
     // 老数据 status_changed_at 缺失时回退 updated_at
-    $wonThisMonthStmt = $pdo->prepare("SELECT COUNT(*) as c, COALESCE(SUM(total_amount),0) as a FROM opportunities WHERE status IN ('pending_payment','completed') AND COALESCE(status_changed_at, updated_at) >= ?");
-    $wonThisMonthStmt->execute([$thisMonthStart]);
-    $wonThisMonth = $wonThisMonthStmt->fetch();
+    $wonThisMonth = ['c' => 0, 'a' => 0, 'a_cny' => 0];
+    $wtmStmt = $pdo->prepare("SELECT UPPER(COALESCE(currency,'IDR')) ccy, COUNT(*) c, COALESCE(SUM(total_amount),0) a FROM opportunities WHERE status IN ('pending_payment','completed') AND COALESCE(status_changed_at, updated_at) >= ? GROUP BY UPPER(COALESCE(currency,'IDR'))");
+    $wtmStmt->execute([$thisMonthStart]);
+    foreach ($wtmStmt as $r) {
+        $wonThisMonth['c'] += (int)$r['c'];
+        if ($r['ccy'] === 'CNY') $wonThisMonth['a_cny'] += (float)$r['a'];
+        else $wonThisMonth['a'] += (float)$r['a'];
+    }
 
     // Revenue this month vs last month
     $revenueThisMonth = (float)$monthlyRevenue[count($monthlyRevenue) - 1]['amount'];
+    $revenueThisMonthCNY = (float)($monthlyRevenue[count($monthlyRevenue) - 1]['amount_cny'] ?? 0);
     $revenueLastMonth = count($monthlyRevenue) >= 2 ? (float)$monthlyRevenue[count($monthlyRevenue) - 2]['amount'] : 0;
+    $revenueLastMonthCNY = count($monthlyRevenue) >= 2 ? (float)($monthlyRevenue[count($monthlyRevenue) - 2]['amount_cny'] ?? 0) : 0;
     $revenueGrowth = $revenueLastMonth > 0 ? round(($revenueThisMonth - $revenueLastMonth) / $revenueLastMonth * 100, 1) : 0;
 
     // Top sales (by opportunity count, private pool)
     $topSales = $pdo->query("SELECT owner, COUNT(*) as opp_count, SUM(total_amount) as total_amount FROM opportunities WHERE owner != '' AND pool='private' GROUP BY owner ORDER BY opp_count DESC LIMIT 5")->fetchAll();
 
     // Top sales by won revenue (pending_payment + completed)
-    $topSalesByRevenue = $pdo->query("SELECT owner, COUNT(*) as won_count, COALESCE(SUM(total_amount),0) as won_amount FROM opportunities WHERE owner != '' AND status IN ('pending_payment','completed') GROUP BY owner ORDER BY won_amount DESC LIMIT 5")->fetchAll();
+    // 月份过滤：?topSalesMonth=YYYY-MM；默认本月；'all' 表示全部累计
+    $tsMonth = trim((string)($_GET['topSalesMonth'] ?? date('Y-m')));
+    $tsExtra = '';
+    $tsParams = [];
+    if ($tsMonth !== '' && $tsMonth !== 'all') {
+        $mStart = $tsMonth . '-01 00:00:00';
+        $mEnd = date('Y-m-t 23:59:59', strtotime($mStart));
+        $tsExtra = " AND COALESCE(status_changed_at, updated_at) BETWEEN ? AND ?";
+        $tsParams = [$mStart, $mEnd];
+    }
+    $tsSql = "SELECT owner, UPPER(COALESCE(currency,'IDR')) ccy, COUNT(*) as won_count, COALESCE(SUM(total_amount),0) as won_amount
+              FROM opportunities
+              WHERE owner != '' AND status IN ('pending_payment','completed') $tsExtra
+              GROUP BY owner, UPPER(COALESCE(currency,'IDR'))";
+    $tsStmt = $pdo->prepare($tsSql);
+    $tsStmt->execute($tsParams);
+    $tsAgg = []; // owner => { won_count, won_amount, won_amount_cny }
+    foreach ($tsStmt as $row) {
+        $owner = $row['owner'];
+        if (!isset($tsAgg[$owner])) $tsAgg[$owner] = ['owner' => $owner, 'won_count' => 0, 'won_amount' => 0.0, 'won_amount_cny' => 0.0];
+        $tsAgg[$owner]['won_count'] += (int)$row['won_count'];
+        if ($row['ccy'] === 'CNY') $tsAgg[$owner]['won_amount_cny'] += (float)$row['won_amount'];
+        else $tsAgg[$owner]['won_amount'] += (float)$row['won_amount'];
+    }
+    $topSalesByRevenue = array_values($tsAgg);
+    usort($topSalesByRevenue, function($a, $b) {
+        // 排序键：IDR + CNY*汇率近似（用 2300 粗略对齐显示，仅排序用，不展示）
+        $av = $a['won_amount'] + $a['won_amount_cny'] * 2300;
+        $bv = $b['won_amount'] + $b['won_amount_cny'] * 2300;
+        return $bv <=> $av;
+    });
+    $topSalesByRevenue = array_slice($topSalesByRevenue, 0, 5);
 
     // Recent daily reports (flatten from delivery_tasks.daily_reports JSON)
     $recentDailyReports = [];
@@ -1714,11 +1789,11 @@ function handleGetDashboard($pdo) {
     $recentOppFollowups = $recentOppFollowupsStmt ? $recentOppFollowupsStmt->fetchAll() : [];
 
     // Pending payments (opportunities in pending_payment status)
-    $pendingPayments = $pdo->query("SELECT o.id, o.name, o.total_amount, o.owner, c.name as customer_name FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id WHERE o.status = 'pending_payment' ORDER BY o.updated_at DESC LIMIT 5")->fetchAll();
+    $pendingPayments = $pdo->query("SELECT o.id, o.name, o.total_amount, COALESCE(o.currency,'IDR') as currency, o.owner, c.name as customer_name FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id WHERE o.status = 'pending_payment' ORDER BY o.updated_at DESC LIMIT 5")->fetchAll();
 
     // Pending FINAL payments for current sales user (delivered, awaiting balance)
     $pfpStmt = $pdo->prepare("
-        SELECT o.id, o.name, o.total_amount, o.owner, c.name as customer_name, o.updated_at,
+        SELECT o.id, o.name, o.total_amount, COALESCE(o.currency,'IDR') as currency, o.owner, c.name as customer_name, o.updated_at,
                COALESCE((SELECT SUM(amount) FROM opportunity_payments WHERE opportunity_id=o.id), 0) as paid_amount
         FROM opportunities o
         LEFT JOIN customers c ON o.customer_id = c.id
@@ -1787,6 +1862,7 @@ function handleGetDashboard($pdo) {
             'contractCount' => $contractCount,
             'customerCount' => $customerCount,
             'totalRevenue' => $totalRevenue,
+            'totalRevenueCNY' => $totalRevenueCNY,
             'recentOpportunities' => $recentOpportunities,
             'recentCustomers' => $recentCustomers,
             'recentActivities' => $recentActivities,
@@ -1794,16 +1870,22 @@ function handleGetDashboard($pdo) {
             'oppTotal' => $oppTotal,
             'oppByStatus' => $oppStatusMap,
             'oppValueByStatus' => $oppValueByStatus,
+            'oppValueByStatusCNY' => $oppValueByStatusCNY,
             'pipelineValue' => $pipelineValue,
+            'pipelineValueCNY' => $pipelineValueCNY,
             'oppByPool' => $oppPoolMap,
             'monthlyRevenue' => $monthlyRevenue,
             'revenueThisMonth' => $revenueThisMonth,
+            'revenueThisMonthCNY' => $revenueThisMonthCNY,
             'revenueLastMonth' => $revenueLastMonth,
+            'revenueLastMonthCNY' => $revenueLastMonthCNY,
             'revenueGrowth' => $revenueGrowth,
+            'topSalesMonth' => $tsMonth,
             'newCustomersThisMonth' => (int)$newCustomersThisMonth,
             'newOppsThisMonth' => (int)$newOppsThisMonth,
             'wonThisMonthCount' => (int)($wonThisMonth['c'] ?? 0),
             'wonThisMonthAmount' => (float)($wonThisMonth['a'] ?? 0),
+            'wonThisMonthAmountCNY' => (float)($wonThisMonth['a_cny'] ?? 0),
             'deliveryByStatus' => $deliveryMap,
             'deliveryTotal' => $deliveryTotal,
             'deliveryCompletionRate' => $deliveryCompletionRate,
