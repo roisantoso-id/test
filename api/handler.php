@@ -1736,9 +1736,10 @@ function handleGetDashboard($pdo) {
         $tsExtra = " AND COALESCE(status_changed_at, updated_at) BETWEEN ? AND ?";
         $tsParams = [$mStart, $mEnd];
     }
+    // 已成交 = delivering + pending_payment + completed（销售已签单的所有阶段，不包括 developing）
     $tsSql = "SELECT owner, UPPER(COALESCE(currency,'IDR')) ccy, COUNT(*) as won_count, COALESCE(SUM(total_amount),0) as won_amount
               FROM opportunities
-              WHERE owner != '' AND status IN ('pending_payment','completed') $tsExtra
+              WHERE owner != '' AND status IN ('delivering','pending_payment','completed') $tsExtra
               GROUP BY owner, UPPER(COALESCE(currency,'IDR'))";
     $tsStmt = $pdo->prepare($tsSql);
     $tsStmt->execute($tsParams);
