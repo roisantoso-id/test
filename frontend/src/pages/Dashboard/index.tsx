@@ -297,7 +297,30 @@ const Dashboard: React.FC = () => {
                   onRow={(r: any) => ({ onClick: () => history.push(`/customers?id=${r.id}`), style: { cursor: 'pointer' } })}
                   columns={[
                     { title: '客户', dataIndex: 'short_name', ellipsis: true, render: (_: any, r: any) => r.short_name || r.name },
-                    { title: '客户群', dataIndex: 'group_name' },
+                    {
+                      title: '客户群',
+                      dataIndex: 'group_name',
+                      onCell: () => ({ onClick: (e: any) => e.stopPropagation() }),
+                      render: (v: string) => {
+                        if (!v) return <span style={{ color: '#ccc' }}>-</span>;
+                        const m = String(v).match(/\[\D*(\d+)\]/);
+                        const copyText = m ? m[1] : v;
+                        return (
+                          <Tooltip title={`点击复制群编号 ${copyText}`} placement="topLeft">
+                            <span
+                              style={{ color: '#1677ff', cursor: 'pointer' }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigator.clipboard.writeText(copyText);
+                                message.success('已复制群编号');
+                              }}
+                            >
+                              {v}
+                            </span>
+                          </Tooltip>
+                        );
+                      },
+                    },
                     { title: '创建人', dataIndex: 'created_by_name', width: 90, ellipsis: true },
                     { title: '录入日', dataIndex: 'created_at', width: 100, render: (v: string) => <Text type="warning">{(v || '').slice(0, 10)}</Text> },
                   ]}
