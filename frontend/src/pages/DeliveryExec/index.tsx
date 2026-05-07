@@ -686,7 +686,7 @@ const DeliveryExec: React.FC = () => {
                 }
                 return list;
               })()}
-              pagination={{ pageSize: 30, showSizeChanger: true }}
+              pagination={{ pageSize: 30, showSizeChanger: true, showTotal: (t) => `共 ${t} 条` }}
               onRow={(t) => {
                 // 本组任务模式下：非己任务可打开查看（只读）+ 下载资料；编辑/提交由 detail 抽屉里的 canEdit 控件统一拒
                 const isOthers = scope === 'team' && Number(t.assigned_to) !== currentUserId && Number(t.assigned_to) > 0;
