@@ -32,6 +32,7 @@ import {
   Tooltip,
   Steps,
   Tabs,
+  Input,
 } from 'antd';
 import {
   FileOutlined,
@@ -339,9 +340,12 @@ const Dispatch: React.FC = () => {
     },
     {
       title: '申请人',
+      dataIndex: 'applicant_search',
       width: 180,
-      search: false,
       onCell: nowrapCell,
+      renderFormItem: () => (
+        <Input allowClear placeholder="姓名 / 护照号" />
+      ),
       render: (_, r: any) => {
         const cat = String(r.product_category || '');
         const isVisa = cat === '签证' || cat === '签证办理';

@@ -148,6 +148,7 @@ const DeliveryExec: React.FC = () => {
   const [filter, setFilter] = useState<string>('');
   const [categoryFilter, setCategoryFilter] = useState<string>('');
   const [customerFilter, setCustomerFilter] = useState<number | null>(null);
+  const [applicantFilter, setApplicantFilter] = useState<string>('');
   const [customerOptions, setCustomerOptions] = useState<{ label: string; value: number }[]>([]);
   const [scope, setScope] = useState<'mine' | 'team'>('mine');
   const [tasks, setTasks] = useState<any[]>([]);
@@ -614,6 +615,14 @@ const DeliveryExec: React.FC = () => {
                   options={customerOptions}
                   loading={customerOptions.length === 0}
                 />
+                <Input.Search
+                  size="small"
+                  style={{ width: 220 }}
+                  placeholder="申请人姓名/护照号"
+                  allowClear
+                  value={applicantFilter}
+                  onChange={(e) => setApplicantFilter(e.target.value)}
+                />
               </Space>
             }
             extra={
@@ -641,6 +650,15 @@ const DeliveryExec: React.FC = () => {
                 }
                 if (customerFilter) {
                   list = list.filter((x) => Number(x.customer_id) === customerFilter);
+                }
+                const kw = applicantFilter.trim().toLowerCase();
+                if (kw) {
+                  list = list.filter((x) => {
+                    const raw = x.applicants;
+                    if (!raw) return false;
+                    const s = typeof raw === 'string' ? raw : JSON.stringify(raw);
+                    return s.toLowerCase().includes(kw);
+                  });
                 }
                 return list;
               })()}

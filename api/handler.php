@@ -10809,6 +10809,12 @@ function handleGetDispatchTasks($pdo) {
         $sql .= " AND o.customer_id = ?";
         $params[] = (int)$_GET['customer_id'];
     }
+    // 申请人搜索：姓名（中文/拼音）或护照号（applicants 字段是 JSON 字符串，LIKE 即可）
+    $applicantKw = trim((string)($_GET['applicant_search'] ?? ''));
+    if ($applicantKw !== '') {
+        $sql .= " AND dt.applicants LIKE ?";
+        $params[] = '%' . $applicantKw . '%';
+    }
     $sql .= " ORDER BY CASE dt.status WHEN 'awaiting_assignment' THEN 1 WHEN 'assigned' THEN 2 WHEN 'in_progress' THEN 3 WHEN 'suspended' THEN 4 WHEN 'completed' THEN 5 ELSE 9 END, dt.created_at DESC";
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
@@ -10858,6 +10864,11 @@ function handleGetMyDeliveryTasks($pdo) {
         }
     }
     if ($status) { $sql .= " AND dt.status = ?"; $params[] = $status; }
+    $applicantKw = trim((string)($_GET['applicant_search'] ?? ''));
+    if ($applicantKw !== '') {
+        $sql .= " AND dt.applicants LIKE ?";
+        $params[] = '%' . $applicantKw . '%';
+    }
     $sql .= " ORDER BY CASE dt.status WHEN 'assigned' THEN 1 WHEN 'in_progress' THEN 2 WHEN 'completed' THEN 3 ELSE 9 END, dt.assigned_at DESC";
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
