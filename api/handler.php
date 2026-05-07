@@ -10841,6 +10841,18 @@ function handleGetDispatchTasks($pdo) {
         $sql .= " AND o.customer_id = ?";
         $params[] = (int)$_GET['customer_id'];
     }
+    // 服务分类（顶级）：兼容历史别名
+    if (!empty($_GET['product_category'])) {
+        $cat = $_GET['product_category'];
+        if ($cat === '签证') {
+            $sql .= " AND (p.category = '签证' OR p.category = '签证办理')";
+        } elseif ($cat === '企业服务') {
+            $sql .= " AND (p.category = '企业服务' OR p.category = '工商服务')";
+        } else {
+            $sql .= " AND p.category = ?";
+            $params[] = $cat;
+        }
+    }
     // 申请人搜索：姓名（中文/拼音）或护照号（applicants 字段是 JSON 字符串，LIKE 即可）
     $applicantKw = trim((string)($_GET['applicant_search'] ?? ''));
     if ($applicantKw !== '') {

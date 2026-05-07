@@ -212,6 +212,7 @@ const Dispatch: React.FC = () => {
       title: t('pages.dispatch.col.priority'),
       dataIndex: 'priority',
       width: 90,
+      search: false,
       onCell: nowrapCell,
       render: (_, r) => {
         const p = PRIORITY[r.priority || 'normal'];
@@ -302,6 +303,18 @@ const Dispatch: React.FC = () => {
       width: 180,
       ellipsis: { showTitle: true },
       onCell: nowrapCell,
+      renderFormItem: () => (
+        <Select
+          allowClear
+          placeholder={t('pages.dispatch.col.serviceCategory')}
+          options={[
+            { label: '签证', value: '签证' },
+            { label: '企业服务', value: '企业服务' },
+            { label: '财税服务', value: '财税服务' },
+            { label: '资质办理', value: '资质办理' },
+          ]}
+        />
+      ),
       render: (_, r: any) => {
         if (!r.product_category) return <span style={{ color: '#ccc' }}>-</span>;
         const meta = CATEGORY_META[r.product_category] || defaultCategoryMeta;
@@ -367,6 +380,7 @@ const Dispatch: React.FC = () => {
       title: t('pages.dispatch.col.team'),
       dataIndex: 'assigned_team',
       width: 110,
+      search: false,
       onCell: nowrapCell,
       render: (_, r) => {
         const team = TEAMS[r.assigned_team];
@@ -460,7 +474,7 @@ const Dispatch: React.FC = () => {
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
-        search={{ labelWidth: 80 }}
+        search={{ labelWidth: 70, span: 6 }}
         scroll={{ x: 1820 }}
         params={{ status: statusTab }}
         toolBarRender={() => [
