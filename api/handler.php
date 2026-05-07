@@ -1744,6 +1744,20 @@ function handleGetDashboard($pdo) {
     $cwoStmt->execute([$sevenDaysAgo, $thirtyDaysAgo]);
     $customersWithoutOpp = $cwoStmt->fetchAll();
 
+    // 未转化商机提醒：创建超过 7 天但仍处于 developing（未转交付）的商机
+    $uoStmt = $pdo->prepare("
+        SELECT o.id, o.name, o.owner, o.created_at,
+               c.short_name as customer_short, c.name as customer_name, c.group_name as customer_group_name
+        FROM opportunities o
+        LEFT JOIN customers c ON o.customer_id = c.id
+        WHERE o.status = 'developing'
+          AND o.created_at < ?
+        ORDER BY o.created_at ASC
+        LIMIT 50
+    ");
+    $uoStmt->execute([$sevenDaysAgo]);
+    $unconvertedOpportunities = $uoStmt->fetchAll();
+
     // 我作为销售经理：待我审批的 0% 首款（销售组成员的商机）
     $myZeroAdvancePending = [];
     try {
@@ -1800,6 +1814,7 @@ function handleGetDashboard($pdo) {
             'pendingPayments' => $pendingPayments,
             'pendingFinalPayments' => $pendingFinalPayments,
             'customersWithoutOpp' => $customersWithoutOpp,
+            'unconvertedOpportunities' => $unconvertedOpportunities,
             'myZeroAdvancePending' => $myZeroAdvancePending,
             'recentDailyReports' => $recentDailyReports,
             'recentOppFollowups' => $recentOppFollowups,
