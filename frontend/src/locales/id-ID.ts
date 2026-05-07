@@ -496,6 +496,7 @@ export default {
   'pages.dispatch.col.priority': 'Prioritas',
   'pages.dispatch.col.opportunity': 'Peluang',
   'pages.dispatch.col.groupName': 'Pelanggan',
+  'pages.dispatch.col.sales': 'Sales',
   'pages.dispatch.col.serviceCategory': 'Kategori',
   'pages.dispatch.col.service': 'Layanan',
   'pages.dispatch.col.team': 'Tim',
