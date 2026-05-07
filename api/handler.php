@@ -1729,6 +1729,21 @@ function handleGetDashboard($pdo) {
     $pfpStmt->execute([$myName]);
     $pendingFinalPayments = $pfpStmt->fetchAll();
 
+    // 未产生商机客户提醒：录入超过 7 天、不超过 30 天且尚未关联任何商机的客户
+    $sevenDaysAgo = date('Y-m-d H:i:s', strtotime('-7 days'));
+    $thirtyDaysAgo = date('Y-m-d H:i:s', strtotime('-30 days'));
+    $cwoStmt = $pdo->prepare("
+        SELECT c.id, c.name, c.short_name, c.group_name, c.created_at, c.created_by_name
+        FROM customers c
+        WHERE c.created_at < ?
+          AND c.created_at >= ?
+          AND NOT EXISTS (SELECT 1 FROM opportunities o WHERE o.customer_id = c.id)
+        ORDER BY c.created_at ASC
+        LIMIT 50
+    ");
+    $cwoStmt->execute([$sevenDaysAgo, $thirtyDaysAgo]);
+    $customersWithoutOpp = $cwoStmt->fetchAll();
+
     // 我作为销售经理：待我审批的 0% 首款（销售组成员的商机）
     $myZeroAdvancePending = [];
     try {
@@ -1784,6 +1799,7 @@ function handleGetDashboard($pdo) {
             'topSalesByRevenue' => $topSalesByRevenue,
             'pendingPayments' => $pendingPayments,
             'pendingFinalPayments' => $pendingFinalPayments,
+            'customersWithoutOpp' => $customersWithoutOpp,
             'myZeroAdvancePending' => $myZeroAdvancePending,
             'recentDailyReports' => $recentDailyReports,
             'recentOppFollowups' => $recentOppFollowups,

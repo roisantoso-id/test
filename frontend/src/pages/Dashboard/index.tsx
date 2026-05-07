@@ -48,6 +48,7 @@ const Dashboard: React.FC = () => {
   const topSalesByRevenue = stats?.topSalesByRevenue || [];
   const pendingPayments = stats?.pendingPayments || [];
   const pendingFinalPayments = stats?.pendingFinalPayments || [];
+  const customersWithoutOpp = stats?.customersWithoutOpp || [];
   const myZeroAdvancePending = stats?.myZeroAdvancePending || [];
 
   const openApprove = (p: any) => {
@@ -253,11 +254,11 @@ const Dashboard: React.FC = () => {
         </Col>
       </Row>
 
-      {/* ====== Overdue alert + Pending final payments (for sales) ====== */}
-      {(overdueTasks.length > 0 || pendingFinalPayments.length > 0) && (
+      {/* ====== Overdue alert + Customers without opportunity + Pending final payments ====== */}
+      {(overdueTasks.length > 0 || customersWithoutOpp.length > 0 || pendingFinalPayments.length > 0) && (
         <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
           {overdueTasks.length > 0 && (
-            <Col xs={24} lg={pendingFinalPayments.length > 0 ? 12 : 24}>
+            <Col xs={24} lg={12}>
               <Card
                 style={{ borderLeft: '4px solid #ff4d4f' }}
                 bodyStyle={{ padding: '14px 18px' }}
@@ -272,7 +273,7 @@ const Dashboard: React.FC = () => {
                   onRow={() => ({ onClick: () => history.push('/delivery-exec'), style: { cursor: 'pointer' } })}
                   columns={[
                     { title: '任务', dataIndex: 'service_name', ellipsis: true },
-                    { title: '客户群', dataIndex: 'customer_group_name', width: 160, ellipsis: true },
+                    { title: '客户群', dataIndex: 'customer_group_name' },
                     { title: '负责人', dataIndex: 'assigned_to_name', width: 90, ellipsis: true },
                     { title: '截止日', dataIndex: 'due_date', width: 100, render: (v: string) => <Text type="danger">{v}</Text> },
                   ]}
@@ -280,8 +281,32 @@ const Dashboard: React.FC = () => {
               </Card>
             </Col>
           )}
+          {customersWithoutOpp.length > 0 && (
+            <Col xs={24} lg={12}>
+              <Card
+                style={{ borderLeft: '4px solid #faad14' }}
+                bodyStyle={{ padding: '14px 18px' }}
+                title={<><AlertOutlined style={{ color: '#faad14' }} /> 未产生商机客户提醒 <Tag color="orange">{customersWithoutOpp.length}</Tag></>}
+                size="small"
+              >
+                <Table
+                  size="small"
+                  dataSource={customersWithoutOpp}
+                  rowKey="id"
+                  pagination={false}
+                  onRow={(r: any) => ({ onClick: () => history.push(`/customers?id=${r.id}`), style: { cursor: 'pointer' } })}
+                  columns={[
+                    { title: '客户', dataIndex: 'short_name', ellipsis: true, render: (_: any, r: any) => r.short_name || r.name },
+                    { title: '客户群', dataIndex: 'group_name' },
+                    { title: '创建人', dataIndex: 'created_by_name', width: 90, ellipsis: true },
+                    { title: '录入日', dataIndex: 'created_at', width: 100, render: (v: string) => <Text type="warning">{(v || '').slice(0, 10)}</Text> },
+                  ]}
+                />
+              </Card>
+            </Col>
+          )}
           {pendingFinalPayments.length > 0 && (
-            <Col xs={24} lg={overdueTasks.length > 0 ? 12 : 24}>
+            <Col xs={24} lg={12}>
               <Card
                 style={{ borderLeft: '4px solid #fa8c16' }}
                 bodyStyle={{ padding: '14px 18px' }}
