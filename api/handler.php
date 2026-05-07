@@ -1791,8 +1791,16 @@ function handleGetDashboard($pdo) {
     ");
     $recentOppFollowups = $recentOppFollowupsStmt ? $recentOppFollowupsStmt->fetchAll() : [];
 
-    // Pending payments (opportunities in pending_payment status)
-    $pendingPayments = $pdo->query("SELECT o.id, o.name, o.total_amount, COALESCE(o.currency,'IDR') as currency, o.owner, c.name as customer_name FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id WHERE o.status = 'pending_payment' ORDER BY o.updated_at DESC LIMIT 5")->fetchAll();
+    // Pending payments —— 与"尾款追踪"同口径：已交付且未结清
+    $pendingPayments = $pdo->query("
+        SELECT o.id, o.name, o.total_amount, COALESCE(o.currency,'IDR') as currency, o.owner, c.name as customer_name
+        FROM opportunities o
+        LEFT JOIN customers c ON o.customer_id = c.id
+        WHERE o.delivery_completed_at IS NOT NULL
+          AND COALESCE((SELECT SUM(actual_amount) FROM opportunity_payments WHERE opportunity_id=o.id AND status='confirmed'), 0) < o.total_amount
+        ORDER BY o.delivery_completed_at DESC
+        LIMIT 5
+    ")->fetchAll();
 
     // Pending FINAL payments —— 全员视角，与"尾款追踪"对齐：
     // 已交付（delivery_completed_at IS NOT NULL）且 已确认实收 < 应收 才算未结清
