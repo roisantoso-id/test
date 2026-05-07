@@ -3685,6 +3685,15 @@ function handleGetOpportunities($pdo) {
         $where .= " AND o.pool = ?";
         $params[] = $_GET['pool'];
     }
+    // 创建时间区间过滤
+    if (!empty($_GET['created_from'])) {
+        $where .= " AND o.created_at >= ?";
+        $params[] = $_GET['created_from'];
+    }
+    if (!empty($_GET['created_to'])) {
+        $where .= " AND o.created_at <= ?";
+        $params[] = $_GET['created_to'];
+    }
 
     // 角色可见性过滤：
     // - admin: 所有商机

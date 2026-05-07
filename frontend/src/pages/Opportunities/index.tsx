@@ -1094,6 +1094,18 @@ const Opportunities: React.FC = () => {
       search: false,
     },
     {
+      title: t('pages.opportunities.col.createdAt'),
+      dataIndex: 'created_range',
+      valueType: 'dateRange',
+      hideInTable: true,
+      search: {
+        transform: (v: any) => {
+          if (!v || !Array.isArray(v) || v.length < 2) return {};
+          return { created_from: `${v[0]} 00:00:00`, created_to: `${v[1]} 23:59:59` };
+        },
+      },
+    },
+    {
       title: t('pages.opportunities.col.autoRecycle'),
       dataIndex: 'status_changed_at',
       width: 120,
