@@ -1791,6 +1791,21 @@ function handleGetDashboard($pdo) {
     ");
     $recentOppFollowups = $recentOppFollowupsStmt ? $recentOppFollowupsStmt->fetchAll() : [];
 
+    // 累计成交 / 已完成 / 待回款 —— 与"尾款追踪"同口径：以"已交付 (delivery_completed_at IS NOT NULL)"为准
+    $dvCnt = $pdo->query("
+        SELECT
+            SUM(CASE WHEN paid >= total AND total > 0 THEN 1 ELSE 0 END) as completed_cnt,
+            SUM(CASE WHEN paid < total THEN 1 ELSE 0 END) as awaiting_cnt
+        FROM (
+            SELECT o.total_amount as total,
+                   COALESCE((SELECT SUM(actual_amount) FROM opportunity_payments WHERE opportunity_id=o.id AND status='confirmed'), 0) as paid
+            FROM opportunities o
+            WHERE o.delivery_completed_at IS NOT NULL
+        )
+    ")->fetch();
+    $deliveredCompletedCount = (int)($dvCnt['completed_cnt'] ?? 0);
+    $deliveredAwaitingCount = (int)($dvCnt['awaiting_cnt'] ?? 0);
+
     // Pending payments —— 与"尾款追踪"同口径：已交付且未结清
     $pendingPayments = $pdo->query("
         SELECT o.id, o.name, o.total_amount, COALESCE(o.currency,'IDR') as currency, o.owner, c.name as customer_name
@@ -1909,6 +1924,8 @@ function handleGetDashboard($pdo) {
             'topSalesByRevenue' => $topSalesByRevenue,
             'pendingPayments' => $pendingPayments,
             'pendingFinalPayments' => $pendingFinalPayments,
+            'deliveredCompletedCount' => $deliveredCompletedCount,
+            'deliveredAwaitingCount' => $deliveredAwaitingCount,
             'customersWithoutOpp' => $customersWithoutOpp,
             'unconvertedOpportunities' => $unconvertedOpportunities,
             'myZeroAdvancePending' => $myZeroAdvancePending,

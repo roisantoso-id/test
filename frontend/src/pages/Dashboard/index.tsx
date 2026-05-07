@@ -116,7 +116,9 @@ const Dashboard: React.FC = () => {
 
   // Conversion funnel: 客户 → 商机 → 成交
   const customerCount = stats?.customerCount || 0;
-  const wonCount = (oppByStatus.pending_payment || 0) + (oppByStatus.completed || 0);
+  const completedCount = stats?.deliveredCompletedCount || 0;
+  const awaitingPaymentCount = stats?.deliveredAwaitingCount || 0;
+  const wonCount = completedCount + awaitingPaymentCount;
   const customerToOpp = customerCount > 0 ? Math.round((oppTotal / customerCount) * 100) : 0;
   const oppToWon = oppTotal > 0 ? Math.round((wonCount / oppTotal) * 100) : 0;
   const recentOpportunities = stats?.recentOpportunities || [];
@@ -180,7 +182,7 @@ const Dashboard: React.FC = () => {
                 <Text type="secondary" style={{ fontSize: 13 }}>累计成交</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: '#52c41a' }}>{wonCount}</Title>
                 <div style={{ marginTop: 6, fontSize: 12 }}>
-                  <Text type="secondary">已完成 {oppByStatus.completed || 0} · 待回款 {oppByStatus.pending_payment || 0}</Text>
+                  <Text type="secondary">已完成 {completedCount} · 待回款 {awaitingPaymentCount}</Text>
                 </div>
               </div>
               <div style={{ width: 44, height: 44, borderRadius: 10, background: '#f6ffed', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -541,7 +543,7 @@ const Dashboard: React.FC = () => {
                 <Text>成交</Text><Text strong>{wonCount}</Text>
               </div>
               <div style={{ height: 28, background: '#f6ffed', borderRadius: 4, display: 'flex', alignItems: 'center', paddingLeft: 12, width: '60%' }}>
-                <Text style={{ color: '#52c41a', fontSize: 12 }}>已完成 {oppByStatus.completed || 0} · 待回款 {oppByStatus.pending_payment || 0}</Text>
+                <Text style={{ color: '#52c41a', fontSize: 12 }}>已完成 {completedCount} · 待回款 {awaitingPaymentCount}</Text>
               </div>
             </div>
           </ProCard>
