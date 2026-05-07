@@ -266,17 +266,23 @@ const Dispatch: React.FC = () => {
       ),
       render: (_, r: any) => {
         const group = r.customer_group_name;
+        const owner = (r.opportunity_owner || '').trim();
         if (!group) return <span style={{ color: '#ccc' }}>-</span>;
         return (
-          <Tooltip title={group} placement="topLeft">
-            <span
-              style={{ color: '#1677ff', cursor: 'pointer', fontWeight: 500 }}
-              onClick={() => {
-                navigator.clipboard.writeText(group);
-                message.success(t('pages.dispatch.msg.copied'));
-              }}
-            >
-              {group}
+          <Tooltip title={`${group}${owner ? ` · 销售：${owner}` : ''}`} placement="topLeft">
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: '100%' }}>
+              <span
+                style={{ color: '#1677ff', cursor: 'pointer', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                onClick={() => {
+                  navigator.clipboard.writeText(group);
+                  message.success(t('pages.dispatch.msg.copied'));
+                }}
+              >
+                {group}
+              </span>
+              {owner ? (
+                <Tag color="geekblue" style={{ marginInlineEnd: 0, flex: 'none' }}>{owner}</Tag>
+              ) : null}
             </span>
           </Tooltip>
         );

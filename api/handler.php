@@ -10784,6 +10784,7 @@ function handleGetDispatchTasks($pdo) {
                    p.name_id as product_name_id,
                    p.code as product_code,
                    o.customer_id as customer_id,
+                   o.owner as opportunity_owner,
                    c.group_name as customer_group_name,
                    c.short_name as customer_short_name,
                    d.name as assigned_dispatcher_name
