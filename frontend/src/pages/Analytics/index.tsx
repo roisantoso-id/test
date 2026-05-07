@@ -539,21 +539,34 @@ const Analytics: React.FC = () => {
                   width={60}
                 />
                 <RcTooltip
-                  formatter={(v: any) =>
-                    isAmountMetric ? [fmtIdr(v), trendMetrics.find((m) => m.value === trendMetric)?.label] : [v, trendMetrics.find((m) => m.value === trendMetric)?.label]
-                  }
+                  formatter={(v: any, name: any) => {
+                    const isCny = String(name).includes('CNY') || String(name).endsWith('(¥)');
+                    if (isAmountMetric) return [`${isCny ? '¥' : 'Rp'} ${nfmt(Number(v) || 0)}`, name];
+                    return [v, name];
+                  }}
                   labelFormatter={(l) => l}
                 />
                 <Legend />
                 <Line
                   type="monotone"
                   dataKey={trendMetric}
-                  name={trendMetrics.find((m) => m.value === trendMetric)?.label || ''}
+                  name={`${trendMetrics.find((m) => m.value === trendMetric)?.label || ''}${isAmountMetric ? ' (Rp)' : ''}`}
                   stroke={isAmountMetric ? '#1677ff' : '#52c41a'}
                   strokeWidth={2}
                   dot={{ r: 3 }}
                   activeDot={{ r: 5 }}
                 />
+                {isAmountMetric && (
+                  <Line
+                    type="monotone"
+                    dataKey={`${trendMetric}_cny`}
+                    name={`${trendMetrics.find((m) => m.value === trendMetric)?.label || ''} (¥)`}
+                    stroke="#fa8c16"
+                    strokeWidth={2}
+                    dot={{ r: 3 }}
+                    activeDot={{ r: 5 }}
+                  />
+                )}
               </LineChart>
             </ResponsiveContainer>
           </div>

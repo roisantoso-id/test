@@ -2098,9 +2098,12 @@ function computeAnalyticsTrend($pdo, string $start, string $end): array {
             'date' => $key,
             'new_opps_count' => 0,
             'new_opps_amount' => 0,
+            'new_opps_amount_cny' => 0,
             'won_opps_count' => 0,
             'won_opps_amount' => 0,
+            'won_opps_amount_cny' => 0,
             'revenue' => 0,
+            'revenue_cny' => 0,
             'completed_tasks' => 0,
         ];
         $d = strtotime('+1 day', $d);
@@ -2108,46 +2111,54 @@ function computeAnalyticsTrend($pdo, string $start, string $end): array {
 
     $exclOpp = analyticsExcludedOppSubquery();
 
-    // 新增商机
-    $a = $pdo->prepare("SELECT DATE(created_at, '+7 hours') d, COUNT(*) c,
-                               COALESCE(SUM(total_amount),0) amt
+    // 新增商机（按 currency 分桶）
+    $a = $pdo->prepare("SELECT DATE(created_at, '+7 hours') d, UPPER(COALESCE(currency,'IDR')) ccy,
+                               COUNT(*) c, COALESCE(SUM(total_amount),0) amt
                         FROM opportunities WHERE created_at BETWEEN ? AND ?
                           AND id NOT IN ($exclOpp)
-                        GROUP BY DATE(created_at, '+7 hours')");
+                        GROUP BY DATE(created_at, '+7 hours'), UPPER(COALESCE(currency,'IDR'))");
     $a->execute([$startFull, $endPlus]);
     foreach ($a->fetchAll() as $r) {
-        if (isset($out[$r['d']])) {
-            $out[$r['d']]['new_opps_count'] = (int)$r['c'];
-            $out[$r['d']]['new_opps_amount'] = (float)$r['amt'];
-        }
+        if (!isset($out[$r['d']])) continue;
+        $out[$r['d']]['new_opps_count'] += (int)$r['c'];
+        if ($r['ccy'] === 'CNY') $out[$r['d']]['new_opps_amount_cny'] += (float)$r['amt'];
+        else $out[$r['d']]['new_opps_amount'] += (float)$r['amt'];
     }
-    // 成交
-    $b = $pdo->prepare("SELECT DATE(status_changed_at, '+7 hours') d, COUNT(*) c,
-                               COALESCE(SUM(total_amount),0) amt
+    // 成交（按 currency 分桶）
+    $b = $pdo->prepare("SELECT DATE(status_changed_at, '+7 hours') d, UPPER(COALESCE(currency,'IDR')) ccy,
+                               COUNT(*) c, COALESCE(SUM(total_amount),0) amt
                         FROM opportunities
                         WHERE status='completed' AND status_changed_at BETWEEN ? AND ?
                           AND id NOT IN ($exclOpp)
-                        GROUP BY DATE(status_changed_at, '+7 hours')");
+                        GROUP BY DATE(status_changed_at, '+7 hours'), UPPER(COALESCE(currency,'IDR'))");
     $b->execute([$startFull, $endPlus]);
     foreach ($b->fetchAll() as $r) {
-        if (isset($out[$r['d']])) {
-            $out[$r['d']]['won_opps_count'] = (int)$r['c'];
-            $out[$r['d']]['won_opps_amount'] = (float)$r['amt'];
-        }
+        if (!isset($out[$r['d']])) continue;
+        $out[$r['d']]['won_opps_count'] += (int)$r['c'];
+        if ($r['ccy'] === 'CNY') $out[$r['d']]['won_opps_amount_cny'] += (float)$r['amt'];
+        else $out[$r['d']]['won_opps_amount'] += (float)$r['amt'];
     }
-    // 回款
+    // 回款（按"实收币种"分桶：payment_method 推断）
     $dateCol = 'paid_at';
     try {
         $col = $pdo->query("PRAGMA table_info(opportunity_payments)")->fetchAll();
         foreach ($col as $c) if ($c['name'] === 'confirmed_at') { $dateCol = 'confirmed_at'; break; }
     } catch (PDOException $e) {}
-    $c = $pdo->prepare("SELECT DATE($dateCol, '+7 hours') d, COALESCE(SUM(amount),0) amt
-                        FROM opportunity_payments WHERE $dateCol BETWEEN ? AND ?
-                          AND opportunity_id NOT IN ($exclOpp)
-                        GROUP BY DATE($dateCol, '+7 hours')");
+    $actualCcySql = "CASE WHEN LOWER(op.payment_method) LIKE 'idr%' THEN 'IDR'
+                          WHEN LOWER(op.payment_method) LIKE 'rmb%' THEN 'CNY'
+                          ELSE UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR')) END";
+    $c = $pdo->prepare("SELECT DATE(op.$dateCol, '+7 hours') d, $actualCcySql ccy,
+                               COALESCE(SUM(COALESCE(op.actual_amount, op.amount, 0)),0) amt
+                        FROM opportunity_payments op
+                        LEFT JOIN opportunities o ON op.opportunity_id = o.id
+                        WHERE op.$dateCol BETWEEN ? AND ?
+                          AND op.opportunity_id NOT IN ($exclOpp)
+                        GROUP BY DATE(op.$dateCol, '+7 hours'), $actualCcySql");
     $c->execute([$startFull, $endPlus]);
     foreach ($c->fetchAll() as $r) {
-        if (isset($out[$r['d']])) $out[$r['d']]['revenue'] = (float)$r['amt'];
+        if (!isset($out[$r['d']])) continue;
+        if ($r['ccy'] === 'CNY') $out[$r['d']]['revenue_cny'] += (float)$r['amt'];
+        else $out[$r['d']]['revenue'] += (float)$r['amt'];
     }
     // 完成任务
     $dd = $pdo->prepare("SELECT DATE(completed_at, '+7 hours') d, COUNT(*) c
