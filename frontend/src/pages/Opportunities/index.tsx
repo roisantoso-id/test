@@ -1040,14 +1040,26 @@ const Opportunities: React.FC = () => {
       width: 220,
       ellipsis: { showTitle: true },
       search: false,
-      render: (_, r: any) =>
-        r.customer_group_name ? (
-          <Tooltip title={r.customer_group_name} placement="topLeft">
-            <span style={{ whiteSpace: 'nowrap' }}>{r.customer_group_name}</span>
+      render: (_, r: any) => {
+        const group = r.customer_group_name;
+        if (!group) return <span style={{ color: '#ccc' }}>-</span>;
+        const m = String(group).match(/\[\D*(\d+)\]/);
+        const copyText = m ? m[1] : group;
+        return (
+          <Tooltip title={`${group}（点击复制群编号 ${copyText}）`} placement="topLeft">
+            <span
+              style={{ color: '#1677ff', cursor: 'pointer', whiteSpace: 'nowrap' }}
+              onClick={(e) => {
+                e.stopPropagation();
+                navigator.clipboard.writeText(copyText);
+                message.success('已复制群编号');
+              }}
+            >
+              {group}
+            </span>
           </Tooltip>
-        ) : (
-          <span style={{ color: '#ccc' }}>-</span>
-        ),
+        );
+      },
     },
     {
       title: t('pages.opportunities.col.status'),

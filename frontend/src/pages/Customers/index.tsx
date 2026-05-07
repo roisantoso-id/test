@@ -1,6 +1,6 @@
-import { getCustomers, saveCustomer, deleteCustomer, saveOpportunity, getCustomerSources, getChannels, backfillGroupIds, getUsers } from '@/services/api';
+import { getCustomers, saveCustomer, deleteCustomer, saveOpportunity, getCustomerSources, getChannels, backfillGroupIds, getUsers, saveCustomerVisit } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
-import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDependency } from '@ant-design/pro-components';
+import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDependency, ProFormDateTimePicker } from '@ant-design/pro-components';
 import { useIntl, useModel } from '@umijs/max';
 import { Button, message, Modal, Popconfirm, Select, Space, Tooltip } from 'antd';
 import { PlusOutlined, ToolOutlined } from '@ant-design/icons';
@@ -55,6 +55,8 @@ const Customers: React.FC = () => {
   const [currentRow, setCurrentRow] = useState<API.Customer | undefined>();
   const [oppModalOpen, setOppModalOpen] = useState(false);
   const [oppCustomer, setOppCustomer] = useState<API.Customer | undefined>();
+  const [visitModalOpen, setVisitModalOpen] = useState(false);
+  const [visitCustomer, setVisitCustomer] = useState<API.Customer | undefined>();
   const [customerSources, setCustomerSources] = useState<any[]>([]);
   const [channels, setChannels] = useState<any[]>([]);
   const [userOptions, setUserOptions] = useState<{ label: string; value: number }[]>([]);
@@ -255,13 +257,16 @@ const Customers: React.FC = () => {
     {
       title: t('common.actions'),
       valueType: 'option',
-      width: 220,
+      width: 260,
       fixed: 'right',
       onCell: nowrapCell,
       render: (_, record) => (
         <Space size={10} style={{ whiteSpace: 'nowrap', flexWrap: 'nowrap' }}>
           <a onClick={() => { setOppCustomer(record); setOppModalOpen(true); }}>
             {t('pages.customers.action.newOpportunity')}
+          </a>
+          <a onClick={() => { setVisitCustomer(record); setVisitModalOpen(true); }}>
+            回访
           </a>
           <a onClick={() => { setCurrentRow(record); setModalOpen(true); }}>
             {t('common.edit')}
@@ -491,6 +496,62 @@ const Customers: React.FC = () => {
         <ProFormText name="customer_name" label={t('contracts.customer')} disabled />
         <ProFormText name="contact_person" label={t('pages.customers.form.contactPerson')} />
         <ProFormTextArea colProps={{ span: 24 }} name="requirement" label={t('pages.customers.form.requirement')} />
+      </ModalForm>
+
+      <ModalForm
+        title={`回访 - ${visitCustomer?.short_name || visitCustomer?.name || ''}`}
+        open={visitModalOpen}
+        onOpenChange={(v) => { setVisitModalOpen(v); if (!v) setVisitCustomer(undefined); }}
+        modalProps={{ destroyOnClose: true, width: 600, zIndex: 9999 }}
+        initialValues={{ visit_at: new Date().toISOString() }}
+        onFinish={async (values) => {
+          if (!visitCustomer?.id) return false;
+          const res: any = await saveCustomerVisit({
+            customer_id: visitCustomer.id,
+            visit_at: values.visit_at,
+            channel: values.channel || '',
+            content: values.content,
+            next_follow_up_at: values.next_follow_up_at || '',
+          });
+          if (res?.success) {
+            message.success('回访已记录');
+            setVisitModalOpen(false);
+            setVisitCustomer(undefined);
+            return true;
+          }
+          message.error(res?.errorMessage || '保存失败');
+          return false;
+        }}
+      >
+        <ProFormDateTimePicker
+          name="visit_at"
+          label="回访时间"
+          rules={[{ required: true, message: '请选择回访时间' }]}
+          fieldProps={{ style: { width: '100%' } }}
+        />
+        <ProFormSelect
+          name="channel"
+          label="回访渠道"
+          options={[
+            { label: '电话', value: '电话' },
+            { label: '微信', value: '微信' },
+            { label: '现场拜访', value: '现场拜访' },
+            { label: '邮件', value: '邮件' },
+            { label: '其他', value: '其他' },
+          ]}
+          placeholder="例：电话 / 微信"
+        />
+        <ProFormTextArea
+          name="content"
+          label="回访内容"
+          rules={[{ required: true, message: '请填写回访内容' }]}
+          fieldProps={{ rows: 5, placeholder: '客户当前状态、关心的问题、谈了什么、下一步行动等' }}
+        />
+        <ProFormDateTimePicker
+          name="next_follow_up_at"
+          label="下次跟进时间（可选）"
+          fieldProps={{ style: { width: '100%' } }}
+        />
       </ModalForm>
     </>
   );
