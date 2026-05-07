@@ -283,11 +283,44 @@ export const layout: RunTimeLayoutConfig = ({ initialState, setInitialState }) =
   };
 };
 
+// 防止短时间内多次 401 重复弹消息+多次 history.push
+let __sessionExpiredHandled = false;
+function handleSessionExpired() {
+  if (__sessionExpiredHandled) return;
+  __sessionExpiredHandled = true;
+  localStorage.removeItem('token');
+  message.error('登录已过期，请重新登录');
+  // 当前不在登录页才跳
+  const path = window.location.pathname || '';
+  if (!path.startsWith('/user/login')) {
+    history.push('/user/login');
+  }
+  setTimeout(() => { __sessionExpiredHandled = false; }, 3000);
+}
+
+// 客户端预判：token base64 payload 里 exp 已过期 → 立即清并跳登录
+// 后端是 base64(JSON({user_id, exp, iat})) 这种简易格式
+function isTokenExpiredLocally(): boolean {
+  try {
+    const t = localStorage.getItem('token');
+    if (!t) return false; // 没 token 不在这里处理（页面会自己导到登录）
+    const json = JSON.parse(atob(t));
+    if (typeof json?.exp !== 'number') return false;
+    return json.exp < Math.floor(Date.now() / 1000);
+  } catch { return false; }
+}
+
 export const request: RequestConfig = {
   baseURL: API_BASE_URL,
   timeout: 10000,
   requestInterceptors: [
     (config: any) => {
+      // 发请求前先看本地 token 有没有过期，过了就直接打断 + 跳登录
+      if (isTokenExpiredLocally()) {
+        handleSessionExpired();
+        // 抛错让上层 catch 到，避免还把空响应当数据处理
+        throw new Error('Session expired');
+      }
       const token = localStorage.getItem('token');
       if (token) {
         config.headers = { ...config.headers, Authorization: `Bearer ${token}` };
@@ -297,13 +330,24 @@ export const request: RequestConfig = {
   ],
   responseInterceptors: [
     (response: any) => {
-      const { data } = response;
-      if (data?.code === 401) {
-        localStorage.removeItem('token');
-        history.push('/user/login');
-        message.error('登录已过期，请重新登录');
+      const status = response?.status;
+      const data = response?.data;
+      // HTTP 401 / 业务码 401 / errorCode 401 都触发
+      if (status === 401 || data?.code === 401 || data?.errorCode === 401) {
+        handleSessionExpired();
       }
       return response;
     },
   ],
+  errorConfig: {
+    errorHandler(error: any) {
+      // axios 在非 2xx 状态码时会进入这里
+      const status = error?.response?.status;
+      const data = error?.response?.data;
+      if (status === 401 || data?.code === 401 || data?.errorCode === 401) {
+        handleSessionExpired();
+      }
+      throw error;
+    },
+  },
 };
