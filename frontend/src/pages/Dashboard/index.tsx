@@ -287,7 +287,7 @@ const Dashboard: React.FC = () => {
           {overdueTasks.length > 0 && (
             <Col xs={24} lg={12}>
               <Card
-                style={{ borderLeft: '4px solid #ff4d4f', height: '100%' }}
+                style={{ borderLeft: '4px solid #ff4d4f', height: '100%', borderRadius: 0 }}
                 bodyStyle={{ padding: '14px 18px' }}
                 title={<><WarningOutlined style={{ color: '#ff4d4f' }} /> 逾期任务预警 <Tag color="red">{overdueCount}</Tag></>}
                 size="small"
@@ -312,7 +312,7 @@ const Dashboard: React.FC = () => {
           {customersWithoutOpp.length > 0 && (
             <Col xs={24} lg={12}>
               <Card
-                style={{ borderLeft: '4px solid #faad14', height: '100%' }}
+                style={{ borderLeft: '4px solid #faad14', height: '100%', borderRadius: 0 }}
                 bodyStyle={{ padding: '14px 18px' }}
                 title={<><AlertOutlined style={{ color: '#faad14' }} /> 未产生商机客户提醒 <Tag color="orange">{customersWithoutOpp.length}</Tag></>}
                 size="small"
@@ -360,7 +360,7 @@ const Dashboard: React.FC = () => {
           {unconvertedOpportunities.length > 0 && (
             <Col xs={24} lg={12}>
               <Card
-                style={{ borderLeft: '4px solid #000', height: '100%' }}
+                style={{ borderLeft: '4px solid #000', height: '100%', borderRadius: 0 }}
                 bodyStyle={{ padding: '14px 18px' }}
                 title={<><AlertOutlined style={{ color: '#000' }} /> 未转化商机提醒 <Tag color="default">{unconvertedOpportunities.length}</Tag></>}
                 size="small"
@@ -409,7 +409,7 @@ const Dashboard: React.FC = () => {
           {pendingFinalPayments.length > 0 && (
             <Col xs={24} lg={12}>
               <Card
-                style={{ borderLeft: '4px solid #722ed1', height: '100%' }}
+                style={{ borderLeft: '4px solid #722ed1', height: '100%', borderRadius: 0 }}
                 bodyStyle={{ padding: '14px 18px' }}
                 title={<><AlertOutlined style={{ color: '#722ed1' }} /> 待回款提醒 <Tag color="purple">{pendingFinalPayments.length}</Tag></>}
                 size="small"
