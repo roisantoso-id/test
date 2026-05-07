@@ -260,7 +260,7 @@ const Dashboard: React.FC = () => {
           {overdueTasks.length > 0 && (
             <Col xs={24} lg={12}>
               <Card
-                style={{ borderLeft: '4px solid #ff4d4f' }}
+                style={{ borderLeft: '4px solid #ff4d4f', height: '100%' }}
                 bodyStyle={{ padding: '14px 18px' }}
                 title={<><WarningOutlined style={{ color: '#ff4d4f' }} /> 逾期任务预警 <Tag color="red">{overdueCount}</Tag></>}
                 size="small"
@@ -270,6 +270,7 @@ const Dashboard: React.FC = () => {
                   dataSource={overdueTasks}
                   rowKey="id"
                   pagination={false}
+                  scroll={{ y: 260 }}
                   onRow={() => ({ onClick: () => history.push('/delivery-exec'), style: { cursor: 'pointer' } })}
                   columns={[
                     { title: '任务', dataIndex: 'service_name', ellipsis: true },
@@ -284,7 +285,7 @@ const Dashboard: React.FC = () => {
           {customersWithoutOpp.length > 0 && (
             <Col xs={24} lg={12}>
               <Card
-                style={{ borderLeft: '4px solid #faad14' }}
+                style={{ borderLeft: '4px solid #faad14', height: '100%' }}
                 bodyStyle={{ padding: '14px 18px' }}
                 title={<><AlertOutlined style={{ color: '#faad14' }} /> 未产生商机客户提醒 <Tag color="orange">{customersWithoutOpp.length}</Tag></>}
                 size="small"
@@ -294,6 +295,7 @@ const Dashboard: React.FC = () => {
                   dataSource={customersWithoutOpp}
                   rowKey="id"
                   pagination={false}
+                  scroll={{ y: 260 }}
                   onRow={(r: any) => ({ onClick: () => history.push(`/customers?id=${r.id}`), style: { cursor: 'pointer' } })}
                   columns={[
                     { title: '客户', dataIndex: 'short_name', ellipsis: true, render: (_: any, r: any) => r.short_name || r.name },
@@ -331,7 +333,7 @@ const Dashboard: React.FC = () => {
           {pendingFinalPayments.length > 0 && (
             <Col xs={24} lg={12}>
               <Card
-                style={{ borderLeft: '4px solid #fa8c16' }}
+                style={{ borderLeft: '4px solid #fa8c16', height: '100%' }}
                 bodyStyle={{ padding: '14px 18px' }}
                 title={<><AlertOutlined style={{ color: '#fa8c16' }} /> 待回款提醒（我的） <Tag color="orange">{pendingFinalPayments.length}</Tag></>}
                 size="small"
@@ -341,6 +343,7 @@ const Dashboard: React.FC = () => {
                   dataSource={pendingFinalPayments}
                   rowKey="id"
                   pagination={false}
+                  scroll={{ y: 260 }}
                   onRow={(r: any) => ({ onClick: () => history.push(`/opportunities?id=${r.id}`), style: { cursor: 'pointer' } })}
                   columns={[
                     { title: '商机', dataIndex: 'name', ellipsis: true },
