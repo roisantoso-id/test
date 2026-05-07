@@ -1759,6 +1759,31 @@ function handleGetDashboard($pdo) {
     });
     $topSalesByRevenue = array_slice($topSalesByRevenue, 0, 5);
 
+    // 执行排行榜（按完成任务数）：execRankingMonth=YYYY-MM 默认本月；execRankingTeam=visa_team/legal_team/tax_team/finance_team/'' 全部
+    $execMonth = trim((string)($_GET['execRankingMonth'] ?? date('Y-m')));
+    $execTeam = trim((string)($_GET['execRankingTeam'] ?? ''));
+    $execExtra = '';
+    $execParams = [];
+    if ($execMonth !== '' && $execMonth !== 'all') {
+        $em1 = $execMonth . '-01 00:00:00';
+        $em2 = date('Y-m-t 23:59:59', strtotime($em1));
+        $execExtra = " AND dt.completed_at BETWEEN ? AND ?";
+        $execParams = [$em1, $em2];
+    }
+    if ($execTeam !== '' && $execTeam !== 'all') {
+        $execExtra .= " AND dt.assigned_team = ?";
+        $execParams[] = $execTeam;
+    }
+    $execSql = "SELECT dt.assigned_to, dt.assigned_to_name, dt.assigned_team, COUNT(*) as completed_count
+                FROM delivery_tasks dt
+                WHERE dt.status='completed' AND dt.assigned_to > 0 $execExtra
+                GROUP BY dt.assigned_to, dt.assigned_team
+                ORDER BY completed_count DESC
+                LIMIT 10";
+    $execStmt = $pdo->prepare($execSql);
+    $execStmt->execute($execParams);
+    $execRanking = $execStmt->fetchAll() ?: [];
+
     // Recent daily reports (flatten from delivery_tasks.daily_reports JSON)
     $recentDailyReports = [];
     $drStmt = $pdo->query("SELECT dt.id, dt.service_name, dt.daily_reports, o.name as opportunity_name FROM delivery_tasks dt LEFT JOIN opportunities o ON dt.opportunity_id=o.id WHERE dt.daily_reports != '' AND dt.daily_reports != '[]'");
@@ -1938,6 +1963,9 @@ function handleGetDashboard($pdo) {
             'revenueLastMonthCNY' => $revenueLastMonthCNY,
             'revenueGrowth' => $revenueGrowth,
             'topSalesMonth' => $tsMonth,
+            'execRanking' => $execRanking,
+            'execRankingMonth' => $execMonth,
+            'execRankingTeam' => $execTeam,
             'newCustomersThisMonth' => (int)$newCustomersThisMonth,
             'newOppsThisMonth' => (int)$newOppsThisMonth,
             'wonThisMonthCount' => (int)($wonThisMonth['c'] ?? 0),

@@ -41,7 +41,15 @@ const Dashboard: React.FC = () => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
-  const { data, loading } = useRequest(() => getDashboardStats({ topSalesMonth }), { refreshDeps: [topSalesMonth] });
+  const [execRankingMonth, setExecRankingMonth] = useState<string>(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const [execRankingTeam, setExecRankingTeam] = useState<string>('');
+  const { data, loading } = useRequest(
+    () => getDashboardStats({ topSalesMonth, execRankingMonth, execRankingTeam }),
+    { refreshDeps: [topSalesMonth, execRankingMonth, execRankingTeam] },
+  );
   // umi useRequest may auto-unwrap {success,data}; fall back to raw if already unwrapped
   const stats: any = (data as any)?.data ?? data;
 
@@ -68,6 +76,7 @@ const Dashboard: React.FC = () => {
   const overdueTasks = stats?.overdueTasks || [];
   const overdueCount = stats?.overdueCount || 0;
   const topSalesByRevenue = stats?.topSalesByRevenue || [];
+  const execRanking: any[] = stats?.execRanking || [];
   const pendingPayments = stats?.pendingPayments || [];
   const pendingFinalPayments = stats?.pendingFinalPayments || [];
   const customersWithoutOpp = stats?.customersWithoutOpp || [];
@@ -650,27 +659,76 @@ const Dashboard: React.FC = () => {
           </ProCard>
         </Col>
         <Col xs={24} lg={8}>
-          <ProCard title={<><AlertOutlined style={{ color: '#fa8c16' }} /> 待回款商机</>} bordered bodyStyle={{ padding: '16px 24px' }} style={{ height: '100%' }}>
-            {pendingPayments.length === 0 ? (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无待回款" />
+          <ProCard
+            title={<><TrophyOutlined /> 执行排行榜（按完成数）</>}
+            extra={
+              <Space size={6} wrap>
+                <Select
+                  size="small"
+                  style={{ width: 110 }}
+                  value={execRankingTeam || 'all'}
+                  onChange={(v) => setExecRankingTeam(v === 'all' ? '' : v)}
+                  options={[
+                    { label: '全部部门', value: 'all' },
+                    { label: '签证组', value: 'visa_team' },
+                    { label: '法务组', value: 'legal_team' },
+                    { label: '财税组', value: 'tax_team' },
+                    { label: '财务组', value: 'finance_team' },
+                  ]}
+                />
+                <Select
+                  size="small"
+                  style={{ width: 130 }}
+                  value={execRankingMonth}
+                  onChange={(v) => setExecRankingMonth(v)}
+                  options={(() => {
+                    const months: { label: string; value: string }[] = [{ label: '全部', value: 'all' }];
+                    const now = new Date();
+                    for (let i = 0; i < 12; i++) {
+                      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+                      const v = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                      months.push({ label: i === 0 ? `本月 (${v})` : i === 1 ? `上月 (${v})` : v, value: v });
+                    }
+                    return months;
+                  })()}
+                />
+              </Space>
+            }
+            bordered
+            bodyStyle={{ padding: '16px 24px' }}
+            style={{ height: '100%' }}
+          >
+            {execRanking.length === 0 ? (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无数据" />
             ) : (
               <div style={{ maxHeight: 360, overflowY: 'auto' }}>{
-              pendingPayments.map((p: any) => (
-                <div
-                  key={p.id}
-                  style={{ padding: '8px 0', borderBottom: '1px solid #fafafa', cursor: 'pointer' }}
-                  onClick={() => history.push(`/opportunities?id=${p.id}`)}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <Text style={{ fontSize: 13 }} ellipsis={{ tooltip: p.name }}>{p.name}</Text>
-                    <Text strong style={{ color: '#fa8c16', fontSize: 13 }}>{p.currency === 'CNY' ? `¥ ${formatCNY(p.total_amount || 0)}` : `Rp ${formatIDR(p.total_amount || 0)}`}</Text>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 2 }}>
-                    <Text type="secondary" style={{ fontSize: 11 }}>{p.customer_name}</Text>
-                    <Text type="secondary" style={{ fontSize: 11 }}>{p.owner}</Text>
-                  </div>
-                </div>
-              ))
+                execRanking.map((s: any, i: number) => {
+                  const medals = ['#FFD700', '#C0C0C0', '#CD7F32'];
+                  const maxCount = Math.max(...execRanking.map((x: any) => x.completed_count || 0), 1);
+                  const pct = Math.round(((s.completed_count || 0) / maxCount) * 100);
+                  const teamLabel: Record<string, string> = {
+                    visa_team: '签证组', legal_team: '法务组', tax_team: '财税组', finance_team: '财务组',
+                  };
+                  return (
+                    <div key={`${s.assigned_to}-${s.assigned_team}`} style={{ padding: '8px 0', borderBottom: '1px solid #fafafa' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', marginBottom: 4 }}>
+                        <div style={{
+                          width: 22, height: 22, borderRadius: '50%', marginRight: 10,
+                          background: i < 3 ? medals[i] : '#f0f0f0',
+                          color: i < 3 ? '#fff' : '#999',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          fontSize: 11, fontWeight: 700,
+                        }}>{i + 1}</div>
+                        <Text style={{ fontSize: 13, flex: 1 }}>
+                          {s.assigned_to_name || `#${s.assigned_to}`}
+                          {s.assigned_team ? <Tag style={{ marginLeft: 6, fontSize: 10 }}>{teamLabel[s.assigned_team] || s.assigned_team}</Tag> : null}
+                        </Text>
+                        <Text strong style={{ fontSize: 13, color: '#1677ff' }}>{s.completed_count} 单</Text>
+                      </div>
+                      <Progress percent={pct} showInfo={false} size="small" strokeColor="#1677ff" />
+                    </div>
+                  );
+                })
               }</div>
             )}
           </ProCard>
