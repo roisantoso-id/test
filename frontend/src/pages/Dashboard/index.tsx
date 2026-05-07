@@ -368,7 +368,7 @@ const Dashboard: React.FC = () => {
 
       {/* ====== 未转化商机提醒 + 商机阶段分布 ====== */}
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-        <Col xs={24} lg={10}>
+        <Col xs={24} lg={12}>
           <ProCard
             title={<><AlertOutlined style={{ color: '#fa541c' }} /> 未转化商机提醒 <Tag color="volcano">{unconvertedOpportunities.length}</Tag></>}
             bordered
@@ -419,8 +419,8 @@ const Dashboard: React.FC = () => {
             )}
           </ProCard>
         </Col>
-        <Col xs={24} lg={14}>
-          <ProCard title={<><FundProjectionScreenOutlined /> 商机阶段分布</>} bordered bodyStyle={{ padding: '20px 24px' }}>
+        <Col xs={24} lg={12}>
+          <ProCard title={<><FundProjectionScreenOutlined /> 商机阶段分布</>} bordered bodyStyle={{ padding: '20px 24px' }} style={{ height: '100%' }}>
             {Object.entries(stageMeta).map(([key, { label, color }]) => {
               const count = oppByStatus[key] || 0;
               const amount = oppValueByStatus[key] || 0;
