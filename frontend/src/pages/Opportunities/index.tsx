@@ -2958,7 +2958,7 @@ const Opportunities: React.FC = () => {
         closable={false}
         open={previewOpen}
         onCancel={() => setPreviewOpen(false)}
-        width={800}
+        width={1000}
         zIndex={9999}
         footer={[
           <Select key="lang" value={quotLang} onChange={(v) => setQuotLang(v)} style={{ width: 120, marginRight: 8 }}>
@@ -3355,6 +3355,9 @@ const Opportunities: React.FC = () => {
                 <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 110, textAlign: 'right' }}>
                   {t.subtotalLabel}
                 </th>
+                <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5', width: 180 }}>
+                  {L === 'zh' ? '所需客户资料' : L === 'en' ? 'Required Documents' : 'Dokumen yang Diperlukan'}
+                </th>
                 <th style={{ border: '1px solid #333', padding: '8px 10px', background: '#f5f5f5' }}>{t.remarks}</th>
               </tr>
             </thead>
@@ -3379,7 +3382,6 @@ const Opportunities: React.FC = () => {
                     .map((d: any) => String(d?.name || '').trim())
                     .filter(Boolean);
                 })();
-                const docsLabel = L === 'zh' ? '所需客户资料' : L === 'en' ? 'Required customer documents' : 'Dokumen klien yang diperlukan';
                 return (
                   <React.Fragment key={idx}>
                     <tr>
@@ -3413,29 +3415,27 @@ const Opportunities: React.FC = () => {
                       <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right' }}>
                         {(item.amount || 0).toLocaleString()}
                       </td>
+                      <td style={{ border: '1px solid #333', padding: '6px 10px', fontSize: 12, color: '#333', verticalAlign: 'top' }}>
+                        {reqDocs.length === 0 ? (
+                          <span style={{ color: '#bfbfbf' }}>—</span>
+                        ) : (
+                          reqDocs.map((name, i) => (
+                            <div key={i} style={{ lineHeight: 1.6 }}>
+                              {i + 1}. {translateCN(name)}
+                            </div>
+                          ))
+                        )}
+                      </td>
                       <td style={{ border: '1px solid #333', padding: '8px 10px' }}>
                         {renderNotesSegments(item.notes).map((seg, si) => (
                           <span key={si} style={{ color: seg.red ? '#d4380d' : undefined }}>{translateCN(seg.text)}</span>
                         ))}
                       </td>
                     </tr>
-                    {reqDocs.length > 0 && (
-                      <tr>
-                        <td style={{ border: '1px solid #333', background: '#fafbff' }}></td>
-                        <td colSpan={6} style={{ border: '1px solid #333', padding: '6px 10px', background: '#fafbff', fontSize: 11, color: '#555' }}>
-                          <b style={{ color: '#0052D9' }}>{docsLabel}：</b>
-                          {reqDocs.map((name, i) => (
-                            <span key={i} style={{ display: 'inline-block', marginRight: 12 }}>
-                              {translateCN(name)}{i < reqDocs.length - 1 ? (L === 'zh' ? '、' : ', ') : ''}
-                            </span>
-                          ))}
-                        </td>
-                      </tr>
-                    )}
                   </React.Fragment>
                 );
               })}
-              {/* Subtotal row */}
+              {/* Subtotal row（表头 8 列：序号/服务/时效/数量/单价/小计/所需资料/备注） */}
               <tr>
                 <td colSpan={5} style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#fafafa' }}>
                   {t.subtotalLabel}
@@ -3443,6 +3443,7 @@ const Opportunities: React.FC = () => {
                 <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#fafafa' }}>
                   {subtotalAmount.toLocaleString()}
                 </td>
+                <td style={{ border: '1px solid #333', padding: '8px 10px', background: '#fafafa' }}></td>
                 <td style={{ border: '1px solid #333', padding: '8px 10px', background: '#fafafa' }}></td>
               </tr>
               {/* Discount row (only if set) */}
@@ -3457,6 +3458,7 @@ const Opportunities: React.FC = () => {
                     -{discountAmount.toLocaleString()}
                   </td>
                   <td style={{ border: '1px solid #333', padding: '8px 10px', background: '#fafafa' }}></td>
+                  <td style={{ border: '1px solid #333', padding: '8px 10px', background: '#fafafa' }}></td>
                 </tr>
               )}
               {/* Grand total row */}
@@ -3467,6 +3469,7 @@ const Opportunities: React.FC = () => {
                 <td style={{ border: '1px solid #333', padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', background: '#f0f0f0', fontSize: 14 }}>
                   {totalAmount.toLocaleString()}
                 </td>
+                <td style={{ border: '1px solid #333', padding: '8px 10px', background: '#f0f0f0' }}></td>
                 <td style={{ border: '1px solid #333', padding: '8px 10px', background: '#f0f0f0' }}></td>
               </tr>
             </tbody>
