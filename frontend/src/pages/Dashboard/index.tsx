@@ -360,9 +360,9 @@ const Dashboard: React.FC = () => {
           {unconvertedOpportunities.length > 0 && (
             <Col xs={24} lg={12}>
               <Card
-                style={{ borderLeft: '4px solid #fa541c', height: '100%' }}
+                style={{ borderLeft: '4px solid #000', height: '100%' }}
                 bodyStyle={{ padding: '14px 18px' }}
-                title={<><AlertOutlined style={{ color: '#fa541c' }} /> 未转化商机提醒 <Tag color="volcano">{unconvertedOpportunities.length}</Tag></>}
+                title={<><AlertOutlined style={{ color: '#000' }} /> 未转化商机提醒 <Tag color="default">{unconvertedOpportunities.length}</Tag></>}
                 size="small"
               >
                 <Table
@@ -409,9 +409,9 @@ const Dashboard: React.FC = () => {
           {pendingFinalPayments.length > 0 && (
             <Col xs={24} lg={12}>
               <Card
-                style={{ borderLeft: '4px solid #fa8c16', height: '100%' }}
+                style={{ borderLeft: '4px solid #722ed1', height: '100%' }}
                 bodyStyle={{ padding: '14px 18px' }}
-                title={<><AlertOutlined style={{ color: '#fa8c16' }} /> 待回款提醒 <Tag color="orange">{pendingFinalPayments.length}</Tag></>}
+                title={<><AlertOutlined style={{ color: '#722ed1' }} /> 待回款提醒 <Tag color="purple">{pendingFinalPayments.length}</Tag></>}
                 size="small"
               >
                 <Table
