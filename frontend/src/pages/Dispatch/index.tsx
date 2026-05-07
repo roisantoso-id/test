@@ -267,12 +267,15 @@ const Dispatch: React.FC = () => {
       render: (_, r: any) => {
         const group = r.customer_group_name;
         if (!group) return <span style={{ color: '#ccc' }}>-</span>;
+        // 点击复制群编号（[斑兔企服NNNNN] 中的 NNNNN）；提取不到时回退完整群名
+        const m = String(group).match(/\[\D*(\d+)\]/);
+        const copyText = m ? m[1] : group;
         return (
-          <Tooltip title={group} placement="topLeft">
+          <Tooltip title={`${group}（点击复制群编号 ${copyText}）`} placement="topLeft">
             <span
               style={{ color: '#1677ff', cursor: 'pointer', fontWeight: 500 }}
               onClick={() => {
-                navigator.clipboard.writeText(group);
+                navigator.clipboard.writeText(copyText);
                 message.success(t('pages.dispatch.msg.copied'));
               }}
             >
