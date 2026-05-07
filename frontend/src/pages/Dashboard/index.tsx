@@ -1,7 +1,7 @@
 import { getDashboardStats, confirmOpportunityPayment } from '@/services/api';
 import { ProCard } from '@ant-design/pro-components';
 import { useRequest, history, useIntl } from '@umijs/max';
-import { Col, Row, Table, Tag, Spin, Progress, Card, Typography, Tooltip, Badge, Empty, List, Avatar, Modal, Input, Button, Select, message } from 'antd';
+import { Col, Row, Table, Tag, Spin, Progress, Card, Typography, Tooltip, Badge, Empty, List, Avatar, Modal, Input, Button, Select, Space, message } from 'antd';
 import {
   DollarOutlined, RiseOutlined, FallOutlined,
   FundProjectionScreenOutlined, FilterOutlined,
