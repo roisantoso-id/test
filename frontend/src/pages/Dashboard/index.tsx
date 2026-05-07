@@ -360,7 +360,7 @@ const Dashboard: React.FC = () => {
               <Card
                 style={{ borderLeft: '4px solid #fa8c16', height: '100%' }}
                 bodyStyle={{ padding: '14px 18px' }}
-                title={<><AlertOutlined style={{ color: '#fa8c16' }} /> 待回款提醒（我的） <Tag color="orange">{pendingFinalPayments.length}</Tag></>}
+                title={<><AlertOutlined style={{ color: '#fa8c16' }} /> 待回款提醒 <Tag color="orange">{pendingFinalPayments.length}</Tag></>}
                 size="small"
               >
                 <Table

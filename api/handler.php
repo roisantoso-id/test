@@ -1794,17 +1794,20 @@ function handleGetDashboard($pdo) {
     // Pending payments (opportunities in pending_payment status)
     $pendingPayments = $pdo->query("SELECT o.id, o.name, o.total_amount, COALESCE(o.currency,'IDR') as currency, o.owner, c.name as customer_name FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id WHERE o.status = 'pending_payment' ORDER BY o.updated_at DESC LIMIT 5")->fetchAll();
 
-    // Pending FINAL payments for current sales user (delivered, awaiting balance)
+    // Pending FINAL payments —— 全员视角，与"尾款追踪"对齐：
+    // 已交付（delivery_completed_at IS NOT NULL）且 已确认实收 < 应收 才算未结清
     $pfpStmt = $pdo->prepare("
-        SELECT o.id, o.name, o.total_amount, COALESCE(o.currency,'IDR') as currency, o.owner, c.name as customer_name, o.updated_at,
-               COALESCE((SELECT SUM(amount) FROM opportunity_payments WHERE opportunity_id=o.id), 0) as paid_amount
+        SELECT o.id, o.name, o.total_amount, COALESCE(o.currency,'IDR') as currency, o.owner,
+               c.name as customer_name, o.delivery_completed_at,
+               COALESCE((SELECT SUM(actual_amount) FROM opportunity_payments WHERE opportunity_id=o.id AND status='confirmed'), 0) as paid_amount
         FROM opportunities o
         LEFT JOIN customers c ON o.customer_id = c.id
-        WHERE o.status = 'pending_payment' AND o.owner = ?
-        ORDER BY o.updated_at DESC
+        WHERE o.delivery_completed_at IS NOT NULL
+          AND COALESCE((SELECT SUM(actual_amount) FROM opportunity_payments WHERE opportunity_id=o.id AND status='confirmed'), 0) < o.total_amount
+        ORDER BY o.delivery_completed_at DESC
         LIMIT 20
     ");
-    $pfpStmt->execute([$myName]);
+    $pfpStmt->execute();
     $pendingFinalPayments = $pfpStmt->fetchAll();
 
     // 未产生商机客户提醒：录入超过 7 天、不超过 30 天且尚未关联任何商机的客户
