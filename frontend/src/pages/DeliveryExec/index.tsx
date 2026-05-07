@@ -619,7 +619,7 @@ const DeliveryExec: React.FC = () => {
                 <Input.Search
                   size="small"
                   style={{ width: 220 }}
-                  placeholder="申请人姓名/护照号"
+                  placeholder={intl.formatMessage({ id: 'pages.deliveryExec.filter.applicant' })}
                   allowClear
                   value={applicantFilter}
                   onChange={(e) => setApplicantFilter(e.target.value)}
@@ -630,7 +630,7 @@ const DeliveryExec: React.FC = () => {
                     style={{ width: 160 }}
                     value={assigneeFilter ?? undefined}
                     onChange={(v) => setAssigneeFilter(v ?? null)}
-                    placeholder="执行归属"
+                    placeholder={intl.formatMessage({ id: 'pages.deliveryExec.filter.assignee' })}
                     allowClear
                     showSearch
                     optionFilterProp="label"
@@ -686,7 +686,7 @@ const DeliveryExec: React.FC = () => {
                 }
                 return list;
               })()}
-              pagination={{ pageSize: 30, showSizeChanger: true, showTotal: (t) => `共 ${t} 条` }}
+              pagination={{ pageSize: 30, showSizeChanger: true, showTotal: (t) => intl.formatMessage({ id: 'pages.deliveryExec.pagination.total' }, { total: t }) }}
               onRow={(t) => {
                 // 本组任务模式下：非己任务可打开查看（只读）+ 下载资料；编辑/提交由 detail 抽屉里的 canEdit 控件统一拒
                 const isOthers = scope === 'team' && Number(t.assigned_to) !== currentUserId && Number(t.assigned_to) > 0;
