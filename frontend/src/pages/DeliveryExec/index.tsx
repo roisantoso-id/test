@@ -149,6 +149,7 @@ const DeliveryExec: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState<string>('');
   const [customerFilter, setCustomerFilter] = useState<number | null>(null);
   const [applicantFilter, setApplicantFilter] = useState<string>('');
+  const [assigneeFilter, setAssigneeFilter] = useState<number | null>(null);
   const [customerOptions, setCustomerOptions] = useState<{ label: string; value: number }[]>([]);
   const [scope, setScope] = useState<'mine' | 'team'>('mine');
   const [tasks, setTasks] = useState<any[]>([]);
@@ -623,6 +624,26 @@ const DeliveryExec: React.FC = () => {
                   value={applicantFilter}
                   onChange={(e) => setApplicantFilter(e.target.value)}
                 />
+                {canViewTeamScope && scope === 'team' && (
+                  <Select
+                    size="small"
+                    style={{ width: 160 }}
+                    value={assigneeFilter ?? undefined}
+                    onChange={(v) => setAssigneeFilter(v ?? null)}
+                    placeholder="执行归属"
+                    allowClear
+                    showSearch
+                    optionFilterProp="label"
+                    options={(() => {
+                      const seen = new Map<number, string>();
+                      tasks.forEach((t) => {
+                        const uid = Number(t.assigned_to || 0);
+                        if (uid > 0 && !seen.has(uid)) seen.set(uid, t.assigned_user_name || `#${uid}`);
+                      });
+                      return Array.from(seen.entries()).map(([value, label]) => ({ value, label }));
+                    })()}
+                  />
+                )}
               </Space>
             }
             extra={
@@ -650,6 +671,9 @@ const DeliveryExec: React.FC = () => {
                 }
                 if (customerFilter) {
                   list = list.filter((x) => Number(x.customer_id) === customerFilter);
+                }
+                if (canViewTeamScope && scope === 'team' && assigneeFilter) {
+                  list = list.filter((x) => Number(x.assigned_to) === assigneeFilter);
                 }
                 const kw = applicantFilter.trim().toLowerCase();
                 if (kw) {
