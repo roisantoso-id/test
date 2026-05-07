@@ -15,7 +15,7 @@ const { Text, Title } = Typography;
 const formatIDR = (v: number) => {
   if (!v) return '0';
   if (v >= 1_000_000_000) return `${(v / 1_000_000_000).toFixed(2)}B`;
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}JT`; // Juta = 百万
   if (v >= 1_000) return `${(v / 1_000).toFixed(1)}K`;
   return String(Math.round(v));
 };
