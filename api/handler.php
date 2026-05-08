@@ -1875,7 +1875,7 @@ function handleGetDashboard($pdo) {
     // 已交付（delivery_completed_at IS NOT NULL）且 已确认实收 < 应收 才算未结清
     $pfpStmt = $pdo->prepare("
         SELECT o.id, o.name, o.total_amount, COALESCE(o.currency,'IDR') as currency, o.owner,
-               c.name as customer_name, o.delivery_completed_at,
+               c.name as customer_name, c.short_name as customer_short_name, c.group_name as customer_group_name, o.delivery_completed_at,
                COALESCE((SELECT SUM(actual_amount) FROM opportunity_payments WHERE opportunity_id=o.id AND status='confirmed'), 0) as paid_amount
         FROM opportunities o
         LEFT JOIN customers c ON o.customer_id = c.id

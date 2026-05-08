@@ -433,7 +433,32 @@ const Dashboard: React.FC = () => {
                   onRow={(r: any) => ({ onClick: () => history.push(`/opportunities?id=${r.id}`), style: { cursor: 'pointer' } })}
                   columns={[
                     { title: '商机', dataIndex: 'name', ellipsis: true },
-                    { title: '客户', dataIndex: 'customer_name', width: 140, ellipsis: true },
+                    {
+                      title: '客户群',
+                      dataIndex: 'customer_group_name',
+                      width: 180,
+                      onCell: () => ({ onClick: (e: any) => e.stopPropagation() }),
+                      render: (v: string, r: any) => {
+                        const display = v || r.customer_short_name || r.customer_name;
+                        if (!display) return <span style={{ color: '#ccc' }}>-</span>;
+                        const m = String(display).match(/\[\D*(\d+)\]/);
+                        const copyText = m ? m[1] : display;
+                        return (
+                          <Tooltip title={`点击复制群编号 ${copyText}`} placement="topLeft">
+                            <span
+                              style={{ color: '#1677ff', cursor: 'pointer' }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigator.clipboard.writeText(copyText);
+                                message.success('已复制群编号');
+                              }}
+                            >
+                              {display}
+                            </span>
+                          </Tooltip>
+                        );
+                      },
+                    },
                     {
                       title: '尾款',
                       width: 120,
