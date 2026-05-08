@@ -3793,10 +3793,18 @@ const Opportunities: React.FC = () => {
             </div>
 
             {/* ===== Signature ===== */}
-            <div style={{ marginTop: 40, fontSize: 12, color: '#555' }}>
+            <div style={{ marginTop: 40, fontSize: 12, color: '#555', position: 'relative' }}>
               <div>Jakarta, {invDateFmt}</div>
               <div style={{ marginTop: 60, fontWeight: 'bold', fontSize: 13 }}>Finance</div>
               <div style={{ borderTop: '1px solid #333', width: 150, marginTop: 4 }} />
+              {/* IDR 收据左下角签章（仅当 payment_method 以 idr_ 开头） */}
+              {String(receiptPreviewData.payment_method || '').toLowerCase().startsWith('idr') && (
+                <img
+                  src="/bantu_stamp.png"
+                  alt="Stamp"
+                  style={{ position: 'absolute', left: 0, bottom: -10, width: 160, height: 'auto', opacity: 0.95 }}
+                />
+              )}
             </div>
 
             {/* ===== Payment Info ===== */}
