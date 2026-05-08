@@ -432,11 +432,11 @@ const Dashboard: React.FC = () => {
                   scroll={{ y: 260 }}
                   onRow={(r: any) => ({ onClick: () => history.push(`/opportunities?id=${r.id}`), style: { cursor: 'pointer' } })}
                   columns={[
-                    { title: '商机', dataIndex: 'name', ellipsis: true },
+                    { title: '商机', dataIndex: 'name', width: 160, ellipsis: true },
                     {
                       title: '客户群',
                       dataIndex: 'customer_group_name',
-                      width: 180,
+                      ellipsis: true,
                       onCell: () => ({ onClick: (e: any) => e.stopPropagation() }),
                       render: (v: string, r: any) => {
                         const display = v || r.customer_short_name || r.customer_name;
@@ -444,9 +444,9 @@ const Dashboard: React.FC = () => {
                         const m = String(display).match(/\[\D*(\d+)\]/);
                         const copyText = m ? m[1] : display;
                         return (
-                          <Tooltip title={`点击复制群编号 ${copyText}`} placement="topLeft">
+                          <Tooltip title={`${display}（点击复制群编号 ${copyText}）`} placement="topLeft">
                             <span
-                              style={{ color: '#1677ff', cursor: 'pointer' }}
+                              style={{ color: '#1677ff', cursor: 'pointer', display: 'inline-block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'bottom' }}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 navigator.clipboard.writeText(copyText);
@@ -461,7 +461,7 @@ const Dashboard: React.FC = () => {
                     },
                     {
                       title: '尾款',
-                      width: 120,
+                      width: 110,
                       align: 'right',
                       render: (_: any, r: any) => {
                         const bal = (r.total_amount || 0) - (r.paid_amount || 0);
