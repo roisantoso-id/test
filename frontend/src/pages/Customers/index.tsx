@@ -165,7 +165,7 @@ const Customers: React.FC = () => {
     {
       title: t('pages.customers.col.level'),
       dataIndex: 'level',
-      width: 260,
+      width: 110,
       ellipsis: { showTitle: true },
       onCell: nowrapCell,
       valueEnum: Object.fromEntries(levelOptions.map((o) => [o.value, { text: o.label }])),
