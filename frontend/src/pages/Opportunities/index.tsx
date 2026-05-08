@@ -261,6 +261,32 @@ const Opportunities: React.FC = () => {
   const [autoTrans, setAutoTrans] = useState<Record<string, string>>({});
   const [autoTransLoading, setAutoTransLoading] = useState(false);
 
+  // 收据预览：切到非中文时翻译 service_name
+  useEffect(() => {
+    if (!receiptPreviewOpen) return;
+    if (receiptLang === 'zh') return;
+    const texts = new Set<string>();
+    quotationItems.forEach((it: any) => {
+      if (it.service_name) texts.add(String(it.service_name));
+    });
+    if (texts.size === 0) return;
+    const target = receiptLang as 'en' | 'id';
+    (async () => {
+      try {
+        const res: any = await translateBatch(target, Array.from(texts));
+        if (res?.success && res.data) {
+          setAutoTrans((prev) => {
+            const next = { ...prev };
+            Object.entries(res.data as Record<string, string>).forEach(([src, tgt]) => {
+              next[`${target}|${src}`] = tgt;
+            });
+            return next;
+          });
+        }
+      } catch (e) {}
+    })();
+  }, [receiptPreviewOpen, receiptLang, quotationItems]);
+
   // 预览打开或切到非中文时，批量送翻译（Google Translate；已缓存条目秒回）
   useEffect(() => {
     if (!previewOpen) return;
@@ -3571,7 +3597,41 @@ const Opportunities: React.FC = () => {
             <Select.Option value="en">English</Select.Option>
             <Select.Option value="id">Bahasa</Select.Option>
           </Select>,
-          <Button key="print" type="primary" onClick={() => {
+          <Button key="pdf" type="primary" onClick={async () => {
+            const el = document.getElementById('receipt-preview');
+            if (!el) return;
+            const title = receiptLang === 'zh' ? '斑兔企服 收据' : receiptLang === 'en' ? 'PT BANTU - Receipt' : 'PT BANTU - Kwitansi';
+            try {
+              const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
+                import('html2canvas'),
+                import('jspdf'),
+              ]);
+              const canvas = await html2canvas(el as HTMLElement, {
+                scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false,
+              });
+              const imgData = canvas.toDataURL('image/jpeg', 0.92);
+              const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+              const pageW = pdf.internal.pageSize.getWidth();
+              const pageH = pdf.internal.pageSize.getHeight();
+              const margin = 10;
+              const imgW = pageW - margin * 2;
+              const imgH = (canvas.height * imgW) / canvas.width;
+              let heightLeft = imgH;
+              let position = margin;
+              pdf.addImage(imgData, 'JPEG', margin, position, imgW, imgH);
+              heightLeft -= (pageH - margin * 2);
+              while (heightLeft > 0) {
+                position = heightLeft - imgH + margin;
+                pdf.addPage();
+                pdf.addImage(imgData, 'JPEG', margin, position, imgW, imgH);
+                heightLeft -= (pageH - margin * 2);
+              }
+              pdf.save(`${title}.pdf`);
+            } catch (e: any) {
+              message.error('PDF 生成失败: ' + (e?.message || e));
+            }
+          }}>{receiptLang === 'zh' ? '下载 PDF' : receiptLang === 'en' ? 'Download PDF' : 'Unduh PDF'}</Button>,
+          <Button key="print" onClick={() => {
             const el = document.getElementById('receipt-preview');
             if (!el) return;
             const html = el.innerHTML.replace(/src="\/bantu_logo\.png"/g, `src="${logoBase64 || '/bantu_logo.png'}"`);
@@ -3723,7 +3783,7 @@ const Opportunities: React.FC = () => {
                   }
                   return (
                   <tr key={idx} style={{ borderBottom: '1px solid #e8e8e8', background: idx % 2 === 0 ? '#fafbfc' : '#fff' }}>
-                    <td style={{ padding: '10px 12px' }}>{item.service_name}</td>
+                    <td style={{ padding: '10px 12px' }}>{receiptLang === 'zh' ? item.service_name : (autoTrans[`${receiptLang}|${item.service_name}`] || item.service_name)}</td>
                     <td style={{ padding: '10px 12px', textAlign: 'center' }}>{Number(item.quantity).toFixed(2)}</td>
                     <td style={{ padding: '10px 12px', textAlign: 'right' }}>{itemCs}{displayUnitPrice.toLocaleString()}</td>
                     <td style={{ padding: '10px 12px', textAlign: 'right' }}>{itemCs}{displayAmount.toLocaleString()}</td>
