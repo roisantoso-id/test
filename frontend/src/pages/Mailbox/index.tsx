@@ -71,6 +71,8 @@ interface Msg {
   kind: string;
   processed_at: string | null;
   attachments: Att[];
+  body_text?: string;
+  body_html?: string;
 }
 
 const fileUrl = (path: string) =>
@@ -110,6 +112,7 @@ const Mailbox: React.FC = () => {
   const [selectedOppId, setSelectedOppId] = useState<number | null>(null);
   const [oppSearch, setOppSearch] = useState('');
   const [passportFilter, setPassportFilter] = useState('');
+  const [bodyMsg, setBodyMsg] = useState<Msg | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -378,6 +381,9 @@ const Mailbox: React.FC = () => {
                 <Space>
                   {kindTag(m.kind)}
                   <Text strong>{m.subject || t('pages.mailbox.list.noSubject')}</Text>
+                  {(m.body_html || m.body_text) ? (
+                    <a onClick={() => setBodyMsg(m)}>查看正文</a>
+                  ) : null}
                 </Space>
                 <div style={{ color: '#888', fontSize: 12, marginTop: 2 }}>
                   {t('pages.mailbox.list.from', { addr: m.from_addr || '-', time: m.received_at || '-' })}
@@ -527,6 +533,36 @@ const Mailbox: React.FC = () => {
           }))}
           filterOption={false}
         />
+      </Modal>
+
+      <Modal
+        title={bodyMsg?.subject || '邮件正文'}
+        open={!!bodyMsg}
+        onCancel={() => setBodyMsg(null)}
+        footer={null}
+        width={820}
+        zIndex={9999}
+        destroyOnClose
+      >
+        {bodyMsg && (
+          <div>
+            <div style={{ color: '#888', fontSize: 12, marginBottom: 12 }}>
+              {bodyMsg.from_addr} · {bodyMsg.received_at}
+            </div>
+            {bodyMsg.body_html ? (
+              <iframe
+                title="email-body"
+                sandbox=""
+                srcDoc={bodyMsg.body_html}
+                style={{ width: '100%', minHeight: 480, border: '1px solid #eee', borderRadius: 4 }}
+              />
+            ) : (
+              <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 480, overflow: 'auto', fontFamily: 'inherit', background: '#fafafa', padding: 12, borderRadius: 4 }}>
+                {bodyMsg.body_text || '（无正文）'}
+              </pre>
+            )}
+          </div>
+        )}
       </Modal>
     </Card>
   );

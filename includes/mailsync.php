@@ -219,6 +219,51 @@ function decodeBody(string $body, string $encoding): string {
 }
 
 /**
+ * 遍历 MIME 提取 text/plain 与 text/html 正文（首个非附件叶子）
+ * 返回 ['text' => string, 'html' => string]
+ */
+function extractTextBodies(string $raw): array {
+    [$headerBlock, $body] = splitHeadersAndBody($raw);
+    $H = parseMimeHeaders($headerBlock);
+    [$mime, $params] = parseContentType($H['content-type'] ?? 'text/plain');
+    $text = ''; $html = '';
+    $walk = function ($mime, $params, $body, $headers) use (&$walk, &$text, &$html) {
+        if (strpos($mime, 'multipart/') === 0) {
+            $boundary = $params['boundary'] ?? '';
+            if (!$boundary) return;
+            $parts = preg_split('/\r?\n--' . preg_quote($boundary, '/') . '(?:--)?\r?\n/', "\r\n" . $body);
+            foreach ($parts as $p) {
+                if (trim($p) === '') continue;
+                [$ph, $pb] = splitHeadersAndBody($p);
+                $subH = parseMimeHeaders($ph);
+                [$sm, $sp] = parseContentType($subH['content-type'] ?? 'text/plain');
+                $walk($sm, $sp, $pb, $subH);
+            }
+            return;
+        }
+        // 叶子：附件跳过
+        if (!empty($headers['content-disposition'])) {
+            [$disp, $dparams] = parseContentType($headers['content-disposition']);
+            if (stripos($disp, 'attachment') !== false || !empty($dparams['filename']) || !empty($dparams['filename*'])) return;
+        }
+        $encoding = $headers['content-transfer-encoding'] ?? '7bit';
+        $data = decodeBody($body, $encoding);
+        $charset = $params['charset'] ?? '';
+        if ($charset && stripos($charset, 'utf-8') === false && stripos($charset, 'utf8') === false) {
+            $conv = @iconv($charset, 'UTF-8//IGNORE', $data);
+            if ($conv !== false) $data = $conv;
+        }
+        if (stripos($mime, 'text/html') === 0) {
+            if ($html === '') $html = $data;
+        } elseif (stripos($mime, 'text/plain') === 0) {
+            if ($text === '') $text = $data;
+        }
+    };
+    $walk($mime, $params, $body, $H);
+    return ['text' => $text, 'html' => $html];
+}
+
+/**
  * 遍历 MIME：返回所有 PDF 附件 [{filename, data}]
  * 并在外层解析 header 便于调用者取 subject/from/date
  */
@@ -337,6 +382,10 @@ function mailsyncRun($pdo, int $maxMessages = 50): array {
     $cfg = mailsyncGetConfig($pdo);
     if (!$cfg) return ['ok' => false, 'msg' => '邮件同步未启用或配置不完整'];
 
+    // 自动加列：body_text / body_html（用于在收件箱里展示原邮件正文）
+    try { $pdo->exec("ALTER TABLE mailbox_messages ADD COLUMN body_text TEXT DEFAULT ''"); } catch (PDOException $e) {}
+    try { $pdo->exec("ALTER TABLE mailbox_messages ADD COLUMN body_html TEXT DEFAULT ''"); } catch (PDOException $e) {}
+
     $c = new ImapClient();
     if (!$c->connect($cfg['host'], $cfg['port'], $cfg['ssl'])) {
         return ['ok' => false, 'msg' => 'IMAP 连接失败：' . $c->lastError];
@@ -379,9 +428,10 @@ function mailsyncRun($pdo, int $maxMessages = 50): array {
                 if (!$ok) continue;
             }
             $kind = mailsyncDetectKind($subject);
+            $bodies = extractTextBodies($raw);
 
-            $ins = $pdo->prepare("INSERT INTO mailbox_messages (imap_uid, message_id, subject, from_addr, received_at, kind) VALUES (?, ?, ?, ?, ?, ?)");
-            $ins->execute([(int)$uid, $messageId, $subject, $from, $date, $kind]);
+            $ins = $pdo->prepare("INSERT INTO mailbox_messages (imap_uid, message_id, subject, from_addr, received_at, kind, body_text, body_html) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+            $ins->execute([(int)$uid, $messageId, $subject, $from, $date, $kind, $bodies['text'], $bodies['html']]);
             $msgRowId = (int)$pdo->lastInsertId();
             $new++;
 
