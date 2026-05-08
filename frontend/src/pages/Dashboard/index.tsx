@@ -432,7 +432,7 @@ const Dashboard: React.FC = () => {
                   scroll={{ y: 260 }}
                   onRow={(r: any) => ({ onClick: () => history.push(`/opportunities?id=${r.id}`), style: { cursor: 'pointer' } })}
                   columns={[
-                    { title: '商机', dataIndex: 'name', width: 160, ellipsis: true },
+                    { title: '商机', dataIndex: 'name', ellipsis: true },
                     {
                       title: '客户群',
                       dataIndex: 'customer_group_name',
@@ -459,9 +459,10 @@ const Dashboard: React.FC = () => {
                         );
                       },
                     },
+                    { title: '销售', dataIndex: 'owner', width: 90, ellipsis: true },
                     {
                       title: '尾款',
-                      width: 110,
+                      width: 100,
                       align: 'right',
                       render: (_: any, r: any) => {
                         const bal = (r.total_amount || 0) - (r.paid_amount || 0);
