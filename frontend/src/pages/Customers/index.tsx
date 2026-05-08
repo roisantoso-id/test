@@ -165,7 +165,7 @@ const Customers: React.FC = () => {
     {
       title: t('pages.customers.col.level'),
       dataIndex: 'level',
-      width: 110,
+      width: 140,
       ellipsis: { showTitle: true },
       onCell: nowrapCell,
       valueEnum: Object.fromEntries(levelOptions.map((o) => [o.value, { text: o.label }])),
@@ -173,7 +173,7 @@ const Customers: React.FC = () => {
     {
       title: t('pages.customers.col.source'),
       dataIndex: 'source',
-      width: 220,
+      width: 130,
       ellipsis: { showTitle: true },
       search: false,
       onCell: nowrapCell,
