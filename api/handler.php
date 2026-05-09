@@ -3826,7 +3826,9 @@ function logLoginAttempt($pdo, $userId, $username, $status, $detail = '') {
     try {
         $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
         $ua = $_SERVER['HTTP_USER_AGENT'] ?? '';
-        $stmt = $pdo->prepare("INSERT INTO login_logs (user_id, username, ip, user_agent, status, detail) VALUES (?, ?, ?, ?, ?, ?)");
+        // 明确写 WIB（雅加达 UTC+7），与 operation_logs/opportunities 等其他表对齐；
+        // 默认列 CURRENT_TIMESTAMP 是 UTC，会比其他时间戳少 7h
+        $stmt = $pdo->prepare("INSERT INTO login_logs (user_id, username, ip, user_agent, status, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))");
         $stmt->execute([$userId, $username, $ip, $ua, $status, $detail]);
     } catch (PDOException $e) {
         // Silently fail - logging should not break the main flow
