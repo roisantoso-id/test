@@ -5917,6 +5917,7 @@ function handleUpdateApplicants($pdo, $input) {
 function handleSyncApplicantsFromPassports($pdo, $input) {
     $userId = verifyToken();
     $taskId = (int)($input['task_id'] ?? 0);
+    $force = !empty($input['force']); // 重传场景：强制覆盖已填好的申请人字段
     if (!$taskId) jsonResponse(['success' => false, 'errorMessage' => 'task_id required'], 400);
     $t = $pdo->prepare("SELECT opportunity_id, product_id, applicants, assigned_to, unit_key FROM delivery_tasks WHERE id = ?");
     $t->execute([$taskId]);
@@ -6023,8 +6024,8 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
             }
         }
 
-        // 同一 applicant 已填好，跳过后续护照 OCR 节省费用
-        if (isset($filledApplicantIdx[$ai])) {
+        // 同一 applicant 已填好，跳过后续护照 OCR 节省费用（force=true 时不跳，重传场景需要覆盖）
+        if (!$force && isset($filledApplicantIdx[$ai])) {
             $stats['already_filled']++;
             continue;
         }

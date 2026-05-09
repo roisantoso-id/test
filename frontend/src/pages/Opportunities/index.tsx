@@ -10,6 +10,7 @@ import {
   getOpportunityFollowups, addOpportunityFollowup, deleteOpportunityFollowup,
   translateBatch,
   getDeliveryTasks,
+  syncApplicantsFromPassports,
 } from '@/services/api';
 import { API_BASE_URL } from '@/services/config';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
@@ -506,6 +507,22 @@ const Opportunities: React.FC = () => {
     const v = parseInt(qs.get('customerId') || qs.get('customer_id') || '', 10);
     return v > 0 ? v : undefined;
   });
+
+  // 销售上传护照后自动触发 OCR：找到该商机+产品对应的 delivery_task，调 syncApplicantsFromPassports(force=true)
+  // 静默执行，识别成功后弹一个轻量 message；任务还没创建（销售还没"开始交付"）则跳过
+  const triggerPassportOcr = useCallback(async (oppId?: number | null, productId?: number | null) => {
+    if (!oppId || !productId) return;
+    try {
+      const r: any = await getDeliveryTasks({ opportunity_id: oppId });
+      const tasks: any[] = r?.data || [];
+      const matched = tasks.filter((t) => Number(t.product_id) === Number(productId));
+      if (matched.length === 0) return; // 还没开始交付
+      // 多个 task（如 per_unit 拆单），并发触发；force=true 让重传能覆盖
+      const results = await Promise.all(matched.map((t) => syncApplicantsFromPassports(t.id, true).catch(() => null)));
+      const ok = results.filter((x: any) => x?.success && (x.updated || 0) > 0).length;
+      if (ok > 0) message.success(intl.formatMessage({ id: 'pages.opportunities.msg.passportOcrSynced', defaultMessage: '已自动识别护照并同步申请人 ({count})' }, { count: ok }));
+    } catch (e) { /* silent */ }
+  }, [t]);
 
   const openDetail = useCallback(async (record: API.Opportunity) => {
     setDetailOpp(record);
@@ -2572,6 +2589,8 @@ const Opportunities: React.FC = () => {
                                               });
                                               message.success(t('pages.opportunities.msg.uploadSuccess'));
                                               loadTabData('documents');
+                                              // 销售上传完护照后自动同步申请人 OCR
+                                              if (isPassportDoc(doc.name)) triggerPassportOcr(detailOpp?.id, product.id);
                                             }}
                                           >
                                             {t('pages.opportunities.docs.uploadPassport')}
@@ -2628,6 +2647,7 @@ const Opportunities: React.FC = () => {
                                                 });
                                                 message.success(t('pages.opportunities.msg.uploadSuccess'));
                                                 loadTabData('documents');
+                                                if (isPassportDoc(doc.name)) triggerPassportOcr(detailOpp?.id, product.id);
                                               }
                                             }}
                                           >

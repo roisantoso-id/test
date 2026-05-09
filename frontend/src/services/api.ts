@@ -116,9 +116,9 @@ export async function updateApplicants(task_id: number, applicants: any[]) {
 export async function deleteApplicantFile(task_id: number, idx: number, kind: string) {
   return request('', { method: 'POST', params: { action: 'deleteApplicantFile' }, data: { task_id, idx, kind } });
 }
-export async function syncApplicantsFromPassports(task_id: number) {
+export async function syncApplicantsFromPassports(task_id: number, force = false) {
   // 内部要逐位申请人 OCR + 读 OSS，全表跑可能 30-60s，单独放宽超时
-  return request('', { method: 'POST', params: { action: 'syncApplicantsFromPassports' }, data: { task_id }, timeout: 120000 });
+  return request('', { method: 'POST', params: { action: 'syncApplicantsFromPassports' }, data: { task_id, force }, timeout: 120000 });
 }
 
 export async function getDashboardStats(params?: any) {
