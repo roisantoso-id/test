@@ -137,7 +137,7 @@ const Customers: React.FC = () => {
       title: t('pages.customers.col.companyName'),
       // 顶部搜索按 id 精确过滤；列表内仍按 name 渲染
       dataIndex: 'id',
-      width: 220,
+      width: 170,
       ellipsis: { showTitle: true },
       onCell: nowrapCell,
       // 联想搜索：按 群编号 / 简称 / 全称 / 分组 任一片段匹配（label 已把别名空格拼一起）
@@ -208,9 +208,9 @@ const Customers: React.FC = () => {
       },
     },
     {
-      title: '商机数',
+      title: '商机',
       dataIndex: 'opp_count',
-      width: 90,
+      width: 80,
       search: false,
       onCell: nowrapCell,
       render: (_, r: any) => {

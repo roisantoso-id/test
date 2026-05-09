@@ -500,6 +500,13 @@ const Opportunities: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // 深链：?customerId=N → 列表按该客户过滤
+  const [forcedCustomerId, setForcedCustomerId] = useState<number | undefined>(() => {
+    const qs = new URLSearchParams(window.location.search);
+    const v = parseInt(qs.get('customerId') || qs.get('customer_id') || '', 10);
+    return v > 0 ? v : undefined;
+  });
+
   const openDetail = useCallback(async (record: API.Opportunity) => {
     setDetailOpp(record);
     setActiveTab('quotation');
@@ -1326,7 +1333,7 @@ const Opportunities: React.FC = () => {
         rowKey="id"
         columns={columns}
         scroll={{ x: 1400, y: 'calc(100vh - 360px)' }}
-        params={{ pool: poolTab }}
+        params={{ pool: poolTab, ...(forcedCustomerId ? { customer_id: forcedCustomerId } : {}) }}
         onRow={(record: any) => {
           const r = String(record?.first_payment_ratio || '');
           const isZeroAdvance = r === '0%' || /^\s*0\s*%?\s*$/.test(r);
@@ -1353,6 +1360,11 @@ const Opportunities: React.FC = () => {
           },
         }}
         toolBarRender={() => [
+          ...(forcedCustomerId ? [
+            <Tag key="filter" color="orange" closable onClose={() => setForcedCustomerId(undefined)}>
+              已按客户过滤 #{forcedCustomerId}
+            </Tag>,
+          ] : []),
           <Button key="add" type="primary" icon={<PlusOutlined />}
             onClick={() => { setCurrentRow(undefined); setModalOpen(true); }}>
             {t('pages.opportunities.action.add')}
