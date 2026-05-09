@@ -9,6 +9,7 @@ import {
   generateCustomerPortal, getCustomerPortal,
   getOpportunityFollowups, addOpportunityFollowup, deleteOpportunityFollowup,
   translateBatch,
+  getDeliveryTasks,
 } from '@/services/api';
 import { API_BASE_URL } from '@/services/config';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
@@ -16,8 +17,8 @@ import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea } from
 import { useIntl, useModel } from '@umijs/max';
 import {
   Button, message, Space, Tag, Drawer, Table, InputNumber, Input, Select, Modal, Steps,
-  Popconfirm, Upload, Card, Descriptions, Form, Radio, Divider, List, Typography, Row, Col, Image, Cascader, Tooltip,
-  Timeline, Spin, Empty,
+  Popconfirm, Popover, Upload, Card, Descriptions, Form, Radio, Divider, List, Typography, Row, Col, Image, Cascader, Tooltip,
+  Timeline, Spin, Empty, Progress,
 } from 'antd';
 import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, DollarOutlined, FieldTimeOutlined } from '@ant-design/icons';
 import { PassportUploadButton, PassportExampleButton, isPassportDoc } from '@/components/PassportValidator';
@@ -40,6 +41,69 @@ const taxConfigs: Record<string, { labelKey: string; rate: number; type: string;
   ],
   idr_private: [{ labelKey: 'pages.opportunities.invoice.tax.zero', rate: 0, type: 'none' }],
   idr_qr: [{ labelKey: 'pages.opportunities.invoice.tax.zero', rate: 0, type: 'none' }],
+};
+
+const TEAM_LABEL: Record<string, string> = {
+  visa_team: '签证组', legal_team: '法务组', tax_team: '财税组', finance_team: '财务组', executor: '执行',
+};
+
+const safeParseList = (v: any): any[] => {
+  if (Array.isArray(v)) return v;
+  if (typeof v !== 'string' || !v) return [];
+  try { const j = JSON.parse(v); return Array.isArray(j) ? j : []; } catch { return []; }
+};
+
+const DeliveringPopover: React.FC<{ oppId: number; children: React.ReactNode }> = ({ oppId, children }) => {
+  const [open, setOpen] = React.useState(false);
+  const [loading, setLoading] = React.useState(false);
+  const [tasks, setTasks] = React.useState<any[] | null>(null);
+  const load = async () => {
+    if (tasks !== null || loading) return;
+    setLoading(true);
+    try {
+      const res: any = await getDeliveryTasks({ opportunity_id: oppId });
+      setTasks(res?.data || []);
+    } catch { setTasks([]); }
+    finally { setLoading(false); }
+  };
+  const content = (
+    <div style={{ width: 360, maxHeight: 360, overflowY: 'auto' }}>
+      {loading && <div style={{ textAlign: 'center', padding: 16 }}><Spin size="small" /></div>}
+      {!loading && tasks && tasks.length === 0 && <div style={{ color: '#999' }}>暂无交付任务</div>}
+      {!loading && tasks && tasks.map((t: any) => {
+        const steps = safeParseList(t.delivery_steps);
+        const prog = safeParseList(t.step_progress);
+        const total = steps.length;
+        const done = prog.filter((x: any) => x?.status === 'done').length;
+        const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+        const team = TEAM_LABEL[t.assigned_team] || t.assigned_team || '';
+        const who = t.assigned_to_name || '未分配';
+        return (
+          <div key={t.id} style={{ padding: '8px 0', borderBottom: '1px solid #f0f0f0' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
+              <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.service_name}</span>
+              <span style={{ color: '#1677ff', marginLeft: 8 }}>{team} · {who}</span>
+            </div>
+            <Progress percent={pct} size="small" style={{ margin: 0 }} />
+            <div style={{ fontSize: 11, color: '#999' }}>{done}/{total} 步</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+  return (
+    <Popover
+      content={content}
+      title="交付进展"
+      trigger="hover"
+      mouseEnterDelay={0.2}
+      open={open}
+      onOpenChange={(v) => { setOpen(v); if (v) load(); }}
+      overlayStyle={{ zIndex: 1100 }}
+    >
+      {children}
+    </Popover>
+  );
 };
 
 const Opportunities: React.FC = () => {
@@ -1093,7 +1157,11 @@ const Opportunities: React.FC = () => {
       width: 100,
       render: (_, record) => {
         const opt = statusOptions.find((o) => o.value === record.status);
-        return opt ? <Tag color={opt.color}>{opt.label}</Tag> : <Tag>{record.status}</Tag>;
+        const tag = opt ? <Tag color={opt.color}>{opt.label}</Tag> : <Tag>{record.status}</Tag>;
+        if (record.status === 'delivering') {
+          return <DeliveringPopover oppId={record.id as number}><span style={{ cursor: 'help' }}>{tag}</span></DeliveringPopover>;
+        }
+        return tag;
       },
       valueEnum: Object.fromEntries(statusOptions.map((o) => [o.value, { text: o.label }])),
     },
