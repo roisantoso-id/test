@@ -78,6 +78,7 @@ const Dashboard: React.FC = () => {
     '全部': 'All', '全部部门': 'All Teams', '签证组': 'Visa Team', '法务组': 'Legal Team', '财税组': 'Tax Team', '财务组': 'Finance Team',
     '本月': 'This month', '上月': 'Last month',
     '今年': 'This year', '时段': 'Period', '按时段创建': 'created in period',
+    '产生商机': 'with opp', '其中': 'of which', '已成交': 'closed', '商机数': 'opps',
     '单成交': ' deals', '单': '', '步': ' steps',
     '客户': 'Customer', '客户群（点击复制群编号 ': 'Group (click to copy ID ', '）': ')',
     '商务签': 'Business Visa',
@@ -119,6 +120,7 @@ const Dashboard: React.FC = () => {
     '全部': 'Semua', '全部部门': 'Semua Tim', '签证组': 'Tim Visa', '法务组': 'Tim Hukum', '财税组': 'Tim Pajak', '财务组': 'Tim Keuangan',
     '本月': 'Bulan ini', '上月': 'Bulan lalu',
     '今年': 'Tahun ini', '时段': 'Periode', '按时段创建': 'dibuat dalam periode',
+    '产生商机': 'punya peluang', '其中': 'termasuk', '已成交': 'terjual', '商机数': 'peluang',
     '单成交': ' penjualan', '单': '', '步': ' langkah',
     '点击复制群编号 ': 'Klik untuk menyalin ID grup ',
     '已通过审批，销售可点"确认开始交付"了': 'Disetujui. Sales dapat memulai pengiriman.',
@@ -223,9 +225,12 @@ const Dashboard: React.FC = () => {
   const funnelCustomerCount = stats?.funnelCustomerCount || 0;
   const funnelOppCount = stats?.funnelOppCount || 0;
   const funnelWonCount = stats?.funnelWonCount || 0;
+  const funnelOppCustCount = stats?.funnelOppCustCount || 0;
+  const funnelWonCustCount = stats?.funnelWonCustCount || 0;
   const funnelByStatus: any = stats?.funnelByStatus || {};
-  const funnelToOpp = funnelCustomerCount > 0 ? Math.round((funnelOppCount / funnelCustomerCount) * 100) : 0;
-  const funnelToWon = funnelOppCount > 0 ? Math.round((funnelWonCount / funnelOppCount) * 100) : 0;
+  // 转化率按"唯一客户"算，更客观（一个客户多商机不会虚高）
+  const funnelToOpp = funnelCustomerCount > 0 ? Math.round((funnelOppCustCount / funnelCustomerCount) * 100) : 0;
+  const funnelToWon = funnelOppCustCount > 0 ? Math.round((funnelWonCustCount / funnelOppCustCount) * 100) : 0;
   const recentOpportunities = stats?.recentOpportunities || [];
   const recentCustomers = stats?.recentCustomers || [];
 
@@ -608,7 +613,8 @@ const Dashboard: React.FC = () => {
             <div style={{ textAlign: 'center', color: '#999', fontSize: 12, marginBottom: 8 }}>↓ {tr('商机转化率')} {funnelToOpp}%</div>
             <div style={{ marginBottom: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <Text>{tr('商机')}</Text><Text strong>{funnelOppCount}</Text>
+                <Text>{tr('商机')}<Text type="secondary" style={{ fontSize: 11, marginLeft: 6 }}>({tr('产生商机')} {funnelOppCustCount})</Text></Text>
+                <Text strong>{funnelOppCount}</Text>
               </div>
               <div style={{ height: 28, background: '#fff7e6', borderRadius: 4, display: 'flex', alignItems: 'center', paddingLeft: 12, width: '80%' }}>
                 <Text style={{ color: '#faad14', fontSize: 12 }}>{tr('开发中')} {funnelByStatus.developing || 0} · {tr('交付中')} {funnelByStatus.delivering || 0}</Text>
@@ -617,7 +623,8 @@ const Dashboard: React.FC = () => {
             <div style={{ textAlign: 'center', color: '#999', fontSize: 12, marginBottom: 8 }}>↓ {tr('赢单率')} {funnelToWon}%</div>
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <Text>{tr('成交')}</Text><Text strong>{funnelWonCount}</Text>
+                <Text>{tr('成交')}<Text type="secondary" style={{ fontSize: 11, marginLeft: 6 }}>({tr('已成交')} {funnelWonCustCount})</Text></Text>
+                <Text strong>{funnelWonCount}</Text>
               </div>
               <div style={{ height: 28, background: '#f6ffed', borderRadius: 4, display: 'flex', alignItems: 'center', paddingLeft: 12, width: '60%' }}>
                 <Text style={{ color: '#52c41a', fontSize: 12 }}>{tr('已完成')} {funnelByStatus.completed || 0} · {tr('待回款')} {funnelByStatus.pending_payment || 0}</Text>

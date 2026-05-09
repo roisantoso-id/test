@@ -1863,6 +1863,15 @@ function handleGetDashboard($pdo) {
     $fwon->execute($funnelArgs);
     $funnelWonCount = (int)$fwon->fetchColumn();
 
+    // 唯一客户数：产生商机的客户、成交的客户（用于客观转化率，避免单客户多商机虚高）
+    $foCust = $pdo->prepare("SELECT COUNT(DISTINCT customer_id) FROM opportunities $funnelCondOpp" . ($funnelCondOpp ? ' AND ' : 'WHERE ') . "customer_id > 0");
+    $foCust->execute($funnelArgs);
+    $funnelOppCustCount = (int)$foCust->fetchColumn();
+
+    $fwCust = $pdo->prepare("SELECT COUNT(DISTINCT customer_id) FROM opportunities $funnelCondOpp" . ($funnelCondOpp ? ' AND ' : 'WHERE ') . "customer_id > 0 AND status IN ('pending_payment','completed','delivering') AND delivery_completed_at IS NOT NULL");
+    $fwCust->execute($funnelArgs);
+    $funnelWonCustCount = (int)$fwCust->fetchColumn();
+
     // 商机阶段细分（按时间窗内创建）
     $fbs = $pdo->prepare("SELECT status, COUNT(*) c FROM opportunities $funnelCondOpp GROUP BY status");
     $fbs->execute($funnelArgs);
@@ -2023,7 +2032,9 @@ function handleGetDashboard($pdo) {
             'funnelPeriod' => $funnelPeriod,
             'funnelCustomerCount' => $funnelCustomerCount,
             'funnelOppCount' => $funnelOppCount,
+            'funnelOppCustCount' => $funnelOppCustCount,
             'funnelWonCount' => $funnelWonCount,
+            'funnelWonCustCount' => $funnelWonCustCount,
             'funnelByStatus' => $funnelByStatus,
             'deliveredCompletedAmount' => $deliveredCompletedAmount,
             'deliveredCompletedAmountCNY' => $deliveredCompletedAmountCNY,
