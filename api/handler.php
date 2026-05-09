@@ -3071,7 +3071,12 @@ function handleGetCustomers($pdo) {
                    (SELECT COUNT(*) FROM customer_visits WHERE customer_id = customers.id) AS visit_count,
                    (SELECT visit_at FROM customer_visits WHERE customer_id = customers.id ORDER BY visit_at DESC LIMIT 1) AS last_visit_at,
                    (SELECT channel  FROM customer_visits WHERE customer_id = customers.id ORDER BY visit_at DESC LIMIT 1) AS last_visit_channel,
-                   (SELECT content  FROM customer_visits WHERE customer_id = customers.id ORDER BY visit_at DESC LIMIT 1) AS last_visit_content
+                   (SELECT content  FROM customer_visits WHERE customer_id = customers.id ORDER BY visit_at DESC LIMIT 1) AS last_visit_content,
+                   (SELECT COUNT(*) FROM opportunities WHERE customer_id = customers.id) AS opp_count,
+                   (SELECT COUNT(*) FROM opportunities WHERE customer_id = customers.id AND status='developing') AS opp_developing,
+                   (SELECT COUNT(*) FROM opportunities WHERE customer_id = customers.id AND status='delivering') AS opp_delivering,
+                   (SELECT COUNT(*) FROM opportunities WHERE customer_id = customers.id AND status='pending_payment') AS opp_pending_payment,
+                   (SELECT COUNT(*) FROM opportunities WHERE customer_id = customers.id AND status='completed') AS opp_completed
             FROM customers $where ORDER BY created_at DESC LIMIT $pageSize OFFSET $offset";
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);

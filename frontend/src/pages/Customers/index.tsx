@@ -1,7 +1,7 @@
 import { getCustomers, saveCustomer, deleteCustomer, saveOpportunity, getCustomerSources, getChannels, backfillGroupIds, getUsers, saveCustomerVisit, getCustomerVisits } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDependency, ProFormDateTimePicker } from '@ant-design/pro-components';
-import { useIntl, useModel } from '@umijs/max';
+import { useIntl, useModel, history } from '@umijs/max';
 import { Button, message, Modal, Popconfirm, Select, Space, Tooltip, Drawer, List, Tag, Empty, Typography } from 'antd';
 import { PlusOutlined, ToolOutlined } from '@ant-design/icons';
 import React, { useRef, useState, useEffect } from 'react';
@@ -203,6 +203,34 @@ const Customers: React.FC = () => {
         return (
           <Tooltip title={text} placement="topLeft">
             <span style={{ whiteSpace: 'nowrap' }}>{text}</span>
+          </Tooltip>
+        );
+      },
+    },
+    {
+      title: '商机数',
+      dataIndex: 'opp_count',
+      width: 90,
+      search: false,
+      onCell: nowrapCell,
+      render: (_, r: any) => {
+        const total = Number(r.opp_count || 0);
+        if (total === 0) return <span style={{ color: '#ccc' }}>-</span>;
+        const dev = Number(r.opp_developing || 0);
+        const del = Number(r.opp_delivering || 0);
+        const pp = Number(r.opp_pending_payment || 0);
+        const done = Number(r.opp_completed || 0);
+        const content = (
+          <div style={{ minWidth: 160, fontSize: 13, lineHeight: 2 }}>
+            <div><Tag color="blue">开发中</Tag> {dev}</div>
+            <div><Tag color="warning">交付中</Tag> {del}</div>
+            <div><Tag color="orange">待回款</Tag> {pp}</div>
+            <div><Tag color="success">已完成</Tag> {done}</div>
+          </div>
+        );
+        return (
+          <Tooltip title={content} placement="left" color="#fff" overlayInnerStyle={{ color: '#333' }}>
+            <a onClick={() => history.push(`/opportunities?customerId=${r.id}`)}>{total}</a>
           </Tooltip>
         );
       },
