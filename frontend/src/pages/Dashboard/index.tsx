@@ -53,6 +53,91 @@ const Dashboard: React.FC = () => {
   // umi useRequest may auto-unwrap {success,data}; fall back to raw if already unwrapped
   const stats: any = (data as any)?.data ?? data;
 
+  // ===== 仪表盘 i18n（轻量本地翻译表，避免大量 message keys；以中文为 key） =====
+  const TR_EN: Record<string, string> = {
+    '客户总数': 'Customers', '商机总数': 'Opportunities', '累计成交': 'Won (Cumulative)', '累计营收': 'Total Revenue',
+    '本月营收': 'Revenue (MTD)', '本月成交': 'Won (MTD)', '在途商机总额': 'Pipeline Value', '逾期交付任务': 'Overdue Tasks',
+    '本月新增': 'New this month', '开发': 'Developing', '交付': 'Delivering', '已完成': 'Completed', '待回款': 'Awaiting Payment',
+    '已完成 ': 'Completed ', '待回款 ': 'Awaiting ', '全部回款 (IDR / CNY)': 'All payments (IDR / CNY)',
+    '环比': 'MoM', '完成率': 'Completion', '金额': 'Amount', '开发 + 交付 + 待回款': 'Developing + Delivering + Awaiting Payment',
+    '开发中': 'Developing', '交付中': 'Delivering',
+    '待分配': 'Awaiting', '已分配': 'Assigned', '进行中': 'In Progress', '已拒绝': 'Rejected',
+    '逾期任务预警': 'Overdue Alert', '未产生商机客户提醒': 'Customers w/o Opportunity', '未转化商机提醒': 'Stale Opportunities',
+    '待回款提醒': 'Pending Payment', '转化漏斗': 'Conversion Funnel', '商机阶段分布': 'Opportunities by Stage',
+    '近 6 个月营收走势': 'Revenue Trend (6 mo)', '交付任务总览': 'Delivery Overview', '销售业绩榜（按成交额）': 'Top Sales (by amount)',
+    '执行排行榜（按完成数）': 'Top Executors (by tasks)', '最新商机': 'Recent Opportunities',
+    '暂无超期未转交付商机': 'No stale opportunities', '暂无数据': 'No data', '暂无待回款': 'No pending payments',
+    '任务': 'Task', '客户群': 'Group', '负责人': 'Owner', '截止日': 'Due', '客户': 'Customer', '创建人': 'Created by',
+    '录入日': 'Created', '商机': 'Opportunity', '销售': 'Sales', '尾款': 'Balance', '创建日': 'Created', '状态': 'Status',
+    '已复制群编号': 'Group ID copied',
+    '查看正文': 'View body', '邮件正文': 'Email body',
+    '商机转化率': 'Opp conversion', '赢单率': 'Win rate', '成交': 'Won', '公海池': 'Public Pool', '私有池': 'Private Pool',
+    '共 ': 'Total ', ' 个任务': ' tasks',
+    '部门': 'Team',
+    '全部': 'All', '全部部门': 'All Teams', '签证组': 'Visa Team', '法务组': 'Legal Team', '财税组': 'Tax Team', '财务组': 'Finance Team',
+    '本月': 'This month', '上月': 'Last month',
+    '单成交': ' deals', '单': '', '步': ' steps',
+    '客户': 'Customer', '客户群（点击复制群编号 ': 'Group (click to copy ID ', '）': ')',
+    '商务签': 'Business Visa',
+    '点击复制群编号 ': 'Click to copy group ID ',
+    '已通过审批，销售可点"确认开始交付"了': 'Approved. Sales can start delivery now.',
+    '审批失败': 'Approval failed', '审批请求异常': 'Approval request error',
+    '月': '', '审批通过': 'Approve', '查看商机': 'View Opp', '取消': 'Cancel', '笔': '',
+    '待我审批 0% 首款（先执行 后付费）': '0% Advance — Pending My Approval (Deliver First, Pay Later)',
+    '0% 首款': '0% Advance', '0% 首款审批（先执行 后付费）': '0% Advance Approval (Deliver First, Pay Later)',
+    '同意进入交付': 'Approved to start delivery',
+    '提交时间 ': 'Submitted ', ' — 审批通过后销售可点"确认开始交付"进入交付环节': ' — once approved, sales can click "Start Delivery" to enter delivery phase',
+    '最新客户': 'Recent Customers', '客户群名': 'Group Name', '简称': 'Short Name', '行业': 'Industry', '级别': 'Level',
+    '商机：': 'Opportunity: ', '客户：': 'Customer: ', '销售：': 'Sales: ', '提交时间：': 'Submitted: ',
+    ' 单': ' tasks',
+    '⚠️ 你确认这笔商机是「先执行、后付费」吗？审批通过后该商机即可进入交付环节，请承担信用风险。': '⚠️ Confirm this opportunity is "Deliver first, pay later"? Once approved, it will enter delivery — you bear the credit risk.',
+    '审批备注（可选）：': 'Approval notes (optional):',
+    '例：客户长期合作，信用良好；2026-05-15 前必须收齐尾款': 'e.g. long-term client, good credit; balance must be settled by 2026-05-15',
+  };
+  const TR_ID: Record<string, string> = {
+    '客户总数': 'Total Pelanggan', '商机总数': 'Total Peluang', '累计成交': 'Total Terjual', '累计营收': 'Total Pendapatan',
+    '本月营收': 'Pendapatan Bulan Ini', '本月成交': 'Terjual Bulan Ini', '在途商机总额': 'Nilai Pipeline', '逾期交付任务': 'Tugas Terlambat',
+    '本月新增': 'Baru bulan ini', '开发': 'Dikembangkan', '交付': 'Pengiriman', '已完成': 'Selesai', '待回款': 'Menunggu Pembayaran',
+    '全部回款 (IDR / CNY)': 'Semua pembayaran (IDR / CNY)',
+    '环比': 'MoM', '完成率': 'Tingkat Penyelesaian', '金额': 'Jumlah', '开发 + 交付 + 待回款': 'Dikembangkan + Pengiriman + Menunggu',
+    '开发中': 'Dikembangkan', '交付中': 'Pengiriman',
+    '待分配': 'Menunggu', '已分配': 'Ditugaskan', '进行中': 'Dalam Proses', '已拒绝': 'Ditolak',
+    '逾期任务预警': 'Peringatan Tugas Terlambat', '未产生商机客户提醒': 'Pelanggan tanpa Peluang', '未转化商机提醒': 'Peluang Tertunda',
+    '待回款提醒': 'Pembayaran Tertunda', '转化漏斗': 'Corong Konversi', '商机阶段分布': 'Peluang per Tahap',
+    '近 6 个月营收走势': 'Tren Pendapatan (6 bln)', '交付任务总览': 'Ikhtisar Pengiriman', '销售业绩榜（按成交额）': 'Top Sales (jumlah)',
+    '执行排行榜（按完成数）': 'Top Pelaksana (tugas)', '最新商机': 'Peluang Terbaru',
+    '暂无超期未转交付商机': 'Tidak ada peluang tertunda', '暂无数据': 'Tidak ada data', '暂无待回款': 'Tidak ada pembayaran tertunda',
+    '任务': 'Tugas', '客户群': 'Grup', '负责人': 'Penanggung Jawab', '截止日': 'Tenggat', '客户': 'Pelanggan',
+    '创建人': 'Dibuat oleh', '录入日': 'Dibuat', '商机': 'Peluang', '销售': 'Sales', '尾款': 'Sisa', '创建日': 'Dibuat', '状态': 'Status',
+    '已复制群编号': 'ID grup disalin',
+    '查看正文': 'Lihat isi', '邮件正文': 'Isi email',
+    '商机转化率': 'Konversi peluang', '赢单率': 'Tingkat menang', '成交': 'Terjual', '公海池': 'Kolam Publik', '私有池': 'Kolam Pribadi',
+    '共 ': 'Total ', ' 个任务': ' tugas',
+    '部门': 'Tim',
+    '全部': 'Semua', '全部部门': 'Semua Tim', '签证组': 'Tim Visa', '法务组': 'Tim Hukum', '财税组': 'Tim Pajak', '财务组': 'Tim Keuangan',
+    '本月': 'Bulan ini', '上月': 'Bulan lalu',
+    '单成交': ' penjualan', '单': '', '步': ' langkah',
+    '点击复制群编号 ': 'Klik untuk menyalin ID grup ',
+    '已通过审批，销售可点"确认开始交付"了': 'Disetujui. Sales dapat memulai pengiriman.',
+    '审批失败': 'Persetujuan gagal', '审批请求异常': 'Permintaan persetujuan error',
+    '月': '', '审批通过': 'Setujui', '查看商机': 'Lihat Peluang', '取消': 'Batal', '笔': '',
+    '待我审批 0% 首款（先执行 后付费）': 'DP 0% — Menunggu Persetujuan Saya (Kerjakan Dulu, Bayar Belakangan)',
+    '0% 首款': 'DP 0%', '0% 首款审批（先执行 后付费）': 'Persetujuan DP 0% (Kerjakan Dulu, Bayar Belakangan)',
+    '同意进入交付': 'Disetujui untuk memulai pengiriman',
+    '提交时间 ': 'Diajukan ', ' — 审批通过后销售可点"确认开始交付"进入交付环节': ' — setelah disetujui, sales dapat klik "Mulai Pengiriman" untuk masuk fase pengiriman',
+    '最新客户': 'Pelanggan Terbaru', '客户群名': 'Nama Grup', '简称': 'Singkat', '行业': 'Industri', '级别': 'Level',
+    '商机：': 'Peluang: ', '客户：': 'Pelanggan: ', '销售：': 'Sales: ', '提交时间：': 'Diajukan: ',
+    ' 单': ' tugas',
+    '⚠️ 你确认这笔商机是「先执行、后付费」吗？审批通过后该商机即可进入交付环节，请承担信用风险。': '⚠️ Konfirmasi peluang ini "Kerjakan dulu, bayar belakangan"? Setelah disetujui peluang masuk pengiriman — Anda menanggung risiko kredit.',
+    '审批备注（可选）：': 'Catatan persetujuan (opsional):',
+    '例：客户长期合作，信用良好；2026-05-15 前必须收齐尾款': 'mis. klien jangka panjang, kredit baik; saldo harus dilunasi sebelum 2026-05-15',
+  };
+  const tr = (zh: string): string => {
+    if (intl.locale === 'zh-CN' || !intl.locale) return zh;
+    const m = intl.locale === 'id-ID' ? TR_ID : TR_EN;
+    return m[zh] || zh;
+  };
+
   // 0% 首款审批 Modal 状态 — 必须放在任何条件 return 之前，避免 hook 数量在两次渲染之间变化（React #310）
   const [approveOpen, setApproveOpen] = useState(false);
   const [approveTarget, setApproveTarget] = useState<any>(null);
@@ -96,18 +181,18 @@ const Dashboard: React.FC = () => {
       const res: any = await confirmOpportunityPayment({
         id: approveTarget.payment_id,
         actual_amount: 0,
-        confirmation_notes: approveNotes ? `[0% 首款审批] ${approveNotes}` : '[0% 首款审批] 同意进入交付',
+        confirmation_notes: approveNotes ? `[0% 首款审批] ${approveNotes}` : `[0% 首款审批] ${tr('同意进入交付')}`,
       });
       if (res?.success) {
-        message.success('已通过审批，销售可点"确认开始交付"了');
+        message.success(tr('已通过审批，销售可点"确认开始交付"了'));
         setApproveOpen(false);
         // 重新拉仪表盘数据，带审批的卡片会自动刷新
         window.location.reload();
       } else {
-        message.error(res?.errorMessage || '审批失败');
+        message.error(res?.errorMessage || tr('审批失败'));
       }
     } catch (e: any) {
-      message.error(e?.message || '审批请求异常');
+      message.error(e?.message || tr('审批请求异常'));
     } finally {
       setApproving(false);
     }
@@ -135,18 +220,18 @@ const Dashboard: React.FC = () => {
   const recentCustomers = stats?.recentCustomers || [];
 
   const stageMeta: Record<string, { label: string; color: string }> = {
-    developing: { label: '开发中', color: '#1890ff' },
-    delivering: { label: '交付中', color: '#faad14' },
-    pending_payment: { label: '待回款', color: '#fa8c16' },
-    completed: { label: '已完成', color: '#52c41a' },
+    developing: { label: tr('开发中'), color: '#1890ff' },
+    delivering: { label: tr('交付中'), color: '#faad14' },
+    pending_payment: { label: tr('待回款'), color: '#fa8c16' },
+    completed: { label: tr('已完成'), color: '#52c41a' },
   };
 
   const deliveryMeta: Record<string, { label: string; color: any }> = {
-    awaiting_assignment: { label: '待分配', color: 'default' },
-    assigned: { label: '已分配', color: 'processing' },
-    in_progress: { label: '进行中', color: 'warning' },
-    completed: { label: '已完成', color: 'success' },
-    rejected: { label: '已拒绝', color: 'error' },
+    awaiting_assignment: { label: tr('待分配'), color: 'default' },
+    assigned: { label: tr('已分配'), color: 'processing' },
+    in_progress: { label: tr('进行中'), color: 'warning' },
+    completed: { label: tr('已完成'), color: 'success' },
+    rejected: { label: tr('已拒绝'), color: 'error' },
   };
 
   return (
@@ -157,10 +242,10 @@ const Dashboard: React.FC = () => {
           <Card hoverable bodyStyle={{ padding: 20 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
-                <Text type="secondary" style={{ fontSize: 13 }}>客户总数</Text>
+                <Text type="secondary" style={{ fontSize: 13 }}>{tr('客户总数')}</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: '#722ed1' }}>{customerCount}</Title>
                 <div style={{ marginTop: 6, fontSize: 12 }}>
-                  <Text type="secondary">本月新增 {newCustomersThisMonth}</Text>
+                  <Text type="secondary">{tr('本月新增')} {newCustomersThisMonth}</Text>
                 </div>
               </div>
               <div style={{ width: 44, height: 44, borderRadius: 10, background: '#f9f0ff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -173,10 +258,10 @@ const Dashboard: React.FC = () => {
           <Card hoverable bodyStyle={{ padding: 20 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
-                <Text type="secondary" style={{ fontSize: 13 }}>商机总数</Text>
+                <Text type="secondary" style={{ fontSize: 13 }}>{tr('商机总数')}</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: '#1890ff' }}>{oppTotal}</Title>
                 <div style={{ marginTop: 6, fontSize: 12 }}>
-                  <Text type="secondary">开发 {oppByStatus.developing || 0} · 交付 {oppByStatus.delivering || 0}</Text>
+                  <Text type="secondary">{tr('开发')} {oppByStatus.developing || 0} · {tr('交付')} {oppByStatus.delivering || 0}</Text>
                 </div>
               </div>
               <div style={{ width: 44, height: 44, borderRadius: 10, background: '#e6f4ff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -189,10 +274,10 @@ const Dashboard: React.FC = () => {
           <Card hoverable bodyStyle={{ padding: 20 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
-                <Text type="secondary" style={{ fontSize: 13 }}>累计成交</Text>
+                <Text type="secondary" style={{ fontSize: 13 }}>{tr('累计成交')}</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: '#52c41a' }}>{wonCount}</Title>
                 <div style={{ marginTop: 6, fontSize: 12 }}>
-                  <Text type="secondary">已完成 {completedCount} · 待回款 {awaitingPaymentCount}</Text>
+                  <Text type="secondary">{tr('已完成')} {completedCount} · {tr('待回款')} {awaitingPaymentCount}</Text>
                 </div>
               </div>
               <div style={{ width: 44, height: 44, borderRadius: 10, background: '#f6ffed', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -205,10 +290,10 @@ const Dashboard: React.FC = () => {
           <Card hoverable bodyStyle={{ padding: 20 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
-                <Text type="secondary" style={{ fontSize: 13 }}>累计营收</Text>
+                <Text type="secondary" style={{ fontSize: 13 }}>{tr('累计营收')}</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: '#faad14' }}>{formatMoney(totalRevenue, totalRevenueCNY)}</Title>
                 <div style={{ marginTop: 6, fontSize: 12 }}>
-                  <Text type="secondary">全部回款 (IDR / CNY)</Text>
+                  <Text type="secondary">{tr('全部回款 (IDR / CNY)')}</Text>
                 </div>
               </div>
               <div style={{ width: 44, height: 44, borderRadius: 10, background: '#fffbe6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -225,13 +310,13 @@ const Dashboard: React.FC = () => {
           <Card hoverable bodyStyle={{ padding: 20 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
-                <Text type="secondary" style={{ fontSize: 13 }}>本月营收</Text>
+                <Text type="secondary" style={{ fontSize: 13 }}>{tr('本月营收')}</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: '#faad14' }}>{formatMoney(revenueThisMonth, revenueThisMonthCNY)}</Title>
                 <div style={{ marginTop: 6, fontSize: 12 }}>
                   {revenueGrowth >= 0 ? (
-                    <Text type="success"><RiseOutlined /> {revenueGrowth}% 环比</Text>
+                    <Text type="success"><RiseOutlined /> {revenueGrowth}% {tr('环比')}</Text>
                   ) : (
-                    <Text type="danger"><FallOutlined /> {Math.abs(revenueGrowth)}% 环比</Text>
+                    <Text type="danger"><FallOutlined /> {Math.abs(revenueGrowth)}% {tr('环比')}</Text>
                   )}
                 </div>
               </div>
@@ -245,10 +330,10 @@ const Dashboard: React.FC = () => {
           <Card hoverable bodyStyle={{ padding: 20 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
-                <Text type="secondary" style={{ fontSize: 13 }}>本月成交</Text>
+                <Text type="secondary" style={{ fontSize: 13 }}>{tr('本月成交')}</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: '#52c41a' }}>{wonThisMonthCount}</Title>
                 <div style={{ marginTop: 6, fontSize: 12 }}>
-                  <Text type="secondary">金额 {formatMoney(wonThisMonthAmount, wonThisMonthAmountCNY)}</Text>
+                  <Text type="secondary">{tr('金额')} {formatMoney(wonThisMonthAmount, wonThisMonthAmountCNY)}</Text>
                 </div>
               </div>
               <div style={{ width: 44, height: 44, borderRadius: 10, background: '#f6ffed', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -261,10 +346,10 @@ const Dashboard: React.FC = () => {
           <Card hoverable bodyStyle={{ padding: 20 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
-                <Text type="secondary" style={{ fontSize: 13 }}>在途商机总额</Text>
+                <Text type="secondary" style={{ fontSize: 13 }}>{tr('在途商机总额')}</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: '#1890ff' }}>{formatMoney(pipelineValue, pipelineValueCNY)}</Title>
                 <div style={{ marginTop: 6, fontSize: 12 }}>
-                  <Text type="secondary">开发 + 交付 + 待回款</Text>
+                  <Text type="secondary">{tr('开发 + 交付 + 待回款')}</Text>
                 </div>
               </div>
               <div style={{ width: 44, height: 44, borderRadius: 10, background: '#e6f4ff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -277,10 +362,10 @@ const Dashboard: React.FC = () => {
           <Card hoverable bodyStyle={{ padding: 20 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
-                <Text type="secondary" style={{ fontSize: 13 }}>逾期交付任务</Text>
+                <Text type="secondary" style={{ fontSize: 13 }}>{tr('逾期交付任务')}</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: overdueCount > 0 ? '#ff4d4f' : '#999' }}>{overdueCount}</Title>
                 <div style={{ marginTop: 6, fontSize: 12 }}>
-                  <Text type="secondary">完成率 {deliveryCompletionRate}%</Text>
+                  <Text type="secondary">{tr('完成率')} {deliveryCompletionRate}%</Text>
                 </div>
               </div>
               <div style={{ width: 44, height: 44, borderRadius: 10, background: overdueCount > 0 ? '#fff1f0' : '#fafafa', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -299,7 +384,7 @@ const Dashboard: React.FC = () => {
               <Card
                 style={{ borderLeft: '4px solid #ff4d4f', height: '100%', borderRadius: 0 }}
                 bodyStyle={{ padding: '14px 18px' }}
-                title={<><WarningOutlined style={{ color: '#ff4d4f' }} /> 逾期任务预警 <Tag color="red">{overdueCount}</Tag></>}
+                title={<><WarningOutlined style={{ color: '#ff4d4f' }} /> {tr('逾期任务预警')} <Tag color="red">{overdueCount}</Tag></>}
                 size="small"
               >
                 <Table
@@ -310,10 +395,10 @@ const Dashboard: React.FC = () => {
                   scroll={{ y: 260 }}
                   onRow={() => ({ onClick: () => history.push('/delivery-exec'), style: { cursor: 'pointer' } })}
                   columns={[
-                    { title: '任务', dataIndex: 'service_name', ellipsis: true },
-                    { title: '客户群', dataIndex: 'customer_group_name' },
-                    { title: '负责人', dataIndex: 'assigned_to_name', width: 90, ellipsis: true },
-                    { title: '截止日', dataIndex: 'due_date', width: 100, render: (v: string) => <Text type="danger">{v}</Text> },
+                    { title: tr('任务'), dataIndex: 'service_name', ellipsis: true },
+                    { title: tr('客户群'), dataIndex: 'customer_group_name' },
+                    { title: tr('负责人'), dataIndex: 'assigned_to_name', width: 90, ellipsis: true },
+                    { title: tr('截止日'), dataIndex: 'due_date', width: 100, render: (v: string) => <Text type="danger">{v}</Text> },
                   ]}
                 />
               </Card>
@@ -324,7 +409,7 @@ const Dashboard: React.FC = () => {
               <Card
                 style={{ borderLeft: '4px solid #faad14', height: '100%', borderRadius: 0 }}
                 bodyStyle={{ padding: '14px 18px' }}
-                title={<><AlertOutlined style={{ color: '#faad14' }} /> 未产生商机客户提醒 <Tag color="orange">{customersWithoutOpp.length}</Tag></>}
+                title={<><AlertOutlined style={{ color: '#faad14' }} /> {tr('未产生商机客户提醒')} <Tag color="orange">{customersWithoutOpp.length}</Tag></>}
                 size="small"
               >
                 <Table
@@ -335,9 +420,9 @@ const Dashboard: React.FC = () => {
                   scroll={{ y: 260 }}
                   onRow={(r: any) => ({ onClick: () => history.push(`/customers?id=${r.id}`), style: { cursor: 'pointer' } })}
                   columns={[
-                    { title: '客户', dataIndex: 'short_name', ellipsis: true, render: (_: any, r: any) => r.short_name || r.name },
+                    { title: tr('客户'), dataIndex: 'short_name', ellipsis: true, render: (_: any, r: any) => r.short_name || r.name },
                     {
-                      title: '客户群',
+                      title: tr('客户群'),
                       dataIndex: 'group_name',
                       onCell: () => ({ onClick: (e: any) => e.stopPropagation() }),
                       render: (v: string) => {
@@ -345,13 +430,13 @@ const Dashboard: React.FC = () => {
                         const m = String(v).match(/\[\D*(\d+)\]/);
                         const copyText = m ? m[1] : v;
                         return (
-                          <Tooltip title={`点击复制群编号 ${copyText}`} placement="topLeft">
+                          <Tooltip title={`${tr('点击复制群编号 ')}${copyText}`} placement="topLeft">
                             <span
                               style={{ color: '#1677ff', cursor: 'pointer' }}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 navigator.clipboard.writeText(copyText);
-                                message.success('已复制群编号');
+                                message.success(tr('已复制群编号'));
                               }}
                             >
                               {v}
@@ -360,8 +445,8 @@ const Dashboard: React.FC = () => {
                         );
                       },
                     },
-                    { title: '创建人', dataIndex: 'created_by_name', width: 90, ellipsis: true },
-                    { title: '录入日', dataIndex: 'created_at', width: 100, render: (v: string) => <Text type="warning">{(v || '').slice(0, 10)}</Text> },
+                    { title: tr('创建人'), dataIndex: 'created_by_name', width: 90, ellipsis: true },
+                    { title: tr('录入日'), dataIndex: 'created_at', width: 100, render: (v: string) => <Text type="warning">{(v || '').slice(0, 10)}</Text> },
                   ]}
                 />
               </Card>
@@ -372,7 +457,7 @@ const Dashboard: React.FC = () => {
               <Card
                 style={{ borderLeft: '4px solid #000', height: '100%', borderRadius: 0 }}
                 bodyStyle={{ padding: '14px 18px' }}
-                title={<><AlertOutlined style={{ color: '#000' }} /> 未转化商机提醒 <Tag color="default">{unconvertedOpportunities.length}</Tag></>}
+                title={<><AlertOutlined style={{ color: '#000' }} /> {tr('未转化商机提醒')} <Tag color="default">{unconvertedOpportunities.length}</Tag></>}
                 size="small"
               >
                 <Table
@@ -383,9 +468,9 @@ const Dashboard: React.FC = () => {
                   scroll={{ y: 260 }}
                   onRow={(r: any) => ({ onClick: () => history.push(`/opportunities?oppId=${r.id}`), style: { cursor: 'pointer' } })}
                   columns={[
-                    { title: '商机', dataIndex: 'name', ellipsis: true },
+                    { title: tr('商机'), dataIndex: 'name', ellipsis: true },
                     {
-                      title: '客户群',
+                      title: tr('客户群'),
                       dataIndex: 'customer_group_name',
                       onCell: () => ({ onClick: (e: any) => e.stopPropagation() }),
                       render: (v: string, r: any) => {
@@ -394,13 +479,13 @@ const Dashboard: React.FC = () => {
                         const m = String(display).match(/\[\D*(\d+)\]/);
                         const copyText = m ? m[1] : display;
                         return (
-                          <Tooltip title={`点击复制群编号 ${copyText}`} placement="topLeft">
+                          <Tooltip title={`${tr('点击复制群编号 ')}${copyText}`} placement="topLeft">
                             <span
                               style={{ color: '#1677ff', cursor: 'pointer' }}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 navigator.clipboard.writeText(copyText);
-                                message.success('已复制群编号');
+                                message.success(tr('已复制群编号'));
                               }}
                             >
                               {display}
@@ -409,8 +494,8 @@ const Dashboard: React.FC = () => {
                         );
                       },
                     },
-                    { title: '负责人', dataIndex: 'owner', width: 90, ellipsis: true },
-                    { title: '创建日', dataIndex: 'created_at', width: 100, render: (v: string) => <Text type="warning">{(v || '').slice(0, 10)}</Text> },
+                    { title: tr('负责人'), dataIndex: 'owner', width: 90, ellipsis: true },
+                    { title: tr('创建日'), dataIndex: 'created_at', width: 100, render: (v: string) => <Text type="warning">{(v || '').slice(0, 10)}</Text> },
                   ]}
                 />
               </Card>
@@ -421,7 +506,7 @@ const Dashboard: React.FC = () => {
               <Card
                 style={{ borderLeft: '4px solid #722ed1', height: '100%', borderRadius: 0 }}
                 bodyStyle={{ padding: '14px 18px' }}
-                title={<><AlertOutlined style={{ color: '#722ed1' }} /> 待回款提醒 <Tag color="purple">{pendingFinalPayments.length}</Tag></>}
+                title={<><AlertOutlined style={{ color: '#722ed1' }} /> {tr('待回款提醒')} <Tag color="purple">{pendingFinalPayments.length}</Tag></>}
                 size="small"
               >
                 <Table
@@ -432,9 +517,9 @@ const Dashboard: React.FC = () => {
                   scroll={{ y: 260 }}
                   onRow={(r: any) => ({ onClick: () => history.push(`/opportunities?id=${r.id}`), style: { cursor: 'pointer' } })}
                   columns={[
-                    { title: '商机', dataIndex: 'name', ellipsis: true },
+                    { title: tr('商机'), dataIndex: 'name', ellipsis: true },
                     {
-                      title: '客户群',
+                      title: tr('客户群'),
                       dataIndex: 'customer_group_name',
                       ellipsis: true,
                       onCell: () => ({ onClick: (e: any) => e.stopPropagation() }),
@@ -444,13 +529,13 @@ const Dashboard: React.FC = () => {
                         const m = String(display).match(/\[\D*(\d+)\]/);
                         const copyText = m ? m[1] : display;
                         return (
-                          <Tooltip title={`${display}（点击复制群编号 ${copyText}）`} placement="topLeft">
+                          <Tooltip title={`${display}（${tr('点击复制群编号 ')}${copyText}）`} placement="topLeft">
                             <span
                               style={{ color: '#1677ff', cursor: 'pointer', display: 'inline-block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'bottom' }}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 navigator.clipboard.writeText(copyText);
-                                message.success('已复制群编号');
+                                message.success(tr('已复制群编号'));
                               }}
                             >
                               {display}
@@ -459,9 +544,9 @@ const Dashboard: React.FC = () => {
                         );
                       },
                     },
-                    { title: '销售', dataIndex: 'owner', width: 90, ellipsis: true },
+                    { title: tr('销售'), dataIndex: 'owner', width: 90, ellipsis: true },
                     {
-                      title: '尾款',
+                      title: tr('尾款'),
                       width: 100,
                       align: 'right',
                       render: (_: any, r: any) => {
@@ -482,37 +567,37 @@ const Dashboard: React.FC = () => {
       {/* ====== 转化漏斗 + 商机阶段分布 ====== */}
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col xs={24} lg={12}>
-          <ProCard title={<><FilterOutlined /> 转化漏斗</>} bordered bodyStyle={{ padding: '20px 24px' }} style={{ height: '100%' }}>
+          <ProCard title={<><FilterOutlined /> {tr('转化漏斗')}</>} bordered bodyStyle={{ padding: '20px 24px' }} style={{ height: '100%' }}>
             <div style={{ marginBottom: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <Text>客户</Text><Text strong>{customerCount}</Text>
+                <Text>{tr('客户')}</Text><Text strong>{customerCount}</Text>
               </div>
               <div style={{ height: 28, background: '#e6f4ff', borderRadius: 4, display: 'flex', alignItems: 'center', paddingLeft: 12 }}>
-                <Text style={{ color: '#1890ff', fontSize: 12 }}>本月新增 {newCustomersThisMonth}</Text>
+                <Text style={{ color: '#1890ff', fontSize: 12 }}>{tr('本月新增')} {newCustomersThisMonth}</Text>
               </div>
             </div>
-            <div style={{ textAlign: 'center', color: '#999', fontSize: 12, marginBottom: 8 }}>↓ 商机转化率 {customerToOpp}%</div>
+            <div style={{ textAlign: 'center', color: '#999', fontSize: 12, marginBottom: 8 }}>↓ {tr('商机转化率')} {customerToOpp}%</div>
             <div style={{ marginBottom: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <Text>商机</Text><Text strong>{oppTotal}</Text>
+                <Text>{tr('商机')}</Text><Text strong>{oppTotal}</Text>
               </div>
               <div style={{ height: 28, background: '#fff7e6', borderRadius: 4, display: 'flex', alignItems: 'center', paddingLeft: 12, width: '80%' }}>
-                <Text style={{ color: '#faad14', fontSize: 12 }}>本月新增 {newOppsThisMonth} · 开发中 {oppByStatus.developing || 0} · 交付中 {oppByStatus.delivering || 0}</Text>
+                <Text style={{ color: '#faad14', fontSize: 12 }}>{tr('本月新增')} {newOppsThisMonth} · {tr('开发中')} {oppByStatus.developing || 0} · {tr('交付中')} {oppByStatus.delivering || 0}</Text>
               </div>
             </div>
-            <div style={{ textAlign: 'center', color: '#999', fontSize: 12, marginBottom: 8 }}>↓ 赢单率 {oppToWon}%</div>
+            <div style={{ textAlign: 'center', color: '#999', fontSize: 12, marginBottom: 8 }}>↓ {tr('赢单率')} {oppToWon}%</div>
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <Text>成交</Text><Text strong>{wonCount}</Text>
+                <Text>{tr('成交')}</Text><Text strong>{wonCount}</Text>
               </div>
               <div style={{ height: 28, background: '#f6ffed', borderRadius: 4, display: 'flex', alignItems: 'center', paddingLeft: 12, width: '60%' }}>
-                <Text style={{ color: '#52c41a', fontSize: 12 }}>已完成 {completedCount} · 待回款 {awaitingPaymentCount}</Text>
+                <Text style={{ color: '#52c41a', fontSize: 12 }}>{tr('已完成')} {completedCount} · {tr('待回款')} {awaitingPaymentCount}</Text>
               </div>
             </div>
           </ProCard>
         </Col>
         <Col xs={24} lg={12}>
-          <ProCard title={<><FundProjectionScreenOutlined /> 商机阶段分布</>} bordered bodyStyle={{ padding: '20px 24px' }} style={{ height: '100%' }}>
+          <ProCard title={<><FundProjectionScreenOutlined /> {tr('商机阶段分布')}</>} bordered bodyStyle={{ padding: '20px 24px' }} style={{ height: '100%' }}>
             {Object.entries(stageMeta).map(([key, { label, color }]) => {
               // 待回款 / 已完成 与"尾款追踪"对齐：用"已交付"口径，避免 status 滞后导致计数偏差
               let count: number;
@@ -548,11 +633,11 @@ const Dashboard: React.FC = () => {
             })}
             <div style={{ borderTop: '1px solid #f0f0f0', paddingTop: 12, marginTop: 8, display: 'flex', justifyContent: 'space-between' }}>
               <div>
-                <Text type="secondary">公海池</Text>
+                <Text type="secondary">{tr('公海池')}</Text>
                 <Tag color="blue" style={{ marginLeft: 8 }}>{stats?.oppByPool?.public || 0}</Tag>
               </div>
               <div>
-                <Text type="secondary">私有池</Text>
+                <Text type="secondary">{tr('私有池')}</Text>
                 <Tag color="green" style={{ marginLeft: 8 }}>{stats?.oppByPool?.private || 0}</Tag>
               </div>
             </div>
@@ -563,7 +648,7 @@ const Dashboard: React.FC = () => {
       {/* ====== Revenue trend ====== */}
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col xs={24}>
-          <ProCard title={<><DollarOutlined /> 近 6 个月营收走势</>} bordered bodyStyle={{ padding: '16px 24px' }}>
+          <ProCard title={<><DollarOutlined /> {tr('近 6 个月营收走势')}</>} bordered bodyStyle={{ padding: '16px 24px' }}>
             <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, height: 180 }}>
               {monthlyRevenue.map((m: any, i: number) => {
                 const combined = (m.amount || 0) + (m.amount_cny || 0) * 2300;
@@ -588,7 +673,7 @@ const Dashboard: React.FC = () => {
                           : 'linear-gradient(180deg, #91caff, #bae0ff)',
                         transition: 'height 0.5s ease',
                       }} />
-                      <Text style={{ fontSize: 11, color: '#999', marginTop: 6 }}>{m.month.slice(5)}月</Text>
+                      <Text style={{ fontSize: 11, color: '#999', marginTop: 6 }}>{m.month.slice(5)}{tr('月')}</Text>
                     </div>
                   </Tooltip>
                 );
@@ -601,14 +686,14 @@ const Dashboard: React.FC = () => {
       {/* ====== Delivery + Sales ranking + Pending payments ====== */}
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col xs={24} lg={8}>
-          <ProCard title={<><CarryOutOutlined /> 交付任务总览</>} bordered bodyStyle={{ padding: '16px 24px' }} style={{ height: '100%' }}>
+          <ProCard title={<><CarryOutOutlined /> {tr('交付任务总览')}</>} bordered bodyStyle={{ padding: '16px 24px' }} style={{ height: '100%' }}>
             <div style={{ textAlign: 'center', marginBottom: 16 }}>
               <Progress
                 type="dashboard"
                 percent={deliveryCompletionRate}
                 size={120}
                 strokeColor={{ '0%': '#108ee9', '100%': '#87d068' }}
-                format={(p) => <div><div style={{ fontSize: 22, fontWeight: 600 }}>{p}%</div><div style={{ fontSize: 11, color: '#999' }}>完成率</div></div>}
+                format={(p) => <div><div style={{ fontSize: 22, fontWeight: 600 }}>{p}%</div><div style={{ fontSize: 11, color: '#999' }}>{tr('完成率')}</div></div>}
               />
             </div>
             {Object.entries(deliveryMeta).map(([key, { label, color }]) => {
@@ -622,21 +707,21 @@ const Dashboard: React.FC = () => {
               );
             })}
             <div style={{ textAlign: 'center', marginTop: 10 }}>
-              <Text type="secondary" style={{ fontSize: 12 }}>共 {deliveryTotal} 个任务</Text>
+              <Text type="secondary" style={{ fontSize: 12 }}>{tr('共 ')}{deliveryTotal}{tr(' 个任务')}</Text>
             </div>
           </ProCard>
         </Col>
         <Col xs={24} lg={8}>
           <ProCard
-            title={<><TrophyOutlined /> 销售业绩榜（按成交额）</>}
+            title={<><TrophyOutlined /> {tr('销售业绩榜（按成交额）')}</>}
             extra={
               (() => {
-                const months: { label: string; value: string }[] = [{ label: '全部', value: 'all' }];
+                const months: { label: string; value: string }[] = [{ label: tr('全部'), value: 'all' }];
                 const now = new Date();
                 for (let i = 0; i < 12; i++) {
                   const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
                   const v = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-                  const label = i === 0 ? `本月 (${v})` : i === 1 ? `上月 (${v})` : v;
+                  const label = i === 0 ? `${tr('本月')} (${v})` : i === 1 ? `${tr('上月')} (${v})` : v;
                   months.push({ label, value: v });
                 }
                 return (
@@ -655,7 +740,7 @@ const Dashboard: React.FC = () => {
             style={{ height: '100%' }}
           >
             {topSalesByRevenue.length === 0 ? (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无数据" />
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tr('暂无数据')} />
             ) : (
               <div style={{ maxHeight: 360, overflowY: 'auto' }}>{
               topSalesByRevenue.map((s: any, i: number) => {
@@ -677,7 +762,7 @@ const Dashboard: React.FC = () => {
                       <Text strong style={{ fontSize: 13, color: '#faad14' }}>{formatMoney(s.won_amount, s.won_amount_cny)}</Text>
                     </div>
                     <Progress percent={pct} showInfo={false} size="small" strokeColor="#faad14" />
-                    <Text type="secondary" style={{ fontSize: 11 }}>{s.won_count} 单成交</Text>
+                    <Text type="secondary" style={{ fontSize: 11 }}>{s.won_count}{tr('单成交')}</Text>
                   </div>
                 );
               })
@@ -687,7 +772,7 @@ const Dashboard: React.FC = () => {
         </Col>
         <Col xs={24} lg={8}>
           <ProCard
-            title={<><TrophyOutlined /> 执行排行榜（按完成数）</>}
+            title={<><TrophyOutlined /> {tr('执行排行榜（按完成数）')}</>}
             extra={
               <Space size={6} wrap>
                 <Select
@@ -696,11 +781,11 @@ const Dashboard: React.FC = () => {
                   value={execRankingTeam || 'all'}
                   onChange={(v) => setExecRankingTeam(v === 'all' ? '' : v)}
                   options={[
-                    { label: '全部部门', value: 'all' },
-                    { label: '签证组', value: 'visa_team' },
-                    { label: '法务组', value: 'legal_team' },
-                    { label: '财税组', value: 'tax_team' },
-                    { label: '财务组', value: 'finance_team' },
+                    { label: tr('全部部门'), value: 'all' },
+                    { label: tr('签证组'), value: 'visa_team' },
+                    { label: tr('法务组'), value: 'legal_team' },
+                    { label: tr('财税组'), value: 'tax_team' },
+                    { label: tr('财务组'), value: 'finance_team' },
                   ]}
                 />
                 <Select
@@ -709,12 +794,12 @@ const Dashboard: React.FC = () => {
                   value={execRankingMonth}
                   onChange={(v) => setExecRankingMonth(v)}
                   options={(() => {
-                    const months: { label: string; value: string }[] = [{ label: '全部', value: 'all' }];
+                    const months: { label: string; value: string }[] = [{ label: tr('全部'), value: 'all' }];
                     const now = new Date();
                     for (let i = 0; i < 12; i++) {
                       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
                       const v = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-                      months.push({ label: i === 0 ? `本月 (${v})` : i === 1 ? `上月 (${v})` : v, value: v });
+                      months.push({ label: i === 0 ? `${tr('本月')} (${v})` : i === 1 ? `${tr('上月')} (${v})` : v, value: v });
                     }
                     return months;
                   })()}
@@ -726,7 +811,7 @@ const Dashboard: React.FC = () => {
             style={{ height: '100%' }}
           >
             {execRanking.length === 0 ? (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无数据" />
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tr('暂无数据')} />
             ) : (
               <div style={{ maxHeight: 360, overflowY: 'auto' }}>{
                 execRanking.map((s: any, i: number) => {
@@ -734,7 +819,7 @@ const Dashboard: React.FC = () => {
                   const maxCount = Math.max(...execRanking.map((x: any) => x.completed_count || 0), 1);
                   const pct = Math.round(((s.completed_count || 0) / maxCount) * 100);
                   const teamLabel: Record<string, string> = {
-                    visa_team: '签证组', legal_team: '法务组', tax_team: '财税组', finance_team: '财务组',
+                    visa_team: tr('签证组'), legal_team: tr('法务组'), tax_team: tr('财税组'), finance_team: tr('财务组'),
                   };
                   return (
                     <div key={`${s.assigned_to}-${s.assigned_team}`} style={{ padding: '8px 0', borderBottom: '1px solid #fafafa' }}>
@@ -750,7 +835,7 @@ const Dashboard: React.FC = () => {
                           {s.assigned_to_name || `#${s.assigned_to}`}
                           {s.assigned_team ? <Tag style={{ marginLeft: 6, fontSize: 10 }}>{teamLabel[s.assigned_team] || s.assigned_team}</Tag> : null}
                         </Text>
-                        <Text strong style={{ fontSize: 13, color: '#1677ff' }}>{s.completed_count} 单</Text>
+                        <Text strong style={{ fontSize: 13, color: '#1677ff' }}>{s.completed_count}{tr(' 单')}</Text>
                       </div>
                       <Progress percent={pct} showInfo={false} size="small" strokeColor="#1677ff" />
                     </div>
@@ -767,7 +852,7 @@ const Dashboard: React.FC = () => {
         <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
           <Col xs={24}>
             <ProCard
-              title={<><AlertOutlined style={{ color: '#cf1322' }} /> 待我审批 0% 首款（先执行 后付费） · {myZeroAdvancePending.length} 笔</>}
+              title={<><AlertOutlined style={{ color: '#cf1322' }} /> {tr('待我审批 0% 首款（先执行 后付费）')} · {myZeroAdvancePending.length}{tr('笔')}</>}
               bordered
               bodyStyle={{ padding: '8px 16px' }}
             >
@@ -777,26 +862,26 @@ const Dashboard: React.FC = () => {
                   <List.Item
                     actions={[
                       <Button key="approve" type="primary" danger onClick={() => openApprove(p)}>
-                        审批通过
+                        {tr('审批通过')}
                       </Button>,
                       <a key="detail" onClick={(e) => { e.stopPropagation(); history.push(`/opportunities?id=${p.opportunity_id}`); }}>
-                        查看商机
+                        {tr('查看商机')}
                       </a>,
                     ]}
                   >
                     <List.Item.Meta
                       title={
                         <span>
-                          <Tag color="red">0% 首款</Tag>
+                          <Tag color="red">{tr('0% 首款')}</Tag>
                           <Text strong>{p.opp_name}</Text>
                           <Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>
-                            · {p.customer_name || '-'} · 销售 {p.opp_owner || '-'}
+                            · {p.customer_name || '-'} · {tr('销售')} {p.opp_owner || '-'}
                           </Text>
                         </span>
                       }
                       description={
                         <Text type="secondary" style={{ fontSize: 12 }}>
-                          提交时间 {p.created_at} — 审批通过后销售可点"确认开始交付"进入交付环节
+                          {tr('提交时间 ')}{p.created_at}{tr(' — 审批通过后销售可点"确认开始交付"进入交付环节')}
                         </Text>
                       }
                     />
@@ -811,7 +896,7 @@ const Dashboard: React.FC = () => {
       {/* ====== Recent opportunities + Recent customers ====== */}
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col xs={24} lg={12}>
-          <ProCard title={<><FundProjectionScreenOutlined /> 最新商机</>} bordered>
+          <ProCard title={<><FundProjectionScreenOutlined /> {tr('最新商机')}</>} bordered>
             <Table
               size="small"
               dataSource={recentOpportunities}
@@ -819,10 +904,10 @@ const Dashboard: React.FC = () => {
               pagination={false}
               onRow={(r: any) => ({ onClick: () => history.push(`/opportunities?id=${r.id}`), style: { cursor: 'pointer' } })}
               columns={[
-                { title: '商机', dataIndex: 'name', ellipsis: true },
-                { title: '客户群', dataIndex: 'customer_group_name', width: 160, ellipsis: true },
+                { title: tr('商机'), dataIndex: 'name', ellipsis: true },
+                { title: tr('客户群'), dataIndex: 'customer_group_name', width: 160, ellipsis: true },
                 {
-                  title: '状态',
+                  title: tr('状态'),
                   dataIndex: 'status',
                   width: 90,
                   render: (s: string) => {
@@ -831,7 +916,7 @@ const Dashboard: React.FC = () => {
                   },
                 },
                 {
-                  title: '金额',
+                  title: tr('金额'),
                   dataIndex: 'total_amount',
                   width: 110,
                   align: 'right',
@@ -842,7 +927,7 @@ const Dashboard: React.FC = () => {
           </ProCard>
         </Col>
         <Col xs={24} lg={12}>
-          <ProCard title={<><TeamOutlined /> 最新客户</>} bordered>
+          <ProCard title={<><TeamOutlined /> {tr('最新客户')}</>} bordered>
             <Table
               size="small"
               dataSource={recentCustomers}
@@ -850,10 +935,10 @@ const Dashboard: React.FC = () => {
               pagination={false}
               onRow={() => ({ onClick: () => history.push('/customers'), style: { cursor: 'pointer' } })}
               columns={[
-                { title: '客户群名', dataIndex: 'group_name', ellipsis: true },
-                { title: '简称', dataIndex: 'short_name', width: 120, ellipsis: true },
-                { title: '行业', dataIndex: 'industry', width: 110, ellipsis: true },
-                { title: '级别', dataIndex: 'level', width: 70, render: (v: string) => v ? <Tag>{v}</Tag> : '-' },
+                { title: tr('客户群名'), dataIndex: 'group_name', ellipsis: true },
+                { title: tr('简称'), dataIndex: 'short_name', width: 120, ellipsis: true },
+                { title: tr('行业'), dataIndex: 'industry', width: 110, ellipsis: true },
+                { title: tr('级别'), dataIndex: 'level', width: 70, render: (v: string) => v ? <Tag>{v}</Tag> : '-' },
               ]}
             />
           </ProCard>
@@ -926,33 +1011,33 @@ const Dashboard: React.FC = () => {
 
       {/* 0% 首款审批 Modal */}
       <Modal
-        title="0% 首款审批（先执行 后付费）"
+        title={tr('0% 首款审批（先执行 后付费）')}
         open={approveOpen}
         onCancel={() => setApproveOpen(false)}
         onOk={submitApprove}
         confirmLoading={approving}
-        okText="审批通过"
+        okText={tr('审批通过')}
         okButtonProps={{ danger: true }}
-        cancelText="取消"
+        cancelText={tr('取消')}
         zIndex={9999}
         destroyOnClose
       >
         {approveTarget && (
           <div style={{ fontSize: 13, lineHeight: 1.8 }}>
-            <div><Text type="secondary">商机：</Text><Text strong>{approveTarget.opp_name}</Text></div>
-            <div><Text type="secondary">客户：</Text>{approveTarget.customer_name || '-'}</div>
-            <div><Text type="secondary">销售：</Text>{approveTarget.opp_owner || '-'}</div>
-            <div><Text type="secondary">提交时间：</Text>{approveTarget.created_at}</div>
+            <div><Text type="secondary">{tr('商机：')}</Text><Text strong>{approveTarget.opp_name}</Text></div>
+            <div><Text type="secondary">{tr('客户：')}</Text>{approveTarget.customer_name || '-'}</div>
+            <div><Text type="secondary">{tr('销售：')}</Text>{approveTarget.opp_owner || '-'}</div>
+            <div><Text type="secondary">{tr('提交时间：')}</Text>{approveTarget.created_at}</div>
             <div style={{ background: '#fffbe6', border: '1px solid #ffe58f', padding: '8px 12px', borderRadius: 4, marginTop: 12, color: '#874d00' }}>
-              ⚠️ 你确认这笔商机是「先执行、后付费」吗？审批通过后该商机即可进入交付环节，请承担信用风险。
+              {tr('⚠️ 你确认这笔商机是「先执行、后付费」吗？审批通过后该商机即可进入交付环节，请承担信用风险。')}
             </div>
             <div style={{ marginTop: 12 }}>
-              <Text type="secondary" style={{ fontSize: 12 }}>审批备注（可选）：</Text>
+              <Text type="secondary" style={{ fontSize: 12 }}>{tr('审批备注（可选）：')}</Text>
               <Input.TextArea
                 rows={3}
                 value={approveNotes}
                 onChange={(e) => setApproveNotes(e.target.value)}
-                placeholder="例：客户长期合作，信用良好；2026-05-15 前必须收齐尾款"
+                placeholder={tr('例：客户长期合作，信用良好；2026-05-15 前必须收齐尾款')}
               />
             </div>
           </div>
