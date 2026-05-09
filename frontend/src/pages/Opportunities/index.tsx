@@ -1453,6 +1453,8 @@ const Opportunities: React.FC = () => {
           const canEditOpp = isDevStatus || !!isPrivilegedRole;
           // 办理资料独立放开：销售/销售经理在交付阶段也可维护；客户门户由 isPortal 单独锁
           const canEditDocs = canEditOpp || !!isSalesRole;
+          // 创建收据 单独放权：销售在交付/待回款阶段也可补收款，仅 已完成 商机不再允许新增
+          const canCreateReceipt = canEditOpp || (!!isSalesRole && (detailOpp.status || '') !== 'completed');
           return (
           <>
           {!canEditOpp && (
@@ -2266,7 +2268,7 @@ const Opportunities: React.FC = () => {
                         </>
                       )}
                       <Form.Item>
-                        <Button type="primary" onClick={handleCreatePayment} disabled={!canEditOpp}>{t('pages.opportunities.invoice.createReceipt')}</Button>
+                        <Button type="primary" onClick={handleCreatePayment} disabled={!canCreateReceipt}>{t('pages.opportunities.invoice.createReceipt')}</Button>
                       </Form.Item>
                     </Form>
                   </Card>
