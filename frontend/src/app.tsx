@@ -57,33 +57,35 @@ export async function getInitialState(): Promise<{
   return {};
 }
 
-// 服务器时钟（雅加达 UTC+7）：挂载时拉一次，记下与客户端的 drift；本地每秒 tick；每 5 分钟 resync 一次
+// 服务器时钟（雅加达 UTC+7）：以服务器返回的 jkt 字符串为锚点，本地 setInterval 推进，5 分钟 resync 一次
+// 用 jkt 串而不是 epoch 是为了规避服务器 time() 时区配置异常的可能
 const ServerClock: React.FC = () => {
   const [now, setNow] = React.useState<string>('');
+  // wibAnchorMs = 把 "YYYY-MM-DD HH:MM:SS"(WIB) 当作 UTC 解析得到的 ms，等价于"如果客户端时区是 UTC 的话，此 Date 的 getUTC* 就会返回 WIB 时间"
   const driftRef = React.useRef<number>(0);
-  const formatJkt = React.useCallback((t: number) => {
-    // t = ms since epoch; 雅加达 = UTC+7
-    const d = new Date(t + 7 * 3600 * 1000);
+  const fmt = React.useCallback((t: number) => {
+    const d = new Date(t);
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
   }, []);
   const sync = React.useCallback(async () => {
     try {
-      const t0 = Date.now();
       const j: any = await getServerTime();
-      if (j?.success && j?.data?.epoch) {
-        const t1 = Date.now();
-        const rtt = (t1 - t0) / 2;
-        driftRef.current = (j.data.epoch * 1000 + rtt) - t1;
+      const jkt: string = j?.data?.jkt || '';
+      if (!jkt) return;
+      // 解析为 UTC（加个 Z）；这样 getUTC* 自然就是 WIB 字段
+      const wibMs = Date.parse(jkt.replace(' ', 'T') + 'Z');
+      if (!isNaN(wibMs)) {
+        driftRef.current = wibMs - Date.now();
       }
     } catch (e) { /* ignore */ }
   }, []);
   React.useEffect(() => {
     sync();
-    const tick = setInterval(() => setNow(formatJkt(Date.now() + driftRef.current)), 1000);
+    const tick = setInterval(() => setNow(fmt(Date.now() + driftRef.current)), 1000);
     const resync = setInterval(() => sync(), 5 * 60 * 1000);
     return () => { clearInterval(tick); clearInterval(resync); };
-  }, [sync, formatJkt]);
+  }, [sync, fmt]);
   return (
     <span style={{ padding: '0 12px', fontSize: 13, color: '#666', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
       {now || '--:--:--'} <span style={{ color: '#bbb', fontSize: 11 }}>WIB</span>
