@@ -1,8 +1,8 @@
-import { getCustomers, saveCustomer, deleteCustomer, saveOpportunity, getCustomerSources, getChannels, backfillGroupIds, getUsers, saveCustomerVisit } from '@/services/api';
+import { getCustomers, saveCustomer, deleteCustomer, saveOpportunity, getCustomerSources, getChannels, backfillGroupIds, getUsers, saveCustomerVisit, getCustomerVisits } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDependency, ProFormDateTimePicker } from '@ant-design/pro-components';
 import { useIntl, useModel } from '@umijs/max';
-import { Button, message, Modal, Popconfirm, Select, Space, Tooltip } from 'antd';
+import { Button, message, Modal, Popconfirm, Select, Space, Tooltip, Drawer, List, Tag, Empty, Typography } from 'antd';
 import { PlusOutlined, ToolOutlined } from '@ant-design/icons';
 import React, { useRef, useState, useEffect } from 'react';
 
@@ -57,6 +57,18 @@ const Customers: React.FC = () => {
   const [oppCustomer, setOppCustomer] = useState<API.Customer | undefined>();
   const [visitModalOpen, setVisitModalOpen] = useState(false);
   const [visitCustomer, setVisitCustomer] = useState<API.Customer | undefined>();
+  const [visitListCustomer, setVisitListCustomer] = useState<API.Customer | undefined>();
+  const [visitListLoading, setVisitListLoading] = useState(false);
+  const [visitListData, setVisitListData] = useState<any[]>([]);
+  const openVisitList = async (record: API.Customer) => {
+    setVisitListCustomer(record);
+    setVisitListLoading(true);
+    try {
+      const res: any = await getCustomerVisits({ customer_id: record.id, pageSize: 100 });
+      setVisitListData(res?.data || []);
+    } catch { setVisitListData([]); }
+    finally { setVisitListLoading(false); }
+  };
   const [customerSources, setCustomerSources] = useState<any[]>([]);
   const [channels, setChannels] = useState<any[]>([]);
   const [userOptions, setUserOptions] = useState<{ label: string; value: number }[]>([]);
@@ -257,7 +269,7 @@ const Customers: React.FC = () => {
     {
       title: t('common.actions'),
       valueType: 'option',
-      width: 260,
+      width: 300,
       fixed: 'right',
       onCell: nowrapCell,
       render: (_, record) => (
@@ -267,6 +279,9 @@ const Customers: React.FC = () => {
           </a>
           <a onClick={() => { setVisitCustomer(record); setVisitModalOpen(true); }}>
             回访
+          </a>
+          <a onClick={() => openVisitList(record)}>
+            记录{((record as any).visit_count ?? 0) > 0 ? ` (${(record as any).visit_count})` : ''}
           </a>
           <a onClick={() => { setCurrentRow(record); setModalOpen(true); }}>
             {t('common.edit')}
@@ -553,6 +568,46 @@ const Customers: React.FC = () => {
           fieldProps={{ style: { width: '100%' } }}
         />
       </ModalForm>
+
+      <Drawer
+        title={`回访记录 - ${visitListCustomer?.short_name || visitListCustomer?.name || ''}`}
+        open={!!visitListCustomer}
+        onClose={() => { setVisitListCustomer(undefined); setVisitListData([]); }}
+        width={640}
+        zIndex={1100}
+        extra={
+          visitListCustomer ? (
+            <Button type="primary" onClick={() => { setVisitCustomer(visitListCustomer); setVisitModalOpen(true); }}>
+              新增回访
+            </Button>
+          ) : null
+        }
+      >
+        {visitListLoading ? (
+          <div style={{ textAlign: 'center', padding: 40 }}>加载中…</div>
+        ) : visitListData.length === 0 ? (
+          <Empty description="暂无回访记录" />
+        ) : (
+          <List
+            dataSource={visitListData}
+            renderItem={(r: any) => (
+              <List.Item key={r.id} style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                  <Space>
+                    {r.channel ? <Tag color="blue">{r.channel}</Tag> : null}
+                    <Typography.Text strong>{r.visit_at || r.created_at}</Typography.Text>
+                  </Space>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.created_by_name || '-'}</Typography.Text>
+                </div>
+                <div style={{ whiteSpace: 'pre-wrap', color: '#333' }}>{r.content || '-'}</div>
+                {r.next_follow_up_at ? (
+                  <div style={{ marginTop: 4, color: '#fa8c16', fontSize: 12 }}>下次跟进：{r.next_follow_up_at}</div>
+                ) : null}
+              </List.Item>
+            )}
+          />
+        )}
+      </Drawer>
     </>
   );
 };

@@ -3068,6 +3068,7 @@ function handleGetCustomers($pdo) {
 
     // Fetch page（带上最近一次回访摘要，避免前端再调一次）
     $sql = "SELECT customers.*,
+                   (SELECT COUNT(*) FROM customer_visits WHERE customer_id = customers.id) AS visit_count,
                    (SELECT visit_at FROM customer_visits WHERE customer_id = customers.id ORDER BY visit_at DESC LIMIT 1) AS last_visit_at,
                    (SELECT channel  FROM customer_visits WHERE customer_id = customers.id ORDER BY visit_at DESC LIMIT 1) AS last_visit_channel,
                    (SELECT content  FROM customer_visits WHERE customer_id = customers.id ORDER BY visit_at DESC LIMIT 1) AS last_visit_content
