@@ -60,13 +60,19 @@ export async function getInitialState(): Promise<{
 // 服务器时钟（雅加达 UTC+7）：以服务器返回的 jkt 字符串为锚点，本地 setInterval 推进，5 分钟 resync 一次
 // 用 jkt 串而不是 epoch 是为了规避服务器 time() 时区配置异常的可能
 const ServerClock: React.FC = () => {
-  const [now, setNow] = React.useState<string>('');
+  const [now, setNow] = React.useState<{ date: string; dow: string }>({ date: '', dow: '' });
   // wibAnchorMs = 把 "YYYY-MM-DD HH:MM:SS"(WIB) 当作 UTC 解析得到的 ms，等价于"如果客户端时区是 UTC 的话，此 Date 的 getUTC* 就会返回 WIB 时间"
   const driftRef = React.useRef<number>(0);
   const fmt = React.useCallback((t: number) => {
     const d = new Date(t);
     const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+    const date = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+    const loc = (typeof getLocale === 'function' ? getLocale() : '') || 'zh-CN';
+    const zhDays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    const enDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const idDays = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+    const arr = loc === 'id-ID' ? idDays : loc === 'en-US' ? enDays : zhDays;
+    return { date, dow: arr[d.getUTCDay()] };
   }, []);
   const sync = React.useCallback(async () => {
     try {
@@ -88,7 +94,7 @@ const ServerClock: React.FC = () => {
   }, [sync, fmt]);
   return (
     <span style={{ padding: '0 12px', fontSize: 13, color: '#666', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
-      {now || '--:--:--'} <span style={{ color: '#bbb', fontSize: 11 }}>WIB</span>
+      {now.date || '--:--:--'} <span style={{ color: '#bbb', fontSize: 11 }}>{now.dow}</span>
     </span>
   );
 };
