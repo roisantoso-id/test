@@ -46,9 +46,10 @@ const Dashboard: React.FC = () => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
   const [execRankingTeam, setExecRankingTeam] = useState<string>('');
+  const [funnelPeriod, setFunnelPeriod] = useState<'this_month' | 'last_month' | 'this_year' | 'all'>('this_year');
   const { data, loading } = useRequest(
-    () => getDashboardStats({ topSalesMonth, execRankingMonth, execRankingTeam }),
-    { refreshDeps: [topSalesMonth, execRankingMonth, execRankingTeam] },
+    () => getDashboardStats({ topSalesMonth, execRankingMonth, execRankingTeam, funnelPeriod }),
+    { refreshDeps: [topSalesMonth, execRankingMonth, execRankingTeam, funnelPeriod] },
   );
   // umi useRequest may auto-unwrap {success,data}; fall back to raw if already unwrapped
   const stats: any = (data as any)?.data ?? data;
@@ -76,6 +77,7 @@ const Dashboard: React.FC = () => {
     '部门': 'Team',
     '全部': 'All', '全部部门': 'All Teams', '签证组': 'Visa Team', '法务组': 'Legal Team', '财税组': 'Tax Team', '财务组': 'Finance Team',
     '本月': 'This month', '上月': 'Last month',
+    '今年': 'This year', '时段': 'Period', '按时段创建': 'created in period',
     '单成交': ' deals', '单': '', '步': ' steps',
     '客户': 'Customer', '客户群（点击复制群编号 ': 'Group (click to copy ID ', '）': ')',
     '商务签': 'Business Visa',
@@ -116,6 +118,7 @@ const Dashboard: React.FC = () => {
     '部门': 'Tim',
     '全部': 'Semua', '全部部门': 'Semua Tim', '签证组': 'Tim Visa', '法务组': 'Tim Hukum', '财税组': 'Tim Pajak', '财务组': 'Tim Keuangan',
     '本月': 'Bulan ini', '上月': 'Bulan lalu',
+    '今年': 'Tahun ini', '时段': 'Periode', '按时段创建': 'dibuat dalam periode',
     '单成交': ' penjualan', '单': '', '步': ' langkah',
     '点击复制群编号 ': 'Klik untuk menyalin ID grup ',
     '已通过审批，销售可点"确认开始交付"了': 'Disetujui. Sales dapat memulai pengiriman.',
@@ -216,6 +219,13 @@ const Dashboard: React.FC = () => {
   const wonCount = completedCount + awaitingPaymentCount;
   const customerToOpp = customerCount > 0 ? Math.round((oppTotal / customerCount) * 100) : 0;
   const oppToWon = oppTotal > 0 ? Math.round((wonCount / oppTotal) * 100) : 0;
+  // 漏斗按时间窗（funnelPeriod）：只统计窗口内创建的客户/商机/成交
+  const funnelCustomerCount = stats?.funnelCustomerCount || 0;
+  const funnelOppCount = stats?.funnelOppCount || 0;
+  const funnelWonCount = stats?.funnelWonCount || 0;
+  const funnelByStatus: any = stats?.funnelByStatus || {};
+  const funnelToOpp = funnelCustomerCount > 0 ? Math.round((funnelOppCount / funnelCustomerCount) * 100) : 0;
+  const funnelToWon = funnelOppCount > 0 ? Math.round((funnelWonCount / funnelOppCount) * 100) : 0;
   const recentOpportunities = stats?.recentOpportunities || [];
   const recentCustomers = stats?.recentCustomers || [];
 
@@ -567,31 +577,50 @@ const Dashboard: React.FC = () => {
       {/* ====== 转化漏斗 + 商机阶段分布 ====== */}
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col xs={24} lg={12}>
-          <ProCard title={<><FilterOutlined /> {tr('转化漏斗')}</>} bordered bodyStyle={{ padding: '20px 24px' }} style={{ height: '100%' }}>
+          <ProCard
+            title={<><FilterOutlined /> {tr('转化漏斗')}</>}
+            extra={
+              <Select
+                size="small"
+                style={{ width: 110 }}
+                value={funnelPeriod}
+                onChange={(v) => setFunnelPeriod(v)}
+                options={[
+                  { label: tr('本月'), value: 'this_month' },
+                  { label: tr('上月'), value: 'last_month' },
+                  { label: tr('今年'), value: 'this_year' },
+                  { label: tr('全部'), value: 'all' },
+                ]}
+              />
+            }
+            bordered
+            bodyStyle={{ padding: '20px 24px' }}
+            style={{ height: '100%' }}
+          >
             <div style={{ marginBottom: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <Text>{tr('客户')}</Text><Text strong>{customerCount}</Text>
+                <Text>{tr('客户')}</Text><Text strong>{funnelCustomerCount}</Text>
               </div>
               <div style={{ height: 28, background: '#e6f4ff', borderRadius: 4, display: 'flex', alignItems: 'center', paddingLeft: 12 }}>
-                <Text style={{ color: '#1890ff', fontSize: 12 }}>{tr('本月新增')} {newCustomersThisMonth}</Text>
+                <Text style={{ color: '#1890ff', fontSize: 12 }}>{tr('按时段创建')}</Text>
               </div>
             </div>
-            <div style={{ textAlign: 'center', color: '#999', fontSize: 12, marginBottom: 8 }}>↓ {tr('商机转化率')} {customerToOpp}%</div>
+            <div style={{ textAlign: 'center', color: '#999', fontSize: 12, marginBottom: 8 }}>↓ {tr('商机转化率')} {funnelToOpp}%</div>
             <div style={{ marginBottom: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <Text>{tr('商机')}</Text><Text strong>{oppTotal}</Text>
+                <Text>{tr('商机')}</Text><Text strong>{funnelOppCount}</Text>
               </div>
               <div style={{ height: 28, background: '#fff7e6', borderRadius: 4, display: 'flex', alignItems: 'center', paddingLeft: 12, width: '80%' }}>
-                <Text style={{ color: '#faad14', fontSize: 12 }}>{tr('本月新增')} {newOppsThisMonth} · {tr('开发中')} {oppByStatus.developing || 0} · {tr('交付中')} {oppByStatus.delivering || 0}</Text>
+                <Text style={{ color: '#faad14', fontSize: 12 }}>{tr('开发中')} {funnelByStatus.developing || 0} · {tr('交付中')} {funnelByStatus.delivering || 0}</Text>
               </div>
             </div>
-            <div style={{ textAlign: 'center', color: '#999', fontSize: 12, marginBottom: 8 }}>↓ {tr('赢单率')} {oppToWon}%</div>
+            <div style={{ textAlign: 'center', color: '#999', fontSize: 12, marginBottom: 8 }}>↓ {tr('赢单率')} {funnelToWon}%</div>
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <Text>{tr('成交')}</Text><Text strong>{wonCount}</Text>
+                <Text>{tr('成交')}</Text><Text strong>{funnelWonCount}</Text>
               </div>
               <div style={{ height: 28, background: '#f6ffed', borderRadius: 4, display: 'flex', alignItems: 'center', paddingLeft: 12, width: '60%' }}>
-                <Text style={{ color: '#52c41a', fontSize: 12 }}>{tr('已完成')} {completedCount} · {tr('待回款')} {awaitingPaymentCount}</Text>
+                <Text style={{ color: '#52c41a', fontSize: 12 }}>{tr('已完成')} {funnelByStatus.completed || 0} · {tr('待回款')} {funnelByStatus.pending_payment || 0}</Text>
               </div>
             </div>
           </ProCard>

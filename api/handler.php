@@ -222,6 +222,8 @@ function getOperationLogSkipActions() {
         'getAnalytics',
         'getOssSettings', 'testOssConnection',
         'getMailSettings', 'testMailConnection', 'getMailboxMessages',
+        // 邮件附件 OCR 回写：高频自动写入，非审计价值
+        'updateMailboxAttachment',
         'getCustomerLibrary',
         'getInvoiceRequests',
         'getWecomUsers',
@@ -1832,6 +1834,41 @@ function handleGetDashboard($pdo) {
     $deliveredCompletedCount = (int)($dvCnt['completed_cnt'] ?? 0);
     $deliveredAwaitingCount = (int)($dvCnt['awaiting_cnt'] ?? 0);
 
+    // 转化漏斗（按时间窗）：funnelPeriod = this_month / last_month / this_year / all（默认 this_year）
+    $funnelPeriod = (string)($_GET['funnelPeriod'] ?? 'this_year');
+    $funnelStart = ''; $funnelEnd = '';
+    if ($funnelPeriod === 'this_month') {
+        $funnelStart = date('Y-m-01 00:00:00');
+        $funnelEnd = date('Y-m-t 23:59:59');
+    } elseif ($funnelPeriod === 'last_month') {
+        $funnelStart = date('Y-m-01 00:00:00', strtotime('first day of last month'));
+        $funnelEnd = date('Y-m-t 23:59:59', strtotime('first day of last month'));
+    } elseif ($funnelPeriod === 'this_year') {
+        $funnelStart = date('Y-01-01 00:00:00');
+        $funnelEnd = date('Y-12-31 23:59:59');
+    }
+    $funnelCondCust = $funnelStart ? "WHERE created_at BETWEEN ? AND ?" : '';
+    $funnelCondOpp = $funnelStart ? "WHERE created_at BETWEEN ? AND ?" : '';
+    $funnelArgs = $funnelStart ? [$funnelStart, $funnelEnd] : [];
+
+    $fc = $pdo->prepare("SELECT COUNT(*) FROM customers $funnelCondCust");
+    $fc->execute($funnelArgs);
+    $funnelCustomerCount = (int)$fc->fetchColumn();
+
+    $fo = $pdo->prepare("SELECT COUNT(*) FROM opportunities $funnelCondOpp");
+    $fo->execute($funnelArgs);
+    $funnelOppCount = (int)$fo->fetchColumn();
+
+    $fwon = $pdo->prepare("SELECT COUNT(*) FROM opportunities $funnelCondOpp" . ($funnelCondOpp ? ' AND ' : 'WHERE ') . "status IN ('pending_payment','completed','delivering') AND delivery_completed_at IS NOT NULL");
+    $fwon->execute($funnelArgs);
+    $funnelWonCount = (int)$fwon->fetchColumn();
+
+    // 商机阶段细分（按时间窗内创建）
+    $fbs = $pdo->prepare("SELECT status, COUNT(*) c FROM opportunities $funnelCondOpp GROUP BY status");
+    $fbs->execute($funnelArgs);
+    $funnelByStatus = ['developing' => 0, 'delivering' => 0, 'pending_payment' => 0, 'completed' => 0];
+    foreach ($fbs as $r) { if (isset($funnelByStatus[$r['status']])) $funnelByStatus[$r['status']] = (int)$r['c']; }
+
     // 已交付桶的金额（按币种分桶）
     $deliveredCompletedAmount = 0; $deliveredCompletedAmountCNY = 0;
     $deliveredAwaitingAmount = 0; $deliveredAwaitingAmountCNY = 0;
@@ -1983,6 +2020,11 @@ function handleGetDashboard($pdo) {
             'pendingFinalPayments' => $pendingFinalPayments,
             'deliveredCompletedCount' => $deliveredCompletedCount,
             'deliveredAwaitingCount' => $deliveredAwaitingCount,
+            'funnelPeriod' => $funnelPeriod,
+            'funnelCustomerCount' => $funnelCustomerCount,
+            'funnelOppCount' => $funnelOppCount,
+            'funnelWonCount' => $funnelWonCount,
+            'funnelByStatus' => $funnelByStatus,
             'deliveredCompletedAmount' => $deliveredCompletedAmount,
             'deliveredCompletedAmountCNY' => $deliveredCompletedAmountCNY,
             'deliveredAwaitingAmount' => $deliveredAwaitingAmount,
