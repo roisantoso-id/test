@@ -224,6 +224,8 @@ function getOperationLogSkipActions() {
         'getMailSettings', 'testMailConnection', 'getMailboxMessages',
         // 邮件附件 OCR 回写：高频自动写入，非审计价值
         'updateMailboxAttachment',
+        // header 时钟：高频心跳，无审计价值
+        'getServerTime',
         'getCustomerLibrary',
         'getInvoiceRequests',
         'getWecomUsers',
@@ -588,6 +590,11 @@ try {
         // --- Dashboard ---
         case 'getDashboard':
             handleGetDashboard($pdo);
+            break;
+        case 'getServerTime':
+            // 服务器时间（雅加达 UTC+7），用于 header 时钟，无需鉴权
+            $jkt = (new DateTime('now', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d H:i:s');
+            jsonResponse(['success' => true, 'data' => ['jkt' => $jkt, 'epoch' => time()]]);
             break;
         case 'getAnalytics':
             handleGetAnalytics($pdo);

@@ -10,7 +10,7 @@ import {
   CrownOutlined,
 } from '@ant-design/icons';
 import { API_BASE_URL } from '@/services/config';
-import { changeOwnPassword } from '@/services/api';
+import { changeOwnPassword, getServerTime } from '@/services/api';
 import { firstAccessiblePath } from '@/utils/firstAccessiblePath';
 import NotificationBell from '@/components/NotificationBell';
 import React, { useState } from 'react';
@@ -56,6 +56,40 @@ export async function getInitialState(): Promise<{
   }
   return {};
 }
+
+// 服务器时钟（雅加达 UTC+7）：挂载时拉一次，记下与客户端的 drift；本地每秒 tick；每 5 分钟 resync 一次
+const ServerClock: React.FC = () => {
+  const [now, setNow] = React.useState<string>('');
+  const driftRef = React.useRef<number>(0);
+  const formatJkt = React.useCallback((t: number) => {
+    // t = ms since epoch; 雅加达 = UTC+7
+    const d = new Date(t + 7 * 3600 * 1000);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+  }, []);
+  const sync = React.useCallback(async () => {
+    try {
+      const t0 = Date.now();
+      const j: any = await getServerTime();
+      if (j?.success && j?.data?.epoch) {
+        const t1 = Date.now();
+        const rtt = (t1 - t0) / 2;
+        driftRef.current = (j.data.epoch * 1000 + rtt) - t1;
+      }
+    } catch (e) { /* ignore */ }
+  }, []);
+  React.useEffect(() => {
+    sync();
+    const tick = setInterval(() => setNow(formatJkt(Date.now() + driftRef.current)), 1000);
+    const resync = setInterval(() => sync(), 5 * 60 * 1000);
+    return () => { clearInterval(tick); clearInterval(resync); };
+  }, [sync, formatJkt]);
+  return (
+    <span style={{ padding: '0 12px', fontSize: 13, color: '#666', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+      {now || '--:--:--'} <span style={{ color: '#bbb', fontSize: 11 }}>WIB</span>
+    </span>
+  );
+};
 
 // Language switcher component
 const SelectLang: React.FC = () => {
@@ -250,6 +284,7 @@ export const layout: RunTimeLayoutConfig = ({ initialState, setInitialState }) =
       },
     },
     actionsRender: () => [
+      <ServerClock key="clock" />,
       <SelectLang key="lang" />,
       <NotificationBell key="notifications" />,
       <UserDropdown
