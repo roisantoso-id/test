@@ -79,6 +79,7 @@ const Dashboard: React.FC = () => {
     '本月': 'This month', '上月': 'Last month',
     '今年': 'This year', '时段': 'Period', '按时段创建': 'created in period',
     '产生商机': 'with opp', '其中': 'of which', '已成交': 'closed', '商机数': 'opps',
+    '有商机的客户': 'Customers w/ Opp', '成交客户': 'Customers Won', '共商机': 'Opps', '共成交': 'Deals',
     '单成交': ' deals', '单': '', '步': ' steps',
     '客户': 'Customer', '客户群（点击复制群编号 ': 'Group (click to copy ID ', '）': ')',
     '商务签': 'Business Visa',
@@ -121,6 +122,7 @@ const Dashboard: React.FC = () => {
     '本月': 'Bulan ini', '上月': 'Bulan lalu',
     '今年': 'Tahun ini', '时段': 'Periode', '按时段创建': 'dibuat dalam periode',
     '产生商机': 'punya peluang', '其中': 'termasuk', '已成交': 'terjual', '商机数': 'peluang',
+    '有商机的客户': 'Pelanggan dgn Peluang', '成交客户': 'Pelanggan Terjual', '共商机': 'Peluang', '共成交': 'Terjual',
     '单成交': ' penjualan', '单': '', '步': ' langkah',
     '点击复制群编号 ': 'Klik untuk menyalin ID grup ',
     '已通过审批，销售可点"确认开始交付"了': 'Disetujui. Sales dapat memulai pengiriman.',
@@ -613,21 +615,21 @@ const Dashboard: React.FC = () => {
             <div style={{ textAlign: 'center', color: '#999', fontSize: 12, marginBottom: 8 }}>↓ {tr('商机转化率')} {funnelToOpp}%</div>
             <div style={{ marginBottom: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <Text>{tr('商机')}<Text type="secondary" style={{ fontSize: 11, marginLeft: 6 }}>({tr('产生商机')} {funnelOppCustCount})</Text></Text>
-                <Text strong>{funnelOppCount}</Text>
+                <Text>{tr('有商机的客户')}</Text>
+                <Text strong>{funnelOppCustCount}</Text>
               </div>
               <div style={{ height: 28, background: '#fff7e6', borderRadius: 4, display: 'flex', alignItems: 'center', paddingLeft: 12, width: '80%' }}>
-                <Text style={{ color: '#faad14', fontSize: 12 }}>{tr('开发中')} {funnelByStatus.developing || 0} · {tr('交付中')} {funnelByStatus.delivering || 0}</Text>
+                <Text style={{ color: '#faad14', fontSize: 12 }}>{tr('共商机')} {funnelOppCount} · {tr('开发中')} {funnelByStatus.developing || 0} · {tr('交付中')} {funnelByStatus.delivering || 0}</Text>
               </div>
             </div>
             <div style={{ textAlign: 'center', color: '#999', fontSize: 12, marginBottom: 8 }}>↓ {tr('赢单率')} {funnelToWon}%</div>
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <Text>{tr('成交')}<Text type="secondary" style={{ fontSize: 11, marginLeft: 6 }}>({tr('已成交')} {funnelWonCustCount})</Text></Text>
-                <Text strong>{funnelWonCount}</Text>
+                <Text>{tr('成交客户')}</Text>
+                <Text strong>{funnelWonCustCount}</Text>
               </div>
               <div style={{ height: 28, background: '#f6ffed', borderRadius: 4, display: 'flex', alignItems: 'center', paddingLeft: 12, width: '60%' }}>
-                <Text style={{ color: '#52c41a', fontSize: 12 }}>{tr('已完成')} {funnelByStatus.completed || 0} · {tr('待回款')} {funnelByStatus.pending_payment || 0}</Text>
+                <Text style={{ color: '#52c41a', fontSize: 12 }}>{tr('共成交')} {funnelWonCount} · {tr('已完成')} {funnelByStatus.completed || 0} · {tr('待回款')} {funnelByStatus.pending_payment || 0}</Text>
               </div>
             </div>
           </ProCard>
