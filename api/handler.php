@@ -1728,7 +1728,9 @@ function handleGetDashboard($pdo) {
     // 本月成交：商机本月转入 pending_payment / completed —— 用 status_changed_at（更准），
     // 老数据 status_changed_at 缺失时回退 updated_at
     $wonThisMonth = ['c' => 0, 'a' => 0, 'a_cny' => 0];
-    $wtmStmt = $pdo->prepare("SELECT UPPER(COALESCE(currency,'IDR')) ccy, COUNT(*) c, COALESCE(SUM(total_amount),0) a FROM opportunities WHERE status IN ('pending_payment','completed') AND COALESCE(status_changed_at, updated_at) >= ? GROUP BY UPPER(COALESCE(currency,'IDR'))");
+    // 本月成交：以 status_changed_at 为准（即"何时变成成交状态"）。
+    // 之前用 COALESCE(status_changed_at, updated_at) 会把"老成交单本月被编辑过"也算进来，导致虚高
+    $wtmStmt = $pdo->prepare("SELECT UPPER(COALESCE(currency,'IDR')) ccy, COUNT(*) c, COALESCE(SUM(total_amount),0) a FROM opportunities WHERE status IN ('pending_payment','completed') AND status_changed_at >= ? GROUP BY UPPER(COALESCE(currency,'IDR'))");
     $wtmStmt->execute([$thisMonthStart]);
     foreach ($wtmStmt as $r) {
         $wonThisMonth['c'] += (int)$r['c'];
