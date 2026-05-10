@@ -301,7 +301,7 @@ function finalizeOperationLog($response) {
         $db = $GLOBALS['pdo'] ?? null;
         if (!$db) { $db = Database::getInstance()->getConnection(); }
         $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
-        $stmt = $db->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        $stmt = $db->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))");
         $stmt->execute([$ctx['user_id'], $ctx['username'], $ctx['action'], $ctx['target_type'], $ctx['target_id'], $ctx['detail'], $ip]);
         // 保留 30 天：每天最多清理一次，避免每次写入都扫全表；同时顺带扫一次尾款逾期
         try {
@@ -3036,7 +3036,7 @@ function handleLinkMailboxAttachment($pdo, $input) {
     } else {
         // 路径 2：兼容老路径，落到 opportunity_files
         if (!$oppId) jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id required (or provide task_id + applicant_idx + kind)'], 400);
-        $stmt = $pdo->prepare("INSERT INTO opportunity_files (opportunity_id, file_type, file_name, file_path, notes) VALUES (?, ?, ?, ?, ?)");
+        $stmt = $pdo->prepare("INSERT INTO opportunity_files (opportunity_id, file_type, file_name, file_path, notes, created_at) VALUES (?, ?, ?, ?, ?, (datetime('now','+7 hours')))");
         $stmt->execute([
             $oppId,
             $fileType,
@@ -3299,7 +3299,8 @@ function handleCreateCustomer($pdo, $input) {
         if (ctype_digit($sd)) $autoChannelId = (int)$sd;
     }
 
-    $stmt = $pdo->prepare("INSERT INTO customers (name, short_name, contact_person, email, phone, wechat, type, industry, country, address, level, group_id, group_name, source, source_detail, notes, created_by, created_by_name, channel_id, passport_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    // 显式 +7 hours：SQLite 默认 CURRENT_TIMESTAMP 是 UTC，会比其他业务表少 7h
+    $stmt = $pdo->prepare("INSERT INTO customers (name, short_name, contact_person, email, phone, wechat, type, industry, country, address, level, group_id, group_name, source, source_detail, notes, created_by, created_by_name, channel_id, passport_number, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')), (datetime('now','+7 hours')))");
     $stmt->execute([
         $name,
         $shortName,
@@ -3469,7 +3470,8 @@ function handleSaveCustomerVisit($pdo, $input) {
         $upd = $pdo->prepare("UPDATE customer_visits SET customer_id=?, visit_at=?, channel=?, content=?, next_follow_up_at=? WHERE id=?");
         $upd->execute([$customerId, $visitAt, $channel, $content, ($nextFollow !== '' ? $nextFollow : null), $id]);
     } else {
-        $ins = $pdo->prepare("INSERT INTO customer_visits (customer_id, visit_at, channel, content, next_follow_up_at, created_by, created_by_name) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        // 显式 +7 hours
+        $ins = $pdo->prepare("INSERT INTO customer_visits (customer_id, visit_at, channel, content, next_follow_up_at, created_by, created_by_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')), (datetime('now','+7 hours')))");
         $ins->execute([$customerId, $visitAt, $channel, $content, ($nextFollow !== '' ? $nextFollow : null), $userId, $myName]);
         $id = (int)$pdo->lastInsertId();
     }
@@ -3669,7 +3671,7 @@ function handleGetLeads($pdo) {
 function handleCreateLead($pdo, $input) {
     $currentUserName = getCurrentUserName($pdo);
 
-    $stmt = $pdo->prepare("INSERT INTO leads (name, contact_person, email, phone, source, status, expected_amount, service_type, owner, notes, requirement, pool_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'private')");
+    $stmt = $pdo->prepare("INSERT INTO leads (name, contact_person, email, phone, source, status, expected_amount, service_type, owner, notes, requirement, pool_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'private', (datetime('now','+7 hours')), (datetime('now','+7 hours')))");
     $stmt->execute([
         $input['name'] ?? '',
         $input['contact_person'] ?? '',
@@ -3756,7 +3758,7 @@ function handleAddFollowup($pdo, $input) {
     $userId = verifyToken();
     $userName = getCurrentUserName($pdo);
 
-    $stmt = $pdo->prepare("INSERT INTO lead_followups (lead_id, user_id, user_name, content) VALUES (?, ?, ?, ?)");
+    $stmt = $pdo->prepare("INSERT INTO lead_followups (lead_id, user_id, user_name, content, created_at) VALUES (?, ?, ?, ?, (datetime('now','+7 hours')))");
     $stmt->execute([$leadId, $userId, $userName, $content]);
     jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
 }
@@ -3838,7 +3840,7 @@ function logLoginAttempt($pdo, $userId, $username, $status, $detail = '') {
 function logOperation($pdo, $userId, $username, $action, $targetType = '', $targetId = 0, $detail = '') {
     try {
         $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
-        $stmt = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        $stmt = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))");
         $stmt->execute([$userId, $username, $action, $targetType, $targetId, $detail, $ip]);
     } catch (PDOException $e) {
         // Silently fail
@@ -4771,7 +4773,7 @@ function handleCreateContract($pdo, $input) {
     ];
     $steps = $stepsMap[$type] ?? '["开始","进行中","完成"]';
 
-    $stmt = $pdo->prepare("INSERT INTO contracts (contract_no, name, customer_id, type, amount, sign_date, start_date, end_date, status, progress, steps) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)");
+    $stmt = $pdo->prepare("INSERT INTO contracts (contract_no, name, customer_id, type, amount, sign_date, start_date, end_date, status, progress, steps, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, (datetime('now','+7 hours')), (datetime('now','+7 hours')))");
     $stmt->execute([
         $no,
         $input['name'] ?? '',
@@ -5358,7 +5360,7 @@ function handlePortalUpload($pdo) {
         $up->execute([$relative, $origName, $quotationItemId, $unitKey, $ex['id']]);
         $docId = (int)$ex['id'];
     } else {
-        $ins = $pdo->prepare("INSERT INTO opportunity_documents (opportunity_id, product_id, quotation_item_id, unit_key, doc_name, doc_type, file_path, file_name, status) VALUES (?, ?, ?, ?, ?, 'file', ?, ?, 'submitted')");
+        $ins = $pdo->prepare("INSERT INTO opportunity_documents (opportunity_id, product_id, quotation_item_id, unit_key, doc_name, doc_type, file_path, file_name, status, created_at) VALUES (?, ?, ?, ?, ?, 'file', ?, ?, 'submitted', (datetime('now','+7 hours')))");
         $ins->execute([$opp['id'], $productId, $quotationItemId, $unitKey, $docName, $relative, $origName]);
         $docId = (int)$pdo->lastInsertId();
     }
@@ -5399,7 +5401,7 @@ function handlePortalSubmitText($pdo, $input) {
         $up->execute([$textValue, $quotationItemId, $unitKey, $ex['id']]);
         $docId = (int)$ex['id'];
     } else {
-        $ins = $pdo->prepare("INSERT INTO opportunity_documents (opportunity_id, product_id, quotation_item_id, unit_key, doc_name, doc_type, text_value, status) VALUES (?, ?, ?, ?, ?, 'text', ?, 'submitted')");
+        $ins = $pdo->prepare("INSERT INTO opportunity_documents (opportunity_id, product_id, quotation_item_id, unit_key, doc_name, doc_type, text_value, status, created_at) VALUES (?, ?, ?, ?, ?, 'text', ?, 'submitted', (datetime('now','+7 hours')))");
         $ins->execute([$opp['id'], $productId, $quotationItemId, $unitKey, $docName, $textValue]);
         $docId = (int)$pdo->lastInsertId();
     }
@@ -6378,7 +6380,7 @@ function handleUploadFile($pdo, $input) {
     // [DEBUG] 进入 handleUploadFile 必写一条日志，记录 file_type 与请求参数，用于验证生产是否拉到新代码
     try {
         $uploader = (int)(function_exists('currentUserIdSafe') ? currentUserIdSafe() : 0);
-        $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))");
         $ls->execute([$uploader, '', 'uploadFile_debug', 'opportunity', (int)$opportunityId,
             json_encode([
                 'file_type' => $fileType,
@@ -6412,7 +6414,7 @@ function handleUploadFile($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => 'Failed to save file: ' . $e->getMessage()], 500);
     }
 
-    $stmt = $pdo->prepare("INSERT INTO opportunity_files (opportunity_id, file_type, file_name, file_path, amount, notes) VALUES (?, ?, ?, ?, ?, ?)");
+    $stmt = $pdo->prepare("INSERT INTO opportunity_files (opportunity_id, file_type, file_name, file_path, amount, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))");
     $stmt->execute([$opportunityId, $fileType, $originalName, $relativePath, $amount, $notes]);
 
     $fileId = (int)$pdo->lastInsertId();
@@ -6423,7 +6425,7 @@ function handleUploadFile($pdo, $input) {
 
         // ★ 先无条件写一条"已进入 payment_proof 分支"的日志
         try {
-            $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))");
             $ls->execute([$uploader, '', 'payment_proof_branch_entered', 'opportunity', (int)$opportunityId,
                 json_encode(['opp_id' => (int)$opportunityId, 'uploader' => $uploader], JSON_UNESCAPED_UNICODE),
                 $_SERVER['REMOTE_ADDR'] ?? '']);
@@ -6450,7 +6452,7 @@ function handleUploadFile($pdo, $input) {
         } catch (Exception $e) { error_log('opportunity lookup failed: ' . $e->getMessage()); }
 
         try {
-            $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))");
             $ls->execute([$uploader, '', 'payment_proof_notify_start', 'opportunity', (int)$opportunityId,
                 json_encode([
                     'opp_id' => (int)$opportunityId,
@@ -6473,7 +6475,7 @@ function handleUploadFile($pdo, $input) {
         error_log('[payment_proof] opp=' . (int)$opportunityId . ' uploader=' . $uploader . ' notified=' . $sent);
 
         try {
-            $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))");
             $ls->execute([$uploader, '', 'payment_proof_notify_done', 'opportunity', (int)$opportunityId,
                 json_encode(['sent' => $sent, 'candidates_count' => count($candidates)], JSON_UNESCAPED_UNICODE),
                 $_SERVER['REMOTE_ADDR'] ?? '']);
@@ -7476,7 +7478,7 @@ function handleSaveOpportunityDocument($pdo, $input) {
                 ]);
             $id = (int)$ex['id'];
         } else {
-            $stmt = $pdo->prepare("INSERT INTO opportunity_documents (opportunity_id, product_id, quotation_item_id, unit_key, doc_name, doc_type, file_path, file_name, text_value, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt = $pdo->prepare("INSERT INTO opportunity_documents (opportunity_id, product_id, quotation_item_id, unit_key, doc_name, doc_type, file_path, file_name, text_value, status, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))");
             $stmt->execute([
                 $oppId,
                 $productId,
@@ -7652,7 +7654,7 @@ function handleCreateOpportunityPayment($pdo, $input) {
     $initialStatus = $input['status'] ?? 'pending';
     if ($isZeroAdvance) $initialStatus = 'confirmed';
 
-    $stmt = $pdo->prepare("INSERT INTO opportunity_payments (opportunity_id, payment_method, payment_ratio, account_id, amount, tax_type, tax_rate, tax_amount, untaxed_amount, exchange_rate, quotation_currency, receipt_customer_name, billing_company, billing_tax_number, billing_address, billing_phone, billing_bank_info, status, notes, invoice_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt = $pdo->prepare("INSERT INTO opportunity_payments (opportunity_id, payment_method, payment_ratio, account_id, amount, tax_type, tax_rate, tax_amount, untaxed_amount, exchange_rate, quotation_currency, receipt_customer_name, billing_company, billing_tax_number, billing_address, billing_phone, billing_bank_info, status, notes, invoice_status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))");
     $stmt->execute([
         $opportunityId,
         $paymentMethod,
@@ -8493,7 +8495,7 @@ function handleAddOpportunityFollowup($pdo, $input) {
     if (!$oppId) jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id required'], 400);
     if ($content === '') jsonResponse(['success' => false, 'errorMessage' => '跟进内容不能为空'], 400);
     $uname = getCurrentUserName($pdo);
-    $pdo->prepare("INSERT INTO opportunity_followups (opportunity_id, content, author_id, author_name) VALUES (?, ?, ?, ?)")
+    $pdo->prepare("INSERT INTO opportunity_followups (opportunity_id, content, author_id, author_name, created_at) VALUES (?, ?, ?, ?, (datetime('now','+7 hours')))")
         ->execute([$oppId, $content, $userId, $uname]);
     jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
 }
@@ -10382,7 +10384,7 @@ function handleCreateDeliveryTasks($pdo, $input) {
         $check->execute([$opportunityId, $item['product_id'] ?? 0]);
         if ($check->fetch()) continue; // skip duplicates
 
-        $stmt = $pdo->prepare("INSERT INTO delivery_tasks (opportunity_id, opportunity_name, customer_name, product_id, service_name, service_code, status, created_by) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)");
+        $stmt = $pdo->prepare("INSERT INTO delivery_tasks (opportunity_id, opportunity_name, customer_name, product_id, service_name, service_code, status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, (datetime('now','+7 hours')), (datetime('now','+7 hours')))");
         $stmt->execute([
             $opportunityId,
             $opportunityName,
@@ -11000,7 +11002,7 @@ function executeStartDelivery($pdo, $oppId, $userId) {
 
         foreach ($tasksToCreate as $tdef) {
             try {
-                $stmt = $pdo->prepare("INSERT INTO delivery_tasks (opportunity_id, opportunity_name, customer_name, product_id, service_name, service_code, assigned_team, assigned_dispatcher_id, status, delivery_steps, step_progress, required_delivery_documents, created_by, assigned_at, applicants, unit_key, collection_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)");
+                $stmt = $pdo->prepare("INSERT INTO delivery_tasks (opportunity_id, opportunity_name, customer_name, product_id, service_name, service_code, assigned_team, assigned_dispatcher_id, status, delivery_steps, step_progress, required_delivery_documents, created_by, assigned_at, applicants, unit_key, collection_mode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, (datetime('now','+7 hours')), (datetime('now','+7 hours')))");
                 $stmt->execute([
                     $oppId,
                     $opp['name'] ?? '',
@@ -11021,7 +11023,7 @@ function executeStartDelivery($pdo, $oppId, $userId) {
                 ]);
             } catch (PDOException $e) {
                 // 老库回退：没有 assigned_dispatcher_id / unit_key / collection_mode 列时
-                $stmt = $pdo->prepare("INSERT INTO delivery_tasks (opportunity_id, opportunity_name, customer_name, product_id, service_name, service_code, assigned_team, status, delivery_steps, step_progress, required_delivery_documents, created_by, assigned_at, applicants) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)");
+                $stmt = $pdo->prepare("INSERT INTO delivery_tasks (opportunity_id, opportunity_name, customer_name, product_id, service_name, service_code, assigned_team, status, delivery_steps, step_progress, required_delivery_documents, created_by, assigned_at, applicants, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, (datetime('now','+7 hours')), (datetime('now','+7 hours')))");
                 $stmt->execute([
                     $oppId,
                     $opp['name'] ?? '',
@@ -11320,7 +11322,7 @@ function createNotification($pdo, $userId, $type, $title, $content = '', $linkUr
     if (!$userId) {
         // 记录无用户 ID 的丢弃日志，方便排查
         try {
-            $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))");
             $ls->execute([0, '', 'notification_skipped', $refType ?: 'notification', (int)$refId,
                 json_encode(['reason' => 'no_user_id', 'type' => $type, 'title' => $title], JSON_UNESCAPED_UNICODE),
                 $_SERVER['REMOTE_ADDR'] ?? '']);
@@ -11330,7 +11332,7 @@ function createNotification($pdo, $userId, $type, $title, $content = '', $linkUr
     // 类型被禁用 → 跳过但记日志
     if (!isNotifEnabled($pdo, $type)) {
         try {
-            $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))");
             $ls->execute([(int)$userId, '', 'notification_skipped', $refType ?: 'notification', (int)$refId,
                 json_encode(['reason' => 'type_disabled', 'type' => $type, 'title' => $title], JSON_UNESCAPED_UNICODE),
                 $_SERVER['REMOTE_ADDR'] ?? '']);
@@ -11373,7 +11375,7 @@ function createNotification($pdo, $userId, $type, $title, $content = '', $linkUr
             'notif_id' => $newId,
         ], JSON_UNESCAPED_UNICODE);
         $ip = $_SERVER['REMOTE_ADDR'] ?? '';
-        $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        $ls = $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))");
         $ls->execute([(int)$userId, $uname, 'notification_sent', $refType ?: 'notification', (int)$refId, $detail, $ip]);
     } catch (PDOException $e) { error_log('notification log failed: ' . $e->getMessage()); }
     // 同时推送到企业微信（失败不影响主流程）
