@@ -56,11 +56,23 @@ if ($method === 'POST') {
 
 function jsonResponse($data, $code = 200) {
     http_response_code($code);
-    // 统一操作日志：若路由阶段设置了日志上下文且响应成功，则在返回前写入 operation_logs
-    if (!empty($GLOBALS['operation_log_ctx']) && is_array($data) && !empty($data['success']) && $code < 400) {
-        finalizeOperationLog($data);
+    // 先把响应吐出去，避免日志/每日扫描堵塞前端（PHP-FPM 用 fastcgi_finish_request；其他 SAPI 用 flush）
+    $payload = json_encode($data, JSON_UNESCAPED_UNICODE);
+    if (!headers_sent()) {
+        header('Content-Length: ' . strlen($payload));
+        header('Connection: close');
     }
-    echo json_encode($data, JSON_UNESCAPED_UNICODE);
+    echo $payload;
+    if (function_exists('fastcgi_finish_request')) {
+        @fastcgi_finish_request();
+    } else {
+        while (ob_get_level() > 0) { @ob_end_flush(); }
+        @flush();
+    }
+    // 响应已发出，下面这些在后台跑（不影响前端）
+    if (!empty($GLOBALS['operation_log_ctx']) && is_array($data) && !empty($data['success']) && $code < 400) {
+        try { finalizeOperationLog($data); } catch (Throwable $e) { /* 日志失败不影响主流程 */ }
+    }
     exit;
 }
 
@@ -3476,8 +3488,8 @@ function handleSaveCustomerVisit($pdo, $input) {
         $upd = $pdo->prepare("UPDATE customer_visits SET customer_id=?, visit_at=?, channel=?, content=?, next_follow_up_at=? WHERE id=?");
         $upd->execute([$customerId, $visitAt, $channel, $content, ($nextFollow !== '' ? $nextFollow : null), $id]);
     } else {
-        // 显式 +7 hours
-        $ins = $pdo->prepare("INSERT INTO customer_visits (customer_id, visit_at, channel, content, next_follow_up_at, created_by, created_by_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')), (datetime('now','+7 hours')))");
+        // 显式 +7 hours（customer_visits 表没有 updated_at 列）
+        $ins = $pdo->prepare("INSERT INTO customer_visits (customer_id, visit_at, channel, content, next_follow_up_at, created_by, created_by_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))");
         $ins->execute([$customerId, $visitAt, $channel, $content, ($nextFollow !== '' ? $nextFollow : null), $userId, $myName]);
         $id = (int)$pdo->lastInsertId();
     }
