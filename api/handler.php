@@ -1870,13 +1870,19 @@ function handleGetDashboard($pdo) {
     $fwon->execute($funnelArgs);
     $funnelWonCount = (int)$fwon->fetchColumn();
 
-    // 唯一客户数：产生商机的客户、成交的客户（用于客观转化率，避免单客户多商机虚高）
-    $foCust = $pdo->prepare("SELECT COUNT(DISTINCT customer_id) FROM opportunities $funnelCondOpp" . ($funnelCondOpp ? ' AND ' : 'WHERE ') . "customer_id > 0");
-    $foCust->execute($funnelArgs);
+    // 唯一客户数：仅同窗口内创建的客户（避免窗口内商机服务老客户导致比率穿顶）
+    // 即"同期客群转化"：本月新客户里产生商机的、成交的占比
+    $cohortFilter = $funnelStart
+        ? "customer_id IN (SELECT id FROM customers WHERE created_at BETWEEN ? AND ?)"
+        : "customer_id > 0";
+    $cohortArgs = $funnelStart ? array_merge($funnelArgs, [$funnelStart, $funnelEnd]) : [];
+
+    $foCust = $pdo->prepare("SELECT COUNT(DISTINCT customer_id) FROM opportunities $funnelCondOpp" . ($funnelCondOpp ? ' AND ' : 'WHERE ') . $cohortFilter);
+    $foCust->execute($cohortArgs);
     $funnelOppCustCount = (int)$foCust->fetchColumn();
 
-    $fwCust = $pdo->prepare("SELECT COUNT(DISTINCT customer_id) FROM opportunities $funnelCondOpp" . ($funnelCondOpp ? ' AND ' : 'WHERE ') . "customer_id > 0 AND status IN ('pending_payment','completed','delivering') AND delivery_completed_at IS NOT NULL");
-    $fwCust->execute($funnelArgs);
+    $fwCust = $pdo->prepare("SELECT COUNT(DISTINCT customer_id) FROM opportunities $funnelCondOpp" . ($funnelCondOpp ? ' AND ' : 'WHERE ') . $cohortFilter . " AND status IN ('pending_payment','completed','delivering') AND delivery_completed_at IS NOT NULL");
+    $fwCust->execute($cohortArgs);
     $funnelWonCustCount = (int)$fwCust->fetchColumn();
 
     // 商机阶段细分（按时间窗内创建）
