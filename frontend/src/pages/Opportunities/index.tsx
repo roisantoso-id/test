@@ -19,8 +19,9 @@ import { useIntl, useModel } from '@umijs/max';
 import {
   Button, message, Space, Tag, Drawer, Table, InputNumber, Input, Select, Modal, Steps,
   Popconfirm, Popover, Upload, Card, Descriptions, Form, Radio, Divider, List, Typography, Row, Col, Image, Cascader, Tooltip,
-  Timeline, Spin, Empty, Progress,
+  Timeline, Spin, Empty, Progress, DatePicker,
 } from 'antd';
+import dayjs from 'dayjs';
 import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, DollarOutlined, FieldTimeOutlined } from '@ant-design/icons';
 import { PassportUploadButton, PassportExampleButton, isPassportDoc } from '@/components/PassportValidator';
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
@@ -889,6 +890,50 @@ const Opportunities: React.FC = () => {
           style={{ width: '100%' }}
         />
       ),
+    },
+    {
+      // 服务周期：仅财税类显示。开始时间销售自填（含补报历史月），结束时间 = start + qty 月 - 1 天
+      title: '服务周期',
+      width: 230,
+      render: (_: any, __: any, index: number) => {
+        const it = quotationItems[index] as any;
+        const pid = it?.product_id;
+        const product: any = pid ? products.find((p) => p.id === pid) : undefined;
+        const isFin = String(product?.category || '') === '财税服务';
+        if (!isFin) return <Text type="secondary">—</Text>;
+        let cfg: any = {};
+        try {
+          const raw = it?.unit_config;
+          cfg = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : {};
+        } catch { cfg = {}; }
+        const sp = cfg?.service_period || {};
+        const startStr = sp.start_date || '';
+        const startD = startStr ? dayjs(startStr) : null;
+        const qty = Number(it?.quantity || 1);
+        const endD = startD ? startD.add(qty, 'month').subtract(1, 'day') : null;
+        return (
+          <Space direction="vertical" size={2} style={{ width: '100%' }}>
+            <DatePicker
+              size="small"
+              value={startD as any}
+              onChange={(v) => {
+                const s = v ? (v as any).format('YYYY-MM-DD') : '';
+                const next = { ...(cfg || {}), service_period: { ...(sp || {}), start_date: s, unit: 'month' } };
+                handleItemChange(index, 'unit_config', JSON.stringify(next));
+              }}
+              placeholder="开始日期"
+              style={{ width: '100%' }}
+            />
+            {endD ? (
+              <Text type="secondary" style={{ fontSize: 11 }}>
+                结束 {endD.format('YYYY-MM-DD')}（{qty} 个月）
+              </Text>
+            ) : (
+              <Text type="secondary" style={{ fontSize: 11 }}>未设开始时间</Text>
+            )}
+          </Space>
+        );
+      },
     },
     {
       title: t('pages.opportunities.quot.col.unitPrice', { ccy: quotationCurrency }),

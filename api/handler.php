@@ -4468,12 +4468,18 @@ function handleSaveQuotationItems($pdo, $input) {
     // Insert new items
     $totalAmount = 0;
     $overpriced = []; // 超出直客价 20% 的行
-    $insertStmt = $pdo->prepare("INSERT INTO quotation_items (opportunity_id, product_id, service_name, quantity, unit_price, amount, notes) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    $insertStmt = $pdo->prepare("INSERT INTO quotation_items (opportunity_id, product_id, service_name, quantity, unit_price, amount, notes, unit_config) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
     foreach ($items as $item) {
         $qty = $item['quantity'] ?? 1;
         $price = $item['unit_price'] ?? 0;
         $amount = $qty * $price;
         $pid = $item['product_id'] ?? null;
+        // unit_config: 财税服务 = 服务周期 {start_date, end_date}; 签证 = applicants 名单
+        $unitConfig = '';
+        if (isset($item['unit_config'])) {
+            $uc = $item['unit_config'];
+            $unitConfig = is_string($uc) ? $uc : json_encode($uc, JSON_UNESCAPED_UNICODE);
+        }
         $insertStmt->execute([
             $opportunityId,
             $pid,
@@ -4482,6 +4488,7 @@ function handleSaveQuotationItems($pdo, $input) {
             $price,
             $amount,
             $item['notes'] ?? '',
+            $unitConfig,
         ]);
         $totalAmount += $amount;
 
@@ -10944,6 +10951,23 @@ function executeStartDelivery($pdo, $oppId, $userId) {
         //   periodic / single / per_unit qty=1 → 1 个任务（periodic 后续按月自动生成下一周期）
         $mode = categoryToCollectionMode($it['category'] ?? '', $pdo, (string)($it['subcategory'] ?? ''));
         $baseServiceName = $it['service_name'] ?? ($it['product_name_zh'] ?? '');
+
+        // 财税服务（periodic）：从 unit_config 取服务周期，附加到 service_name 上让交付执行可见
+        $servicePeriodLabel = '';
+        if ($mode === 'periodic') {
+            try {
+                $ucRaw = $it['unit_config'] ?? '';
+                $uc = is_string($ucRaw) ? json_decode($ucRaw, true) : (is_array($ucRaw) ? $ucRaw : []);
+                $sp = $uc['service_period'] ?? null;
+                if (!empty($sp['start_date'])) {
+                    $start = new DateTime((string)$sp['start_date']);
+                    $qtyM = max(1, (int)($it['quantity'] ?? 1));
+                    $end = (clone $start)->modify("+{$qtyM} months")->modify('-1 day');
+                    $servicePeriodLabel = '【服务周期 ' . $start->format('Y-m-d') . ' ~ ' . $end->format('Y-m-d') . '】';
+                    $baseServiceName = $servicePeriodLabel . ' ' . $baseServiceName;
+                }
+            } catch (Exception $e) { /* ignore parse errors */ }
+        }
         $tasksToCreate = []; // [['service_name'=>..., 'applicants_json'=>..., 'unit_key'=>...], ...]
 
         if ($mode === 'per_unit' && (int)($it['quantity'] ?? 1) > 1) {
