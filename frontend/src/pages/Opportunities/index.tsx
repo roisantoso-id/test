@@ -1514,7 +1514,7 @@ const Opportunities: React.FC = () => {
         title={detailOpp
           ? `${t('pages.opportunities.detail.titleWithName', { name: detailOpp.name })}${(detailOpp as any).customer_group_name ? `（${(detailOpp as any).customer_group_name}）` : ''}`
           : t('pages.opportunities.detail.title')}
-        width="70vw"
+        width="80vw"
         open={detailOpen}
         onClose={() => { setDetailOpen(false); setDetailOpp(undefined); }}
         destroyOnClose
