@@ -971,7 +971,7 @@ const Opportunities: React.FC = () => {
     {
       title: t('pages.opportunities.quot.col.subtotal', { ccy: quotationCurrency }),
       dataIndex: 'amount',
-      width: 100,
+      width: 150,
       render: (_: any, __: any, index: number) => (
         <Text strong>{quotationCurrency === 'CNY' ? '¥' : 'Rp'} {(quotationItems[index]?.amount || 0).toLocaleString()}</Text>
       ),
