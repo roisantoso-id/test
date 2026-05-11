@@ -329,7 +329,7 @@ const Dispatch: React.FC = () => {
     {
       title: t('pages.dispatch.col.service'),
       dataIndex: 'service_name',
-      width: 220,
+      width: 300,
       ellipsis: { showTitle: true },
       search: false,
       onCell: nowrapCell,
