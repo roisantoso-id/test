@@ -5245,7 +5245,7 @@ function handlePortalInfo($pdo) {
 
     // Fetch quotation items + products；每条报价项独立暴露（同产品被选多次也是多条）
     $qs = $pdo->prepare("SELECT qi.id as quotation_item_id, qi.product_id, qi.service_name, qi.quantity,
-                                p.name_zh, p.category, p.required_documents, p.document_schema_code
+                                p.name_zh, p.category, p.subcategory, p.required_documents, p.document_schema_code
                          FROM quotation_items qi
                          LEFT JOIN products p ON qi.product_id = p.id
                          WHERE qi.opportunity_id = ?
@@ -5254,7 +5254,7 @@ function handlePortalInfo($pdo) {
     $items = $qs->fetchAll();
     // 补上 collection_mode，让前端知道是否是 per_unit
     foreach ($items as &$it) {
-        $it['collection_mode'] = categoryToCollectionMode((string)($it['category'] ?? ''), $pdo);
+        $it['collection_mode'] = categoryToCollectionMode((string)($it['category'] ?? ''), $pdo, (string)($it['subcategory'] ?? ''));
     }
     unset($it);
 
@@ -10619,6 +10619,7 @@ function handleSaveCategoryTeamMap($pdo, $input) {
 function defaultCategoryCollectionModes() {
     // 包含历史 / 别名 category 写法。新数据用左列规范名，但老数据里
     // 的 "签证办理" / "工商服务" 等仍能命中。
+    // 也支持 "category/subcategory" 复合 key（更精细，按子类覆盖）
     return [
         '签证' => 'per_unit',
         '签证办理' => 'per_unit',
@@ -10627,6 +10628,8 @@ function defaultCategoryCollectionModes() {
         '资质办理' => 'single',
         '认证服务' => 'single',
         '财税服务' => 'periodic',
+        // 子类覆盖：每位申请人单独一份
+        '企业服务/税卡服务' => 'per_unit',
     ];
 }
 
@@ -10646,15 +10649,13 @@ function getCategoryCollectionModeMap($pdo) {
     return $defaults;
 }
 
-function categoryToCollectionMode($category, $pdo = null) {
+function categoryToCollectionMode($category, $pdo = null, $subcategory = '') {
     $c = trim((string)$category);
-    if ($pdo) {
-        $map = getCategoryCollectionModeMap($pdo);
-        if (isset($map[$c])) return $map[$c];
-    } else {
-        $defaults = defaultCategoryCollectionModes();
-        if (isset($defaults[$c])) return $defaults[$c];
-    }
+    $sc = trim((string)$subcategory);
+    $map = $pdo ? getCategoryCollectionModeMap($pdo) : defaultCategoryCollectionModes();
+    // 子类复合 key 优先：如 "企业服务/税卡服务"
+    if ($c !== '' && $sc !== '' && isset($map["$c/$sc"])) return $map["$c/$sc"];
+    if (isset($map[$c])) return $map[$c];
     return 'single';
 }
 
@@ -10728,7 +10729,7 @@ function parseRequiredDocsString($raw) {
 function allDocsSubmitted($pdo, $opportunityId) {
     // Get all quotation items with products（带 quotation_item_id + quantity + category）
     $stmt = $pdo->prepare("SELECT qi.id as quotation_item_id, qi.product_id, qi.quantity, qi.service_name,
-                                  p.required_documents, p.category, p.name_zh
+                                  p.required_documents, p.category, p.subcategory, p.name_zh
                            FROM quotation_items qi
                            LEFT JOIN products p ON qi.product_id = p.id
                            WHERE qi.opportunity_id = ?");
@@ -10749,7 +10750,7 @@ function allDocsSubmitted($pdo, $opportunityId) {
         if (!$pid) continue;
         $required = parseRequiredDocsString($it['required_documents'] ?? '');
         // 判定 collection_mode
-        $mode = categoryToCollectionMode((string)($it['category'] ?? ''), $pdo);
+        $mode = categoryToCollectionMode((string)($it['category'] ?? ''), $pdo, (string)($it['subcategory'] ?? ''));
         $units = ['']; // 默认单实例：unit_key=''
         if ($mode === 'per_unit' && (int)$it['quantity'] > 1) {
             $units = [];
@@ -10941,7 +10942,7 @@ function executeStartDelivery($pdo, $oppId, $userId) {
         // 决定本报价项要拆几个任务：
         //   per_unit 且 qty>1 → 拆 N 个任务，每个任务 1 位申请人，service_name 加 " · 申请人#N"，unit_key=N
         //   periodic / single / per_unit qty=1 → 1 个任务（periodic 后续按月自动生成下一周期）
-        $mode = categoryToCollectionMode($it['category'] ?? '', $pdo);
+        $mode = categoryToCollectionMode($it['category'] ?? '', $pdo, (string)($it['subcategory'] ?? ''));
         $baseServiceName = $it['service_name'] ?? ($it['product_name_zh'] ?? '');
         $tasksToCreate = []; // [['service_name'=>..., 'applicants_json'=>..., 'unit_key'=>...], ...]
 
