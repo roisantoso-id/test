@@ -1425,7 +1425,7 @@ const DeliveryExec: React.FC = () => {
               onChange={reloadDetail}
             />
             <Card size="small" style={{ marginTop: 16 }} title="📋 资料变更日志">
-              <DocChangeLog deliveryTaskId={detail?.data?.id} />
+              <DocChangeLog opportunityId={detail?.data?.opportunity_id} />
             </Card>
           </>
         )}
