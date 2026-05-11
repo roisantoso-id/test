@@ -859,7 +859,7 @@ const Opportunities: React.FC = () => {
     {
       title: t('pages.opportunities.quot.col.duration'),
       dataIndex: 'duration',
-      width: 140,
+      width: 170,
       render: (_: any, __: any, index: number) => {
         const pid = quotationItems[index]?.product_id;
         if (!pid) return '-';
@@ -894,7 +894,7 @@ const Opportunities: React.FC = () => {
     {
       // 服务周期：仅财税类显示。开始时间销售自填（含补报历史月），结束时间 = start + qty 月 - 1 天
       title: '服务周期',
-      width: 180,
+      width: 150,
       render: (_: any, __: any, index: number) => {
         const it = quotationItems[index] as any;
         const pid = it?.product_id;
