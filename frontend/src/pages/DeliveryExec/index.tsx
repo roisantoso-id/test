@@ -18,6 +18,7 @@ import { generateVendorPortal, getVendorPortal, updateVendorInstructions, listVe
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
 import SchemaTaskView from '@/components/SchemaRenderer/SchemaTaskView';
 import { intlLocaleToLang } from '@/components/SchemaRenderer';
+import DocChangeLog from '@/components/DocChangeLog';
 import {
   Card,
   Tag,
@@ -1423,6 +1424,9 @@ const DeliveryExec: React.FC = () => {
               })()}
               onChange={reloadDetail}
             />
+            <Card size="small" style={{ marginTop: 16 }} title="📋 资料变更日志">
+              <DocChangeLog deliveryTaskId={detail?.data?.id} />
+            </Card>
           </>
         )}
       </Drawer>

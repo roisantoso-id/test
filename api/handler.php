@@ -238,6 +238,8 @@ function getOperationLogSkipActions() {
         'getMailSettings', 'testMailConnection', 'getMailboxMessages',
         // 邮件附件 OCR 回写：高频自动写入，非审计价值
         'updateMailboxAttachment',
+        // 资料变更日志查询：高频，且本身就是日志，再记一遍是噪音
+        'getDocumentChangeLogs',
         // header 时钟：高频心跳，无审计价值
         'getServerTime',
         'getCustomerLibrary',
@@ -833,6 +835,9 @@ try {
             break;
         case 'updateOpportunityPayment':
             handleUpdateOpportunityPayment($pdo, $input);
+            break;
+        case 'getDocumentChangeLogs':
+            handleGetDocumentChangeLogs($pdo);
             break;
         case 'generateTailPaymentPortal':
             handleGenerateTailPaymentPortal($pdo, $input);
@@ -3870,6 +3875,28 @@ function logLoginAttempt($pdo, $userId, $username, $status, $detail = '') {
     }
 }
 
+// 资料变更统一日志：扫描入口在 saveOpportunityDocument / deleteOpportunityDocument /
+// uploadApplicantFile / deleteApplicantFile / 交付件上传/删除 / 客户portal 各自调用
+function logDocChange($pdo, array $row): void {
+    try {
+        $stmt = $pdo->prepare("INSERT INTO document_change_logs
+            (opportunity_id, delivery_task_id, applicant_idx, scope, doc_name, action, file_name, file_path, user_id, user_name, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))");
+        $stmt->execute([
+            (int)($row['opportunity_id'] ?? 0),
+            (int)($row['delivery_task_id'] ?? 0),
+            (int)($row['applicant_idx'] ?? 0),
+            (string)($row['scope'] ?? ''),
+            (string)($row['doc_name'] ?? ''),
+            (string)($row['action'] ?? ''),
+            (string)($row['file_name'] ?? ''),
+            (string)($row['file_path'] ?? ''),
+            (int)($row['user_id'] ?? 0),
+            (string)($row['user_name'] ?? ''),
+        ]);
+    } catch (PDOException $e) { /* 日志失败不阻断主流程 */ }
+}
+
 function logOperation($pdo, $userId, $username, $action, $targetType = '', $targetId = 0, $detail = '') {
     try {
         $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
@@ -5421,6 +5448,20 @@ function handlePortalUpload($pdo) {
             'opportunity', (int)$opp['id']);
     }
 
+    // 资料变更日志（客户上传）
+    try {
+        logDocChange($pdo, [
+            'opportunity_id' => (int)$opp['id'],
+            'scope' => 'opportunity_doc',
+            'doc_name' => $docName,
+            'action' => $isNew ? 'upload' : 'replace',
+            'file_name' => $origName,
+            'file_path' => $relative,
+            'user_id' => 0,
+            'user_name' => 'customer',
+        ]);
+    } catch (Throwable $e) {}
+
     jsonResponse(['success' => true, 'id' => $docId, 'file_name' => $origName, 'file_path' => $relative]);
 }
 
@@ -6334,6 +6375,22 @@ function handleUploadApplicantFile($pdo) {
     $pdo->prepare("UPDATE delivery_tasks SET applicants=?, updated_at=(datetime('now','+7 hours')) WHERE id=?")
         ->execute([json_encode($applicants, JSON_UNESCAPED_UNICODE), $taskId]);
 
+    // 资料变更日志
+    try {
+        logDocChange($pdo, [
+            'opportunity_id' => (int)$row['opportunity_id'],
+            'delivery_task_id' => $taskId,
+            'applicant_idx' => $idx,
+            'scope' => 'applicant_file',
+            'doc_name' => $kind,
+            'action' => 'upload',
+            'file_name' => basename($file['name']),
+            'file_path' => $relative,
+            'user_id' => $userId,
+            'user_name' => (string)getCurrentUserName($pdo),
+        ]);
+    } catch (Throwable $e) {}
+
     jsonResponse(['success' => true, 'applicants' => $applicants]);
 }
 
@@ -6344,15 +6401,17 @@ function handleDeleteApplicantFile($pdo, $input) {
     $kind = trim((string)($input['kind'] ?? ''));
     if (!$taskId || $idx <= 0 || $kind === '') jsonResponse(['success' => false, 'errorMessage' => 'task_id / idx / kind required'], 400);
 
-    $t = $pdo->prepare("SELECT assigned_to, applicants FROM delivery_tasks WHERE id = ?");
+    $t = $pdo->prepare("SELECT assigned_to, applicants, opportunity_id FROM delivery_tasks WHERE id = ?");
     $t->execute([$taskId]);
     $row = $t->fetch();
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
     if (!canEditDeliveryTask($pdo, $userId, (int)$row['assigned_to'])) jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
 
     $applicants = normalizeApplicants(json_decode($row['applicants'] ?: '[]', true) ?: []);
+    $deletedMeta = null;
     foreach ($applicants as &$a) {
         if ((int)$a['idx'] === $idx) {
+            $deletedMeta = $a['files'][$kind] ?? null;
             unset($a['files'][$kind]);
             break;
         }
@@ -6360,6 +6419,23 @@ function handleDeleteApplicantFile($pdo, $input) {
     unset($a);
     $pdo->prepare("UPDATE delivery_tasks SET applicants=?, updated_at=(datetime('now','+7 hours')) WHERE id=?")
         ->execute([json_encode($applicants, JSON_UNESCAPED_UNICODE), $taskId]);
+
+    if ($deletedMeta) {
+        try {
+            logDocChange($pdo, [
+                'opportunity_id' => (int)$row['opportunity_id'],
+                'delivery_task_id' => $taskId,
+                'applicant_idx' => $idx,
+                'scope' => 'applicant_file',
+                'doc_name' => $kind,
+                'action' => 'delete',
+                'file_name' => (string)($deletedMeta['name'] ?? ''),
+                'file_path' => (string)($deletedMeta['path'] ?? ''),
+                'user_id' => $userId,
+                'user_name' => (string)getCurrentUserName($pdo),
+            ]);
+        } catch (Throwable $e) {}
+    }
     jsonResponse(['success' => true, 'applicants' => $applicants]);
 }
 
@@ -7478,6 +7554,8 @@ function mergeSecretsFromOld(array $newData, array $oldData, array $paths): arra
 }
 
 function handleSaveOpportunityDocument($pdo, $input) {
+    $callerUserId = function_exists('currentUserIdSafe') ? (int)currentUserIdSafe() : 0;
+    $callerUserName = $callerUserId ? (string)getCurrentUserName($pdo) : '';
     $id = $input['id'] ?? 0;
     // 取 oppId 用于交付锁守卫
     $guardOppId = (int)($input['opportunity_id'] ?? 0);
@@ -7512,6 +7590,7 @@ function handleSaveOpportunityDocument($pdo, $input) {
         $sel->execute([$oppId, $productId, $docName, $quotationItemId, $unitKey]);
         $ex = $sel->fetch();
         if ($ex) {
+            $GLOBALS['__doc_upsert_hit'] = true;
             $pdo->prepare("UPDATE opportunity_documents SET doc_type=?, file_path=?, file_name=?, text_value=?, status=?, notes=? WHERE id=?")
                 ->execute([
                     $input['doc_type'] ?? 'file',
@@ -7541,6 +7620,27 @@ function handleSaveOpportunityDocument($pdo, $input) {
             $id = (int)$pdo->lastInsertId();
         }
     }
+    // 资料变更日志（仅文件类型记，文本/草稿不记噪音）
+    try {
+        if ((string)($input['doc_type'] ?? 'file') === 'file' && !empty($input['file_path'])) {
+            // 重传判断：UPDATE 路径或 upsert 命中 = replace；INSERT 新增 = upload
+            $isReplace = !empty($input['id']) || !empty($GLOBALS['__doc_upsert_hit']);
+            // 取 doc 行的 oppId/docName，避免依赖 input
+            $row = $pdo->prepare("SELECT opportunity_id, doc_name FROM opportunity_documents WHERE id=? LIMIT 1");
+            $row->execute([$id]);
+            $r = $row->fetch();
+            logDocChange($pdo, [
+                'opportunity_id' => (int)($r['opportunity_id'] ?? $guardOppId),
+                'scope' => 'opportunity_doc',
+                'doc_name' => (string)($r['doc_name'] ?? ($input['doc_name'] ?? '')),
+                'action' => $isReplace ? 'replace' : 'upload',
+                'file_name' => (string)($input['file_name'] ?? ''),
+                'file_path' => (string)($input['file_path'] ?? ''),
+                'user_id' => $callerUserId,
+                'user_name' => $callerUserName,
+            ]);
+        }
+    } catch (Throwable $e) { /* 日志失败不阻断 */ }
     jsonResponse(['success' => true, 'id' => $id]);
 }
 
@@ -7592,16 +7692,33 @@ function handleUploadOpportunityDocument($pdo) {
 }
 
 function handleDeleteOpportunityDocument($pdo, $input) {
+    $callerUserId = function_exists('currentUserIdSafe') ? (int)currentUserIdSafe() : 0;
+    $callerUserName = $callerUserId ? (string)getCurrentUserName($pdo) : '';
     $id = $input['id'] ?? 0;
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'id is required'], 400);
     }
-    $s = $pdo->prepare("SELECT opportunity_id FROM opportunity_documents WHERE id=? LIMIT 1");
+    $s = $pdo->prepare("SELECT opportunity_id, doc_name, file_name, file_path FROM opportunity_documents WHERE id=? LIMIT 1");
     $s->execute([$id]);
-    $guardOppId = (int)($s->fetchColumn() ?: 0);
+    $r = $s->fetch();
+    $guardOppId = (int)($r['opportunity_id'] ?? 0);
     if ($guardOppId) enforceOpportunityEditable($pdo, $guardOppId, false, true);
     $stmt = $pdo->prepare("DELETE FROM opportunity_documents WHERE id = ?");
     $stmt->execute([$id]);
+    if ($r && !empty($r['file_path'])) {
+        try {
+            logDocChange($pdo, [
+                'opportunity_id' => $guardOppId,
+                'scope' => 'opportunity_doc',
+                'doc_name' => (string)($r['doc_name'] ?? ''),
+                'action' => 'delete',
+                'file_name' => (string)($r['file_name'] ?? ''),
+                'file_path' => (string)($r['file_path'] ?? ''),
+                'user_id' => $callerUserId,
+                'user_name' => $callerUserName,
+            ]);
+        } catch (Throwable $e) {}
+    }
     jsonResponse(['success' => true]);
 }
 
@@ -7852,6 +7969,20 @@ function handleUpdateOpportunityPayment($pdo, $input): void {
         $id,
     ]);
     jsonResponse(['success' => true]);
+}
+
+// ==================== 资料变更日志 ====================
+function handleGetDocumentChangeLogs($pdo): void {
+    verifyToken();
+    $oppId = (int)($_GET['opportunity_id'] ?? 0);
+    $taskId = (int)($_GET['delivery_task_id'] ?? 0);
+    if (!$oppId && !$taskId) jsonResponse(['success' => false, 'errorMessage' => '需指定 opportunity_id 或 delivery_task_id'], 400);
+    $where = '1=1'; $args = [];
+    if ($oppId) { $where .= ' AND opportunity_id = ?'; $args[] = $oppId; }
+    if ($taskId) { $where .= ' AND delivery_task_id = ?'; $args[] = $taskId; }
+    $stmt = $pdo->prepare("SELECT * FROM document_change_logs WHERE $where ORDER BY id DESC LIMIT 500");
+    $stmt->execute($args);
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
 }
 
 // ==================== 客户尾款门户（公开 token） ====================
@@ -12368,6 +12499,21 @@ function handleUploadDeliveryFile($pdo) {
     ];
     $upd = $pdo->prepare("UPDATE delivery_tasks SET delivery_files=?, updated_at=(datetime('now','+7 hours')) WHERE id=?");
     $upd->execute([json_encode($list, JSON_UNESCAPED_UNICODE), $id]);
+
+    try {
+        logDocChange($pdo, [
+            'opportunity_id' => (int)$row['opportunity_id'],
+            'delivery_task_id' => $id,
+            'scope' => 'delivery_file',
+            'doc_name' => (string)$tag,
+            'action' => 'upload',
+            'file_name' => basename($file['name']),
+            'file_path' => $relative,
+            'user_id' => $userId,
+            'user_name' => (string)getCurrentUserName($pdo),
+        ]);
+    } catch (Throwable $e) {}
+
     jsonResponse(['success' => true, 'files' => $list]);
 }
 
@@ -12376,7 +12522,7 @@ function handleDeleteDeliveryFile($pdo, $input) {
     $id = (int)($input['id'] ?? 0);
     $fileId = $input['file_id'] ?? '';
     if (!$id || !$fileId) jsonResponse(['success' => false, 'errorMessage' => 'id and file_id required'], 400);
-    $t = $pdo->prepare("SELECT assigned_to, delivery_files FROM delivery_tasks WHERE id = ?");
+    $t = $pdo->prepare("SELECT assigned_to, delivery_files, opportunity_id FROM delivery_tasks WHERE id = ?");
     $t->execute([$id]);
     $row = $t->fetch();
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => 'Task not found'], 404);
@@ -12384,8 +12530,10 @@ function handleDeleteDeliveryFile($pdo, $input) {
 
     $list = json_decode($row['delivery_files'] ?: '[]', true) ?: [];
     $newList = [];
+    $deleted = null;
     foreach ($list as $f) {
         if (($f['id'] ?? '') === $fileId) {
+            $deleted = $f;
             $full = __DIR__ . '/../' . ($f['path'] ?? '');
             if (is_file($full)) @unlink($full);
             continue;
@@ -12394,6 +12542,22 @@ function handleDeleteDeliveryFile($pdo, $input) {
     }
     $upd = $pdo->prepare("UPDATE delivery_tasks SET delivery_files=?, updated_at=(datetime('now','+7 hours')) WHERE id=?");
     $upd->execute([json_encode($newList, JSON_UNESCAPED_UNICODE), $id]);
+
+    if ($deleted) {
+        try {
+            logDocChange($pdo, [
+                'opportunity_id' => (int)$row['opportunity_id'],
+                'delivery_task_id' => $id,
+                'scope' => 'delivery_file',
+                'doc_name' => (string)($deleted['tag'] ?? ''),
+                'action' => 'delete',
+                'file_name' => (string)($deleted['name'] ?? ''),
+                'file_path' => (string)($deleted['path'] ?? ''),
+                'user_id' => $userId,
+                'user_name' => (string)getCurrentUserName($pdo),
+            ]);
+        } catch (Throwable $e) {}
+    }
     jsonResponse(['success' => true, 'files' => $newList]);
 }
 

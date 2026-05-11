@@ -102,6 +102,26 @@ class Database {
         // 客户尾款门户：token 仅一个，不带 password（客户体验最少摩擦）
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN tail_payment_token TEXT DEFAULT ''"); } catch (PDOException $e) {}
 
+        // 资料变更日志（商机办理资料 / 任务交付件 / 申请人文件 / 付款凭证 统一）
+        try {
+            $pdo->exec("CREATE TABLE IF NOT EXISTS document_change_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                opportunity_id INTEGER DEFAULT 0,
+                delivery_task_id INTEGER DEFAULT 0,
+                applicant_idx INTEGER DEFAULT 0,
+                scope TEXT DEFAULT '',          -- opportunity_doc / delivery_file / applicant_file / payment_proof
+                doc_name TEXT DEFAULT '',
+                action TEXT DEFAULT '',         -- upload / replace / delete
+                file_name TEXT DEFAULT '',
+                file_path TEXT DEFAULT '',
+                user_id INTEGER DEFAULT 0,
+                user_name TEXT DEFAULT '',      -- 'customer' = 客户 portal 上传
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )");
+            $pdo->exec("CREATE INDEX IF NOT EXISTS idx_doc_log_opp ON document_change_logs (opportunity_id)");
+            $pdo->exec("CREATE INDEX IF NOT EXISTS idx_doc_log_task ON document_change_logs (delivery_task_id)");
+        } catch (PDOException $e) {}
+
         // KBLI 缓存：从 OSS / 第三方源拉取后落库，7 天过期重新取
         $pdo->exec("CREATE TABLE IF NOT EXISTS kbli_cache (
             code TEXT PRIMARY KEY,

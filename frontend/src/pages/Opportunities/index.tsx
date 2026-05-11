@@ -28,6 +28,7 @@ import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOu
 import { PassportUploadButton, PassportExampleButton, isPassportDoc } from '@/components/PassportValidator';
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
 import SchemaSection from './SchemaSection';
+import DocChangeLog from '@/components/DocChangeLog';
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 
 const { Dragger } = Upload;
@@ -2980,6 +2981,9 @@ const Opportunities: React.FC = () => {
                       </div>
                     );
                   })()}
+                  <Card size="small" style={{ marginTop: 16 }} title="📋 资料变更日志">
+                    <DocChangeLog opportunityId={detailOpp?.id} />
+                  </Card>
                 </div>
           )}
           </>
