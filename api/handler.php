@@ -8027,7 +8027,7 @@ function handleTailPortalInfo($pdo): void {
     $accounts = [];
     foreach ($payments as $p) {
         if ($p['status'] === 'pending' && $p['account_id']) {
-            $a = $pdo->prepare("SELECT id, type, account_name, account_no, bank_name, qr_code_url FROM payment_accounts WHERE id=? LIMIT 1");
+            $a = $pdo->prepare("SELECT id, type, account_name, account_number AS account_no, bank_name, qr_code_url FROM payment_accounts WHERE id=? LIMIT 1");
             $a->execute([(int)$p['account_id']]);
             $row = $a->fetch();
             if ($row) $accounts[(int)$p['id']] = $row;
