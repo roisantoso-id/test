@@ -95,6 +95,10 @@ class Database {
         try { $pdo->exec("ALTER TABLE products ADD COLUMN sort_order INTEGER DEFAULT 0"); } catch (PDOException $e) {}
         // 文档 schema：仓库 config/doc_schemas/{code}.json 的文件名（不含扩展），空 = 不启用 schema 走老的 required_documents 列表
         try { $pdo->exec("ALTER TABLE products ADD COLUMN document_schema_code TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        // 财税服务专用：周期单位 month/quarter/year；是否允许补报历史期；提交窗口提示文案
+        try { $pdo->exec("ALTER TABLE products ADD COLUMN period_unit TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE products ADD COLUMN allow_backfill INTEGER DEFAULT 1"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE products ADD COLUMN period_window_hint TEXT DEFAULT ''"); } catch (PDOException $e) {}
 
         // KBLI 缓存：从 OSS / 第三方源拉取后落库，7 天过期重新取
         $pdo->exec("CREATE TABLE IF NOT EXISTS kbli_cache (

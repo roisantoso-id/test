@@ -1,6 +1,6 @@
 import { getProducts, saveProduct, importProducts, seedProducts, deleteProduct, updateProductDeliverySteps, getCategoryCollectionModes, saveCategoryCollectionModes, getCategoryTeamMap, saveCategoryTeamMap, renumberProductCodes } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
-import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormDigit, ProFormTextArea } from '@ant-design/pro-components';
+import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormDigit, ProFormTextArea, ProFormDependency } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
 import { Button, message, Tag, Popconfirm, Upload, Space, Modal, Input, Divider, Select, Form, Typography, InputNumber, Tooltip, AutoComplete, Col } from 'antd';
 const { Text } = Typography;
@@ -680,6 +680,42 @@ const Pricing: React.FC = () => {
           fieldProps={{ defaultValue: 1 }}
           tooltip="为否时，该产品对应的交付任务完成后不会分配执行绩效提成"
         />
+        <ProFormDependency name={['category']}>
+          {({ category }) => (category === '财税服务') ? (
+            <>
+              <ProFormSelect
+                colProps={{ span: 8 }}
+                name="period_unit"
+                label="周期单位"
+                tooltip="财税类专用：决定报价时服务周期的最小单位"
+                options={[
+                  { label: '月度', value: 'month' },
+                  { label: '季度', value: 'quarter' },
+                  { label: '年度', value: 'year' },
+                ]}
+                fieldProps={{ allowClear: true }}
+              />
+              <ProFormSelect
+                colProps={{ span: 8 }}
+                name="allow_backfill"
+                label="允许补报"
+                tooltip="是否允许销售在报价时选历史期作为开始时间。LKPM 选 否，其他选 是"
+                options={[
+                  { label: '是', value: 1 },
+                  { label: '否（只能本期）', value: 0 },
+                ]}
+                initialValue={1}
+              />
+              <ProFormText
+                colProps={{ span: 8 }}
+                name="period_window_hint"
+                label="提交窗口提示"
+                tooltip="展示给销售和中台看，例如「每季度首月 1-10 日」"
+                placeholder="如：每季度首月 1-10 日"
+              />
+            </>
+          ) : null}
+        </ProFormDependency>
         <ProFormSelect
           colProps={{ span: 24 }}
           name="document_schema_code"

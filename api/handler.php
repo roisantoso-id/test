@@ -4927,7 +4927,7 @@ function handleCreateProduct($pdo, $input) {
         if ($err) jsonResponse(['success' => false, 'errorMessage' => $err], 400);
     }
     try {
-        $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, subcategory, delivery_time, channel_delivery_time, required_documents, delivery_documents, sla, commission_rate, has_executor_commission, cost_price, channel_price_idr, channel_price_cny, price_idr, price_cny, price, unit, status, description, sort_order, document_schema_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, subcategory, delivery_time, channel_delivery_time, required_documents, delivery_documents, sla, commission_rate, has_executor_commission, cost_price, channel_price_idr, channel_price_cny, price_idr, price_cny, price, unit, status, description, sort_order, document_schema_code, period_unit, allow_backfill, period_window_hint) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         $stmt->execute([
             $input['code'] ?? '', $input['name_zh'] ?? '', $input['name_en'] ?? '', $input['name_id'] ?? '',
             $input['type'] ?? '', $input['category'] ?? '',
@@ -4940,6 +4940,9 @@ function handleCreateProduct($pdo, $input) {
             'IDR', $input['status'] ?? 'active', $input['description'] ?? '',
             (int)($input['sort_order'] ?? 0),
             trim((string)($input['document_schema_code'] ?? '')),
+            trim((string)($input['period_unit'] ?? '')),
+            isset($input['allow_backfill']) ? (int)(bool)$input['allow_backfill'] : 1,
+            trim((string)($input['period_window_hint'] ?? '')),
         ]);
     } catch (PDOException $e) {
         $stmt = $pdo->prepare("INSERT INTO products (code, name_zh, name_en, name_id, type, category, cost_price, channel_price_idr, channel_price_cny, price_idr, price_cny, price, unit, status, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
@@ -4966,7 +4969,7 @@ function handleUpdateProduct($pdo, $input) {
         if ($err) jsonResponse(['success' => false, 'errorMessage' => $err], 400);
     }
     try {
-        $stmt = $pdo->prepare("UPDATE products SET code=?, name_zh=?, name_en=?, name_id=?, type=?, category=?, subcategory=?, delivery_time=?, channel_delivery_time=?, required_documents=?, delivery_documents=?, sla=?, commission_rate=?, has_executor_commission=?, cost_price=?, channel_price_idr=?, channel_price_cny=?, price_idr=?, price_cny=?, price=?, status=?, description=?, sort_order=?, document_schema_code=?, updated_at=(datetime('now','+7 hours')) WHERE id=?");
+        $stmt = $pdo->prepare("UPDATE products SET code=?, name_zh=?, name_en=?, name_id=?, type=?, category=?, subcategory=?, delivery_time=?, channel_delivery_time=?, required_documents=?, delivery_documents=?, sla=?, commission_rate=?, has_executor_commission=?, cost_price=?, channel_price_idr=?, channel_price_cny=?, price_idr=?, price_cny=?, price=?, status=?, description=?, sort_order=?, document_schema_code=?, period_unit=?, allow_backfill=?, period_window_hint=?, updated_at=(datetime('now','+7 hours')) WHERE id=?");
         $stmt->execute([
             $input['code'] ?? '', $input['name_zh'] ?? '', $input['name_en'] ?? '', $input['name_id'] ?? '',
             $input['type'] ?? '', $input['category'] ?? '',
@@ -4979,6 +4982,9 @@ function handleUpdateProduct($pdo, $input) {
             $input['status'] ?? '', $input['description'] ?? '',
             (int)($input['sort_order'] ?? 0),
             trim((string)($input['document_schema_code'] ?? '')),
+            trim((string)($input['period_unit'] ?? '')),
+            isset($input['allow_backfill']) ? (int)(bool)$input['allow_backfill'] : 1,
+            trim((string)($input['period_window_hint'] ?? '')),
             $id,
         ]);
     } catch (PDOException $e) {
@@ -10906,7 +10912,7 @@ function executeStartDelivery($pdo, $oppId, $userId) {
     $opp = $oppStmt->fetch();
     if (!$opp) jsonResponse(['success' => false, 'errorMessage' => 'Opportunity not found'], 404);
 
-    $itemsStmt = $pdo->prepare("SELECT qi.*, p.category, p.subcategory, p.delivery_steps, p.delivery_documents, p.name_zh as product_name_zh FROM quotation_items qi LEFT JOIN products p ON qi.product_id = p.id WHERE qi.opportunity_id = ?");
+    $itemsStmt = $pdo->prepare("SELECT qi.*, p.category, p.subcategory, p.delivery_steps, p.delivery_documents, p.name_zh as product_name_zh, p.period_unit, p.allow_backfill, p.period_window_hint FROM quotation_items qi LEFT JOIN products p ON qi.product_id = p.id WHERE qi.opportunity_id = ?");
     $itemsStmt->execute([$oppId]);
     $items = $itemsStmt->fetchAll();
 
@@ -10953,6 +10959,7 @@ function executeStartDelivery($pdo, $oppId, $userId) {
         $baseServiceName = $it['service_name'] ?? ($it['product_name_zh'] ?? '');
 
         // 财税服务（periodic）：从 unit_config 取服务周期，附加到 service_name 上让交付执行可见
+        // 周期单位由 product.period_unit 决定（month/quarter/year），缺省按月
         $servicePeriodLabel = '';
         if ($mode === 'periodic') {
             try {
@@ -10962,7 +10969,10 @@ function executeStartDelivery($pdo, $oppId, $userId) {
                 if (!empty($sp['start_date'])) {
                     $start = new DateTime((string)$sp['start_date']);
                     $qtyM = max(1, (int)($it['quantity'] ?? 1));
-                    $end = (clone $start)->modify("+{$qtyM} months")->modify('-1 day');
+                    $unit = strtolower((string)($it['period_unit'] ?? 'month'));
+                    $monthsPerUnit = $unit === 'year' ? 12 : ($unit === 'quarter' ? 3 : 1);
+                    $totalMonths = $qtyM * $monthsPerUnit;
+                    $end = (clone $start)->modify("+{$totalMonths} months")->modify('-1 day');
                     $servicePeriodLabel = '【服务周期 ' . $start->format('Y-m-d') . ' ~ ' . $end->format('Y-m-d') . '】';
                     $baseServiceName = $servicePeriodLabel . ' ' . $baseServiceName;
                 }

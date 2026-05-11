@@ -22,6 +22,8 @@ import {
   Timeline, Spin, Empty, Progress, DatePicker,
 } from 'antd';
 import dayjs from 'dayjs';
+import quarterOfYear from 'dayjs/plugin/quarterOfYear';
+dayjs.extend(quarterOfYear);
 import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, DollarOutlined, FieldTimeOutlined } from '@ant-design/icons';
 import { PassportUploadButton, PassportExampleButton, isPassportDoc } from '@/components/PassportValidator';
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
@@ -892,15 +894,18 @@ const Opportunities: React.FC = () => {
       ),
     },
     {
-      // 服务周期：仅财税类显示。开始时间销售自填（含补报历史月），结束时间 = start + qty 月 - 1 天
+      // 服务周期：仅财税类显示。周期单位/补报权限/窗口提示读 product 配置
       title: '服务周期',
-      width: 150,
+      width: 170,
       render: (_: any, __: any, index: number) => {
         const it = quotationItems[index] as any;
         const pid = it?.product_id;
         const product: any = pid ? products.find((p) => p.id === pid) : undefined;
         const isFin = String(product?.category || '') === '财税服务';
         if (!isFin) return <Text type="secondary">—</Text>;
+        const periodUnit: 'month' | 'quarter' | 'year' = (product?.period_unit || 'month') as any;
+        const allowBackfill = product?.allow_backfill !== 0; // 缺省允许
+        const windowHint: string = product?.period_window_hint || '';
         let cfg: any = {};
         try {
           const raw = it?.unit_config;
@@ -910,29 +915,51 @@ const Opportunities: React.FC = () => {
         const startStr = sp.start_date || '';
         const startD = startStr ? dayjs(startStr) : null;
         const qty = Number(it?.quantity || 1);
-        const endD = startD ? startD.add(qty, 'month').subtract(1, 'day') : null;
+        const monthsPerUnit = periodUnit === 'year' ? 12 : periodUnit === 'quarter' ? 3 : 1;
+        const endD = startD ? startD.add(qty * monthsPerUnit, 'month').subtract(1, 'day') : null;
+        const pickerType = periodUnit === 'year' ? 'year' : periodUnit === 'quarter' ? 'quarter' : 'month';
+        const fmt = periodUnit === 'year' ? 'YYYY' : periodUnit === 'quarter' ? 'YYYY-[Q]Q' : 'YYYY-MM';
+        const placeholder = periodUnit === 'year' ? '开始年度' : periodUnit === 'quarter' ? '开始季度' : '开始月份';
+        // 补报禁用：禁止选过去的期
+        const disabledDate = (cur: any) => {
+          if (allowBackfill || !cur) return false;
+          const now = dayjs();
+          if (periodUnit === 'year') return cur.year() < now.year();
+          if (periodUnit === 'quarter') return cur.year() < now.year() || (cur.year() === now.year() && cur.quarter() < now.quarter());
+          return cur.year() < now.year() || (cur.year() === now.year() && cur.month() < now.month());
+        };
+        const unitLabel = periodUnit === 'year' ? '年' : periodUnit === 'quarter' ? '季' : '月';
         return (
           <Space direction="vertical" size={2} style={{ width: '100%' }}>
-            <DatePicker
-              size="small"
-              picker="month"
-              value={startD as any}
-              format="YYYY-MM"
-              onChange={(v) => {
-                // 选月即落到该月 1 号
-                const s = v ? (v as any).startOf('month').format('YYYY-MM-DD') : '';
-                const next = { ...(cfg || {}), service_period: { ...(sp || {}), start_date: s, unit: 'month' } };
-                handleItemChange(index, 'unit_config', JSON.stringify(next));
-              }}
-              placeholder="开始月份"
-              style={{ width: '100%' }}
-            />
+            <Tooltip title={windowHint || ''}>
+              <DatePicker
+                size="small"
+                picker={pickerType as any}
+                value={startD as any}
+                format={fmt}
+                onChange={(v) => {
+                  // 落到对应单位的起始日（年→1/1, 季→季首月1号, 月→月1号）
+                  const s = v
+                    ? (periodUnit === 'year'
+                        ? (v as any).startOf('year').format('YYYY-MM-DD')
+                        : periodUnit === 'quarter'
+                          ? (v as any).startOf('quarter').format('YYYY-MM-DD')
+                          : (v as any).startOf('month').format('YYYY-MM-DD'))
+                    : '';
+                  const next = { ...(cfg || {}), service_period: { ...(sp || {}), start_date: s, unit: periodUnit } };
+                  handleItemChange(index, 'unit_config', JSON.stringify(next));
+                }}
+                disabledDate={disabledDate}
+                placeholder={placeholder}
+                style={{ width: '100%' }}
+              />
+            </Tooltip>
             {endD ? (
               <Text type="secondary" style={{ fontSize: 11 }}>
-                结束 {endD.format('YYYY-MM-DD')}（{qty} 个月）
+                结束 {endD.format('YYYY-MM-DD')}（{qty} 个{unitLabel}）
               </Text>
             ) : (
-              <Text type="secondary" style={{ fontSize: 11 }}>未设开始时间</Text>
+              <Text type="secondary" style={{ fontSize: 11 }}>{windowHint || '未设开始时间'}</Text>
             )}
           </Space>
         );
