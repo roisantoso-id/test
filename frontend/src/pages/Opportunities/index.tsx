@@ -915,13 +915,16 @@ const Opportunities: React.FC = () => {
           <Space direction="vertical" size={2} style={{ width: '100%' }}>
             <DatePicker
               size="small"
+              picker="month"
               value={startD as any}
+              format="YYYY-MM"
               onChange={(v) => {
-                const s = v ? (v as any).format('YYYY-MM-DD') : '';
+                // 选月即落到该月 1 号
+                const s = v ? (v as any).startOf('month').format('YYYY-MM-DD') : '';
                 const next = { ...(cfg || {}), service_period: { ...(sp || {}), start_date: s, unit: 'month' } };
                 handleItemChange(index, 'unit_config', JSON.stringify(next));
               }}
-              placeholder="开始日期"
+              placeholder="开始月份"
               style={{ width: '100%' }}
             />
             {endD ? (
