@@ -85,6 +85,9 @@ export async function renumberProductCodes(dryRun = false) {
 export async function generateCustomerPortal(id: number, regenerate?: boolean) {
   return request('', { method: 'POST', params: { action: 'generateCustomerPortal' }, data: { id, regenerate: !!regenerate } });
 }
+export async function generateTailPaymentPortal(id: number, regenerate?: boolean) {
+  return request('', { method: 'POST', params: { action: 'generateTailPaymentPortal' }, data: { id, regenerate: !!regenerate } });
+}
 export async function getCustomerPortal(id: number) {
   return request('', { params: { action: 'getCustomerPortal', id } });
 }

@@ -6,7 +6,7 @@ import {
   getOpportunityDocuments, saveOpportunityDocument, deleteOpportunityDocument,
   updateProductDocuments, createDeliveryTasks, confirmStartDelivery,
   claimOpportunity, transferOpportunity, getSalesUsers, getTransferLogs,
-  generateCustomerPortal, getCustomerPortal,
+  generateCustomerPortal, getCustomerPortal, generateTailPaymentPortal,
   getOpportunityFollowups, addOpportunityFollowup, deleteOpportunityFollowup,
   translateBatch,
   getDeliveryTasks,
@@ -2382,7 +2382,35 @@ const Opportunities: React.FC = () => {
                         </>
                       )}
                       <Form.Item>
-                        <Button type="primary" onClick={handleCreatePayment} disabled={!canCreateReceipt}>{t('pages.opportunities.invoice.createReceipt')}</Button>
+                        <Space>
+                          <Button type="primary" onClick={handleCreatePayment} disabled={!canCreateReceipt}>{t('pages.opportunities.invoice.createReceipt')}</Button>
+                          <Button onClick={async () => {
+                            if (!detailOpp?.id) return;
+                            try {
+                              const res: any = await generateTailPaymentPortal(detailOpp.id, false);
+                              if (res?.success && res.token) {
+                                const url = `${window.location.origin}/tail-payment?token=${res.token}`;
+                                Modal.info({
+                                  title: '客户尾款门户链接',
+                                  width: 520,
+                                  content: (
+                                    <div>
+                                      <div style={{ marginBottom: 12, fontSize: 12, color: '#888' }}>把这个链接发给客户，客户可以看到剩余应付、收款账户/二维码，并上传转账截图。</div>
+                                      <Input.TextArea readOnly value={url} autoSize />
+                                      <div style={{ marginTop: 12 }}>
+                                        <Button size="small" onClick={() => { navigator.clipboard.writeText(url); message.success('已复制'); }}>复制链接</Button>
+                                        <Button size="small" style={{ marginLeft: 8 }} danger onClick={async () => {
+                                          const r: any = await generateTailPaymentPortal(detailOpp.id, true);
+                                          if (r?.success) { Modal.destroyAll(); message.success('链接已重置，请重新打开'); }
+                                        }}>重置链接</Button>
+                                      </div>
+                                    </div>
+                                  ),
+                                });
+                              }
+                            } catch (e: any) { message.error(e?.message || '生成失败'); }
+                          }}>生成客户尾款链接</Button>
+                        </Space>
                       </Form.Item>
                     </Form>
                   </Card>

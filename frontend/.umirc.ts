@@ -44,6 +44,11 @@ export default defineConfig({
       component: './SupplierPortal',
     },
     {
+      path: '/tail-payment',
+      layout: false,
+      component: './TailPaymentPortal',
+    },
+    {
       path: '/',
       redirect: '/dashboard',
     },

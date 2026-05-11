@@ -99,6 +99,8 @@ class Database {
         try { $pdo->exec("ALTER TABLE products ADD COLUMN period_unit TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE products ADD COLUMN allow_backfill INTEGER DEFAULT 1"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE products ADD COLUMN period_window_hint TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        // 客户尾款门户：token 仅一个，不带 password（客户体验最少摩擦）
+        try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN tail_payment_token TEXT DEFAULT ''"); } catch (PDOException $e) {}
 
         // KBLI 缓存：从 OSS / 第三方源拉取后落库，7 天过期重新取
         $pdo->exec("CREATE TABLE IF NOT EXISTS kbli_cache (

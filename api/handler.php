@@ -121,6 +121,7 @@ function getActionLogMap() {
         'createOpportunityPayment' => ['登记收款', 'opportunity'],
         'deleteOpportunityPayment' => ['删除收款', 'opportunity'],
         'updateOpportunityPayment' => ['编辑收款', 'opportunity'],
+        'generateTailPaymentPortal' => ['生成尾款门户', 'opportunity'],
         'generateCustomerPortal' => ['生成客户门户链接', 'opportunity'],
         'confirmStartDelivery' => ['确认开始交付', 'opportunity'],
         // 客户来源 / 渠道
@@ -516,7 +517,7 @@ function getUserRole($pdo, $userId) {
 // ==================== AUTH CHECK ====================
 
 // Public endpoints
-$publicActions = ['login', 'serveFile', 'portalInfo', 'portalUpload', 'portalSubmitText', 'vendorPortalInfo', 'vendorPortalUpload', 'getDocSchema', 'portalGetFormData', 'portalSaveFormData', 'getKbliEntry', 'searchKbli'];
+$publicActions = ['login', 'serveFile', 'portalInfo', 'portalUpload', 'portalSubmitText', 'vendorPortalInfo', 'vendorPortalUpload', 'getDocSchema', 'portalGetFormData', 'portalSaveFormData', 'getKbliEntry', 'searchKbli', 'tailPortalInfo', 'tailPortalUpload'];
 
 if (!in_array($action, $publicActions)) {
     $userId = verifyToken();
@@ -832,6 +833,15 @@ try {
             break;
         case 'updateOpportunityPayment':
             handleUpdateOpportunityPayment($pdo, $input);
+            break;
+        case 'generateTailPaymentPortal':
+            handleGenerateTailPaymentPortal($pdo, $input);
+            break;
+        case 'tailPortalInfo':
+            handleTailPortalInfo($pdo);
+            break;
+        case 'tailPortalUpload':
+            handleTailPortalUpload($pdo);
             break;
 
         // --- Customer Sources ---
@@ -7841,6 +7851,106 @@ function handleUpdateOpportunityPayment($pdo, $input): void {
         isset($input['notes']) ? (string)$input['notes'] : null,
         $id,
     ]);
+    jsonResponse(['success' => true]);
+}
+
+// ==================== 客户尾款门户（公开 token） ====================
+// 生成或返回 opp 的 tail_payment_token；regenerate=1 重置
+function handleGenerateTailPaymentPortal($pdo, $input): void {
+    verifyToken();
+    $id = (int)($input['id'] ?? 0);
+    $regenerate = !empty($input['regenerate']);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $row = $pdo->prepare("SELECT tail_payment_token FROM opportunities WHERE id=?");
+    $row->execute([$id]);
+    $r = $row->fetch();
+    if (!$r) jsonResponse(['success' => false, 'errorMessage' => 'Opportunity not found'], 404);
+    $token = $r['tail_payment_token'];
+    if (!$token || $regenerate) {
+        $token = portalRandomToken(24);
+        $pdo->prepare("UPDATE opportunities SET tail_payment_token=?, updated_at=(datetime('now','+7 hours')) WHERE id=?")->execute([$token, $id]);
+    }
+    jsonResponse(['success' => true, 'token' => $token]);
+}
+
+// 公开接口：客户凭 token 看尾款信息（剩余应付、收款账户、付款记录列表）
+function handleTailPortalInfo($pdo): void {
+    $token = $_GET['token'] ?? '';
+    if (!$token) jsonResponse(['success' => false, 'errorMessage' => 'token required'], 400);
+    $os = $pdo->prepare("SELECT o.id, o.name, o.total_amount, o.currency, o.delivery_completed_at, o.status,
+                                c.name as customer_name, c.short_name as customer_short
+                         FROM opportunities o LEFT JOIN customers c ON o.customer_id=c.id
+                         WHERE o.tail_payment_token=? LIMIT 1");
+    $os->execute([$token]);
+    $opp = $os->fetch();
+    if (!$opp) jsonResponse(['success' => false, 'errorMessage' => '链接无效或已被重置'], 404);
+    // 收款记录
+    $ps = $pdo->prepare("SELECT id, payment_method, payment_ratio, amount, actual_amount, status, invoice_status, notes, created_at, confirmed_at, account_id, quotation_currency
+                         FROM opportunity_payments WHERE opportunity_id=? ORDER BY id ASC");
+    $ps->execute([$opp['id']]);
+    $payments = $ps->fetchAll();
+    $totalPaid = 0;
+    foreach ($payments as $p) if ($p['status'] === 'confirmed') $totalPaid += (float)($p['actual_amount'] ?: $p['amount']);
+    $remaining = max(0, (float)$opp['total_amount'] - $totalPaid);
+    // 付款账户（按当前 pending 收款的 account_id 取，没有则按 payment_method 找匹配账户）
+    $accounts = [];
+    foreach ($payments as $p) {
+        if ($p['status'] === 'pending' && $p['account_id']) {
+            $a = $pdo->prepare("SELECT id, type, account_name, account_no, bank_name, qr_code_url FROM payment_accounts WHERE id=? LIMIT 1");
+            $a->execute([(int)$p['account_id']]);
+            $row = $a->fetch();
+            if ($row) $accounts[(int)$p['id']] = $row;
+        }
+    }
+    jsonResponse(['success' => true, 'data' => [
+        'opportunity' => [
+            'id' => (int)$opp['id'],
+            'name' => $opp['name'],
+            'total_amount' => (float)$opp['total_amount'],
+            'currency' => $opp['currency'],
+            'customer_name' => $opp['customer_short'] ?: $opp['customer_name'],
+            'delivery_completed_at' => $opp['delivery_completed_at'],
+            'status' => $opp['status'],
+        ],
+        'payments' => $payments,
+        'accounts' => $accounts,
+        'total_paid' => $totalPaid,
+        'remaining' => $remaining,
+    ]]);
+}
+
+// 公开接口：客户上传转账截图 → 挂到指定 pending payment 的 payment_proof 附件，并通知财务
+function handleTailPortalUpload($pdo): void {
+    $token = $_POST['token'] ?? $_GET['token'] ?? '';
+    $paymentId = (int)($_POST['payment_id'] ?? 0);
+    if (!$token || !$paymentId) jsonResponse(['success' => false, 'errorMessage' => 'token & payment_id required'], 400);
+    if (empty($_FILES['file']['name'])) jsonResponse(['success' => false, 'errorMessage' => '请上传文件'], 400);
+    // 校验 token 与 payment 关系
+    $chk = $pdo->prepare("SELECT op.id, op.opportunity_id, o.name as opp_name, o.owner
+                          FROM opportunity_payments op JOIN opportunities o ON o.id=op.opportunity_id
+                          WHERE op.id=? AND o.tail_payment_token=? LIMIT 1");
+    $chk->execute([$paymentId, $token]);
+    $rec = $chk->fetch();
+    if (!$rec) jsonResponse(['success' => false, 'errorMessage' => '链接无效或付款记录不匹配'], 404);
+    // 上传到 OSS（复用 uploadAttachment）
+    $tmp = $_FILES['file']['tmp_name'];
+    $fname = $_FILES['file']['name'];
+    require_once __DIR__ . '/../includes/oss.php';
+    $up = uploadAttachment($pdo, $tmp, $fname, 'opportunities/portal/' . (int)$rec['opportunity_id'], (string)$paymentId);
+    // 写一条 opportunity_files: type=payment_proof
+    try {
+        $pdo->prepare("INSERT INTO opportunity_files (opportunity_id, file_path, file_name, file_type, uploaded_by, created_at) VALUES (?, ?, ?, 'payment_proof', 0, (datetime('now','+7 hours')))")
+            ->execute([(int)$rec['opportunity_id'], $up['path'], $fname]);
+    } catch (PDOException $e) {}
+    // 通知财务全组 + 销售
+    $title = "客户已上传付款凭证：{$rec['opp_name']}";
+    $content = "客户在尾款门户上传了转账截图，请在「财务管理 → 收款确认」核对后确认到账。文件：{$fname}";
+    $link = '/opportunities?oppId=' . (int)$rec['opportunity_id'] . '&tab=invoice';
+    notifyByRoles($pdo, ['finance_team'], 'tail_payment_uploaded', $title, $content, $link, 'opportunity_payment', $paymentId);
+    $ownerUserId = findUserIdByName($pdo, $rec['owner'] ?? '');
+    if ($ownerUserId) {
+        createNotification($pdo, $ownerUserId, 'tail_payment_uploaded', $title, $content, $link, 'opportunity_payment', $paymentId);
+    }
     jsonResponse(['success' => true]);
 }
 
