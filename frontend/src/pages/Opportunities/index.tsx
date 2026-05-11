@@ -2574,13 +2574,33 @@ const Opportunities: React.FC = () => {
                       // 数量>1：一律拆 N 份子区块（签证=每个申请人一份；其它=每套一份）
                       const qty = Math.max(1, Number((item as any).quantity || 1));
                       const units: string[] = qty > 1 ? Array.from({ length: qty }, (_, i) => String(i + 1)) : [''];
-                      const findExistingDoc = (docName: string, unitKey: string) => productDocs.find((d) => {
-                        if (d.doc_name !== docName) return false;
-                        const dUnit = (d as any).unit_key || '';
-                        if (dUnit !== unitKey) return false;
-                        // 老数据没 quotation_item_id 时按产品兜底
-                        return ((d as any).quotation_item_id || 0) === 0 || ((d as any).quotation_item_id === item.id);
-                      });
+                      const matchQi = (d: any) => ((d.quotation_item_id || 0) === 0) || ((d.quotation_item_id) === item.id);
+                      const findExistingDoc = (docName: string, unitKey: string) => {
+                        // 1) 严格按 unit_key 命中
+                        const exact = productDocs.find((d) => {
+                          if (d.doc_name !== docName) return false;
+                          if (((d as any).unit_key || '') !== unitKey) return false;
+                          return matchQi(d);
+                        });
+                        if (exact) return exact;
+                        // 2) qty>1 + 第一份子单位：兜底拆单前/客户在 qty=1 时段上传的 unit_key='' 文件
+                        if (qty > 1 && unitKey === '1') {
+                          const legacy = productDocs.find((d) => {
+                            if (d.doc_name !== docName) return false;
+                            if (((d as any).unit_key || '') !== '') return false;
+                            return matchQi(d);
+                          });
+                          if (legacy) return legacy;
+                        }
+                        // 3) qty=1 但拆单后任务带了非空 unit_key（被交付端按 task.unit_key 写入）：兜底匹配任意 unit_key 的同名 doc
+                        if (qty === 1 && unitKey === '') {
+                          return productDocs.find((d) => {
+                            if (d.doc_name !== docName) return false;
+                            return matchQi(d);
+                          });
+                        }
+                        return undefined;
+                      };
 
                       return (
                         <Card
