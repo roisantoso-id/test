@@ -2583,17 +2583,10 @@ const Opportunities: React.FC = () => {
                           return matchQi(d);
                         });
                         if (exact) return exact;
-                        // 2) qty>1 + 第一份子单位：兜底拆单前/客户在 qty=1 时段上传的 unit_key='' 文件
-                        if (qty > 1 && unitKey === '1') {
-                          const legacy = productDocs.find((d) => {
-                            if (d.doc_name !== docName) return false;
-                            if (((d as any).unit_key || '') !== '') return false;
-                            return matchQi(d);
-                          });
-                          if (legacy) return legacy;
-                        }
-                        // 3) qty=1 但拆单后任务带了非空 unit_key（被交付端按 task.unit_key 写入）：兜底匹配任意 unit_key 的同名 doc
-                        if (qty === 1 && unitKey === '') {
+                        // 2) 第一份子单位 / 单 unit 场景：unit_key 不匹配时兜底取任意同名 doc，
+                        //    覆盖：拆单前后 unit_key 错位、客户端口 collection_mode 切换、qty 变更等历史数据
+                        const isFirstUnit = unitKey === '' || unitKey === '1';
+                        if (isFirstUnit) {
                           return productDocs.find((d) => {
                             if (d.doc_name !== docName) return false;
                             return matchQi(d);
