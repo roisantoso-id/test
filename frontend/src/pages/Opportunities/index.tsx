@@ -859,7 +859,7 @@ const Opportunities: React.FC = () => {
     {
       title: t('pages.opportunities.quot.col.duration'),
       dataIndex: 'duration',
-      width: 170,
+      width: 210,
       render: (_: any, __: any, index: number) => {
         const pid = quotationItems[index]?.product_id;
         if (!pid) return '-';
