@@ -1,7 +1,7 @@
 import {
   getOpportunities, saveOpportunity, deleteOpportunity, getQuotationItems, saveQuotationItems, getQuotationPriceLogs,
   getCustomers, getProducts, getOpportunityFiles, deleteOpportunityFile,
-  getOpportunityPayments, createOpportunityPayment, deleteOpportunityPayment, revokeOpportunityPayment,
+  getOpportunityPayments, createOpportunityPayment, deleteOpportunityPayment, updateOpportunityPayment, revokeOpportunityPayment,
   getPaymentAccounts, updateOpportunityStage,
   getOpportunityDocuments, saveOpportunityDocument, deleteOpportunityDocument,
   updateProductDocuments, createDeliveryTasks, confirmStartDelivery,
@@ -322,6 +322,7 @@ const Opportunities: React.FC = () => {
   const [selectedMethod, setSelectedMethod] = useState<string>('');
   const [exchangeRate, setExchangeRate] = useState<number>(0);
   const [receiptPreviewOpen, setReceiptPreviewOpen] = useState(false);
+  const [editingPayment, setEditingPayment] = useState<any>(null);
   const [receiptPreviewData, setReceiptPreviewData] = useState<API.OpportunityPayment | undefined>();
   const [receiptLang, setReceiptLang] = useState<'zh' | 'en' | 'id'>('zh');
   const [quotLang, setQuotLang] = useState<'zh' | 'en' | 'id'>('zh');
@@ -1962,6 +1963,15 @@ const Opportunities: React.FC = () => {
                           )}
                           {invStatus === 'pending' && (
                             <Tag color="orange">{t('pages.opportunities.invoice.invoicePending')}</Tag>
+                          )}
+                          {/* 编辑收据：pending 状态可改 抬头 / 付款方式 / 金额 / 备注 */}
+                          {p.status !== 'confirmed' && invStatus !== 'issued' && (
+                            <a
+                              style={{ marginRight: 8 }}
+                              onClick={() => setEditingPayment(p)}
+                            >
+                              编辑
+                            </a>
                           )}
                           {/* 撤销收据：仅当 status != confirmed 且 invoice_status != issued 才可删 */}
                           {p.status !== 'confirmed' && invStatus !== 'issued' && (
@@ -4101,6 +4111,61 @@ const Opportunities: React.FC = () => {
           );
         })()}
       </Modal>
+
+      <ModalForm
+        title="编辑收据"
+        open={!!editingPayment}
+        onOpenChange={(v) => { if (!v) setEditingPayment(null); }}
+        modalProps={{ destroyOnClose: true, width: 640, zIndex: 1100 }}
+        initialValues={editingPayment || {}}
+        onFinish={async (values: any) => {
+          if (!editingPayment?.id) return false;
+          const body: any = {
+            id: editingPayment.id,
+            amount: values.amount,
+            payment_method: values.payment_method,
+            payment_ratio: values.payment_ratio,
+            billing_company: values.billing_company,
+            billing_tax_number: values.billing_tax_number,
+            billing_address: values.billing_address,
+            billing_phone: values.billing_phone,
+            billing_bank_info: values.billing_bank_info,
+            receipt_customer_name: values.receipt_customer_name,
+            notes: values.notes,
+          };
+          const res: any = await updateOpportunityPayment(body);
+          if (res?.success) {
+            message.success('已保存');
+            setEditingPayment(null);
+            loadTabData('invoice');
+            return true;
+          }
+          message.error(res?.errorMessage || '保存失败');
+          return false;
+        }}
+      >
+        <ProFormSelect
+          name="payment_method"
+          label="付款方式"
+          options={[
+            { label: '人民币-对公', value: 'rmb_public' },
+            { label: '人民币-对公（二维码）', value: 'rmb_public_qr' },
+            { label: '人民币-私户', value: 'rmb_private' },
+            { label: '人民币-私户（二维码）', value: 'rmb_private_qr' },
+            { label: '印尼盾-对公', value: 'idr_public' },
+            { label: '印尼盾-私户', value: 'idr_private' },
+          ]}
+        />
+        <ProFormText name="payment_ratio" label="收款比例" placeholder="例：50%" />
+        <ProFormText name="amount" label="金额" />
+        <ProFormText name="receipt_customer_name" label="收据抬头（客户名）" />
+        <ProFormText name="billing_company" label="开票公司名" />
+        <ProFormText name="billing_tax_number" label="税号" />
+        <ProFormText name="billing_address" label="地址" />
+        <ProFormText name="billing_phone" label="电话" />
+        <ProFormText name="billing_bank_info" label="开户行" />
+        <ProFormTextArea name="notes" label="备注" fieldProps={{ rows: 2 }} />
+      </ModalForm>
     </>
   );
 };

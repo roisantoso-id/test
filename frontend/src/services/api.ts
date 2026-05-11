@@ -237,6 +237,9 @@ export async function getOpportunityPayments(opportunity_id: number) {
 export async function createOpportunityPayment(data: Partial<API.OpportunityPayment>) {
   return request('', { method: 'POST', params: { action: 'createOpportunityPayment' }, data });
 }
+export async function updateOpportunityPayment(data: Partial<API.OpportunityPayment> & { id: number }) {
+  return request('', { method: 'POST', params: { action: 'updateOpportunityPayment' }, data });
+}
 export async function deleteOpportunityPayment(id: number) {
   return request('', { method: 'POST', params: { action: 'deleteOpportunityPayment' }, data: { id } });
 }
