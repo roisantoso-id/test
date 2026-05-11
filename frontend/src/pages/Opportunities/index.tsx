@@ -14,7 +14,7 @@ import {
 } from '@/services/api';
 import { API_BASE_URL } from '@/services/config';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
-import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea } from '@ant-design/pro-components';
+import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDigit } from '@ant-design/pro-components';
 import { useIntl, useModel } from '@umijs/max';
 import {
   Button, message, Space, Tag, Drawer, Table, InputNumber, Input, Select, Modal, Steps,
@@ -4157,7 +4157,15 @@ const Opportunities: React.FC = () => {
           ]}
         />
         <ProFormText name="payment_ratio" label="收款比例" placeholder="例：50%" />
-        <ProFormText name="amount" label="金额" />
+        <ProFormDigit
+          name="amount"
+          label="金额"
+          fieldProps={{
+            style: { width: '100%' },
+            formatter: (v: any) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ','),
+            parser: (v: any) => Number(`${v}`.replace(/[^0-9.-]/g, '')) as any,
+          }}
+        />
         <ProFormText name="receipt_customer_name" label="收据抬头（客户名）" />
         <ProFormText name="billing_company" label="开票公司名" />
         <ProFormText name="billing_tax_number" label="税号" />
