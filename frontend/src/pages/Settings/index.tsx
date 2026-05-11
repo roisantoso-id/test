@@ -921,6 +921,9 @@ const SalesConfigTab: React.FC = () => {
   const [recycleDays, setRecycleDays] = useState('7');
   const [commissionRate, setCommissionRate] = useState('20');
   const [executorCommissionRate, setExecutorCommissionRate] = useState('5');
+  const [tailFirstDays, setTailFirstDays] = useState('7');
+  const [tailManagerDays, setTailManagerDays] = useState('14');
+  const [tailFinanceDays, setTailFinanceDays] = useState('21');
 
   const loadSettings = async () => {
     setLoading(true);
@@ -934,6 +937,9 @@ const SalesConfigTab: React.FC = () => {
         setRecycleDays(map['opp_auto_recycle_days'] || '7');
         setCommissionRate(map['commission_rate_percent'] || '20');
         setExecutorCommissionRate(map['executor_commission_rate_percent'] || '5');
+        setTailFirstDays(map['tail_payment_first_days'] || '7');
+        setTailManagerDays(map['tail_payment_escalate_manager_days'] || '14');
+        setTailFinanceDays(map['tail_payment_escalate_finance_days'] || '21');
       }
     } catch (e: any) {
       message.error(t('pages.settings.salesConfig.loadFailed', { msg: e?.message || t('pages.settings.salesConfig.serverNotUpdated') }));
@@ -951,6 +957,9 @@ const SalesConfigTab: React.FC = () => {
         { setting_key: 'opp_auto_recycle_days', setting_value: recycleDays },
         { setting_key: 'commission_rate_percent', setting_value: String(commissionRate) },
         { setting_key: 'executor_commission_rate_percent', setting_value: String(executorCommissionRate) },
+        { setting_key: 'tail_payment_first_days', setting_value: String(tailFirstDays) },
+        { setting_key: 'tail_payment_escalate_manager_days', setting_value: String(tailManagerDays) },
+        { setting_key: 'tail_payment_escalate_finance_days', setting_value: String(tailFinanceDays) },
       ]);
       if (res.success) {
         message.success(t('pages.settings.common.saveSuccess'));
@@ -1058,6 +1067,57 @@ const SalesConfigTab: React.FC = () => {
         </div>
         <div style={{ marginTop: 8, color: '#888', fontSize: 12 }}>
           {t('pages.settings.salesConfig.lockNote')}
+        </div>
+        <Divider style={{ margin: '16px 0' }} />
+        <Button type="primary" onClick={handleSave} loading={saving}>
+          {t('pages.settings.common.saveConfig')}
+        </Button>
+      </Card>
+
+      <Card
+        title={<><ClockCircleOutlined style={{ marginRight: 8 }} />尾款催收阶梯</>}
+        size="small"
+        style={{ marginBottom: 16 }}
+      >
+        <div style={{ padding: '8px 0', marginBottom: 16, color: '#666', fontSize: 13, lineHeight: 1.8 }}>
+          <Text type="secondary">
+            交付完成（delivery_completed_at）开始计天，自动通知谁按下面的天数升级。同笔商机两次提醒至少间隔 7 天，避免刷屏。
+          </Text>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+          <Text strong style={{ width: 130, display: 'inline-block' }}>第一档：通知销售</Text>
+          <InputNumber
+            min={1}
+            max={365}
+            value={Number(tailFirstDays)}
+            onChange={(v) => setTailFirstDays(String(v ?? 7))}
+            addonAfter="天后"
+            style={{ width: 160 }}
+          />
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+          <Text strong style={{ width: 130, display: 'inline-block' }}>第二档：升级到经理</Text>
+          <InputNumber
+            min={1}
+            max={365}
+            value={Number(tailManagerDays)}
+            onChange={(v) => setTailManagerDays(String(v ?? 14))}
+            addonAfter="天后"
+            style={{ width: 160 }}
+          />
+          <Text type="secondary" style={{ fontSize: 12 }}>同时通知销售 + 经理</Text>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <Text strong style={{ width: 130, display: 'inline-block' }}>第三档：升级到财务</Text>
+          <InputNumber
+            min={1}
+            max={365}
+            value={Number(tailFinanceDays)}
+            onChange={(v) => setTailFinanceDays(String(v ?? 21))}
+            addonAfter="天后"
+            style={{ width: 160 }}
+          />
+          <Text type="secondary" style={{ fontSize: 12 }}>同时通知销售 + 经理 + 财务全组</Text>
         </div>
         <Divider style={{ margin: '16px 0' }} />
         <Button type="primary" onClick={handleSave} loading={saving}>
