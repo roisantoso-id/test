@@ -410,6 +410,8 @@ const Opportunities: React.FC = () => {
 
   // Documents state
   const [oppDocuments, setOppDocuments] = useState<API.OpportunityDocument[]>([]);
+  // 交付执行里"申请人资料"只读 mirror（per_unit 签证类护照/eVISA/ITK/ITAS）
+  const [applicantTasks, setApplicantTasks] = useState<Array<{ task_id: number; product_id: number; unit_key: string; applicants: any[] }>>([]);
   // 原来是数字 id，但未提交的 doc 没 id 时用负数派生；数量 > 1 拆 unit 后派生键
   // 会在不同 unit 之间冲突。改成 string key "itemId|unitKey|docName"。
   const [docEditingId, setDocEditingId] = useState<string | null>(null);
@@ -590,6 +592,7 @@ const Opportunities: React.FC = () => {
         getOpportunityFiles(detailOpp.id, 'payment_proof'),
       ]);
       setOppDocuments(docRes.data || []);
+      setApplicantTasks((docRes as any).applicant_tasks || []);
       setPayments(payRes.data || []);
       setProofFiles(proofRes.data || []);
     }
@@ -2830,6 +2833,61 @@ const Opportunities: React.FC = () => {
                             return (
                               <div style={{ marginTop: 12, textAlign: 'right' }}>
                                 <Text type="secondary">客户资料 {done}/{requiredDocs.length} 已提交</Text>
+                              </div>
+                            );
+                          })()}
+                          {(() => {
+                            // 只读 mirror：交付执行里申请人卡上传的护照/eVISA/ITK/ITAS
+                            const tasksForProduct = applicantTasks.filter((t) => t.product_id === product.id);
+                            if (tasksForProduct.length === 0) return null;
+                            const KIND_LABELS: Record<string, string> = { passport: '护照', evisa: 'eVISA', itk: 'ITK', itas: 'ITAS' };
+                            const allApplicants: Array<{ task_id: number; unit_key: string; a: any }> = [];
+                            tasksForProduct.forEach((t) => {
+                              (t.applicants || []).forEach((a: any) => allApplicants.push({ task_id: t.task_id, unit_key: t.unit_key, a }));
+                            });
+                            if (allApplicants.length === 0) return null;
+                            return (
+                              <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px dashed #d9d9d9' }}>
+                                <div style={{ fontSize: 13, fontWeight: 600, color: '#0052D9', marginBottom: 8 }}>
+                                  申请人资料（来自交付执行，只读）
+                                </div>
+                                <div style={{ color: '#999', fontSize: 12, marginBottom: 8 }}>
+                                  如需修改请到「交付执行」对应任务里操作。
+                                </div>
+                                <div style={{ overflowX: 'auto' }}>
+                                  <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+                                    <thead>
+                                      <tr style={{ background: '#fafafa' }}>
+                                        <th style={{ padding: '6px 8px', border: '1px solid #f0f0f0', minWidth: 110 }}>姓名</th>
+                                        <th style={{ padding: '6px 8px', border: '1px solid #f0f0f0', minWidth: 140 }}>护照号</th>
+                                        <th style={{ padding: '6px 8px', border: '1px solid #f0f0f0', minWidth: 140 }}>护照</th>
+                                        <th style={{ padding: '6px 8px', border: '1px solid #f0f0f0', minWidth: 140 }}>eVISA</th>
+                                        <th style={{ padding: '6px 8px', border: '1px solid #f0f0f0', minWidth: 140 }}>ITK</th>
+                                        <th style={{ padding: '6px 8px', border: '1px solid #f0f0f0', minWidth: 140 }}>ITAS</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {allApplicants.map(({ task_id, unit_key, a }, i) => (
+                                        <tr key={`${task_id}-${unit_key}-${a.idx}-${i}`}>
+                                          <td style={{ padding: '6px 8px', border: '1px solid #f0f0f0' }}>{a.name_zh || a.name || '-'}{a.name_pinyin ? <span style={{ color: '#999', fontSize: 12 }}> / {a.name_pinyin}</span> : null}</td>
+                                          <td style={{ padding: '6px 8px', border: '1px solid #f0f0f0' }}>{a.passport || '-'}</td>
+                                          {['passport', 'evisa', 'itk', 'itas'].map((k) => {
+                                            const f = a.files && a.files[k];
+                                            return (
+                                              <td key={k} style={{ padding: '6px 8px', border: '1px solid #f0f0f0' }}>
+                                                {f && f.path ? (
+                                                  <a href={`${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(f.path)}`} target="_blank" rel="noreferrer">
+                                                    <FileTextOutlined /> {f.name || KIND_LABELS[k]}
+                                                  </a>
+                                                ) : <span style={{ color: '#bfbfbf' }}>—</span>}
+                                              </td>
+                                            );
+                                          })}
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
                               </div>
                             );
                           })()}

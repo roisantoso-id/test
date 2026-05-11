@@ -6887,7 +6887,26 @@ function handleGetOpportunityDocuments($pdo) {
     }
     $stmt = $pdo->prepare("SELECT * FROM opportunity_documents WHERE opportunity_id = ? ORDER BY product_id, id");
     $stmt->execute([$opportunityId]);
-    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+    $docs = $stmt->fetchAll();
+
+    // 附带：本商机所有交付任务的申请人文件（只读 mirror，供 办理资料 tab 展示 per_unit 签证类护照/eVISA/ITK/ITAS）
+    $applicantTasks = [];
+    try {
+        $t = $pdo->prepare("SELECT id as task_id, product_id, unit_key, applicants FROM delivery_tasks WHERE opportunity_id = ? AND applicants IS NOT NULL AND applicants != '' AND applicants != '[]'");
+        $t->execute([$opportunityId]);
+        foreach ($t->fetchAll() as $r) {
+            $list = normalizeApplicants(json_decode((string)($r['applicants'] ?? '[]'), true) ?: []);
+            if (empty($list)) continue;
+            $applicantTasks[] = [
+                'task_id' => (int)$r['task_id'],
+                'product_id' => (int)$r['product_id'],
+                'unit_key' => (string)($r['unit_key'] ?? ''),
+                'applicants' => $list,
+            ];
+        }
+    } catch (Throwable $e) {}
+
+    jsonResponse(['success' => true, 'data' => $docs, 'applicant_tasks' => $applicantTasks]);
 }
 
 // ==================== KBLI 字典 ====================
