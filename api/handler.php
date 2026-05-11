@@ -120,6 +120,7 @@ function getActionLogMap() {
         'updateProductDocuments' => ['修改商品所需资料', 'opportunity'],
         'createOpportunityPayment' => ['登记收款', 'opportunity'],
         'deleteOpportunityPayment' => ['删除收款', 'opportunity'],
+        'updateOpportunityPayment' => ['编辑收款', 'opportunity'],
         'generateCustomerPortal' => ['生成客户门户链接', 'opportunity'],
         'confirmStartDelivery' => ['确认开始交付', 'opportunity'],
         // 客户来源 / 渠道
@@ -828,6 +829,9 @@ try {
             break;
         case 'deleteOpportunityPayment':
             handleDeleteOpportunityPayment($pdo, $input);
+            break;
+        case 'updateOpportunityPayment':
+            handleUpdateOpportunityPayment($pdo, $input);
             break;
 
         // --- Customer Sources ---
@@ -7778,6 +7782,69 @@ function handleGetOpportunityPayments($pdo) {
 }
 
 /**
+ * 编辑 pending 状态的尾款/任意未确认收款记录。
+ * 销售（owner）/销售经理/财务/admin 都可改；status='confirmed' 拒绝（让财务先撤销）。
+ * 允许字段：amount/tax_*/payment_method/account_id/payment_ratio/billing_*/notes
+ */
+function handleUpdateOpportunityPayment($pdo, $input): void {
+    $userId = verifyToken();
+    $id = (int)($input['id'] ?? 0);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $row = $pdo->prepare("SELECT op.*, o.owner FROM opportunity_payments op LEFT JOIN opportunities o ON o.id = op.opportunity_id WHERE op.id=?");
+    $row->execute([$id]);
+    $r = $row->fetch();
+    if (!$r) jsonResponse(['success' => false, 'errorMessage' => '收款记录不存在'], 404);
+    if (($r['status'] ?? '') === 'confirmed') {
+        jsonResponse(['success' => false, 'errorMessage' => '该收款已确认，无法编辑。如需修改请先撤销确认'], 400);
+    }
+    enforceOpportunityEditable($pdo, (int)$r['opportunity_id'], false, true);
+    if (($r['invoice_status'] ?? '') === 'issued') {
+        jsonResponse(['success' => false, 'errorMessage' => '已开具发票的收据无法直接编辑，请先在「发票申请」作废发票'], 400);
+    }
+
+    $upd = $pdo->prepare("UPDATE opportunity_payments SET
+        payment_method = COALESCE(?, payment_method),
+        payment_ratio  = COALESCE(?, payment_ratio),
+        account_id     = COALESCE(?, account_id),
+        amount         = COALESCE(?, amount),
+        tax_type       = COALESCE(?, tax_type),
+        tax_rate       = COALESCE(?, tax_rate),
+        tax_amount     = COALESCE(?, tax_amount),
+        untaxed_amount = COALESCE(?, untaxed_amount),
+        exchange_rate  = COALESCE(?, exchange_rate),
+        quotation_currency = COALESCE(?, quotation_currency),
+        receipt_customer_name = COALESCE(?, receipt_customer_name),
+        billing_company    = COALESCE(?, billing_company),
+        billing_tax_number = COALESCE(?, billing_tax_number),
+        billing_address    = COALESCE(?, billing_address),
+        billing_phone      = COALESCE(?, billing_phone),
+        billing_bank_info  = COALESCE(?, billing_bank_info),
+        notes              = COALESCE(?, notes)
+      WHERE id=?");
+    $upd->execute([
+        isset($input['payment_method']) ? (string)$input['payment_method'] : null,
+        isset($input['payment_ratio']) ? (string)$input['payment_ratio'] : null,
+        isset($input['account_id']) ? (int)$input['account_id'] : null,
+        isset($input['amount']) ? (float)$input['amount'] : null,
+        isset($input['tax_type']) ? (string)$input['tax_type'] : null,
+        isset($input['tax_rate']) ? (float)$input['tax_rate'] : null,
+        isset($input['tax_amount']) ? (float)$input['tax_amount'] : null,
+        isset($input['untaxed_amount']) ? (float)$input['untaxed_amount'] : null,
+        isset($input['exchange_rate']) ? (float)$input['exchange_rate'] : null,
+        isset($input['quotation_currency']) ? (string)$input['quotation_currency'] : null,
+        isset($input['receipt_customer_name']) ? (string)$input['receipt_customer_name'] : null,
+        isset($input['billing_company']) ? (string)$input['billing_company'] : null,
+        isset($input['billing_tax_number']) ? (string)$input['billing_tax_number'] : null,
+        isset($input['billing_address']) ? (string)$input['billing_address'] : null,
+        isset($input['billing_phone']) ? (string)$input['billing_phone'] : null,
+        isset($input['billing_bank_info']) ? (string)$input['billing_bank_info'] : null,
+        isset($input['notes']) ? (string)$input['notes'] : null,
+        $id,
+    ]);
+    jsonResponse(['success' => true]);
+}
+
+/**
  * 交付全部完成后，自动生成尾款收款记录（含发票申请）。
  * 幂等：若 payments 的 payment_ratio 合计已 >= 100% 则跳过。
  * 以首笔收款为模板复制付款方式/税类/开票抬头/账户等。
@@ -8039,6 +8106,28 @@ function handleConfirmOpportunityPayment($pdo, $input) {
 
     // 全部付款已确认 → 自动开始交付（销售不再需要手动点"确认开始交付"）
     tryAutoStartDeliveryAfterPayment($pdo, (int)$p['opportunity_id'], $userId);
+
+    // 已交付且全额结清 → 自动 pending_payment → completed，并停止后续催收
+    try {
+        $oid = (int)$p['opportunity_id'];
+        $sumStmt = $pdo->prepare("SELECT COALESCE(SUM(actual_amount),0) FROM opportunity_payments WHERE opportunity_id=? AND status='confirmed'");
+        $sumStmt->execute([$oid]);
+        $paidSum = (float)$sumStmt->fetchColumn();
+        $oRow = $pdo->prepare("SELECT total_amount, status, delivery_completed_at FROM opportunities WHERE id=?");
+        $oRow->execute([$oid]);
+        $oo = $oRow->fetch();
+        if ($oo && (float)$oo['total_amount'] > 0 && $paidSum >= (float)$oo['total_amount']
+            && !empty($oo['delivery_completed_at']) && $oo['status'] === 'pending_payment') {
+            $pdo->prepare("UPDATE opportunities SET status='completed', status_changed_at=(datetime('now','+7 hours')), updated_at=(datetime('now','+7 hours')) WHERE id=?")->execute([$oid]);
+            // 通知销售：尾款收齐，商机已完成
+            if ($ownerUserId) {
+                createNotification($pdo, $ownerUserId, 'opportunity_completed',
+                    "尾款已结清：{$p['opp_name']}",
+                    "客户已付清全部款项，商机已自动完成。",
+                    '/opportunities?oppId=' . $oid, 'opportunity', $oid);
+            }
+        }
+    } catch (Exception $e) { error_log('auto-complete-on-paid failed: ' . $e->getMessage()); }
 
     jsonResponse(['success' => true]);
 }
@@ -8551,24 +8640,80 @@ function handleDeleteOpportunityFollowup($pdo, $input) {
 // 在 finalizeOperationLog 的 prune 同一个节流窗口里顺带调一次，避免再单开 cron
 function autoScanTailPaymentReminders($pdo) {
     try {
+        // 阶梯催收阈值（单位：天，从 delivery_completed_at 起算），可在系统设置改
+        $firstDays = (int)(getSystemSetting($pdo, 'tail_payment_first_days', '7') ?: 7);
+        $managerDays = (int)(getSystemSetting($pdo, 'tail_payment_escalate_manager_days', '14') ?: 14);
+        $financeDays = (int)(getSystemSetting($pdo, 'tail_payment_escalate_finance_days', '21') ?: 21);
+        // 候选：交付完成 ≥ 第一档天数；距上次提醒 ≥ 7 天（避免刷屏）
         $sql = "SELECT o.*, c.name as customer_name,
                        COALESCE((SELECT SUM(actual_amount) FROM opportunity_payments WHERE opportunity_id=o.id AND status='confirmed'), 0) as paid_confirmed
                 FROM opportunities o
                 LEFT JOIN customers c ON o.customer_id = c.id
                 WHERE o.delivery_completed_at IS NOT NULL
-                  AND o.delivery_completed_at <= datetime('now','+7 hours','-30 days')
+                  AND o.delivery_completed_at <= datetime('now','+7 hours','-' || ? || ' days')
                   AND (o.tail_payment_last_notified_at IS NULL
                        OR o.tail_payment_last_notified_at <= datetime('now','+7 hours','-7 days'))
-                LIMIT 100";
-        $rows = $pdo->query($sql)->fetchAll();
+                LIMIT 200";
+        $st = $pdo->prepare($sql);
+        $st->execute([$firstDays]);
+        $rows = $st->fetchAll();
         foreach ($rows as $o) {
             $agg = computeTailPaymentRow($o);
             if ($agg['remaining'] < 0.001) continue; // 已结清
-            sendTailPaymentReminder($pdo, $o, $agg, true);
+            $days = $agg['days_since_delivery'] ?? 0;
+            // 决定通知谁：D+first..manager-1 仅销售；manager..finance-1 销售+经理；finance+ 销售+经理+财务
+            $stage = $days >= $financeDays ? 'finance' : ($days >= $managerDays ? 'manager' : 'sales');
+            sendTailPaymentReminderStaged($pdo, $o, $agg, $stage);
         }
     } catch (Exception $e) {
         error_log('autoScanTailPaymentReminders failed: ' . $e->getMessage());
     }
+}
+
+// 阶梯催收：sales / manager / finance 三档分别决定通知谁
+function sendTailPaymentReminderStaged($pdo, array $o, array $agg, string $stage): void {
+    $oppId = (int)$o['id'];
+    $ccy = $o['currency'] ?: '';
+    $remaining = $agg['remaining'];
+    $days = $agg['days_since_delivery'];
+    $stageLabel = $stage === 'finance' ? '【三级催收】' : ($stage === 'manager' ? '【二级催收】' : '【一级催收】');
+    $title = "{$stageLabel}尾款待收：{$o['name']}";
+    $content = sprintf(
+        "客户「%s」的商机「%s」已交付完成 %s 天，当前尾款 %s %s 未收齐（应收 %s，已收 %s）。请及时跟进。",
+        $o['customer_name'] ?? '-',
+        $o['name'],
+        $days === null ? '?' : (string)$days,
+        number_format($remaining, 2), $ccy,
+        number_format((float)$o['total_amount'], 2),
+        number_format((float)$o['paid_confirmed'], 2)
+    );
+    $link = '/opportunities?oppId=' . $oppId . '&tab=invoice';
+
+    // 总是通知销售本人
+    $ownerUserId = findUserIdByName($pdo, $o['owner'] ?? '');
+    if ($ownerUserId) {
+        createNotification($pdo, $ownerUserId, 'tail_payment_overdue', $title, $content, $link, 'opportunity', $oppId);
+    }
+    // 二级及以上通知销售经理
+    if ($stage === 'manager' || $stage === 'finance') {
+        if ($ownerUserId > 0) {
+            try {
+                $mgr = $pdo->prepare("SELECT st.manager_id FROM users u JOIN sales_teams st ON st.id = u.team_id WHERE u.id = ? LIMIT 1");
+                $mgr->execute([$ownerUserId]);
+                $mgrId = (int)($mgr->fetchColumn() ?: 0);
+                if ($mgrId > 0 && $mgrId !== $ownerUserId) {
+                    createNotification($pdo, $mgrId, 'tail_payment_overdue', $title, $content, $link, 'opportunity', $oppId);
+                }
+            } catch (PDOException $e) {}
+        }
+    }
+    // 三级通知财务全组
+    if ($stage === 'finance') {
+        notifyByRoles($pdo, ['finance_team'], 'tail_payment_overdue', $title, $content, $link, 'opportunity', $oppId, $ownerUserId ?: 0);
+    }
+    try {
+        $pdo->prepare("UPDATE opportunities SET tail_payment_last_notified_at=(datetime('now','+7 hours')) WHERE id=?")->execute([$oppId]);
+    } catch (PDOException $e) {}
 }
 
 // ==================== 供应商管理 ====================
