@@ -7784,7 +7784,7 @@ function handleGetOpportunityPayments($pdo) {
 /**
  * 编辑 pending 状态的尾款/任意未确认收款记录。
  * 销售（owner）/销售经理/财务/admin 都可改；status='confirmed' 拒绝（让财务先撤销）。
- * 允许字段：amount/tax_*/payment_method/account_id/payment_ratio/billing_*/notes
+ * 允许字段：amount, tax 系列, payment_method, account_id, payment_ratio, billing 系列, notes
  */
 function handleUpdateOpportunityPayment($pdo, $input): void {
     $userId = verifyToken();
