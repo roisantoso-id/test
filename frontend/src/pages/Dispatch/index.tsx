@@ -333,23 +333,34 @@ const Dispatch: React.FC = () => {
       ellipsis: { showTitle: true },
       search: false,
       onCell: nowrapCell,
-      render: (_, r: any) => (
-        <Tooltip title={r.service_name} placement="topLeft">
-          <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.3, minWidth: 0 }}>
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {r.product_code ? (
-                <Tag color="blue" style={{ marginRight: 4, fontSize: 10, lineHeight: '16px', padding: '0 4px' }}>{r.product_code}</Tag>
-              ) : null}
-              {r.service_name}
-            </span>
-            {r.product_name_id ? (
-              <span style={{ fontSize: 11, color: '#999', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {r.product_name_id}
+      render: (_, r: any) => {
+        const raw = String(r.service_name || '');
+        const m = raw.match(/^【服务周期\s*([\d\-~\s]+)】\s*(.*)$/);
+        const periodLabel = m ? m[1].trim() : '';
+        const cleanName = m ? m[2] : raw;
+        return (
+          <Tooltip title={raw} placement="topLeft">
+            <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.3, minWidth: 0 }}>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {r.product_code ? (
+                  <Tag color="blue" style={{ marginRight: 4, fontSize: 10, lineHeight: '16px', padding: '0 4px' }}>{r.product_code}</Tag>
+                ) : null}
+                {cleanName}
               </span>
-            ) : null}
-          </div>
-        </Tooltip>
-      ),
+              {periodLabel ? (
+                <Tag color="cyan" style={{ marginTop: 2, marginRight: 0, fontSize: 11, alignSelf: 'flex-start' }}>
+                  📅 {periodLabel}
+                </Tag>
+              ) : null}
+              {r.product_name_id ? (
+                <span style={{ fontSize: 11, color: '#999', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {r.product_name_id}
+                </span>
+              ) : null}
+            </div>
+          </Tooltip>
+        );
+      },
     },
     {
       title: '申请人',
