@@ -711,9 +711,20 @@ const DeliveryExec: React.FC = () => {
                   ellipsis: { showTitle: false } as any,
                   render: (_: any, t: any) => {
                     const display = localizeServiceName(t, intl.locale);
+                    // 把【服务周期 YYYY-MM-DD ~ YYYY-MM-DD】抽成独立 Tag 显示
+                    const m = display.match(/^【服务周期\s*([\d\-~\s]+)】\s*(.*)$/);
+                    const periodLabel = m ? m[1].trim() : '';
+                    const cleanName = m ? m[2] : display;
                     return (
                       <Tooltip title={display} placement="topLeft">
-                        <span style={{ fontWeight: 500 }}>{display}</span>
+                        <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.3 }}>
+                          <span style={{ fontWeight: 500 }}>{cleanName}</span>
+                          {periodLabel ? (
+                            <Tag color="cyan" style={{ marginRight: 0, marginTop: 2, fontSize: 11, alignSelf: 'flex-start' }}>
+                              📅 {periodLabel}
+                            </Tag>
+                          ) : null}
+                        </div>
                       </Tooltip>
                     );
                   },
