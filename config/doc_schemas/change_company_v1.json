@@ -20,6 +20,18 @@
           "title_id": "Info Perusahaan Saat Ini (untuk perbandingan)",
           "fields": [
             { "key": "current_company_name", "label": "当前公司名称",        "label_en": "Current Company Name",       "label_id": "Nama Perusahaan Saat Ini",       "type": "text",     "required": true },
+            {
+              "key": "current_company_kind",
+              "label": "当前公司性质",
+              "label_en": "Current Company Type",
+              "label_id": "Jenis Perusahaan Saat Ini",
+              "type": "radio",
+              "required": true,
+              "options": [
+                { "value": "pma",  "label": "PT PMA · 外资", "label_en": "PT PMA · Foreign-invested", "label_id": "PT PMA · Penanaman Modal Asing" },
+                { "value": "pmdn", "label": "PT PMDN · 内资", "label_en": "PT PMDN · Domestic",        "label_id": "PT PMDN · Penanaman Modal Dalam Negeri" }
+              ]
+            },
             { "key": "current_nib",          "label": "当前 NIB",            "label_en": "Current NIB",                "label_id": "NIB Saat Ini",                    "type": "text",     "required": true, "pattern": "^\\d{13}$" },
             { "key": "current_address",      "label": "当前注册地址",        "label_en": "Current Registered Address", "label_id": "Alamat Terdaftar Saat Ini",       "type": "textarea", "required": true },
             { "key": "current_legal_rep",    "label": "当前法定代表人",      "label_en": "Current Legal Representative","label_id": "Perwakilan Hukum Saat Ini",       "type": "text",     "required": true },
@@ -71,15 +83,17 @@
           "fields": [
             {
               "key": "company_kind",
-              "label": "公司性质",
-              "label_en": "Company Type",
-              "label_id": "Jenis Perusahaan",
+              "label": "变更后公司性质",
+              "label_en": "Company Type (target)",
+              "label_id": "Jenis Perusahaan (target)",
               "type": "radio",
               "required": true,
-              "hidden": true,
+              "help": "如与当前不一致（如 PMDN → PMA 引入外资股东），需办理性质变更",
+              "help_en": "If different from current (e.g. PMDN → PMA introducing foreign shareholders), a company-type conversion is required",
+              "help_id": "Jika berbeda dengan saat ini (mis. PMDN → PMA dengan pemegang saham asing), perlu konversi jenis perusahaan",
               "options": [
-                { "value": "pma",  "label": "PT PMA · 外资公司（允许外籍 / 外国公司持股）", "label_en": "PT PMA · Foreign-invested",       "label_id": "PT PMA · Penanaman Modal Asing" },
-                { "value": "pmdn", "label": "PT PMDN · 内资公司",                          "label_en": "PT PMDN · Domestic",              "label_id": "PT PMDN · Penanaman Modal Dalam Negeri" }
+                { "value": "pma",  "label": "PT PMA · 外资", "label_en": "PT PMA · Foreign-invested",       "label_id": "PT PMA · Penanaman Modal Asing" },
+                { "value": "pmdn", "label": "PT PMDN · 内资", "label_en": "PT PMDN · Domestic",              "label_id": "PT PMDN · Penanaman Modal Dalam Negeri" }
               ]
             },
             {

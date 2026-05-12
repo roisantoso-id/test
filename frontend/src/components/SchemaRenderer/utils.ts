@@ -106,11 +106,20 @@ export function validateBusinessRules(data: FormData, schemaCode?: string): Vali
   const issues: ValidationIssue[] = [];
   const company = data?.phase_company || {};
   const basic = company.company_basic || {};
+  const current = company.current_company || {};
   const subjects = getSubjects(data);
   const roles = data?.phase_roles || {};
   const kbli = (data?.phase_kbli as any[]) || [];
   // PT 注册才强制"完整目标态"（股东 ≥ 2、董事监事 ≥ 1、注册资本下限）；公司变更等是按需填写
   const isPtRegistration = schemaCode === 'pt_company_v1' || !schemaCode;
+
+  // 0) 公司性质变更检测（仅 change_company_v1 场景有 current_company_kind）
+  if (current.current_company_kind && basic.company_kind && current.current_company_kind !== basic.company_kind) {
+    const dir = current.current_company_kind === 'pmdn' && basic.company_kind === 'pma'
+      ? 'PMDN → PMA（内资转外资，引入外籍 / 外国公司股东）'
+      : 'PMA → PMDN（外资转内资，需清退所有外籍股东）';
+    issues.push({ level: 'error', message: `⚠️ 重大变更：公司性质 ${dir}。请重点关注合规与新主体准入审查。` });
+  }
 
   // 1) PMDN 不允许外籍 / 外国公司股东
   if (basic.company_kind === 'pmdn') {
