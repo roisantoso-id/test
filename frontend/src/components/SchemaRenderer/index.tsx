@@ -282,7 +282,7 @@ const CompanyPhase: React.FC<{
               <Row gutter={[16, 0]}>
                 {sec.fields.map((f) => {
                   if (f.hidden) return null;
-                  if (!evalVisible(f, sectionData)) return null;
+                  if (!evalVisible(f, sectionData, phaseData)) return null;
                   const span = colSpanFor(f);
                   const lbl = pickLabel(f, 'label', lang);
                   const help = pickLabel(f, 'help', lang);

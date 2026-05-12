@@ -26,9 +26,12 @@ export interface FieldOption {
 }
 
 export interface VisibleWhen {
+  // field 可以是当前 section 内的字段 key，或带点的跨 section 路径（如 'change_scope.change_items'），从 phaseData 解析
   field: string;
   equals?: any;
   in?: any[];
+  // contains: scopeValue 是数组时，断言该数组包含 contains 值（用于 checkboxGroup）
+  contains?: any;
 }
 
 export interface Field {

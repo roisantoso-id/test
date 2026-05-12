@@ -27,12 +27,20 @@ export function genSubjectId(): string {
 }
 
 // 根据 visibleWhen 条件判断是否可见
-// scopeData 是字段所在 section 的同级 data，更严格的可后续传 path 解析全局
-export function evalVisible(field: Field, scopeData: any): boolean {
+// scopeData = 字段所在 section 的同级数据；phaseData = 整个 phase 的数据（用于跨 section 引用）
+// visibleWhen.field 含 '.' 时按点路径从 phaseData 解析，否则按 section 内查
+export function evalVisible(field: Field, scopeData: any, phaseData?: any): boolean {
   if (!field.visibleWhen) return true;
-  const v = scopeData?.[field.visibleWhen.field];
+  const fieldPath = field.visibleWhen.field;
+  let v: any;
+  if (fieldPath.includes('.') && phaseData) {
+    v = getIn(phaseData, fieldPath.split('.'));
+  } else {
+    v = scopeData?.[fieldPath];
+  }
   if (field.visibleWhen.equals !== undefined) return v === field.visibleWhen.equals;
   if (field.visibleWhen.in) return field.visibleWhen.in.includes(v);
+  if (field.visibleWhen.contains !== undefined) return Array.isArray(v) && v.includes(field.visibleWhen.contains);
   return true;
 }
 
@@ -246,10 +254,10 @@ export function computeProgress(schema: any, data: FormData, files: DocFile[]): 
   let total = 0, filled = 0;
   const missing: string[] = [];
 
-  const checkField = (f: Field, scopeValues: any, parentLabel = '') => {
+  const checkField = (f: Field, scopeValues: any, parentLabel = '', phaseScope?: any) => {
     if (!f.required) return;
     if (f.hidden) return;
-    if (!evalVisible(f, scopeValues)) return;
+    if (!evalVisible(f, scopeValues, phaseScope)) return;
     total++;
     const v = scopeValues?.[f.key];
     const has = v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0);
@@ -259,18 +267,19 @@ export function computeProgress(schema: any, data: FormData, files: DocFile[]): 
 
   for (const phase of schema.phases || []) {
     if (phase.id === 'phase_company') {
+      const phaseScope = data?.[phase.id] || {};
       for (const sec of phase.sections || []) {
-        const scope = data?.[phase.id]?.[sec.id] || {};
+        const scope = phaseScope?.[sec.id] || {};
         for (const f of sec.fields || []) {
           if (f.type === 'file') {
             if (!f.required) continue;
-            if (!evalVisible(f, scope)) continue;
+            if (!evalVisible(f, scope, phaseScope)) continue;
             total++;
             const key = companyFileKey(sec.id, f.key);
             if (findFile(files, key)) filled++;
             else missing.push(`${sec.title} · ${f.label}`);
           } else {
-            checkField(f, scope, sec.title);
+            checkField(f, scope, sec.title, phaseScope);
           }
         }
       }
