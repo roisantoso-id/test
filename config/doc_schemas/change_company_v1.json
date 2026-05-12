@@ -304,7 +304,7 @@
           "title_id": "Pemegang Saham",
           "type": "roleHolderList",
           "subjectTypes": ["individual_id", "individual_foreign", "foreign_company", "local_company"],
-          "minItems": 2,
+          "minItems": 0,
           "addLabel": "+ 添加股东", "addLabel_en": "+ Add Shareholder", "addLabel_id": "+ Tambah Pemegang Saham",
           "extraFields": [
             { "key": "percentage", "label": "持股比例 (0-1)", "label_en": "Share % (0-1)", "label_id": "Persentase Saham (0-1)", "type": "number", "required": true },
@@ -318,7 +318,7 @@
           "title_id": "Direksi",
           "type": "roleHolderList",
           "subjectTypes": ["individual_id", "individual_foreign"],
-          "minItems": 1,
+          "minItems": 0,
           "addLabel": "+ 添加董事", "addLabel_en": "+ Add Director", "addLabel_id": "+ Tambah Direksi",
           "extraFields": [
             { "key": "is_chairman", "label": "董事长", "label_en": "Chairman", "label_id": "Direktur Utama", "type": "boolean", "help": "最多 1 位", "help_en": "Maximum 1", "help_id": "Maksimum 1" }
@@ -331,7 +331,7 @@
           "title_id": "Komisaris",
           "type": "roleHolderList",
           "subjectTypes": ["individual_id", "individual_foreign"],
-          "minItems": 1,
+          "minItems": 0,
           "addLabel": "+ 添加监事", "addLabel_en": "+ Add Commissioner", "addLabel_id": "+ Tambah Komisaris",
           "extraFields": [
             { "key": "is_chief", "label": "监事长", "label_en": "Chief Commissioner", "label_id": "Komisaris Utama", "type": "boolean", "help": "最多 1 位", "help_en": "Maximum 1", "help_id": "Maksimum 1" }
@@ -347,7 +347,7 @@
           "description_id": "Secara default mengambil pemegang saham terbesar; lakukan penelusuran kepemilikan jika berupa badan usaha.",
           "type": "roleHolderList",
           "subjectTypes": ["individual_id", "individual_foreign"],
-          "minItems": 1,
+          "minItems": 0,
           "addLabel": "+ 添加受益人", "addLabel_en": "+ Add Beneficial Owner", "addLabel_id": "+ Tambah Pemilik Manfaat",
           "extraDocs": [
             { "key": "bo_chain_docs", "label": "股权穿透资料（最大股东为公司时必传）", "label_en": "Corporate Chain Documents", "label_id": "Dokumen Rantai Kepemilikan", "type": "file", "required": false, "multiple": true, "accept": "application/pdf,image/*" }
@@ -365,7 +365,7 @@
       "description_en": "Fill the complete post-change KBLI list (kept + added). Required only when KBLI is in scope.",
       "description_id": "Isi daftar KBLI lengkap pasca perubahan (tetap + ditambah). Hanya diperlukan jika KBLI termasuk dalam lingkup.",
       "type": "list",
-      "minItems": 1,
+      "minItems": 0,
       "maxItems": 20,
       "addLabel": "+ 添加 KBLI", "addLabel_en": "+ Add KBLI", "addLabel_id": "+ Tambah KBLI",
       "itemFields": [

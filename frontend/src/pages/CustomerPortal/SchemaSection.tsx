@@ -197,7 +197,7 @@ const PortalSchemaSection: React.FC<Props> = ({ token, password, item, documents
 
   const files = filterFiles(documents, item);
   const progress = computeProgress(schema, data, files);
-  const issues = validateBusinessRules(data);
+  const issues = validateBusinessRules(data, schemaCode);
   const errors = issues.filter((i) => i.level === 'error');
   const warnings = issues.filter((i) => i.level === 'warning');
 

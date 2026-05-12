@@ -215,7 +215,7 @@ const SchemaSection: React.FC<Props> = ({ opportunityId, quotationItem, product,
 
   const files = filterFiles(oppDocuments, quotationItem, product);
   const progress = computeProgress(schema, data, files);
-  const issues = validateBusinessRules(data);
+  const issues = validateBusinessRules(data, schemaCode);
   const errors = issues.filter((i) => i.level === 'error');
   const warnings = issues.filter((i) => i.level === 'warning');
 

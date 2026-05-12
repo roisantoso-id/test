@@ -102,13 +102,15 @@ export interface ValidationIssue {
   message: string;
 }
 
-export function validateBusinessRules(data: FormData): ValidationIssue[] {
+export function validateBusinessRules(data: FormData, schemaCode?: string): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const company = data?.phase_company || {};
   const basic = company.company_basic || {};
   const subjects = getSubjects(data);
   const roles = data?.phase_roles || {};
   const kbli = (data?.phase_kbli as any[]) || [];
+  // PT 注册才强制"完整目标态"（股东 ≥ 2、董事监事 ≥ 1、注册资本下限）；公司变更等是按需填写
+  const isPtRegistration = schemaCode === 'pt_company_v1' || !schemaCode;
 
   // 1) PMDN 不允许外籍 / 外国公司股东
   if (basic.company_kind === 'pmdn') {
@@ -122,9 +124,9 @@ export function validateBusinessRules(data: FormData): ValidationIssue[] {
     }
   }
 
-  // 2) 股东 ≥ 2
+  // 2) 股东 ≥ 2（仅 PT 注册场景）
   const shCount = (roles.shareholders as any[])?.length || 0;
-  if (shCount > 0 && shCount < 2) {
+  if (isPtRegistration && shCount > 0 && shCount < 2) {
     issues.push({ level: 'error', message: `股东数量 ${shCount}，至少需要 2 位` });
   }
 
@@ -136,11 +138,13 @@ export function validateBusinessRules(data: FormData): ValidationIssue[] {
     }
   }
 
-  // 4) 董事 ≥ 1, 监事 ≥ 1
+  // 4) 董事 ≥ 1, 监事 ≥ 1（仅 PT 注册场景；公司变更场景按需填写）
   const dirIds: string[] = ((roles.directors as any[]) || []).map((d) => d.subject_id);
   const supIds: string[] = ((roles.supervisors as any[]) || []).map((s) => s.subject_id);
-  if (dirIds.length === 0) issues.push({ level: 'warning', message: '至少需要 1 位董事' });
-  if (supIds.length === 0) issues.push({ level: 'warning', message: '至少需要 1 位监事' });
+  if (isPtRegistration) {
+    if (dirIds.length === 0) issues.push({ level: 'warning', message: '至少需要 1 位董事' });
+    if (supIds.length === 0) issues.push({ level: 'warning', message: '至少需要 1 位监事' });
+  }
 
   // 5) 董事 / 监事 不能是同一人
   const overlap = dirIds.filter((id) => supIds.includes(id));
@@ -155,9 +159,9 @@ export function validateBusinessRules(data: FormData): ValidationIssue[] {
   const chiefCount = ((roles.supervisors as any[]) || []).filter((s) => s.is_chief).length;
   if (chiefCount > 1) issues.push({ level: 'error', message: `监事长有 ${chiefCount} 位，最多只能 1 位` });
 
-  // 7) 注册资本下限（按公司性质 + 行业）
+  // 7) 注册资本下限（按公司性质 + 行业）—— 仅 PT 注册场景。公司变更若未涉及股本，沿用历史资本可能 < 现行下限
   const capital = Number(basic.registered_capital) || 0;
-  if (capital > 0) {
+  if (isPtRegistration && capital > 0) {
     if (basic.company_kind === 'pma') {
       // 普通行业 ≥ 10B IDR；建筑行业 ≥ 25B IDR
       const minCap = basic.industry_type === 'construction' ? 25_000_000_000 : 10_000_000_000;
