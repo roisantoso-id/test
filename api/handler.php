@@ -1737,12 +1737,12 @@ function handleGetDashboard($pdo) {
         FROM delivery_tasks dt
         LEFT JOIN opportunities o ON dt.opportunity_id = o.id
         LEFT JOIN customers c ON o.customer_id = c.id
-        WHERE dt.due_date != '' AND dt.due_date < ? AND dt.status NOT IN ('completed', 'awaiting_assignment')
+        WHERE dt.due_date != '' AND dt.due_date < ? AND dt.status NOT IN ('completed', 'awaiting_assignment', 'suspended', 'pending')
         ORDER BY dt.due_date ASC LIMIT 10
     ");
     $overdueStmt->execute([$today]);
     $overdueTasks = $overdueStmt->fetchAll();
-    $overdueCount = (int)$pdo->query("SELECT COUNT(*) FROM delivery_tasks WHERE due_date != '' AND due_date < '$today' AND status NOT IN ('completed', 'awaiting_assignment')")->fetchColumn();
+    $overdueCount = (int)$pdo->query("SELECT COUNT(*) FROM delivery_tasks WHERE due_date != '' AND due_date < '$today' AND status NOT IN ('completed', 'awaiting_assignment', 'suspended', 'pending')")->fetchColumn();
 
     // 本月成交：商机本月转入 pending_payment / completed —— 用 status_changed_at（更准），
     // 老数据 status_changed_at 缺失时回退 updated_at
