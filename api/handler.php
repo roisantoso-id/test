@@ -1741,7 +1741,7 @@ function handleGetDashboard($pdo) {
         WHERE dt.due_date != '' AND dt.due_date < ?
           AND dt.status NOT IN ('completed', 'awaiting_assignment', 'suspended', 'pending')
           AND o.status = 'delivering'
-        ORDER BY dt.due_date ASC LIMIT 50
+        ORDER BY dt.due_date ASC LIMIT 500
     ");
     $overdueStmt->execute([$today]);
     $overdueTasks = $overdueStmt->fetchAll();
