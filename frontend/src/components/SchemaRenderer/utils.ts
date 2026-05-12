@@ -113,7 +113,8 @@ export interface ValidationIssue {
 export function validateBusinessRules(data: FormData, schemaCode?: string): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const company = data?.phase_company || {};
-  const basic = company.company_basic || {};
+  // PT 注册放在 company_basic 一个 section；公司变更 schema 拆出 target_company_kind / target_industry / target_capital；合并兼容
+  const basic = { ...(company.company_basic || {}), ...(company.target_company_kind || {}), ...(company.target_industry || {}), ...(company.target_capital || {}) };
   const current = company.current_company || {};
   const subjects = getSubjects(data);
   const roles = data?.phase_roles || {};
