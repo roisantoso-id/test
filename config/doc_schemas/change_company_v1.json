@@ -1,0 +1,386 @@
+{
+  "code": "change_company_v1",
+  "version": "1.0",
+  "title": "公司变更",
+  "title_en": "Company Amendment",
+  "title_id": "Perubahan Perusahaan",
+  "description": "客户填写【变更后】的完整目标态。第一页顶部勾选本次变更范围（KBLI / 股东人员 / 股本 / 注册地址 / 经营地址）便于执行人员对照当前状态做 diff。",
+
+  "phases": [
+    {
+      "id": "phase_company",
+      "title": "第一阶段 · 公司基础信息（变更后目标态）",
+      "title_en": "Phase 1 · Company Basics (target state)",
+      "title_id": "Tahap 1 · Informasi Dasar Perusahaan (kondisi target)",
+      "sections": [
+        {
+          "id": "current_company",
+          "title": "当前公司信息（用于对照）",
+          "title_en": "Current Company Info (for comparison)",
+          "title_id": "Info Perusahaan Saat Ini (untuk perbandingan)",
+          "fields": [
+            { "key": "current_company_name", "label": "当前公司名称",        "label_en": "Current Company Name",       "label_id": "Nama Perusahaan Saat Ini",       "type": "text",     "required": true },
+            { "key": "current_nib",          "label": "当前 NIB",            "label_en": "Current NIB",                "label_id": "NIB Saat Ini",                    "type": "text",     "required": true, "pattern": "^\\d{13}$" },
+            { "key": "current_address",      "label": "当前注册地址",        "label_en": "Current Registered Address", "label_id": "Alamat Terdaftar Saat Ini",       "type": "textarea", "required": true },
+            { "key": "current_legal_rep",    "label": "当前法定代表人",      "label_en": "Current Legal Representative","label_id": "Perwakilan Hukum Saat Ini",       "type": "text",     "required": true },
+            {
+              "key": "nib_doc", "label": "NIB 扫描件", "label_en": "NIB Scan", "label_id": "Pindaian NIB",
+              "type": "file", "required": true, "accept": "application/pdf,image/*"
+            },
+            {
+              "key": "articles_doc", "label": "最新公司章程 (AKTA) 扫描件", "label_en": "Latest Articles of Association (AKTA)", "label_id": "Anggaran Dasar Terbaru (AKTA)",
+              "type": "file", "required": true, "multiple": true, "accept": "application/pdf,image/*"
+            },
+            {
+              "key": "sk_doc", "label": "司法部批文 (SK) 扫描件", "label_en": "Ministry SK Decree", "label_id": "SK Menkumham",
+              "type": "file", "required": true, "multiple": true, "accept": "application/pdf,image/*"
+            }
+          ]
+        },
+        {
+          "id": "change_scope",
+          "title": "本次变更范围",
+          "title_en": "Scope of this Amendment",
+          "title_id": "Lingkup Perubahan Kali Ini",
+          "fields": [
+            {
+              "key": "change_kbli", "label": "经营范围 (KBLI) 变更", "label_en": "KBLI (Business Scope) Change", "label_id": "Perubahan KBLI",
+              "type": "boolean"
+            },
+            {
+              "key": "change_shareholders", "label": "股东 / 董事 / 监事 人员变更", "label_en": "Shareholder / Director / Commissioner Personnel Change", "label_id": "Perubahan Pemegang Saham / Direksi / Komisaris",
+              "type": "boolean"
+            },
+            {
+              "key": "change_capital", "label": "股本变更（注册资本 / 实缴资本）", "label_en": "Capital Change (Registered / Paid-up)", "label_id": "Perubahan Modal (Dasar / Disetor)",
+              "type": "boolean"
+            },
+            {
+              "key": "change_registered_address", "label": "注册地址变更", "label_en": "Registered Address Change", "label_id": "Perubahan Alamat Terdaftar",
+              "type": "boolean"
+            },
+            {
+              "key": "change_business_address", "label": "变更 / 新增经营地址", "label_en": "Change / Add Business Address", "label_id": "Ubah / Tambah Alamat Usaha",
+              "type": "boolean"
+            },
+            {
+              "key": "change_notes", "label": "本次变更说明（可选）", "label_en": "Amendment Notes (optional)", "label_id": "Catatan Perubahan (opsional)",
+              "type": "textarea", "required": false
+            }
+          ]
+        },
+        {
+          "id": "company_basic",
+          "title": "变更后公司信息（目标态）",
+          "title_en": "Company Info (target)",
+          "title_id": "Info Perusahaan (target)",
+          "fields": [
+            {
+              "key": "company_kind",
+              "label": "公司性质",
+              "label_en": "Company Type",
+              "label_id": "Jenis Perusahaan",
+              "type": "radio",
+              "required": true,
+              "hidden": true,
+              "options": [
+                { "value": "pma",  "label": "PT PMA · 外资公司（允许外籍 / 外国公司持股）", "label_en": "PT PMA · Foreign-invested",       "label_id": "PT PMA · Penanaman Modal Asing" },
+                { "value": "pmdn", "label": "PT PMDN · 内资公司",                          "label_en": "PT PMDN · Domestic",              "label_id": "PT PMDN · Penanaman Modal Dalam Negeri" }
+              ]
+            },
+            {
+              "key": "company_names",
+              "label": "公司名称（变更后；若不改名填当前名）",
+              "label_en": "Company Name (post-change; keep current if not renaming)",
+              "label_id": "Nama Perusahaan (pasca perubahan)",
+              "type": "list",
+              "min": 1, "max": 3, "itemType": "text", "required": true
+            },
+            {
+              "key": "industry_type", "label": "行业类型", "label_en": "Industry Type", "label_id": "Jenis Industri",
+              "type": "radio", "required": true,
+              "options": [
+                { "value": "trade",         "label": "贸易",   "label_en": "Trade",         "label_id": "Perdagangan" },
+                { "value": "service",       "label": "服务",   "label_en": "Service",       "label_id": "Jasa" },
+                { "value": "manufacturing", "label": "制造业", "label_en": "Manufacturing", "label_id": "Manufaktur" },
+                { "value": "construction",  "label": "建筑",   "label_en": "Construction",  "label_id": "Konstruksi" },
+                { "value": "general",       "label": "普通",   "label_en": "General",       "label_id": "Umum" }
+              ]
+            },
+            {
+              "key": "registered_capital", "label": "注册资本 (Modal Dasar) - IDR", "label_en": "Registered Capital - IDR", "label_id": "Modal Dasar - IDR",
+              "type": "number", "required": true,
+              "help": "如本次涉及股本变更，请填变更后的金额；否则与当前一致即可",
+              "help_en": "Fill the post-change amount if capital is being changed; otherwise keep current",
+              "help_id": "Isi jumlah setelah perubahan jika modal diubah; jika tidak, sama dengan saat ini"
+            },
+            {
+              "key": "paid_capital", "label": "实缴资本 (Modal Ditempatkan) - IDR", "label_en": "Paid-up Capital - IDR", "label_id": "Modal Ditempatkan - IDR",
+              "type": "number", "required": true,
+              "help": "不能超过注册资本；最低需达到注册资本 25%",
+              "help_en": "Cannot exceed registered capital; minimum 25%",
+              "help_id": "Tidak boleh melebihi modal dasar; minimum 25%"
+            },
+            { "key": "company_phone", "label": "公司电话", "label_en": "Company Phone", "label_id": "Telepon Perusahaan", "type": "text", "required": true },
+            { "key": "company_email", "label": "公司邮箱", "label_en": "Company Email", "label_id": "Email Perusahaan", "type": "text", "required": true }
+          ]
+        },
+        {
+          "id": "company_address",
+          "title": "公司地址（变更后注册地址）",
+          "title_en": "Company Address (post-change registered)",
+          "title_id": "Alamat Perusahaan (terdaftar pasca perubahan)",
+          "fields": [
+            {
+              "key": "address_type", "label": "地址持有方式", "label_en": "Address Type", "label_id": "Status Alamat",
+              "type": "radio", "required": true,
+              "options": [
+                { "value": "virtual", "label": "虚拟办公室（无需上传地址证明）", "label_en": "Virtual office",                   "label_id": "Kantor virtual" },
+                { "value": "rented",  "label": "租赁（需上传租赁合同）",         "label_en": "Rented (lease contract required)", "label_id": "Sewa (perlu kontrak sewa)" },
+                { "value": "owned",   "label": "自有（需上传所有权证书）",       "label_en": "Owned (certificate required)",     "label_id": "Milik sendiri (perlu sertifikat)" }
+              ]
+            },
+            { "key": "address_text", "label": "详细地址 (Alamat)", "label_en": "Full Address", "label_id": "Alamat Lengkap", "type": "textarea", "required": true },
+            {
+              "key": "lease_contract", "label": "租赁合同", "label_en": "Lease Contract", "label_id": "Kontrak Sewa",
+              "type": "file", "required": true, "accept": "application/pdf,image/*",
+              "visibleWhen": { "field": "address_type", "equals": "rented" }
+            },
+            {
+              "key": "ownership_cert", "label": "所有权证书 (Sertifikat)", "label_en": "Ownership Certificate", "label_id": "Sertifikat Hak Milik",
+              "type": "file", "required": true, "accept": "application/pdf,image/*",
+              "visibleWhen": { "field": "address_type", "equals": "owned" }
+            }
+          ]
+        },
+        {
+          "id": "business_addresses",
+          "title": "其他经营地址（如有新增 / 变更）",
+          "title_en": "Additional Business Addresses (if added / changed)",
+          "title_id": "Alamat Usaha Tambahan (jika ditambah / diubah)",
+          "fields": [
+            {
+              "key": "addresses",
+              "label": "经营地址列表",
+              "label_en": "Business Addresses",
+              "label_id": "Daftar Alamat Usaha",
+              "type": "list",
+              "itemType": "text",
+              "min": 0,
+              "max": 10,
+              "required": false,
+              "help": "每行一个经营地址，与注册地址不同的均填这里",
+              "help_en": "One address per line, different from the registered address",
+              "help_id": "Satu alamat per baris, berbeda dari alamat terdaftar"
+            },
+            {
+              "key": "business_address_proofs",
+              "label": "经营地址证明（租赁合同 / 所有权证书）",
+              "label_en": "Business Address Proofs (lease / ownership)",
+              "label_id": "Bukti Alamat Usaha (sewa / kepemilikan)",
+              "type": "file", "required": false, "multiple": true, "accept": "application/pdf,image/*"
+            }
+          ]
+        }
+      ]
+    },
+
+    {
+      "id": "phase_subjects",
+      "title": "第二阶段 · 主体登记",
+      "title_en": "Phase 2 · Subject Registry",
+      "title_id": "Tahap 2 · Pendaftaran Subjek",
+      "description": "登记本次变更后涉及的所有股东 / 董事 / 监事。同一主体可重复引用。仅人员变更场景需要登记新进入的主体；若只是改地址或 KBLI，可保持空。",
+      "description_en": "Register all individuals / companies involved post-change. Only required if personnel change is in scope.",
+      "description_id": "Daftarkan semua orang / perusahaan yang terlibat pasca perubahan. Hanya wajib jika ada perubahan personel.",
+      "renderAs": "subjectRegistry",
+      "subjectTypes": [
+        {
+          "type": "individual_id",
+          "label": "个人 · 印尼人 (WNI)",
+          "label_en": "Individual · Indonesian (WNI)",
+          "label_id": "Perorangan · WNI",
+          "allowedFor": ["pma", "pmdn"],
+          "primaryDocs": [
+            { "key": "ktp_doc",  "label": "身份证 (KTP) 彩色扫描件", "label_en": "KTP color scan",  "label_id": "Pindaian Berwarna KTP",  "type": "file", "required": true, "accept": "image/*,application/pdf", "ocr": { "model": "indonesian_ktp",  "extractsTo": ["name", "ktp_no"] } },
+            { "key": "npwp_doc", "label": "税卡 (NPWP) 彩色扫描件",   "label_en": "NPWP color scan", "label_id": "Pindaian Berwarna NPWP", "type": "file", "required": true, "accept": "image/*,application/pdf", "ocr": { "model": "indonesian_npwp", "extractsTo": ["npwp_no"] } }
+          ],
+          "fields": [
+            { "key": "name",    "label": "姓名 (拼音 / 英文)", "label_en": "Name (Latin)",        "label_id": "Nama (Latin)",        "type": "text", "required": true },
+            { "key": "ktp_no",  "label": "KTP 号 (16 位)",    "label_en": "KTP No. (16 digits)", "label_id": "No. KTP (16 digit)",  "type": "text", "required": true, "pattern": "^\\d{16}$" },
+            { "key": "npwp_no", "label": "NPWP 号",           "label_en": "NPWP No.",            "label_id": "No. NPWP",            "type": "text", "required": true, "pattern": "^\\d{2}\\.\\d{3}\\.\\d{3}\\.\\d-\\d{3}\\.\\d{3}$" },
+            { "key": "email",   "label": "邮箱",              "label_en": "Email",               "label_id": "Email",               "type": "text", "required": true },
+            { "key": "phone",   "label": "手机号",            "label_en": "Phone",               "label_id": "Telepon",             "type": "text", "required": true }
+          ]
+        },
+        {
+          "type": "individual_foreign",
+          "label": "个人 · 非印尼人 (WNA)",
+          "label_en": "Individual · Foreign (WNA)",
+          "label_id": "Perorangan · WNA",
+          "allowedFor": ["pma"],
+          "primaryDocs": [
+            { "key": "passport_doc", "label": "护照彩色扫描件", "label_en": "Passport color scan", "label_id": "Pindaian Berwarna Paspor", "type": "file", "required": true, "accept": "image/*,application/pdf", "ocr": { "model": "passport_mrz", "extractsTo": ["name", "passport_no", "passport_expiry", "nationality"] } }
+          ],
+          "fields": [
+            { "key": "name",            "label": "姓名 (护照拼写)", "label_en": "Name (as on passport)", "label_id": "Nama (sesuai paspor)", "type": "text", "required": true },
+            { "key": "passport_no",     "label": "护照号",          "label_en": "Passport No.",          "label_id": "No. Paspor",            "type": "text", "required": true },
+            { "key": "passport_expiry", "label": "护照有效期",      "label_en": "Passport Expiry",       "label_id": "Masa Berlaku Paspor",   "type": "date", "required": true, "help": "需大于今天 + 6 个月", "help_en": "Must be at least 6 months from today", "help_id": "Minimal 6 bulan dari hari ini" },
+            { "key": "nationality",     "label": "国籍",            "label_en": "Nationality",           "label_id": "Kewarganegaraan",       "type": "text", "required": true },
+            { "key": "email",           "label": "邮箱",            "label_en": "Email",                 "label_id": "Email",                 "type": "text", "required": true },
+            { "key": "phone",           "label": "手机号",          "label_en": "Phone",                 "label_id": "Telepon",               "type": "text", "required": true }
+          ]
+        },
+        {
+          "type": "foreign_company",
+          "label": "外国公司",
+          "label_en": "Foreign Company",
+          "label_id": "Perusahaan Asing",
+          "allowedFor": ["pma"],
+          "primaryDocs": [
+            { "key": "articles", "label": "公司章程（原版 + 翻译）", "label_en": "Articles of Association (original + translation)", "label_id": "Anggaran Dasar (asli + terjemahan)", "type": "file", "required": true, "multiple": true, "accept": "application/pdf" },
+            { "key": "license",  "label": "营业执照（原版 + 翻译）", "label_en": "Business License (original + translation)",       "label_id": "Izin Usaha (asli + terjemahan)",     "type": "file", "required": true, "multiple": true, "accept": "application/pdf" }
+          ],
+          "fields": [
+            { "key": "name",            "label": "公司名称 (英文)", "label_en": "Company Name (English)", "label_id": "Nama Perusahaan (Inggris)", "type": "text",     "required": true },
+            { "key": "country",         "label": "注册国家",       "label_en": "Country of Registration","label_id": "Negara Pendaftaran",         "type": "text",     "required": true },
+            { "key": "registration_no", "label": "公司注册号",      "label_en": "Registration No.",       "label_id": "No. Registrasi",             "type": "text",     "required": true },
+            { "key": "address",         "label": "公司地址",       "label_en": "Company Address",        "label_id": "Alamat Perusahaan",          "type": "textarea", "required": true },
+            { "key": "email",           "label": "公司邮箱",       "label_en": "Company Email",          "label_id": "Email Perusahaan",           "type": "text",     "required": true },
+            { "key": "phone",           "label": "联系电话",       "label_en": "Contact Phone",          "label_id": "Telepon Kontak",             "type": "text",     "required": true },
+            {
+              "key": "chair_subject_id", "label": "外籍董事长 / 法人代表", "label_en": "Foreign Chairman / Legal Rep", "label_id": "Komisaris/Direktur Utama Asing",
+              "type": "subjectRef", "subjectTypes": ["individual_foreign"], "required": true,
+              "help": "需先在主体登记里录入这位外籍负责人，再在此关联",
+              "help_en": "Register this foreign individual in the Subject Registry first, then link here",
+              "help_id": "Daftarkan dulu individu asing ini di Pendaftaran Subjek, lalu kaitkan di sini"
+            }
+          ]
+        },
+        {
+          "type": "local_company",
+          "label": "本地公司 (PT)",
+          "label_en": "Local Company (PT)",
+          "label_id": "Perusahaan Lokal (PT)",
+          "allowedFor": ["pma", "pmdn"],
+          "primaryDocs": [
+            { "key": "articles_amended", "label": "公司章程及变更",     "label_en": "Articles of Association & Amendments", "label_id": "Anggaran Dasar & Perubahan", "type": "file", "required": true, "multiple": true, "accept": "application/pdf" },
+            { "key": "sk_doc",           "label": "司法部批文 (SK)",   "label_en": "Ministry SK Decree",                   "label_id": "SK Menkumham",               "type": "file", "required": true, "multiple": true, "accept": "application/pdf" },
+            { "key": "nib_doc",          "label": "商业登记号 (NIB)",  "label_en": "NIB",                                  "label_id": "NIB",                        "type": "file", "required": true, "accept": "application/pdf,image/*" },
+            { "key": "tax_docs",         "label": "公司税卡 + 税务登记证","label_en": "Company NPWP + Tax Reg.",            "label_id": "NPWP Perusahaan + Pendaftaran Pajak", "type": "file", "required": true, "multiple": true, "accept": "application/pdf,image/*" }
+          ],
+          "fields": [
+            { "key": "name",            "label": "公司名称",   "label_en": "Company Name", "label_id": "Nama Perusahaan", "type": "text",     "required": true },
+            { "key": "registration_no", "label": "PT 注册号",  "label_en": "PT Reg. No.",  "label_id": "No. Registrasi PT","type": "text",     "required": true },
+            { "key": "nib",             "label": "NIB 号",     "label_en": "NIB",          "label_id": "NIB",              "type": "text",     "required": true, "pattern": "^\\d{13}$" },
+            { "key": "address",         "label": "公司地址",   "label_en": "Address",      "label_id": "Alamat",            "type": "textarea", "required": true },
+            { "key": "email",           "label": "公司邮箱",   "label_en": "Email",        "label_id": "Email",             "type": "text",     "required": true },
+            { "key": "phone",           "label": "联系电话",   "label_en": "Phone",        "label_id": "Telepon",           "type": "text",     "required": true },
+            {
+              "key": "members", "label": "成员清单（股东 / 董事 / 监事）", "label_en": "Members", "label_id": "Daftar Anggota",
+              "type": "subjectList", "subjectTypes": ["individual_id", "individual_foreign"], "minItems": 1,
+              "help": "本地公司的所有相关自然人，须分别上传 KTP+税卡或护照",
+              "help_en": "All individuals related to this local company; each must upload KTP+NPWP or passport",
+              "help_id": "Semua individu yang terkait perusahaan lokal ini; masing-masing wajib upload KTP+NPWP atau paspor"
+            }
+          ]
+        }
+      ]
+    },
+
+    {
+      "id": "phase_roles",
+      "title": "第三阶段 · 角色分配（变更后目标态）",
+      "title_en": "Phase 3 · Role Assignment (target state)",
+      "title_id": "Tahap 3 · Penugasan Peran (kondisi target)",
+      "description": "把已登记的主体分配到变更后的股东 / 董事 / 监事 / 受益人。仅股东人员或股本变更场景需要重新分配。",
+      "description_en": "Assign registered subjects to the post-change roles. Required only when personnel or capital is changed.",
+      "description_id": "Tugaskan subjek terdaftar ke peran pasca perubahan. Hanya diperlukan jika ada perubahan personel atau modal.",
+      "sections": [
+        {
+          "id": "shareholders",
+          "title": "股东 (Pemegang Saham)",
+          "title_en": "Shareholders",
+          "title_id": "Pemegang Saham",
+          "type": "roleHolderList",
+          "subjectTypes": ["individual_id", "individual_foreign", "foreign_company", "local_company"],
+          "minItems": 2,
+          "addLabel": "+ 添加股东", "addLabel_en": "+ Add Shareholder", "addLabel_id": "+ Tambah Pemegang Saham",
+          "extraFields": [
+            { "key": "percentage", "label": "持股比例 (0-1)", "label_en": "Share % (0-1)", "label_id": "Persentase Saham (0-1)", "type": "number", "required": true },
+            { "key": "amount",     "label": "出资金额 (IDR)", "label_en": "Investment Amount (IDR)", "label_id": "Jumlah Investasi (IDR)", "type": "number", "required": false, "help": "= 实缴 × 持股比例，可手填覆盖" }
+          ]
+        },
+        {
+          "id": "directors",
+          "title": "董事 (Direksi)",
+          "title_en": "Directors",
+          "title_id": "Direksi",
+          "type": "roleHolderList",
+          "subjectTypes": ["individual_id", "individual_foreign"],
+          "minItems": 1,
+          "addLabel": "+ 添加董事", "addLabel_en": "+ Add Director", "addLabel_id": "+ Tambah Direksi",
+          "extraFields": [
+            { "key": "is_chairman", "label": "董事长", "label_en": "Chairman", "label_id": "Direktur Utama", "type": "boolean", "help": "最多 1 位", "help_en": "Maximum 1", "help_id": "Maksimum 1" }
+          ]
+        },
+        {
+          "id": "supervisors",
+          "title": "监事 (Komisaris)",
+          "title_en": "Commissioners",
+          "title_id": "Komisaris",
+          "type": "roleHolderList",
+          "subjectTypes": ["individual_id", "individual_foreign"],
+          "minItems": 1,
+          "addLabel": "+ 添加监事", "addLabel_en": "+ Add Commissioner", "addLabel_id": "+ Tambah Komisaris",
+          "extraFields": [
+            { "key": "is_chief", "label": "监事长", "label_en": "Chief Commissioner", "label_id": "Komisaris Utama", "type": "boolean", "help": "最多 1 位", "help_en": "Maximum 1", "help_id": "Maksimum 1" }
+          ]
+        },
+        {
+          "id": "beneficiary",
+          "title": "实际受益人 (Pemilik Manfaat)",
+          "title_en": "Beneficial Owners",
+          "title_id": "Pemilik Manfaat",
+          "description": "默认取持股比例最大的股东；若最大股东为公司主体，请进行股权穿透。",
+          "description_en": "Defaults to the largest shareholder; perform corporate chain penetration if it is a company.",
+          "description_id": "Secara default mengambil pemegang saham terbesar; lakukan penelusuran kepemilikan jika berupa badan usaha.",
+          "type": "roleHolderList",
+          "subjectTypes": ["individual_id", "individual_foreign"],
+          "minItems": 1,
+          "addLabel": "+ 添加受益人", "addLabel_en": "+ Add Beneficial Owner", "addLabel_id": "+ Tambah Pemilik Manfaat",
+          "extraDocs": [
+            { "key": "bo_chain_docs", "label": "股权穿透资料（最大股东为公司时必传）", "label_en": "Corporate Chain Documents", "label_id": "Dokumen Rantai Kepemilikan", "type": "file", "required": false, "multiple": true, "accept": "application/pdf,image/*" }
+          ]
+        }
+      ]
+    },
+
+    {
+      "id": "phase_kbli",
+      "title": "第四阶段 · 经营范围 (KBLI · 变更后目标态)",
+      "title_en": "Phase 4 · Business Scope (KBLI · target state)",
+      "title_id": "Tahap 4 · Bidang Usaha (KBLI · kondisi target)",
+      "description": "填写变更后的完整 KBLI 列表（包括保留 + 新增的）；执行人员会对照当前 KBLI 自动算 diff。仅 KBLI 变更场景需要重填。",
+      "description_en": "Fill the complete post-change KBLI list (kept + added). Required only when KBLI is in scope.",
+      "description_id": "Isi daftar KBLI lengkap pasca perubahan (tetap + ditambah). Hanya diperlukan jika KBLI termasuk dalam lingkup.",
+      "type": "list",
+      "minItems": 1,
+      "maxItems": 20,
+      "addLabel": "+ 添加 KBLI", "addLabel_en": "+ Add KBLI", "addLabel_id": "+ Tambah KBLI",
+      "itemFields": [
+        { "key": "code",        "label": "KBLI 编码 (5 位)", "label_en": "KBLI Code (5 digits)", "label_id": "Kode KBLI (5 digit)", "type": "text",     "required": true, "pattern": "^\\d{5}$" },
+        { "key": "title",       "label": "范围标题",          "label_en": "Scope Title",          "label_id": "Judul Bidang",        "type": "text",     "required": true, "help": "用印尼文填写", "help_en": "Fill in Indonesian", "help_id": "Isi dalam Bahasa Indonesia" },
+        { "key": "description", "label": "范围描述",          "label_en": "Scope Description",    "label_id": "Deskripsi Bidang",    "type": "textarea", "required": false, "hidden": true },
+        {
+          "key": "type", "label": "类型", "label_en": "Type", "label_id": "Tipe",
+          "type": "radio", "required": true,
+          "options": [
+            { "value": "main",    "label": "主要 Utama（必须有且仅 1 个）", "label_en": "Main Utama", "label_id": "Utama" },
+            { "value": "support", "label": "支持 Pendukung",                "label_en": "Support Pendukung", "label_id": "Pendukung" }
+          ]
+        }
+      ]
+    }
+  ]
+}
