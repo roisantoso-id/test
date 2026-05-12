@@ -118,6 +118,25 @@ const FieldRenderer: React.FC<FieldRendererProps> = ({ field, value, onChange, r
       return <Select {...common} value={value} onChange={onChange} options={(field.options || []).map((o) => ({ label: pickLabel(o, 'label', lang), value: o.value }))} style={{ width: '100%' }} />;
     case 'boolean':
       return <Checkbox {...common} checked={!!value} onChange={(e) => onChange(e.target.checked)}>{helpText}</Checkbox>;
+    case 'checkboxGroup': {
+      const arr: string[] = Array.isArray(value) ? value : [];
+      return (
+        <Checkbox.Group
+          {...common}
+          value={arr}
+          onChange={(v) => onChange(v)}
+          style={{ width: '100%' }}
+        >
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '8px 16px' }}>
+            {(field.options || []).map((o) => (
+              <Checkbox key={o.value} value={o.value}>
+                {pickLabel(o, 'label', lang)}
+              </Checkbox>
+            ))}
+          </div>
+        </Checkbox.Group>
+      );
+    }
     case 'secret': {
       // 后端返回 '__SECRET_SET__' 表示已存储但不暴露明文（客户门户/无权限角色）
       // 解密后的明文（admin/dispatcher/sales 等）直接显示
@@ -237,7 +256,7 @@ const FileSlot: React.FC<FileSlotProps> = ({ field, docName, files, onUpload, on
 
 // 决定字段在两列布局里占几列：宽控件占满 24，紧凑控件占 12
 const colSpanFor = (f: Field): number => {
-  if (['textarea', 'list', 'radio', 'file'].includes(f.type)) return 24;
+  if (['textarea', 'list', 'radio', 'file', 'checkboxGroup'].includes(f.type)) return 24;
   return 12;
 };
 

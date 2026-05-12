@@ -8,6 +8,7 @@ export type FieldType =
   | 'radio'
   | 'select'
   | 'boolean'
+  | 'checkboxGroup'
   | 'file'
   | 'secret'         // 加密存储的密码字段，DB 存密文
   | 'list'           // 重复的简单值列表

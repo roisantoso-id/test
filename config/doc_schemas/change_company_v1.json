@@ -44,24 +44,18 @@
           "title_id": "Lingkup Perubahan Kali Ini",
           "fields": [
             {
-              "key": "change_kbli", "label": "经营范围 (KBLI) 变更", "label_en": "KBLI (Business Scope) Change", "label_id": "Perubahan KBLI",
-              "type": "boolean"
-            },
-            {
-              "key": "change_shareholders", "label": "股东 / 董事 / 监事 人员变更", "label_en": "Shareholder / Director / Commissioner Personnel Change", "label_id": "Perubahan Pemegang Saham / Direksi / Komisaris",
-              "type": "boolean"
-            },
-            {
-              "key": "change_capital", "label": "股本变更（注册资本 / 实缴资本）", "label_en": "Capital Change (Registered / Paid-up)", "label_id": "Perubahan Modal (Dasar / Disetor)",
-              "type": "boolean"
-            },
-            {
-              "key": "change_registered_address", "label": "注册地址变更", "label_en": "Registered Address Change", "label_id": "Perubahan Alamat Terdaftar",
-              "type": "boolean"
-            },
-            {
-              "key": "change_business_address", "label": "变更 / 新增经营地址", "label_en": "Change / Add Business Address", "label_id": "Ubah / Tambah Alamat Usaha",
-              "type": "boolean"
+              "key": "change_items",
+              "label": "勾选本次涉及的变更项（可多选）",
+              "label_en": "Tick all that apply (multi-select)",
+              "label_id": "Centang semua yang berlaku (pilih banyak)",
+              "type": "checkboxGroup",
+              "options": [
+                { "value": "kbli",                "label": "经营范围 (KBLI) 变更",      "label_en": "KBLI (Business Scope)",            "label_id": "Perubahan KBLI" },
+                { "value": "shareholders",        "label": "股东 / 董事 / 监事 人员变更", "label_en": "Personnel (Shareholder/Director/Commissioner)", "label_id": "Personel (Pemegang Saham / Direksi / Komisaris)" },
+                { "value": "capital",             "label": "股本变更（注册 / 实缴）",     "label_en": "Capital (Registered / Paid-up)",   "label_id": "Modal (Dasar / Disetor)" },
+                { "value": "registered_address",  "label": "注册地址变更",               "label_en": "Registered Address",                "label_id": "Alamat Terdaftar" },
+                { "value": "business_address",    "label": "变更 / 新增经营地址",         "label_en": "Business Address (change / add)",   "label_id": "Alamat Usaha (ubah / tambah)" }
+              ]
             },
             {
               "key": "change_notes", "label": "本次变更说明（可选）", "label_en": "Amendment Notes (optional)", "label_id": "Catatan Perubahan (opsional)",
