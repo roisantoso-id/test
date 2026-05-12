@@ -276,6 +276,11 @@ const CompanyPhase: React.FC<{
     <div>
       {(phase.sections || []).map((sec) => {
         const sectionData = phaseData?.[sec.id] || {};
+        // section 级 visibleWhen：基于 phaseData 解析
+        if (sec.visibleWhen) {
+          const fakeField: any = { visibleWhen: sec.visibleWhen };
+          if (!evalVisible(fakeField, phaseData, phaseData)) return null;
+        }
         return (
           <Card key={sec.id} title={pickLabel(sec, 'title', lang)} size="small" style={{ marginBottom: 16 }}>
             <Form layout="vertical">

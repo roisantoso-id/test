@@ -75,6 +75,8 @@ export interface Section {
   addLabel_en?: string;
   addLabel_id?: string;
   extraFields?: Field[];
+  // 整个 section 级别的可见性（按 phaseData 计算），全部字段都不可见时整张 Card 不渲染
+  visibleWhen?: VisibleWhen;
 }
 
 export interface SubjectType {

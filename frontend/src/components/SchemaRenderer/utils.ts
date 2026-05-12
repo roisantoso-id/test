@@ -270,6 +270,11 @@ export function computeProgress(schema: any, data: FormData, files: DocFile[]): 
       const phaseScope = data?.[phase.id] || {};
       for (const sec of phase.sections || []) {
         const scope = phaseScope?.[sec.id] || {};
+        // section 级 visibleWhen
+        if ((sec as any).visibleWhen) {
+          const fakeField: any = { visibleWhen: (sec as any).visibleWhen };
+          if (!evalVisible(fakeField, phaseScope, phaseScope)) continue;
+        }
         for (const f of sec.fields || []) {
           if (f.type === 'file') {
             if (!f.required) continue;

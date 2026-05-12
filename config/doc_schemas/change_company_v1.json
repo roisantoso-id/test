@@ -77,10 +77,10 @@
           ]
         },
         {
-          "id": "company_basic",
-          "title": "变更后公司信息（目标态）",
-          "title_en": "Company Info (target)",
-          "title_id": "Info Perusahaan (target)",
+          "id": "target_company_kind",
+          "title": "变更后公司性质",
+          "title_en": "Company Type (target)",
+          "title_id": "Jenis Perusahaan (target)",
           "fields": [
             {
               "key": "company_kind",
@@ -96,7 +96,16 @@
                 { "value": "pma",  "label": "PT PMA · 外资", "label_en": "PT PMA · Foreign-invested",       "label_id": "PT PMA · Penanaman Modal Asing" },
                 { "value": "pmdn", "label": "PT PMDN · 内资", "label_en": "PT PMDN · Domestic",              "label_id": "PT PMDN · Penanaman Modal Dalam Negeri" }
               ]
-            },
+            }
+          ]
+        },
+        {
+          "id": "target_company_name",
+          "title": "新公司名称",
+          "title_en": "New Company Name",
+          "title_id": "Nama Baru Perusahaan",
+          "visibleWhen": { "field": "change_scope.change_items", "contains": "company_name" },
+          "fields": [
             {
               "key": "company_names",
               "label": "新公司名称（备选 1-3 个）",
@@ -104,8 +113,19 @@
               "label_id": "Nama Baru Perusahaan (1-3 alternatif)",
               "type": "list",
               "min": 1, "max": 3, "itemType": "text", "required": true,
-              "visibleWhen": { "field": "change_scope.change_items", "contains": "company_name" }
-            },
+              "help": "三个英文单词，每词≥3 字母，全大写。例：VIGOR ENERGY TECHNOLOGY",
+              "help_en": "Three English words, each ≥3 letters, all uppercase. e.g. VIGOR ENERGY TECHNOLOGY",
+              "help_id": "Tiga kata Bahasa Inggris, masing-masing ≥3 huruf, huruf besar semua."
+            }
+          ]
+        },
+        {
+          "id": "target_industry",
+          "title": "新行业类型",
+          "title_en": "New Industry Type",
+          "title_id": "Jenis Industri Baru",
+          "visibleWhen": { "field": "change_scope.change_items", "contains": "kbli" },
+          "fields": [
             {
               "key": "industry_type", "label": "行业类型", "label_en": "Industry Type", "label_id": "Jenis Industri",
               "type": "radio", "required": true,
@@ -116,13 +136,19 @@
                 { "value": "construction",  "label": "建筑",   "label_en": "Construction",  "label_id": "Konstruksi" },
                 { "value": "general",       "label": "普通",   "label_en": "General",       "label_id": "Umum" }
               ]
-            },
+            }
+          ]
+        },
+        {
+          "id": "target_capital",
+          "title": "变更后股本",
+          "title_en": "Capital (target)",
+          "title_id": "Modal (target)",
+          "visibleWhen": { "field": "change_scope.change_items", "contains": "capital" },
+          "fields": [
             {
               "key": "registered_capital", "label": "注册资本 (Modal Dasar) - IDR", "label_en": "Registered Capital - IDR", "label_id": "Modal Dasar - IDR",
-              "type": "number", "required": true,
-              "help": "如本次涉及股本变更，请填变更后的金额；否则与当前一致即可",
-              "help_en": "Fill the post-change amount if capital is being changed; otherwise keep current",
-              "help_id": "Isi jumlah setelah perubahan jika modal diubah; jika tidak, sama dengan saat ini"
+              "type": "number", "required": true
             },
             {
               "key": "paid_capital", "label": "实缴资本 (Modal Ditempatkan) - IDR", "label_en": "Paid-up Capital - IDR", "label_id": "Modal Ditempatkan - IDR",
@@ -130,9 +156,17 @@
               "help": "不能超过注册资本；最低需达到注册资本 25%",
               "help_en": "Cannot exceed registered capital; minimum 25%",
               "help_id": "Tidak boleh melebihi modal dasar; minimum 25%"
-            },
-            { "key": "company_phone", "label": "公司电话", "label_en": "Company Phone", "label_id": "Telepon Perusahaan", "type": "text", "required": true },
-            { "key": "company_email", "label": "公司邮箱", "label_en": "Company Email", "label_id": "Email Perusahaan", "type": "text", "required": true }
+            }
+          ]
+        },
+        {
+          "id": "target_contact",
+          "title": "变更后公司联系方式（如有变化）",
+          "title_en": "Company Contact (target, if changed)",
+          "title_id": "Kontak Perusahaan (target, jika berubah)",
+          "fields": [
+            { "key": "company_phone", "label": "公司电话", "label_en": "Company Phone", "label_id": "Telepon Perusahaan", "type": "text", "required": false },
+            { "key": "company_email", "label": "公司邮箱", "label_en": "Company Email", "label_id": "Email Perusahaan", "type": "text", "required": false }
           ]
         },
         {
@@ -140,6 +174,7 @@
           "title": "公司地址（变更后注册地址）",
           "title_en": "Company Address (post-change registered)",
           "title_id": "Alamat Perusahaan (terdaftar pasca perubahan)",
+          "visibleWhen": { "field": "change_scope.change_items", "contains": "registered_address" },
           "fields": [
             {
               "key": "address_type", "label": "地址持有方式", "label_en": "Address Type", "label_id": "Status Alamat",
@@ -168,6 +203,7 @@
           "title": "其他经营地址（如有新增 / 变更）",
           "title_en": "Additional Business Addresses (if added / changed)",
           "title_id": "Alamat Usaha Tambahan (jika ditambah / diubah)",
+          "visibleWhen": { "field": "change_scope.change_items", "contains": "business_address" },
           "fields": [
             {
               "key": "addresses",
