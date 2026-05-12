@@ -1732,20 +1732,24 @@ function handleGetDashboard($pdo) {
     // Overdue delivery tasks (past due_date, not completed/awaiting_assignment)
     $today = date('Y-m-d');
     // 仅统计商机仍处于 delivering 阶段的任务（pending_payment/completed 的商机其任务即使没标完成，业务上也不算逾期）
+    // ID080/ID081 这两个产品跟随主签证一起交付，自身 1-2 天的 SLA 不准，从逾期统计里排除
+    $overdueExcludeCodes = "('ID080','ID081')";
     $overdueStmt = $pdo->prepare("
         SELECT dt.id, dt.service_name, dt.due_date, dt.assigned_to_name, dt.priority,
                o.name as opportunity_name, c.group_name as customer_group_name
         FROM delivery_tasks dt
         INNER JOIN opportunities o ON dt.opportunity_id = o.id
         LEFT JOIN customers c ON o.customer_id = c.id
+        LEFT JOIN products p ON dt.product_id = p.id
         WHERE dt.due_date != '' AND dt.due_date < ?
           AND dt.status NOT IN ('completed', 'awaiting_assignment', 'suspended', 'pending')
           AND o.status = 'delivering'
+          AND (p.code IS NULL OR p.code NOT IN $overdueExcludeCodes)
         ORDER BY dt.due_date ASC LIMIT 500
     ");
     $overdueStmt->execute([$today]);
     $overdueTasks = $overdueStmt->fetchAll();
-    $overdueCountStmt = $pdo->prepare("SELECT COUNT(*) FROM delivery_tasks dt INNER JOIN opportunities o ON dt.opportunity_id=o.id WHERE dt.due_date != '' AND dt.due_date < ? AND dt.status NOT IN ('completed', 'awaiting_assignment', 'suspended', 'pending') AND o.status = 'delivering'");
+    $overdueCountStmt = $pdo->prepare("SELECT COUNT(*) FROM delivery_tasks dt INNER JOIN opportunities o ON dt.opportunity_id=o.id LEFT JOIN products p ON dt.product_id=p.id WHERE dt.due_date != '' AND dt.due_date < ? AND dt.status NOT IN ('completed', 'awaiting_assignment', 'suspended', 'pending') AND o.status = 'delivering' AND (p.code IS NULL OR p.code NOT IN $overdueExcludeCodes)");
     $overdueCountStmt->execute([$today]);
     $overdueCount = (int)$overdueCountStmt->fetchColumn();
 
