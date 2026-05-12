@@ -176,7 +176,7 @@ const FieldRenderer: React.FC<FieldRendererProps> = ({ field, value, onChange, r
                 }}
               />
               {!readOnly && arr.length > min ? (
-                <Button type="link" danger size="small" icon={<DeleteOutlined />} onClick={() => onChange(arr.filter((_, idx) => idx !== i))} />
+                <Button type="link" danger size="small" icon={<DeleteOutlined />} onClick={() => onChange(arr.filter((_, idx) => idx !== i))}>{lang === 'en' ? 'Remove' : lang === 'id' ? 'Hapus' : '删除'}</Button>
               ) : null}
             </Space>
           ))}
