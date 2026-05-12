@@ -412,6 +412,7 @@ const Dashboard: React.FC = () => {
                   scroll={{ y: 260 }}
                   onRow={() => ({ onClick: () => history.push('/delivery-exec'), style: { cursor: 'pointer' } })}
                   columns={[
+                    { title: '#', width: 36, align: 'center', render: (_: any, __: any, i: number) => <Text type="secondary" style={{ fontSize: 12 }}>{i + 1}</Text> },
                     { title: tr('任务'), dataIndex: 'service_name', ellipsis: true },
                     { title: tr('客户群'), dataIndex: 'customer_group_name' },
                     { title: tr('负责人'), dataIndex: 'assigned_to_name', width: 90, ellipsis: true },
@@ -437,6 +438,7 @@ const Dashboard: React.FC = () => {
                   scroll={{ y: 260 }}
                   onRow={(r: any) => ({ onClick: () => history.push(`/customers?id=${r.id}`), style: { cursor: 'pointer' } })}
                   columns={[
+                    { title: '#', width: 36, align: 'center', render: (_: any, __: any, i: number) => <Text type="secondary" style={{ fontSize: 12 }}>{i + 1}</Text> },
                     { title: tr('客户'), dataIndex: 'short_name', ellipsis: true, render: (_: any, r: any) => r.short_name || r.name },
                     {
                       title: tr('客户群'),
@@ -485,6 +487,7 @@ const Dashboard: React.FC = () => {
                   scroll={{ y: 260 }}
                   onRow={(r: any) => ({ onClick: () => history.push(`/opportunities?oppId=${r.id}`), style: { cursor: 'pointer' } })}
                   columns={[
+                    { title: '#', width: 36, align: 'center', render: (_: any, __: any, i: number) => <Text type="secondary" style={{ fontSize: 12 }}>{i + 1}</Text> },
                     { title: tr('商机'), dataIndex: 'name', ellipsis: true },
                     {
                       title: tr('客户群'),
@@ -534,6 +537,7 @@ const Dashboard: React.FC = () => {
                   scroll={{ y: 260 }}
                   onRow={(r: any) => ({ onClick: () => history.push(`/opportunities?id=${r.id}`), style: { cursor: 'pointer' } })}
                   columns={[
+                    { title: '#', width: 36, align: 'center', render: (_: any, __: any, i: number) => <Text type="secondary" style={{ fontSize: 12 }}>{i + 1}</Text> },
                     { title: tr('商机'), dataIndex: 'name', ellipsis: true },
                     {
                       title: tr('客户群'),
