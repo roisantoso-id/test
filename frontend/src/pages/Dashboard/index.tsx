@@ -410,7 +410,7 @@ const Dashboard: React.FC = () => {
                   rowKey="id"
                   pagination={false}
                   scroll={{ y: 260 }}
-                  onRow={() => ({ onClick: () => history.push('/delivery-exec'), style: { cursor: 'pointer' } })}
+                  onRow={(r: any) => ({ onClick: () => history.push(`/delivery-exec?taskId=${r.id}`), style: { cursor: 'pointer' } })}
                   columns={[
                     { title: '#', width: 36, align: 'center', render: (_: any, __: any, i: number) => <Text type="secondary" style={{ fontSize: 12 }}>{i + 1}</Text> },
                     { title: tr('任务'), dataIndex: 'service_name', ellipsis: true },
