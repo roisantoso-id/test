@@ -62,6 +62,7 @@
               "label_id": "Centang semua yang berlaku (pilih banyak)",
               "type": "checkboxGroup",
               "options": [
+                { "value": "company_kind",        "label": "公司性质变更（PMA ↔ PMDN）", "label_en": "Company Type (PMA ↔ PMDN)",        "label_id": "Jenis Perusahaan (PMA ↔ PMDN)" },
                 { "value": "company_name",        "label": "公司名称变更",               "label_en": "Company Name",                      "label_id": "Nama Perusahaan" },
                 { "value": "kbli",                "label": "经营范围 (KBLI) 变更",      "label_en": "KBLI (Business Scope)",            "label_id": "Perubahan KBLI" },
                 { "value": "shareholders",        "label": "股东 / 董事 / 监事 人员变更", "label_en": "Personnel (Shareholder/Director/Commissioner)", "label_id": "Personel (Pemegang Saham / Direksi / Komisaris)" },
@@ -81,6 +82,7 @@
           "title": "变更后公司性质",
           "title_en": "Company Type (target)",
           "title_id": "Jenis Perusahaan (target)",
+          "visibleWhen": { "field": "change_scope.change_items", "contains": "company_kind" },
           "fields": [
             {
               "key": "company_kind",

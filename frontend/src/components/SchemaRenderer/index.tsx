@@ -344,9 +344,11 @@ const SubjectsPhase: React.FC<{
   lang?: 'zh' | 'en' | 'id';
 }> = ({ phase, data, files, onChange, onUpload, onDeleteFile, readOnly, lang = 'zh' }) => {
   const subjects = getSubjects(data);
-  // 兼容公司变更 schema：company_kind 移到 target_company_kind section
+  // 兼容公司变更 schema：target_company_kind 仅在勾选"公司性质变更"时显示，
+  // 否则按 current_company_kind 视为不变
   const companyKind = data?.phase_company?.company_basic?.company_kind
-    || data?.phase_company?.target_company_kind?.company_kind;
+    || data?.phase_company?.target_company_kind?.company_kind
+    || data?.phase_company?.current_company?.current_company_kind;
   const allowedTypes = (phase.subjectTypes || []).filter((st) => !companyKind || st.allowedFor.includes(companyKind));
 
   const updateSubject = (id: string, patch: Partial<Subject>) => {

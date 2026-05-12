@@ -116,6 +116,10 @@ export function validateBusinessRules(data: FormData, schemaCode?: string): Vali
   // PT 注册放在 company_basic 一个 section；公司变更 schema 拆出 target_company_kind / target_industry / target_capital；合并兼容
   const basic = { ...(company.company_basic || {}), ...(company.target_company_kind || {}), ...(company.target_industry || {}), ...(company.target_capital || {}) };
   const current = company.current_company || {};
+  // 公司变更场景下若未勾选"公司性质变更"，target_company_kind 不显示也不填，按 current 视为不变
+  if (!basic.company_kind && current.current_company_kind) {
+    basic.company_kind = current.current_company_kind;
+  }
   const subjects = getSubjects(data);
   const roles = data?.phase_roles || {};
   const kbli = (data?.phase_kbli as any[]) || [];
