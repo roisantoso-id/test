@@ -1200,6 +1200,7 @@ export default {
   'pages.opportunities.col.autoRecycle': '自动流转',
   'pages.opportunities.col.actions': '操作',
   'pages.opportunities.status.developing': '开发中',
+  'pages.opportunities.status.signed': '已签约',
   'pages.opportunities.status.delivering': '交付中',
   'pages.opportunities.status.pendingPayment': '待收尾款',
   'pages.opportunities.status.completed': '已完结',

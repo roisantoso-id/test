@@ -217,12 +217,14 @@ const Customers: React.FC = () => {
         const total = Number(r.opp_count || 0);
         if (total === 0) return <span style={{ color: '#ccc' }}>-</span>;
         const dev = Number(r.opp_developing || 0);
+        const signed = Number(r.opp_signed || 0);
         const del = Number(r.opp_delivering || 0);
         const pp = Number(r.opp_pending_payment || 0);
         const done = Number(r.opp_completed || 0);
         const content = (
           <div style={{ minWidth: 160, fontSize: 13, lineHeight: 2 }}>
             <div><Tag color="blue">开发中</Tag> {dev}</div>
+            <div><Tag color="cyan">已签约</Tag> {signed}</div>
             <div><Tag color="warning">交付中</Tag> {del}</div>
             <div><Tag color="orange">待回款</Tag> {pp}</div>
             <div><Tag color="success">已完成</Tag> {done}</div>

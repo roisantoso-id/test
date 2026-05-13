@@ -1200,6 +1200,7 @@ export default {
   'pages.opportunities.col.autoRecycle': 'Daur Ulang Otomatis',
   'pages.opportunities.col.actions': 'Aksi',
   'pages.opportunities.status.developing': 'Pengembangan',
+  'pages.opportunities.status.signed': 'Telah Disepakati',
   'pages.opportunities.status.delivering': 'Pengiriman',
   'pages.opportunities.status.pendingPayment': 'Menunggu Pelunasan',
   'pages.opportunities.status.completed': 'Selesai',

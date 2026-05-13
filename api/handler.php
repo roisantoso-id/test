@@ -1647,7 +1647,14 @@ function handleGetDashboard($pdo) {
     // --- Enhanced stats ---
 
     // Opportunity counts by status —— 金额按币种分桶
-    $oppByStatus = $pdo->query("SELECT status, UPPER(COALESCE(currency,'IDR')) ccy, COUNT(*) as count, COALESCE(SUM(total_amount),0) as amount FROM opportunities GROUP BY status, UPPER(COALESCE(currency,'IDR'))")->fetchAll();
+    // 把 developing 里 signed_at 非空的拆出来归到虚拟 status='signed'，前端可直接读 oppByStatus.signed
+    $oppByStatus = $pdo->query("SELECT
+        CASE WHEN status='developing' AND signed_at IS NOT NULL AND signed_at != '' THEN 'signed' ELSE status END AS status,
+        UPPER(COALESCE(currency,'IDR')) ccy,
+        COUNT(*) as count,
+        COALESCE(SUM(total_amount),0) as amount
+        FROM opportunities
+        GROUP BY CASE WHEN status='developing' AND signed_at IS NOT NULL AND signed_at != '' THEN 'signed' ELSE status END, UPPER(COALESCE(currency,'IDR'))")->fetchAll();
     $oppStatusMap = [];
     $oppValueByStatus = [];
     $oppValueByStatusCNY = [];
@@ -1663,7 +1670,7 @@ function handleGetDashboard($pdo) {
             $oppValueByStatus[$st] = ($oppValueByStatus[$st] ?? 0) + (float)$row['amount'];
         }
         $oppTotal += (int)$row['count'];
-        if (in_array($st, ['developing', 'delivering', 'pending_payment'])) {
+        if (in_array($st, ['developing', 'signed', 'delivering', 'pending_payment'])) {
             if ($row['ccy'] === 'CNY') $pipelineValueCNY += (float)$row['amount'];
             else $pipelineValue += (float)$row['amount'];
         }
@@ -1918,9 +1925,14 @@ function handleGetDashboard($pdo) {
     $funnelWonCustCount = (int)$fwCust->fetchColumn();
 
     // 商机阶段细分（按时间窗内创建）
-    $fbs = $pdo->prepare("SELECT status, COUNT(*) c FROM opportunities $funnelCondOpp GROUP BY status");
+    // developing 里 signed_at 非空 → 归到 'signed' 桶
+    $fbs = $pdo->prepare("SELECT
+        CASE WHEN status='developing' AND signed_at IS NOT NULL AND signed_at != '' THEN 'signed' ELSE status END AS status,
+        COUNT(*) c
+        FROM opportunities $funnelCondOpp
+        GROUP BY CASE WHEN status='developing' AND signed_at IS NOT NULL AND signed_at != '' THEN 'signed' ELSE status END");
     $fbs->execute($funnelArgs);
-    $funnelByStatus = ['developing' => 0, 'delivering' => 0, 'pending_payment' => 0, 'completed' => 0];
+    $funnelByStatus = ['developing' => 0, 'signed' => 0, 'delivering' => 0, 'pending_payment' => 0, 'completed' => 0];
     foreach ($fbs as $r) { if (isset($funnelByStatus[$r['status']])) $funnelByStatus[$r['status']] = (int)$r['c']; }
 
     // 已交付桶的金额（按币种分桶）
@@ -3171,7 +3183,8 @@ function handleGetCustomers($pdo) {
                    (SELECT channel  FROM customer_visits WHERE customer_id = customers.id ORDER BY visit_at DESC LIMIT 1) AS last_visit_channel,
                    (SELECT content  FROM customer_visits WHERE customer_id = customers.id ORDER BY visit_at DESC LIMIT 1) AS last_visit_content,
                    (SELECT COUNT(*) FROM opportunities WHERE customer_id = customers.id) AS opp_count,
-                   (SELECT COUNT(*) FROM opportunities WHERE customer_id = customers.id AND status='developing') AS opp_developing,
+                   (SELECT COUNT(*) FROM opportunities WHERE customer_id = customers.id AND status='developing' AND (signed_at IS NULL OR signed_at='')) AS opp_developing,
+                   (SELECT COUNT(*) FROM opportunities WHERE customer_id = customers.id AND status='developing' AND signed_at IS NOT NULL AND signed_at!='') AS opp_signed,
                    (SELECT COUNT(*) FROM opportunities WHERE customer_id = customers.id AND status='delivering') AS opp_delivering,
                    (SELECT COUNT(*) FROM opportunities WHERE customer_id = customers.id AND status='pending_payment') AS opp_pending_payment,
                    (SELECT COUNT(*) FROM opportunities WHERE customer_id = customers.id AND status='completed') AS opp_completed

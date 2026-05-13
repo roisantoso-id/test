@@ -1200,6 +1200,7 @@ export default {
   'pages.opportunities.col.autoRecycle': 'Auto Recycle',
   'pages.opportunities.col.actions': 'Actions',
   'pages.opportunities.status.developing': 'Developing',
+  'pages.opportunities.status.signed': 'Signed',
   'pages.opportunities.status.delivering': 'Delivering',
   'pages.opportunities.status.pendingPayment': 'Pending Final Payment',
   'pages.opportunities.status.completed': 'Completed',

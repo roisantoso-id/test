@@ -238,9 +238,20 @@ const Dashboard: React.FC = () => {
 
   const stageMeta: Record<string, { label: string; color: string }> = {
     developing: { label: tr('开发中'), color: '#1890ff' },
+    signed: { label: tr('已签约'), color: '#13c2c2' },
     delivering: { label: tr('交付中'), color: '#faad14' },
     pending_payment: { label: tr('待回款'), color: '#fa8c16' },
     completed: { label: tr('已完成'), color: '#52c41a' },
+  };
+  // 已签约 = DB status='developing' AND signed_at 非空。展示用 derived 字段
+  const renderStageTag = (row: any) => {
+    const s = row?.status;
+    if (s === 'developing' && row?.signed_at) {
+      const m = stageMeta['signed'];
+      return <Tag color={m.color}>{m.label}</Tag>;
+    }
+    const meta = stageMeta[s];
+    return meta ? <Tag color={meta.color}>{meta.label}</Tag> : <Tag>{s}</Tag>;
   };
 
   const deliveryMeta: Record<string, { label: string; color: any }> = {
@@ -623,7 +634,7 @@ const Dashboard: React.FC = () => {
                 <Text strong>{funnelOppCustCount}</Text>
               </div>
               <div style={{ height: 28, background: '#fff7e6', borderRadius: 4, display: 'flex', alignItems: 'center', paddingLeft: 12, width: '80%' }}>
-                <Text style={{ color: '#faad14', fontSize: 12 }}>{tr('共商机')} {funnelOppCount} · {tr('开发中')} {funnelByStatus.developing || 0} · {tr('交付中')} {funnelByStatus.delivering || 0}</Text>
+                <Text style={{ color: '#faad14', fontSize: 12 }}>{tr('共商机')} {funnelOppCount} · {tr('开发中')} {funnelByStatus.developing || 0} · {tr('已签约')} {funnelByStatus.signed || 0} · {tr('交付中')} {funnelByStatus.delivering || 0}</Text>
               </div>
             </div>
             <div style={{ textAlign: 'center', color: '#999', fontSize: 12, marginBottom: 8 }}>↓ {tr('赢单率')} {funnelToWon}%</div>
@@ -952,10 +963,7 @@ const Dashboard: React.FC = () => {
                   title: tr('状态'),
                   dataIndex: 'status',
                   width: 90,
-                  render: (s: string) => {
-                    const meta = stageMeta[s];
-                    return meta ? <Tag color={meta.color}>{meta.label}</Tag> : <Tag>{s}</Tag>;
-                  },
+                  render: (_: string, r: any) => renderStageTag(r),
                 },
                 {
                   title: tr('金额'),
