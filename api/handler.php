@@ -1989,7 +1989,7 @@ function handleGetDashboard($pdo) {
           AND o.status IN ('pending_payment', 'completed')
           AND COALESCE((SELECT SUM(actual_amount) FROM opportunity_payments WHERE opportunity_id=o.id AND status='confirmed'), 0) < o.total_amount
         ORDER BY o.delivery_completed_at DESC
-        LIMIT 20
+        LIMIT 100
     ");
     $pfpStmt->execute();
     $pendingFinalPayments = $pfpStmt->fetchAll();
