@@ -1875,6 +1875,7 @@ function handleGetDashboard($pdo) {
                    COALESCE((SELECT SUM(actual_amount) FROM opportunity_payments WHERE opportunity_id=o.id AND status='confirmed'), 0) as paid
             FROM opportunities o
             WHERE o.delivery_completed_at IS NOT NULL
+              AND o.status IN ('pending_payment', 'completed')
         )
     ")->fetch();
     $deliveredCompletedCount = (int)($dvCnt['completed_cnt'] ?? 0);
@@ -1948,6 +1949,7 @@ function handleGetDashboard($pdo) {
                        COALESCE((SELECT SUM(actual_amount) FROM opportunity_payments WHERE opportunity_id=o.id AND status='confirmed'), 0) as paid
                 FROM opportunities o
                 WHERE o.delivery_completed_at IS NOT NULL
+                  AND o.status IN ('pending_payment', 'completed')
             )
         )
         GROUP BY bucket, ccy
@@ -1969,6 +1971,7 @@ function handleGetDashboard($pdo) {
         FROM opportunities o
         LEFT JOIN customers c ON o.customer_id = c.id
         WHERE o.delivery_completed_at IS NOT NULL
+          AND o.status IN ('pending_payment', 'completed')
           AND COALESCE((SELECT SUM(actual_amount) FROM opportunity_payments WHERE opportunity_id=o.id AND status='confirmed'), 0) < o.total_amount
         ORDER BY o.delivery_completed_at DESC
         LIMIT 5
@@ -1983,6 +1986,7 @@ function handleGetDashboard($pdo) {
         FROM opportunities o
         LEFT JOIN customers c ON o.customer_id = c.id
         WHERE o.delivery_completed_at IS NOT NULL
+          AND o.status IN ('pending_payment', 'completed')
           AND COALESCE((SELECT SUM(actual_amount) FROM opportunity_payments WHERE opportunity_id=o.id AND status='confirmed'), 0) < o.total_amount
         ORDER BY o.delivery_completed_at DESC
         LIMIT 20
