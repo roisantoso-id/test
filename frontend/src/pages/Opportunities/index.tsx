@@ -2584,17 +2584,24 @@ const Opportunities: React.FC = () => {
                         }
                       }
 
-                      // 按 quotation_item 精确过滤（同产品多次选中时不互相覆盖）；
-                      // 老数据 quotation_item_id=0 时 fallback 回 product_id 匹配
+                      // 同 product 在本商机 quotation_items 里出现几次：>1 才需要按 quotation_item_id 区分
+                      const sameProductCount = quotationItems.filter((q) => q.product_id === product.id).length;
+                      // 按 quotation_item 精确过滤；只有同产品出现 ≥2 次时才严格匹配 quotation_item_id
+                      // 否则放宽（覆盖"删过报价行重建导致 quotation_item_id 漂移"的历史数据）
                       const productDocs = oppDocuments.filter((d) => {
                         if (d.product_id !== product.id) return false;
+                        if (sameProductCount <= 1) return true;
                         const dQi = (d as any).quotation_item_id || 0;
                         return dQi === 0 || dQi === item.id;
                       });
                       // 数量>1：一律拆 N 份子区块（签证=每个申请人一份；其它=每套一份）
                       const qty = Math.max(1, Number((item as any).quantity || 1));
                       const units: string[] = qty > 1 ? Array.from({ length: qty }, (_, i) => String(i + 1)) : [''];
-                      const matchQi = (d: any) => ((d.quotation_item_id || 0) === 0) || ((d.quotation_item_id) === item.id);
+                      const matchQi = (d: any) => {
+                        if (sameProductCount <= 1) return true;
+                        const dQi = (d.quotation_item_id || 0);
+                        return dQi === 0 || dQi === item.id;
+                      };
                       const findExistingDoc = (docName: string, unitKey: string) => {
                         // 1) 严格按 unit_key 命中
                         const exact = productDocs.find((d) => {
