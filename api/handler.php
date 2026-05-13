@@ -4072,8 +4072,8 @@ function handleGetOpportunities($pdo) {
     $myName = $me['name'] ?? '';
     $myTeamId = (int)($me['team_id'] ?? 0);
 
-    if ($myRole === 'admin' || $myRole === 'dispatcher') {
-        // 中台负责人需要查看全部商机以维护客户资料、跟进交付，按 admin 待遇放行
+    if ($myRole === 'admin' || $myRole === 'dispatcher' || $myRole === 'finance_team') {
+        // admin / 中台 / 财务都需要看全部商机做财务、交付、客户工作
     } elseif ($myRole === 'sales_manager') {
         // 本团队成员的私海 + 所有公海
         $teamNames = [];
