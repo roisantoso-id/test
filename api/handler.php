@@ -8762,6 +8762,7 @@ function handleGetTailPayments($pdo) {
             FROM opportunities o
             LEFT JOIN customers c ON o.customer_id = c.id
             WHERE o.delivery_completed_at IS NOT NULL
+              AND o.status IN ('pending_payment', 'completed')
             ORDER BY o.delivery_completed_at DESC
             LIMIT 1000";
     $rows = $pdo->query($sql)->fetchAll();
