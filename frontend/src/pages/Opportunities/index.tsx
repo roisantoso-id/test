@@ -491,10 +491,12 @@ const Opportunities: React.FC = () => {
   }, []);
 
   // 深链：?id=N 或 ?oppId=N → 自动打开商机详情抽屉（仪表盘/站内信跳转用）
+  // 配合 ?previewPaymentId=K 自动弹出该 payment 的收据预览
   useEffect(() => {
     const qs = new URLSearchParams(window.location.search);
     const idParam = parseInt(qs.get('id') || qs.get('oppId') || '', 10);
     const tabParam = qs.get('tab');
+    const previewPaymentId = parseInt(qs.get('previewPaymentId') || '', 10);
     if (!idParam || idParam <= 0) return;
     (async () => {
       try {
@@ -503,6 +505,19 @@ const Opportunities: React.FC = () => {
         if (row) {
           await openDetail(row);
           if (tabParam) setActiveTab(tabParam);
+          if (previewPaymentId > 0) {
+            // 等 invoice tab 数据加载完再开预览
+            setTimeout(async () => {
+              try {
+                const pr: any = await (await import('@/services/api')).getOpportunityPayments(idParam);
+                const target = (pr?.data || []).find((p: any) => Number(p.id) === previewPaymentId);
+                if (target) {
+                  setReceiptPreviewData(target);
+                  setReceiptPreviewOpen(true);
+                }
+              } catch { /* ignore */ }
+            }, 500);
+          }
         }
       } catch (e) { /* ignore */ }
     })();

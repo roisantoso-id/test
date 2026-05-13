@@ -25,7 +25,8 @@ import {
   Descriptions,
   Spin,
 } from 'antd';
-import { UploadOutlined, EditOutlined, FileTextOutlined, CheckCircleOutlined, DownloadOutlined, DeleteOutlined } from '@ant-design/icons';
+import { UploadOutlined, EditOutlined, FileTextOutlined, CheckCircleOutlined, DownloadOutlined, DeleteOutlined, EyeOutlined } from '@ant-design/icons';
+import { history } from '@umijs/max';
 import React, { useCallback, useEffect, useState } from 'react';
 
 const { Text } = Typography;
@@ -208,9 +209,15 @@ const TailPaymentManageDrawer: React.FC<Props> = ({ open, oppId, oppName, curren
                     </Space>
                   }
                   extra={
-                    !isConfirmed ? (
-                      <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(p)}>修改</Button>
-                    ) : null
+                    <Space>
+                      <Button size="small" icon={<EyeOutlined />} onClick={() => {
+                        // 跳到商机详情 invoice tab 并自动滚到 / 预览本条 payment
+                        history.push(`/opportunities?oppId=${oppId}&tab=invoice&previewPaymentId=${p.id}`);
+                      }}>预览收据</Button>
+                      {!isConfirmed ? (
+                        <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(p)}>修改</Button>
+                      ) : null}
+                    </Space>
                   }
                 >
                   <Descriptions size="small" column={2} bordered style={{ marginBottom: 12 }}>
