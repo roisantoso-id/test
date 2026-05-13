@@ -6,7 +6,7 @@ import {
   getOpportunityDocuments, saveOpportunityDocument, deleteOpportunityDocument,
   updateProductDocuments, createDeliveryTasks, confirmStartDelivery,
   claimOpportunity, transferOpportunity, getSalesUsers, getTransferLogs,
-  generateCustomerPortal, getCustomerPortal, generateTailPaymentPortal,
+  generateCustomerPortal, getCustomerPortal,
   getOpportunityFollowups, addOpportunityFollowup, deleteOpportunityFollowup,
   translateBatch,
   getDeliveryTasks,
@@ -2139,6 +2139,54 @@ const Opportunities: React.FC = () => {
                             <Text>{quotationItems.map((item) => item.service_name).join(', ')}</Text>
                           </div>
                         )}
+                        {/* 付款凭证：和 payment 行直接绑定，财务/销售收到客户转账截图后内部上传 */}
+                        <div style={{ marginTop: 12, padding: 8, background: '#fafafa', borderRadius: 4 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                            <Text strong style={{ fontSize: 13 }}>付款凭证 ({((p as any).proofs || []).length})</Text>
+                            <Upload
+                              name="file"
+                              action={`${API_BASE_URL}?action=uploadFile`}
+                              headers={{ Authorization: `Bearer ${localStorage.getItem('token') || ''}` }}
+                              data={{ opportunity_id: detailOpp?.id, file_type: 'payment_proof', payment_id: p.id }}
+                              showUploadList={false}
+                              disabled={!canEditOpp}
+                              onChange={(info: any) => {
+                                if (info.file.status === 'done') {
+                                  if (info.file.response?.success !== false) {
+                                    message.success(t('pages.opportunities.msg.uploadSuccess'));
+                                    loadTabData('invoice');
+                                  } else {
+                                    message.error(info.file.response?.errorMessage || t('pages.opportunities.msg.uploadFail'));
+                                  }
+                                } else if (info.file.status === 'error') {
+                                  message.error(`${info.file.name} ${t('pages.opportunities.msg.uploadFail')}`);
+                                }
+                              }}
+                            >
+                              <Button size="small" icon={<UploadOutlined />} disabled={!canEditOpp}>上传凭证</Button>
+                            </Upload>
+                          </div>
+                          {((p as any).proofs || []).length === 0 ? (
+                            <Text type="secondary" style={{ fontSize: 12 }}>暂无</Text>
+                          ) : (
+                            <Space direction="vertical" size={4} style={{ width: '100%' }}>
+                              {((p as any).proofs || []).map((pf: any) => (
+                                <div key={pf.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+                                  <FileTextOutlined style={{ color: '#1677ff' }} />
+                                  <a onClick={() => handlePreviewFile({ file_name: pf.file_name, file_path: pf.file_path })} style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{pf.file_name}</a>
+                                  <Text type="secondary" style={{ fontSize: 11 }}>{(pf.created_at || '').slice(0, 16)}</Text>
+                                  <Popconfirm title={t('pages.opportunities.quot.confirmDelete')} onConfirm={async () => {
+                                    await deleteOpportunityFile(pf.id);
+                                    message.success(t('pages.opportunities.msg.deleteSuccess'));
+                                    loadTabData('invoice');
+                                  }}>
+                                    <a style={{ color: '#ff4d4f' }}>删除</a>
+                                  </Popconfirm>
+                                </div>
+                              ))}
+                            </Space>
+                          )}
+                        </div>
                       </div>
                     </Card>
                     );
@@ -2386,35 +2434,7 @@ const Opportunities: React.FC = () => {
                         </>
                       )}
                       <Form.Item>
-                        <Space>
-                          <Button type="primary" onClick={handleCreatePayment} disabled={!canCreateReceipt}>{t('pages.opportunities.invoice.createReceipt')}</Button>
-                          <Button onClick={async () => {
-                            if (!detailOpp?.id) return;
-                            try {
-                              const res: any = await generateTailPaymentPortal(detailOpp.id, false);
-                              if (res?.success && res.token) {
-                                const url = `${window.location.origin}/tail-payment?token=${res.token}`;
-                                Modal.info({
-                                  title: '客户尾款门户链接',
-                                  width: 520,
-                                  content: (
-                                    <div>
-                                      <div style={{ marginBottom: 12, fontSize: 12, color: '#888' }}>把这个链接发给客户，客户可以看到剩余应付、收款账户/二维码，并上传转账截图。</div>
-                                      <Input.TextArea readOnly value={url} autoSize />
-                                      <div style={{ marginTop: 12 }}>
-                                        <Button size="small" onClick={() => { navigator.clipboard.writeText(url); message.success('已复制'); }}>复制链接</Button>
-                                        <Button size="small" style={{ marginLeft: 8 }} danger onClick={async () => {
-                                          const r: any = await generateTailPaymentPortal(detailOpp.id, true);
-                                          if (r?.success) { Modal.destroyAll(); message.success('链接已重置，请重新打开'); }
-                                        }}>重置链接</Button>
-                                      </div>
-                                    </div>
-                                  ),
-                                });
-                              }
-                            } catch (e: any) { message.error(e?.message || '生成失败'); }
-                          }}>生成客户尾款链接</Button>
-                        </Space>
+                        <Button type="primary" onClick={handleCreatePayment} disabled={!canCreateReceipt}>{t('pages.opportunities.invoice.createReceipt')}</Button>
                       </Form.Item>
                     </Form>
                   </Card>

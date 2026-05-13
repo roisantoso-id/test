@@ -22,12 +22,17 @@ import {
   Image,
   Empty,
   Space,
+  Upload,
+  Button,
+  Popconfirm,
 } from 'antd';
 import {
   ClockCircleOutlined,
   CheckCircleOutlined,
   AppstoreOutlined,
+  UploadOutlined,
 } from '@ant-design/icons';
+import { deleteOpportunityFile } from '@/services/api';
 import React, { useEffect, useRef, useState } from 'react';
 
 const { Text } = Typography;
@@ -438,6 +443,37 @@ const PaymentConfirm: React.FC = () => {
         width={820}
         destroyOnClose
       >
+        {/* 财务也能在此直接上传客户付款凭证（销售/财务两端都能上传） */}
+        {proofRow && (
+          <div style={{ marginBottom: 12, padding: 10, background: '#f6ffed', border: '1px solid #b7eb8f', borderRadius: 4 }}>
+            <Space>
+              <Upload
+                name="file"
+                action={`${API_BASE_URL}?action=uploadFile`}
+                headers={{ Authorization: `Bearer ${localStorage.getItem('token') || ''}` }}
+                data={{ opportunity_id: proofRow.opportunity_id, file_type: 'payment_proof', payment_id: proofRow.id }}
+                showUploadList={false}
+                onChange={(info: any) => {
+                  if (info.file.status === 'done') {
+                    if (info.file.response?.success !== false) {
+                      message.success('上传成功');
+                      actionRef.current?.reload();
+                      // 刷新当前 modal 数据：从 reload 后的 row 拉
+                      setTimeout(() => setProofOpen(false), 300);
+                    } else {
+                      message.error(info.file.response?.errorMessage || '上传失败');
+                    }
+                  } else if (info.file.status === 'error') {
+                    message.error('上传失败');
+                  }
+                }}
+              >
+                <Button type="primary" size="small" icon={<UploadOutlined />}>上传凭证</Button>
+              </Upload>
+              <Text type="secondary" style={{ fontSize: 12 }}>财务/销售收到客户转账截图后在此上传，自动关联到本笔收款</Text>
+            </Space>
+          </div>
+        )}
         {(() => {
           const proofs: any[] = proofRow?.proofs || [];
           if (proofs.length === 0) {
@@ -510,10 +546,20 @@ const PaymentConfirm: React.FC = () => {
                         <div style={{ color: '#888' }}>
                           {t('pages.paymentConfirm.proofModal.uploadedAt', { at: p.created_at })}
                         </div>
-                        <Space size={4} style={{ marginTop: 4 }}>
+                        <Space size={8} style={{ marginTop: 4 }}>
                           <a href={url} target="_blank" rel="noreferrer">
                             {t('pages.paymentConfirm.proofModal.download')}
                           </a>
+                          <Popconfirm title="删除该凭证？" onConfirm={async () => {
+                            try {
+                              await deleteOpportunityFile(p.id);
+                              message.success('已删除');
+                              actionRef.current?.reload();
+                              setProofOpen(false);
+                            } catch (e: any) { message.error(e?.message || '删除失败'); }
+                          }}>
+                            <a style={{ color: '#ff4d4f' }}>删除</a>
+                          </Popconfirm>
                         </Space>
                       </div>
                     </div>

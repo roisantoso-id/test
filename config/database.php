@@ -541,6 +541,10 @@ class Database {
         try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN actual_amount REAL DEFAULT 0"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN confirmation_notes TEXT DEFAULT ''"); } catch (PDOException $e) {}
 
+        // Migration: opportunity_files 关联 payment_id（凭证绑定到具体 payment 行；uploaded_by 记录上传者）
+        try { $pdo->exec("ALTER TABLE opportunity_files ADD COLUMN payment_id INTEGER DEFAULT 0"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE opportunity_files ADD COLUMN uploaded_by INTEGER DEFAULT 0"); } catch (PDOException $e) {}
+
         // Migration: add pool field to opportunities (公海/私海)
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN pool TEXT DEFAULT 'private'"); } catch (PDOException $e) {}
 

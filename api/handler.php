@@ -121,7 +121,6 @@ function getActionLogMap() {
         'createOpportunityPayment' => ['登记收款', 'opportunity'],
         'deleteOpportunityPayment' => ['删除收款', 'opportunity'],
         'updateOpportunityPayment' => ['编辑收款', 'opportunity'],
-        'generateTailPaymentPortal' => ['生成尾款门户', 'opportunity'],
         'generateCustomerPortal' => ['生成客户门户链接', 'opportunity'],
         'confirmStartDelivery' => ['确认开始交付', 'opportunity'],
         // 客户来源 / 渠道
@@ -519,7 +518,7 @@ function getUserRole($pdo, $userId) {
 // ==================== AUTH CHECK ====================
 
 // Public endpoints
-$publicActions = ['login', 'serveFile', 'portalInfo', 'portalUpload', 'portalSubmitText', 'vendorPortalInfo', 'vendorPortalUpload', 'getDocSchema', 'portalGetFormData', 'portalSaveFormData', 'getKbliEntry', 'searchKbli', 'tailPortalInfo', 'tailPortalUpload'];
+$publicActions = ['login', 'serveFile', 'portalInfo', 'portalUpload', 'portalSubmitText', 'vendorPortalInfo', 'vendorPortalUpload', 'getDocSchema', 'portalGetFormData', 'portalSaveFormData', 'getKbliEntry', 'searchKbli'];
 
 if (!in_array($action, $publicActions)) {
     $userId = verifyToken();
@@ -839,15 +838,7 @@ try {
         case 'getDocumentChangeLogs':
             handleGetDocumentChangeLogs($pdo);
             break;
-        case 'generateTailPaymentPortal':
-            handleGenerateTailPaymentPortal($pdo, $input);
-            break;
-        case 'tailPortalInfo':
-            handleTailPortalInfo($pdo);
-            break;
-        case 'tailPortalUpload':
-            handleTailPortalUpload($pdo);
-            break;
+        // 尾款门户已下线（2026-05），财务/销售直接在内部上传客户付款凭证
 
         // --- Customer Sources ---
         case 'getCustomerSources':
@@ -6507,6 +6498,8 @@ function handleUploadFile($pdo, $input) {
     $fileType = $input['file_type'] ?? 'contract'; // contract, payment_proof
     $amount = $input['amount'] ?? 0;
     $notes = $input['notes'] ?? '';
+    // 付款凭证可以绑定到具体 pending payment 行，0/NULL 表示未绑定（兼容历史散凭证）
+    $paymentId = (int)($input['payment_id'] ?? 0);
 
     // [DEBUG] 进入 handleUploadFile 必写一条日志，记录 file_type 与请求参数，用于验证生产是否拉到新代码
     try {
@@ -6545,10 +6538,27 @@ function handleUploadFile($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => 'Failed to save file: ' . $e->getMessage()], 500);
     }
 
-    $stmt = $pdo->prepare("INSERT INTO opportunity_files (opportunity_id, file_type, file_name, file_path, amount, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))");
-    $stmt->execute([$opportunityId, $fileType, $originalName, $relativePath, $amount, $notes]);
+    $uploader = (int)(function_exists('currentUserIdSafe') ? currentUserIdSafe() : 0);
+    $stmt = $pdo->prepare("INSERT INTO opportunity_files (opportunity_id, file_type, file_name, file_path, amount, notes, payment_id, uploaded_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))");
+    $stmt->execute([$opportunityId, $fileType, $originalName, $relativePath, $amount, $notes, $paymentId, $uploader]);
 
     $fileId = (int)$pdo->lastInsertId();
+
+    // 资料变更日志（付款凭证）
+    if ($fileType === 'payment_proof') {
+        try {
+            logDocChange($pdo, [
+                'opportunity_id' => (int)$opportunityId,
+                'scope' => 'payment_proof',
+                'doc_name' => $paymentId ? ('收款 #' . $paymentId . ' 凭证') : '付款凭证',
+                'action' => 'upload',
+                'file_name' => $originalName,
+                'file_path' => $relativePath,
+                'user_id' => $uploader,
+                'user_name' => (string)getCurrentUserName($pdo),
+            ]);
+        } catch (Throwable $e) {}
+    }
 
     // 付款凭证上传：即时通知财务 + 该商机负责人的销售经理（由当前上传用户排除）
     if ($fileType === 'payment_proof') {
@@ -6775,6 +6785,24 @@ function handleDeleteOpportunityFile($pdo, $input) {
     // Delete the DB record
     $stmt = $pdo->prepare("DELETE FROM opportunity_files WHERE id = ?");
     $stmt->execute([$id]);
+
+    // 资料变更日志（付款凭证删除）
+    if ((string)($file['file_type'] ?? '') === 'payment_proof') {
+        try {
+            $uid = (int)(function_exists('currentUserIdSafe') ? currentUserIdSafe() : 0);
+            $pid = (int)($file['payment_id'] ?? 0);
+            logDocChange($pdo, [
+                'opportunity_id' => (int)$file['opportunity_id'],
+                'scope' => 'payment_proof',
+                'doc_name' => $pid ? ('收款 #' . $pid . ' 凭证') : '付款凭证',
+                'action' => 'delete',
+                'file_name' => (string)($file['file_name'] ?? ''),
+                'file_path' => (string)($file['file_path'] ?? ''),
+                'user_id' => $uid,
+                'user_name' => (string)getCurrentUserName($pdo),
+            ]);
+        } catch (Throwable $e) {}
+    }
 
     jsonResponse(['success' => true]);
 }
@@ -7933,6 +7961,39 @@ function handleGetOpportunityPayments($pdo) {
     $stmt->execute([$opportunityId]);
     $data = $stmt->fetchAll();
 
+    // 给每条 payment 挂上凭证：payment_id 精确绑定，老散凭证（payment_id=0）兜底归到第一笔
+    if (!empty($data)) {
+        $fStmt = $pdo->prepare("SELECT id, payment_id, file_name, file_path, amount, notes, created_at FROM opportunity_files WHERE file_type='payment_proof' AND opportunity_id=? ORDER BY created_at DESC");
+        $fStmt->execute([(int)$opportunityId]);
+        $byPay = []; $loose = [];
+        while ($f = $fStmt->fetch()) {
+            $item = [
+                'id' => (int)$f['id'],
+                'file_name' => $f['file_name'],
+                'file_path' => $f['file_path'],
+                'amount' => (float)$f['amount'],
+                'notes' => $f['notes'],
+                'created_at' => $f['created_at'],
+                'payment_id' => (int)$f['payment_id'],
+                'url' => '/api/handler.php?action=serveFile&path=' . urlencode((string)$f['file_path']),
+            ];
+            if ((int)$f['payment_id'] > 0) {
+                $byPay[(int)$f['payment_id']][] = $item;
+            } else {
+                $loose[] = $item;
+            }
+        }
+        $firstPid = (int)($data[0]['id'] ?? 0);
+        foreach ($data as &$p) {
+            $pid = (int)$p['id'];
+            $p['proofs'] = $byPay[$pid] ?? [];
+            // 老散凭证挂到第一笔（按 created_at DESC 排序，最近的一笔通常是尾款）
+            if ($pid === $firstPid && !empty($loose)) {
+                $p['proofs'] = array_merge($p['proofs'], $loose);
+            }
+        }
+    }
+
     jsonResponse(['success' => true, 'data' => $data]);
 }
 
@@ -8440,10 +8501,11 @@ function handleGetPendingPaymentsForFinance($pdo) {
     if ($status === 'pending') { $where .= " AND op.status='pending'"; }
     elseif ($status === 'confirmed') { $where .= " AND op.status='confirmed'"; }
 
-    // 仅返回「商机已上传付款凭证」的记录（凭证存于 opportunity_files, file_type='payment_proof'）
+    // 仅返回「该付款记录或同商机已有凭证」的记录
+    // 优先按 payment_id 精确绑定；老数据 payment_id=0 的散凭证按 opportunity_id 兜底
     $where .= " AND EXISTS (SELECT 1 FROM opportunity_files f
-                            WHERE f.opportunity_id=op.opportunity_id
-                              AND f.file_type='payment_proof')";
+                            WHERE f.file_type='payment_proof'
+                              AND (f.payment_id = op.id OR (COALESCE(f.payment_id,0)=0 AND f.opportunity_id=op.opportunity_id)))";
 
     $sql = "SELECT op.*,
                    o.name as opportunity_name, o.owner as opportunity_owner,
@@ -8465,32 +8527,38 @@ function handleGetPendingPaymentsForFinance($pdo) {
     $stmt->execute($args);
     $rows = $stmt->fetchAll();
 
-    // 按 opportunity_id 批量载入凭证，附加到每行上
+    // 按 payment_id 精确取凭证，散凭证（payment_id=0）按 opportunity_id 兜底
     if (!empty($rows)) {
-        // ⚠️ array_unique 保留原 key，传给 execute() 当占位符位置会跳号
-        // 必须 array_values 重置成 0..N-1，否则 PDO 报「column index out of range」
         $oppIds = array_values(array_unique(array_map(fn($r) => (int)$r['opportunity_id'], $rows)));
+        $payIds = array_values(array_unique(array_map(fn($r) => (int)$r['id'], $rows)));
+        $byPay = []; $byOpp = [];
         if (!empty($oppIds)) {
             $ph = implode(',', array_fill(0, count($oppIds), '?'));
-            $pStmt = $pdo->prepare("SELECT id, opportunity_id, file_name, file_path, amount, notes, created_at
+            $pStmt = $pdo->prepare("SELECT id, opportunity_id, payment_id, file_name, file_path, amount, notes, created_at
                                     FROM opportunity_files
                                     WHERE file_type='payment_proof' AND opportunity_id IN ($ph)
                                     ORDER BY created_at DESC");
             $pStmt->execute($oppIds);
-            $byOpp = [];
             while ($f = $pStmt->fetch()) {
-                $byOpp[(int)$f['opportunity_id']][] = [
+                $item = [
                     'id' => (int)$f['id'],
                     'file_name' => $f['file_name'],
                     'file_path' => $f['file_path'],
                     'amount' => (float)$f['amount'],
                     'notes' => $f['notes'],
                     'created_at' => $f['created_at'],
+                    'payment_id' => (int)$f['payment_id'],
                     'url' => '/api/handler.php?action=serveFile&path=' . urlencode((string)$f['file_path']),
                 ];
+                if ((int)$f['payment_id'] > 0) {
+                    $byPay[(int)$f['payment_id']][] = $item;
+                } else {
+                    $byOpp[(int)$f['opportunity_id']][] = $item;
+                }
             }
             foreach ($rows as &$r) {
-                $r['proofs'] = $byOpp[(int)$r['opportunity_id']] ?? [];
+                $pid = (int)$r['id'];
+                $r['proofs'] = $byPay[$pid] ?? ($byOpp[(int)$r['opportunity_id']] ?? []);
             }
         }
     }
