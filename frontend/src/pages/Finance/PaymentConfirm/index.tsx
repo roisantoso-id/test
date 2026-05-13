@@ -256,6 +256,21 @@ const PaymentConfirm: React.FC = () => {
         );
       },
     },
+    {
+      title: '凭证',
+      dataIndex: 'proofs',
+      width: 80,
+      search: false,
+      align: 'center',
+      render: (_, r: any) => {
+        const n = (r.proofs || []).length;
+        return (
+          <a onClick={() => openProof(r)}>
+            <Tag color={n > 0 ? 'blue' : 'red'} style={{ cursor: 'pointer' }}>{n} 张</Tag>
+          </a>
+        );
+      },
+    },
     { title: t('pages.paymentConfirm.col.submittedAt'), dataIndex: 'created_at', width: 160, search: false },
     {
       title: t('pages.paymentConfirm.col.confirmedBy'),

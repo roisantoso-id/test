@@ -8501,12 +8501,7 @@ function handleGetPendingPaymentsForFinance($pdo) {
     if ($status === 'pending') { $where .= " AND op.status='pending'"; }
     elseif ($status === 'confirmed') { $where .= " AND op.status='confirmed'"; }
 
-    // 仅返回「该付款记录或同商机已有凭证」的记录
-    // 优先按 payment_id 精确绑定；老数据 payment_id=0 的散凭证按 opportunity_id 兜底
-    $where .= " AND EXISTS (SELECT 1 FROM opportunity_files f
-                            WHERE f.file_type='payment_proof'
-                              AND (f.payment_id = op.id OR (COALESCE(f.payment_id,0)=0 AND f.opportunity_id=op.opportunity_id)))";
-
+    // 不再过滤"已有凭证"——财务也能上传，需要看到所有 pending 行
     $sql = "SELECT op.*,
                    o.name as opportunity_name, o.owner as opportunity_owner,
                    o.customer_id as opp_customer_id,
