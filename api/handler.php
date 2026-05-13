@@ -4025,8 +4025,17 @@ function handleGetOpportunities($pdo) {
         $params[] = '%' . $_GET['name'] . '%';
     }
     if (!empty($_GET['status'])) {
-        $where .= " AND o.status = ?";
-        $params[] = $_GET['status'];
+        $st = (string)$_GET['status'];
+        if ($st === 'signed') {
+            // 虚拟 signed：DB 实际是 developing + signed_at 非空
+            $where .= " AND o.status='developing' AND o.signed_at IS NOT NULL AND o.signed_at != ''";
+        } elseif ($st === 'developing') {
+            // 真正开发中：signed_at 为空，把已签约排除
+            $where .= " AND o.status='developing' AND (o.signed_at IS NULL OR o.signed_at='')";
+        } else {
+            $where .= " AND o.status = ?";
+            $params[] = $st;
+        }
     }
     if (!empty($_GET['owner'])) {
         $where .= " AND o.owner LIKE ?";

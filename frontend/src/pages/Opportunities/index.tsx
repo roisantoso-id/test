@@ -116,6 +116,7 @@ const Opportunities: React.FC = () => {
   const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
   const statusOptions = [
     { label: t('pages.opportunities.status.developing'), value: 'developing', color: 'processing' },
+    { label: t('pages.opportunities.status.signed'), value: 'signed', color: 'cyan' },
     { label: t('pages.opportunities.status.delivering'), value: 'delivering', color: 'warning' },
     { label: t('pages.opportunities.status.pendingPayment'), value: 'pending_payment', color: 'orange' },
     { label: t('pages.opportunities.status.completed'), value: 'completed', color: 'success' },
