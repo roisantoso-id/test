@@ -8504,7 +8504,11 @@ function handleGetPendingPaymentsForFinance($pdo) {
     // 0% 首款（amount=0 或 payment_ratio='0%'）走销售经理审批，不进财务审核——排除
     $where .= " AND COALESCE(op.amount, 0) > 0 AND COALESCE(op.payment_ratio, '') NOT IN ('0%', '0')";
 
-    // 不再过滤"已有凭证"——财务也能上传，需要看到所有 pending 行
+    // 仅显示已有付款凭证的行——上传走商机详情 invoice tab，财务这里专心审核
+    // 优先按 payment_id 精确绑定；老数据 payment_id=0 的散凭证按 opportunity_id 兜底
+    $where .= " AND EXISTS (SELECT 1 FROM opportunity_files f
+                            WHERE f.file_type='payment_proof'
+                              AND (f.payment_id = op.id OR (COALESCE(f.payment_id,0)=0 AND f.opportunity_id=op.opportunity_id)))";
     $sql = "SELECT op.*,
                    o.name as opportunity_name, o.owner as opportunity_owner,
                    o.customer_id as opp_customer_id,
