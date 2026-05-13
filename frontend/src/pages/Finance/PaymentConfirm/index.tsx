@@ -282,7 +282,7 @@ const PaymentConfirm: React.FC = () => {
       },
     },
     {
-      title: '发票',
+      title: '收据',
       dataIndex: 'invoice_status',
       width: 90,
       search: false,
@@ -292,7 +292,7 @@ const PaymentConfirm: React.FC = () => {
         const files = parseInvoiceFiles(r.invoice_files);
         if (!st) return <Tag>无</Tag>;
         const color = st === 'issued' ? 'green' : 'orange';
-        const text = st === 'issued' ? `已开 (${files.length})` : '待开';
+        const text = st === 'issued' ? `已发 (${files.length})` : '待发';
         return <a onClick={() => openInvoice(r)}><Tag color={color} style={{ cursor: 'pointer' }}>{text}</Tag></a>;
       },
     },
@@ -644,7 +644,7 @@ const PaymentConfirm: React.FC = () => {
       </Modal>
 
       <Modal
-        title={invoiceRow ? `发票详情：${invoiceRow.opportunity_name}` : '发票详情'}
+        title={invoiceRow ? `收据详情：${invoiceRow.opportunity_name}` : '收据详情'}
         open={invoiceOpen}
         onCancel={() => setInvoiceOpen(false)}
         footer={null}
@@ -658,9 +658,9 @@ const PaymentConfirm: React.FC = () => {
             <div>
               <div style={{ marginBottom: 12 }}>
                 <Space size={12}>
-                  <span>状态：{st === 'issued' ? <Tag color="green">已开</Tag> : <Tag color="orange">待开</Tag>}</span>
-                  {invoiceRow.invoice_issued_at ? <span>开票时间：{invoiceRow.invoice_issued_at}</span> : null}
-                  {invoiceRow.invoice_issued_by_name ? <span>开票人：{invoiceRow.invoice_issued_by_name}</span> : null}
+                  <span>状态：{st === 'issued' ? <Tag color="green">已发</Tag> : <Tag color="orange">待发</Tag>}</span>
+                  {invoiceRow.invoice_issued_at ? <span>发出时间：{invoiceRow.invoice_issued_at}</span> : null}
+                  {invoiceRow.invoice_issued_by_name ? <span>经办人：{invoiceRow.invoice_issued_by_name}</span> : null}
                 </Space>
               </div>
               <div style={{ marginBottom: 12, padding: 10, background: '#fafafa', borderRadius: 4 }}>
@@ -671,7 +671,7 @@ const PaymentConfirm: React.FC = () => {
                 {invoiceRow.billing_bank_info ? <div style={{ marginBottom: 4 }}><Text type="secondary">开户行</Text>：{invoiceRow.billing_bank_info}</div> : null}
               </div>
               {files.length === 0 ? (
-                <Empty description={st === 'issued' ? '已标记开票但未上传文件' : '尚未开票'} />
+                <Empty description={st === 'issued' ? '已标记发出但未上传文件' : '尚未发出'} />
               ) : (
                 <Image.PreviewGroup>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
