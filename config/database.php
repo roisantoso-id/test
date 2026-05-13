@@ -545,6 +545,16 @@ class Database {
         try { $pdo->exec("ALTER TABLE opportunity_files ADD COLUMN payment_id INTEGER DEFAULT 0"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE opportunity_files ADD COLUMN uploaded_by INTEGER DEFAULT 0"); } catch (PDOException $e) {}
 
+        // Migration: opportunities 加 signed_at（首张收据生成时盖戳；UI 在 developing 阶段显示"已签约"子状态）
+        try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN signed_at DATETIME"); } catch (PDOException $e) {}
+        // 回填历史商机：有任何 payment 的 → signed_at 取该商机最早 payment.created_at
+        try {
+            $pdo->exec("UPDATE opportunities
+                        SET signed_at = (SELECT MIN(created_at) FROM opportunity_payments op WHERE op.opportunity_id = opportunities.id)
+                        WHERE signed_at IS NULL
+                          AND EXISTS (SELECT 1 FROM opportunity_payments op WHERE op.opportunity_id = opportunities.id)");
+        } catch (PDOException $e) {}
+
         // Migration: add pool field to opportunities (公海/私海)
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN pool TEXT DEFAULT 'private'"); } catch (PDOException $e) {}
 

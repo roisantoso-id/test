@@ -1260,6 +1260,10 @@ const Opportunities: React.FC = () => {
       dataIndex: 'status',
       width: 100,
       render: (_, record) => {
+        // 已签约子状态：DB status 仍为 developing，但已开过收据（signed_at 非空）
+        if (record.status === 'developing' && (record as any).signed_at) {
+          return <Tag color="cyan">已签约</Tag>;
+        }
         const opt = statusOptions.find((o) => o.value === record.status);
         const tag = opt ? <Tag color={opt.color}>{opt.label}</Tag> : <Tag>{record.status}</Tag>;
         if (record.status === 'delivering') {

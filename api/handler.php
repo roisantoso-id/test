@@ -7901,6 +7901,12 @@ function handleCreateOpportunityPayment($pdo, $input) {
 
     $newPaymentId = (int)$pdo->lastInsertId();
 
+    // 首张收据 → 给商机盖戳 signed_at（UI 在 developing 阶段会显示"已签约"子状态）
+    try {
+        $pdo->prepare("UPDATE opportunities SET signed_at = (datetime('now','+7 hours')) WHERE id=? AND signed_at IS NULL")
+            ->execute([$opportunityId]);
+    } catch (PDOException $e) {}
+
     // 0% 首款 → 写一笔自动确认元数据（confirmed_by/at + 备注），方便后续审计
     if ($isZeroAdvance) {
         try {
