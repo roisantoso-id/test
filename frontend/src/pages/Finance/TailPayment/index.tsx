@@ -10,6 +10,7 @@ import {
   AppstoreOutlined,
 } from '@ant-design/icons';
 import React, { useEffect, useRef, useState } from 'react';
+import TailPaymentManageDrawer from './ManageDrawer';
 
 const { Text } = Typography;
 
@@ -45,6 +46,7 @@ const TailPayment: React.FC = () => {
   const actionRef = useRef<ActionType>();
   const [status, setStatus] = useState<'pending' | 'overdue' | 'settled' | 'all'>('pending');
 
+  const [manageRow, setManageRow] = useState<TailPaymentRow | null>(null);
   const [customerOptions, setCustomerOptions] = useState<{ label: string; value: number }[]>([]);
   useEffect(() => {
     getCustomers({ pageSize: 2000 }).then((res: any) => {
@@ -236,11 +238,16 @@ const TailPayment: React.FC = () => {
     {
       title: t('common.actions'),
       valueType: 'option',
-      width: 140,
+      width: 180,
       fixed: 'right',
       render: (_, r) => {
+        const manageBtn = (
+          <a key="manage" onClick={() => setManageRow(r)} style={{ fontWeight: 600 }}>
+            管理
+          </a>
+        );
         if (r.is_settled) {
-          return [
+          return [manageBtn,
             <a
               key="view"
               href={`/opportunities?oppId=${r.id}&tab=invoice`}
@@ -252,6 +259,7 @@ const TailPayment: React.FC = () => {
           ];
         }
         return [
+          manageBtn,
           <a key="remind" onClick={() => handleRemind(r)}>
             {t('pages.tailPayment.action.remind')}
           </a>,
@@ -306,6 +314,14 @@ const TailPayment: React.FC = () => {
           return { data, total: data.length, success: true };
         }}
         pagination={{ pageSize: 20 }}
+      />
+      <TailPaymentManageDrawer
+        open={!!manageRow}
+        oppId={manageRow?.id || 0}
+        oppName={manageRow?.name || ''}
+        currency={manageRow?.currency || ''}
+        onClose={() => setManageRow(null)}
+        onChanged={() => actionRef.current?.reload()}
       />
     </>
   );
