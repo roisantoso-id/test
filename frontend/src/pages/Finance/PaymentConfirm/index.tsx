@@ -88,6 +88,16 @@ const PaymentConfirm: React.FC = () => {
     setProofRow(row);
     setProofOpen(true);
   };
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
+  const [invoiceRow, setInvoiceRow] = useState<any>(null);
+  const openInvoice = (row: any) => { setInvoiceRow(row); setInvoiceOpen(true); };
+  const parseInvoiceFiles = (raw: any): any[] => {
+    if (Array.isArray(raw)) return raw;
+    if (typeof raw === 'string' && raw.trim()) {
+      try { const j = JSON.parse(raw); return Array.isArray(j) ? j : []; } catch { return []; }
+    }
+    return [];
+  };
   const isImagePath = (p: string) => /\.(jpe?g|png|gif|webp|bmp|svg)$/i.test(p || '');
   const fileUrl = (relPath: string) =>
     `${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(relPath)}`;
@@ -269,6 +279,21 @@ const PaymentConfirm: React.FC = () => {
             <Tag color={n > 0 ? 'blue' : 'red'} style={{ cursor: 'pointer' }}>{n} 张</Tag>
           </a>
         );
+      },
+    },
+    {
+      title: '发票',
+      dataIndex: 'invoice_status',
+      width: 90,
+      search: false,
+      align: 'center',
+      render: (_, r: any) => {
+        const st = (r.invoice_status || '').toLowerCase();
+        const files = parseInvoiceFiles(r.invoice_files);
+        if (!st) return <Tag>无</Tag>;
+        const color = st === 'issued' ? 'green' : 'orange';
+        const text = st === 'issued' ? `已开 (${files.length})` : '待开';
+        return <a onClick={() => openInvoice(r)}><Tag color={color} style={{ cursor: 'pointer' }}>{text}</Tag></a>;
       },
     },
     { title: t('pages.paymentConfirm.col.submittedAt'), dataIndex: 'created_at', width: 160, search: false },
@@ -616,6 +641,63 @@ const PaymentConfirm: React.FC = () => {
             />
           </Form.Item>
         </Form>
+      </Modal>
+
+      <Modal
+        title={invoiceRow ? `发票详情：${invoiceRow.opportunity_name}` : '发票详情'}
+        open={invoiceOpen}
+        onCancel={() => setInvoiceOpen(false)}
+        footer={null}
+        width={720}
+        destroyOnClose
+      >
+        {invoiceRow && (() => {
+          const files = parseInvoiceFiles(invoiceRow.invoice_files);
+          const st = (invoiceRow.invoice_status || '').toLowerCase();
+          return (
+            <div>
+              <div style={{ marginBottom: 12 }}>
+                <Space size={12}>
+                  <span>状态：{st === 'issued' ? <Tag color="green">已开</Tag> : <Tag color="orange">待开</Tag>}</span>
+                  {invoiceRow.invoice_issued_at ? <span>开票时间：{invoiceRow.invoice_issued_at}</span> : null}
+                  {invoiceRow.invoice_issued_by_name ? <span>开票人：{invoiceRow.invoice_issued_by_name}</span> : null}
+                </Space>
+              </div>
+              <div style={{ marginBottom: 12, padding: 10, background: '#fafafa', borderRadius: 4 }}>
+                <div style={{ marginBottom: 4 }}><Text type="secondary">抬头</Text>：{invoiceRow.billing_company || '-'}</div>
+                {invoiceRow.billing_tax_number ? <div style={{ marginBottom: 4 }}><Text type="secondary">税号</Text>：{invoiceRow.billing_tax_number}</div> : null}
+                {invoiceRow.billing_address ? <div style={{ marginBottom: 4 }}><Text type="secondary">地址</Text>：{invoiceRow.billing_address}</div> : null}
+                {invoiceRow.billing_phone ? <div style={{ marginBottom: 4 }}><Text type="secondary">电话</Text>：{invoiceRow.billing_phone}</div> : null}
+                {invoiceRow.billing_bank_info ? <div style={{ marginBottom: 4 }}><Text type="secondary">开户行</Text>：{invoiceRow.billing_bank_info}</div> : null}
+              </div>
+              {files.length === 0 ? (
+                <Empty description={st === 'issued' ? '已标记开票但未上传文件' : '尚未开票'} />
+              ) : (
+                <Image.PreviewGroup>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
+                    {files.map((f: any, i: number) => {
+                      const path = f.file_path || f.path || '';
+                      const name = f.file_name || f.name || path.split('/').pop();
+                      const url = fileUrl(path);
+                      const isImg = isImagePath(path || name);
+                      return (
+                        <div key={i} style={{ border: '1px solid #f0f0f0', borderRadius: 6, padding: 8, background: '#fafafa' }}>
+                          <div style={{ height: 180, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', marginBottom: 6 }}>
+                            {isImg ? <Image src={url} style={{ maxHeight: 180, maxWidth: '100%', objectFit: 'contain' }} /> : <Text type="secondary" style={{ padding: 8, textAlign: 'center' }}>非图片文件，请下载查看</Text>}
+                          </div>
+                          <div style={{ fontSize: 12 }}>
+                            <div style={{ fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={name}>{name}</div>
+                            <a href={url} target="_blank" rel="noreferrer">下载</a>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </Image.PreviewGroup>
+              )}
+            </div>
+          );
+        })()}
       </Modal>
     </>
   );
