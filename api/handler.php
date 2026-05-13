@@ -8501,6 +8501,9 @@ function handleGetPendingPaymentsForFinance($pdo) {
     if ($status === 'pending') { $where .= " AND op.status='pending'"; }
     elseif ($status === 'confirmed') { $where .= " AND op.status='confirmed'"; }
 
+    // 0% 首款（amount=0 或 payment_ratio='0%'）走销售经理审批，不进财务审核——排除
+    $where .= " AND COALESCE(op.amount, 0) > 0 AND COALESCE(op.payment_ratio, '') NOT IN ('0%', '0')";
+
     // 不再过滤"已有凭证"——财务也能上传，需要看到所有 pending 行
     $sql = "SELECT op.*,
                    o.name as opportunity_name, o.owner as opportunity_owner,
