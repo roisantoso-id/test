@@ -6116,9 +6116,11 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
     ];
     $hint = [];
 
-    // 只 OCR 真正的护照文件 —— ITAS / ITK 卡片格式与护照不同，
-    // 走 RecognizePassport 接口几乎不可能抽到护照号，徒增 API 费用，因此不参与
+    // 只 OCR 真正的护照原件扫描 —— 排除：
+    //   - ITAS / ITK 卡片格式（识别不准）
+    //   - 手持护照照片 / passport in hand 类（角度差，OCR 易出错号）
     $isPassportName = function (string $n): bool {
+        if (preg_match('/手持|手举|holding|in[\s_-]*hand|self[\s_-]*ie|selfie/iu', $n)) return false;
         return (bool)preg_match('/护照|passport/iu', $n);
     };
     // 按 id 降序：同一申请人有多份护照（客户重传修正版）时，取最新那份当事实来源
