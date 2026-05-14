@@ -1763,9 +1763,9 @@ const Opportunities: React.FC = () => {
             )}
           </Card>
           <Steps
-            current={['quotation', 'contract', 'invoice', 'payment', 'documents'].indexOf(activeTab)}
+            current={['quotation', 'contract', 'invoice', 'documents'].indexOf(activeTab)}
             onChange={(idx) => {
-              const keys = ['quotation', 'contract', 'invoice', 'payment', 'documents'];
+              const keys = ['quotation', 'contract', 'invoice', 'documents'];
               handleTabChange(keys[idx]);
             }}
             style={{ marginBottom: 24 }}
@@ -1774,7 +1774,6 @@ const Opportunities: React.FC = () => {
               { title: t('pages.opportunities.step.quotation') },
               { title: t('pages.opportunities.step.contract') },
               { title: t('pages.opportunities.step.invoice') },
-              { title: t('pages.opportunities.step.payment') },
               { title: t('pages.opportunities.step.documents') },
             ]}
           />
@@ -2539,46 +2538,6 @@ const Opportunities: React.FC = () => {
                         <Button type="primary" onClick={handleCreatePayment} disabled={!canCreateReceipt}>{t('pages.opportunities.invoice.createReceipt')}</Button>
                       </Form.Item>
                     </Form>
-                  </Card>
-                </div>
-          )}
-          {activeTab === 'payment' && (
-                <div>
-                  <Card title={t('pages.opportunities.payment.uploadCard')}>
-                    <Dragger {...getUploadProps('payment_proof')} disabled={!canEditOpp}>
-                      <p className="ant-upload-drag-icon"><InboxOutlined /></p>
-                      <p className="ant-upload-text">{t('pages.opportunities.payment.uploadText')}</p>
-                      <p className="ant-upload-hint">{t('pages.opportunities.payment.uploadHint')}</p>
-                    </Dragger>
-                    <Divider />
-                    <List
-                      dataSource={proofFiles}
-                      locale={{ emptyText: t('pages.opportunities.payment.empty') }}
-                      renderItem={(file) => (
-                        <List.Item
-                          actions={[
-                            <a key="preview" onClick={() => handlePreviewFile(file)}><EyeOutlined /> {t('pages.opportunities.contract.preview')}</a>,
-                            <Popconfirm key="del" title={t('pages.opportunities.quot.confirmDelete')} onConfirm={async () => {
-                              await deleteOpportunityFile(file.id);
-                              message.success(t('pages.opportunities.msg.deleteSuccess'));
-                              loadTabData('payment');
-                            }}>
-                              <a style={{ color: 'red' }}>{t('pages.opportunities.contract.delete')}</a>
-                            </Popconfirm>,
-                          ]}
-                        >
-                          <List.Item.Meta
-                            avatar={
-                              isImageFile(file.file_name)
-                                ? <img src={getFileUrl(file)} alt="" style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 4, cursor: 'pointer' }} onClick={() => handlePreviewFile(file)} />
-                                : <FileTextOutlined style={{ fontSize: 24 }} />
-                            }
-                            title={<a onClick={() => handlePreviewFile(file)} style={{ cursor: 'pointer' }}>{file.file_name}</a>}
-                            description={`${t('pages.opportunities.payment.uploadTime', { time: file.created_at })}${file.amount ? t('pages.opportunities.payment.amountSuffix', { amt: file.amount.toLocaleString() }) : ''}`}
-                          />
-                        </List.Item>
-                      )}
-                    />
                   </Card>
                 </div>
           )}
