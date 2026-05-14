@@ -2222,10 +2222,18 @@ function computeAnalyticsSummary($pdo, string $start, string $end): array {
         else $new['amt'] += (float)$r['amt'];
     }
 
-    $s2 = $pdo->prepare("SELECT UPPER(COALESCE(currency,'IDR')) ccy, COUNT(*) c, COALESCE(SUM(total_amount),0) amt
-                          FROM opportunities WHERE status='completed' AND status_changed_at BETWEEN ? AND ?
-                            AND id NOT IN ($exclOpp)
-                          GROUP BY UPPER(COALESCE(currency,'IDR'))");
+    // 成交商机：本期内拿到首笔确认到账的商机（与个人/团队排行同口径）
+    $s2 = $pdo->prepare("SELECT UPPER(COALESCE(o.currency,'IDR')) ccy, COUNT(*) c, COALESCE(SUM(o.total_amount),0) amt
+                          FROM opportunities o
+                          JOIN (
+                              SELECT opportunity_id, MIN($dateCol) AS first_paid_at
+                              FROM opportunity_payments
+                              WHERE status='confirmed' AND $dateCol IS NOT NULL AND $dateCol != ''
+                              GROUP BY opportunity_id
+                          ) fp ON fp.opportunity_id = o.id
+                          WHERE fp.first_paid_at BETWEEN ? AND ?
+                            AND o.id NOT IN ($exclOpp)
+                          GROUP BY UPPER(COALESCE(o.currency,'IDR'))");
     $s2->execute([$startFull, $endPlus]);
     $won = ['c' => 0, 'amt' => 0, 'amt_cny' => 0];
     foreach ($s2 as $r) {
