@@ -7224,13 +7224,16 @@ function translateKbliTitleToZh($pdo, string $title): string {
 function upsertKbliCache($pdo, array $row): void {
     if (empty($row['code']) || empty($row['title'])) return;
     try {
-        $pdo->prepare("INSERT INTO kbli_cache (code, title, title_zh, description, risk_level, min_capital, source, fetched_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))
+        // risk_level / risk_detail 只在新值非空时覆盖：很多 upsert（相邻码、JSON 兜底）
+        // 不带 risk 数据，不能把已抓到的风险信息冲掉
+        $pdo->prepare("INSERT INTO kbli_cache (code, title, title_zh, description, risk_level, risk_detail, min_capital, source, fetched_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))
                        ON CONFLICT(code) DO UPDATE SET
                            title=excluded.title,
                            title_zh=CASE WHEN excluded.title_zh != '' THEN excluded.title_zh ELSE kbli_cache.title_zh END,
                            description=excluded.description,
-                           risk_level=excluded.risk_level,
+                           risk_level=CASE WHEN excluded.risk_level != '' THEN excluded.risk_level ELSE kbli_cache.risk_level END,
+                           risk_detail=CASE WHEN excluded.risk_detail != '' THEN excluded.risk_detail ELSE kbli_cache.risk_detail END,
                            min_capital=excluded.min_capital,
                            source=excluded.source,
                            fetched_at=(datetime('now','+7 hours'))")
@@ -7240,10 +7243,26 @@ function upsertKbliCache($pdo, array $row): void {
                 $row['title_zh'] ?? '',
                 $row['description'] ?? '',
                 $row['risk_level'] ?? '',
+                $row['risk_detail'] ?? '',
                 (int)($row['min_capital'] ?? 0),
                 $row['source'] ?? '',
             ]);
     } catch (PDOException $e) { error_log('upsertKbliCache failed: ' . $e->getMessage()); }
+}
+
+// 给一条 KBLI row 补 risk_detail（按需抓 OSS 详情页：按经营规模分的风险等级+许可）。
+// risk_level 同步成「默认规模」(Usaha Besar) 的值。返回补好的 row。
+function ensureKbliRiskDetail($pdo, array $row): array {
+    if (!empty($row['risk_detail'])) return $row;
+    $code = (string)($row['code'] ?? '');
+    if (!preg_match('/^\d{5}$/', $code)) return $row;
+    $scales = fetchKbliRiskFromOSS($code);
+    if (empty($scales)) return $row;
+    $row['risk_detail'] = json_encode($scales, JSON_UNESCAPED_UNICODE);
+    $def = kbliPickDefaultScale($scales);
+    if ($def && !empty($def['risk'])) $row['risk_level'] = $def['risk'];
+    upsertKbliCache($pdo, $row);
+    return $row;
 }
 
 // 查一条 KBLI：cache → OSS → JSON 兜底；返回时 title_zh 缺失则按需翻译
@@ -7257,6 +7276,8 @@ function lookupKbli($pdo, string $code): ?array {
         $row = $s->fetch();
         if ($row) {
             $age = time() - strtotime($row['fetched_at']);
+            // 缺 risk_detail → 按需抓 OSS 详情页补（按经营规模分的风险等级+许可）
+            $row = ensureKbliRiskDetail($pdo, (array)$row);
             // 已有中文 + 未过期 → 直接返回
             if ($row['title_zh'] !== '' && $age < $ttl) {
                 return $row;
@@ -7300,6 +7321,7 @@ function lookupKbli($pdo, string $code): ?array {
                 }
             } catch (Exception $e) {}
         }
+        $target = ensureKbliRiskDetail($pdo, $target);
         return $target;
     }
 
@@ -7309,6 +7331,7 @@ function lookupKbli($pdo, string $code): ?array {
             $row['source'] = 'json_fallback';
             // 顺便写入 cache 以后免重读 JSON
             upsertKbliCache($pdo, $row);
+            $row = ensureKbliRiskDetail($pdo, $row);
             return $row;
         }
     }

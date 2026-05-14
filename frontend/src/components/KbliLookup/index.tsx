@@ -1,15 +1,23 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { Input, List, Tag, Spin, Card, Button, Empty, Alert, Descriptions } from 'antd';
-import { ArrowLeftOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
+import { Input, List, Tag, Spin, Card, Button, Empty, Alert, Descriptions, Table } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import { getLocale } from '@umijs/max';
 import { API_BASE_URL } from '@/services/config';
 
+interface RiskScale {
+  scale_code: string;
+  scale_name: string;
+  risk_raw?: string;
+  risk?: string;
+  licenses?: string[];
+}
 interface KbliRow {
   code: string;
   title: string;
   title_zh?: string;
   description?: string;
   risk_level?: string;
+  risk_detail?: string; // JSON of RiskScale[]
   min_capital?: number;
   source?: string;
 }
@@ -36,7 +44,27 @@ const T = {
   categoryCode: { zh: '这是 KBLI 分类码（非 5 位经营码），仅用于检索定位，不能直接用于公司注册。', en: 'This is a KBLI category code (not a 5-digit business code) — for navigation only, not usable for company registration.', id: 'Ini adalah kode kategori KBLI, bukan kode usaha 5 digit.' },
   ossLink: { zh: '在 OSS 官网查看完整信息', en: 'View full details on OSS', id: 'Lihat detail lengkap di OSS' },
   result: { zh: '条结果', en: 'result(s)', id: 'hasil' },
+  riskByScale: { zh: '按经营规模的风险等级与准入许可', en: 'Risk level & licensing by business scale', id: 'Tingkat risiko & perizinan per skala usaha' },
+  scaleCol: { zh: '经营规模', en: 'Business scale', id: 'Skala usaha' },
+  licenseCol: { zh: '准入许可', en: 'Licensing', id: 'Perizinan' },
+  defaultScaleNote: { zh: '顶部徽章按「大型企业 Usaha Besar」口径（PT PMA 通常属此类）', en: 'The badge above reflects "Usaha Besar" (large) — PT PMA is usually this scale', id: 'Lencana di atas memakai skala "Usaha Besar"' },
 };
+
+// OSS 经营规模 → 中文
+const SCALE_ZH: Record<string, string> = {
+  'Usaha Mikro': '微型企业',
+  'Usaha Kecil': '小型企业',
+  'Usaha Menengah': '中型企业',
+  'Usaha Besar': '大型企业',
+};
+// OSS 许可类型 → 中文（未知的原样显示）
+const LICENSE_ZH: Record<string, string> = {
+  NIB: 'NIB（营业识别号）',
+  'Sertifikat Standar': '标准认证书（Sertifikat Standar）',
+  Izin: '经营许可证（Izin）',
+};
+const scaleLabel = (raw: string) => (lang() === 'zh' ? SCALE_ZH[raw] || raw : raw);
+const licenseLabel = (raw: string) => (lang() === 'zh' ? LICENSE_ZH[raw] || raw : raw);
 
 interface RiskMeta {
   label: Record<Lang, string>;
@@ -136,6 +164,13 @@ const KbliLookup: React.FC = () => {
   if (selected) {
     const isCategory = !/^\d{5}$/.test(selected.code);
     const meta = RISK[(selected.risk_level || '').trim()];
+    let scales: RiskScale[] = [];
+    try {
+      const parsed = JSON.parse(selected.risk_detail || '[]');
+      if (Array.isArray(parsed)) scales = parsed;
+    } catch {
+      /* risk_detail 不是合法 JSON，按没数据处理 */
+    }
     return (
       <div>
         <Button type="link" icon={<ArrowLeftOutlined />} style={{ paddingLeft: 0, marginBottom: 8 }} onClick={() => setSelected(null)}>
@@ -156,18 +191,37 @@ const KbliLookup: React.FC = () => {
               <Alert style={{ marginTop: 12 }} type="warning" showIcon message={tt(T.categoryCode)} />
             ) : null}
 
+            {scales.length > 0 ? (
+              <div style={{ marginTop: 16 }}>
+                <div style={{ fontWeight: 600, marginBottom: 8 }}>{tt(T.riskByScale)}</div>
+                <Table<RiskScale>
+                  size="small"
+                  bordered
+                  pagination={false}
+                  rowKey="scale_code"
+                  dataSource={scales}
+                  columns={[
+                    { title: tt(T.scaleCol), dataIndex: 'scale_name', width: 120, render: (v: string) => scaleLabel(v) },
+                    { title: tt(T.riskLevel), dataIndex: 'risk', width: 120, render: (v: string) => riskTag(v) },
+                    {
+                      title: tt(T.licenseCol),
+                      dataIndex: 'licenses',
+                      render: (v: string[]) => (v && v.length ? v.map(licenseLabel).join('、') : 'NIB'),
+                    },
+                  ]}
+                />
+                <div style={{ color: '#999', fontSize: 12, marginTop: 6 }}>{tt(T.defaultScaleNote)}</div>
+              </div>
+            ) : (
+              <Descriptions column={1} style={{ marginTop: 16 }} size="small" bordered>
+                <Descriptions.Item label={tt(T.riskLevel)}>{riskTag(selected.risk_level)}</Descriptions.Item>
+                <Descriptions.Item label={tt(T.requirements)}>
+                  {meta ? tt(meta.req) : <span style={{ color: '#999' }}>—</span>}
+                </Descriptions.Item>
+              </Descriptions>
+            )}
+
             <Descriptions column={1} style={{ marginTop: 16 }} size="small" bordered>
-              <Descriptions.Item label={tt(T.riskLevel)}>
-                {riskTag(selected.risk_level)}
-                {meta ? <span style={{ color: '#666', marginLeft: 4 }}>{tt(meta.req)}</span> : null}
-              </Descriptions.Item>
-              <Descriptions.Item label={tt(T.requirements)}>
-                {meta ? (
-                  <span><SafetyCertificateOutlined style={{ color: '#0052D9', marginRight: 6 }} />{tt(meta.req)}</span>
-                ) : (
-                  <span style={{ color: '#999' }}>—</span>
-                )}
-              </Descriptions.Item>
               {selected.min_capital && selected.min_capital > 0 ? (
                 <Descriptions.Item label={tt(T.minCapital)}>
                   Rp {Number(selected.min_capital).toLocaleString('id-ID')}

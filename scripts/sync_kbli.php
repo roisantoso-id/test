@@ -16,6 +16,9 @@
  *   php scripts/sync_kbli.php --section 46   # 只拉 46xx 部门
  *   php scripts/sync_kbli.php --retranslate  # 不拉数据，用 OpenAI 把已有 title 全部重翻一遍
  *                                            #（修复早期 Azure 机翻产生的坏译名）
+ *   php scripts/sync_kbli.php --fetch-risk   # 不拉数据，抓 OSS 详情页填 risk_detail（按经营规模分
+ *                                            # 的风险等级+许可类型）+ risk_level（取 Usaha Besar）
+ *                                            # 配 --refresh 强制全部重抓，否则跳过已有 risk_detail
  */
 
 require_once __DIR__ . '/../config/database.php';
@@ -24,6 +27,7 @@ require_once __DIR__ . '/../includes/kbli_helpers.php';
 $REFRESH = in_array('--refresh', $argv ?? [], true);
 $NO_TRANSLATE = in_array('--no-translate', $argv ?? [], true);
 $RETRANSLATE = in_array('--retranslate', $argv ?? [], true);
+$FETCH_RISK = in_array('--fetch-risk', $argv ?? [], true);
 $SECTION = null;
 foreach ($argv ?? [] as $i => $a) {
     if ($a === '--section' && isset($argv[$i + 1])) { $SECTION = trim($argv[$i + 1]); break; }
@@ -34,6 +38,9 @@ $pdo = Database::getInstance()->getConnection();
 echo "=== KBLI 同步 ===\n";
 if ($RETRANSLATE) {
     echo "模式: 重翻（不拉数据，OpenAI 重新翻译所有 title）\n\n";
+} elseif ($FETCH_RISK) {
+    echo "模式: 抓风险（不拉数据，抓 OSS 详情页填 risk_detail / risk_level）"
+        . ($REFRESH ? " · 全部重抓\n\n" : " · 跳过已有\n\n");
 } else {
     echo "模式: " . ($REFRESH ? "刷新所有" : "增量（跳过已存在）") . "\n";
     if ($NO_TRANSLATE) echo "翻译: 关闭\n"; else echo "翻译: 开启（OpenAI 优先，Azure 兜底，前提是配了 Key）\n";
@@ -72,6 +79,32 @@ if ($RETRANSLATE) {
         usleep(200000);
     }
     echo "\n[重翻] 完成：成功 {$done}，失败/跳过 {$failed}\n";
+    exit(0);
+}
+
+// --fetch-risk：遍历 kbli_cache，抓 OSS 详情页填 risk_detail（按经营规模分的风险+许可）
+// + risk_level（取 Usaha Besar）。fetchKbliRiskFromOSS 在 includes/kbli_helpers.php。
+if ($FETCH_RISK) {
+    $where = $REFRESH ? "length(code) = 5" : "length(code) = 5 AND (risk_detail IS NULL OR risk_detail = '')";
+    $codes = $pdo->query("SELECT code FROM kbli_cache WHERE $where ORDER BY code")->fetchAll(PDO::FETCH_COLUMN);
+    $total = count($codes);
+    echo "[抓风险] 待处理: {$total} 个码" . ($REFRESH ? "（--refresh：全部重抓）" : "（跳过已有 risk_detail）") . "\n\n";
+    if ($total === 0) { echo "没有待处理的码\n"; exit(0); }
+
+    $done = 0; $failed = 0; $i = 0;
+    foreach ($codes as $code) {
+        $i++;
+        if ($i % 25 === 0) echo "  进度 {$i}/{$total} · 成功 {$done} · 失败 {$failed}\n";
+        $scales = fetchKbliRiskFromOSS((string)$code);
+        if (empty($scales)) { $failed++; usleep(300000); continue; }
+        $def = kbliPickDefaultScale($scales);
+        $riskLevel = (string)($def['risk'] ?? '');
+        $pdo->prepare("UPDATE kbli_cache SET risk_detail = ?, risk_level = CASE WHEN ? = '' THEN risk_level ELSE ? END WHERE code = ?")
+            ->execute([json_encode($scales, JSON_UNESCAPED_UNICODE), $riskLevel, $riskLevel, $code]);
+        $done++;
+        usleep(400000); // 每个码 2 个请求（搜索+详情页），节流慢一点别被 OSS 拦
+    }
+    echo "\n[抓风险] 完成：成功 {$done}，失败/跳过 {$failed}\n";
     exit(0);
 }
 

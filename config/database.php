@@ -129,11 +129,14 @@ class Database {
             title_zh TEXT DEFAULT '',
             description TEXT DEFAULT '',
             risk_level TEXT DEFAULT '',
+            risk_detail TEXT DEFAULT '',
             min_capital INTEGER DEFAULT 0,
             source TEXT DEFAULT '',
             fetched_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )");
         try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_kbli_cache_title ON kbli_cache(title)"); } catch (PDOException $e) {}
+        // risk_detail：按经营规模(微/小/中/大)分的风险等级+许可类型 JSON，从 OSS 详情页抓
+        try { $pdo->exec("ALTER TABLE kbli_cache ADD COLUMN risk_detail TEXT DEFAULT ''"); } catch (PDOException $e) {}
 
         // 商机表单数据（schema 模式下结构化字段值，每商机+服务条目+申请单位 一行）
         // 文件字段不在这里，仍写到 opportunity_documents（doc_name 用 schema field key 或 subject.{id}.{key}）
