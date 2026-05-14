@@ -8366,6 +8366,16 @@ function handleDeleteOpportunityPayment($pdo, $input) {
         } catch (Exception $e) { error_log('notify invoice_request_cancelled failed: ' . $e->getMessage()); }
     }
 
+    // 该商机所有收据都被删干净后，已签约状态回退到开发中：清掉 signed_at
+    try {
+        $left = $pdo->prepare("SELECT COUNT(*) FROM opportunity_payments WHERE opportunity_id=?");
+        $left->execute([(int)$r['opportunity_id']]);
+        if ((int)$left->fetchColumn() === 0) {
+            $pdo->prepare("UPDATE opportunities SET signed_at=NULL WHERE id=? AND status='developing'")
+                ->execute([(int)$r['opportunity_id']]);
+        }
+    } catch (PDOException $e) {}
+
     jsonResponse(['success' => true]);
 }
 
