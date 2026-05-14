@@ -360,3 +360,52 @@ function kbliTranslateViaOpenAI($pdo, array $idTitles): array {
     }
     return $out;
 }
+
+/**
+ * 把用户的中文/英文 KBLI 搜索词转成印尼文检索词，用于喂 OSS autocomplete。
+ * OSS autocomplete 只认印尼文/编码，喂中文会返回一堆不相关的码。
+ * 例：化妆品 → kosmetik；餐厅 → restoran。失败返回空字符串。
+ */
+function kbliQueryToIndonesian($pdo, string $q): string {
+    $q = trim($q);
+    if ($q === '') return '';
+    $cfg = openaiOcrConfig($pdo);
+    if (!$cfg) return '';
+
+    $body = json_encode([
+        'model' => $cfg['model'],
+        'messages' => [
+            ['role' => 'system', 'content' =>
+                "你是印尼 KBLI 行业分类检索助手。用户给一个行业关键词（中文或英文），"
+                . "只回一个最贴切的印尼文检索词（1-3 个词，全小写，不要解释、不要标点、不要引号）。"
+                . "例：化妆品→kosmetik；餐厅→restoran；软件开发→pengembangan perangkat lunak；咖啡店→kedai kopi。"],
+            ['role' => 'user', 'content' => $q],
+        ],
+        'temperature' => 0,
+    ], JSON_UNESCAPED_UNICODE);
+
+    $ch = curl_init($cfg['endpoint']);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $body,
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $cfg['api_key'],
+        ],
+        CURLOPT_TIMEOUT => 20,
+        CURLOPT_CONNECTTIMEOUT => 8,
+    ]);
+    $resp = curl_exec($ch);
+    $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($resp === false || $httpCode !== 200) {
+        error_log("kbliQueryToIndonesian HTTP $httpCode");
+        return '';
+    }
+    $json = json_decode($resp, true);
+    $out = trim((string)($json['choices'][0]['message']['content'] ?? ''));
+    // 清理：去引号/换行，压缩空白，限长
+    $out = preg_replace('/\s+/', ' ', trim(str_replace(['"', "'", "\n", "\r"], ' ', $out)));
+    return mb_substr($out, 0, 60);
+}
