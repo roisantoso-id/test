@@ -44,6 +44,11 @@ export default defineConfig({
       component: './SupplierPortal',
     },
     {
+      path: '/kbli',
+      layout: false,
+      component: './KbliPublic',
+    },
+    {
       path: '/',
       redirect: '/dashboard',
     },
@@ -105,6 +110,12 @@ export default defineConfig({
       path: '/pricing',
       component: './Pricing',
       access: 'canAccessPricing',
+    },
+    {
+      name: 'kbliLookup',
+      icon: 'SearchOutlined',
+      path: '/kbli-lookup',
+      component: './KbliLookup',
     },
     {
       name: 'channels',

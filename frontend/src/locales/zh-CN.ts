@@ -15,6 +15,7 @@ export default {
   'menu.opportunities': '商机管理',
   'menu.contracts': '方案管理',
   'menu.pricing': '服务定价',
+  'menu.kbliLookup': 'KBLI 查询',
   'menu.channels': '渠道管理',
   'menu.dispatch': '中控管理',
   'menu.deliveryExec': '交付执行',

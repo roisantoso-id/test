@@ -15,6 +15,7 @@ export default {
   'menu.opportunities': 'Peluang',
   'menu.contracts': 'Kontrak',
   'menu.pricing': 'Harga Layanan',
+  'menu.kbliLookup': 'Pencarian KBLI',
   'menu.channels': 'Saluran',
   'menu.dispatch': 'Pusat Kontrol',
   'menu.deliveryExec': 'Tugas Saya',
