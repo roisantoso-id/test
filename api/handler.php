@@ -2465,6 +2465,22 @@ function handleGetAnalytics($pdo) {
         ];
     }
 
+    // 执行中商机（当前快照，status='delivering'，不按时间窗过滤）
+    $inProgStmt = $pdo->prepare("SELECT owner, id, name, total_amount, UPPER(COALESCE(currency,'IDR')) ccy
+                                 FROM opportunities
+                                 WHERE status='delivering' AND id NOT IN ($exclOpp)
+                                 ORDER BY status_changed_at DESC");
+    $inProgStmt->execute();
+    $mapInProgList = []; $mapInProgCount = [];
+    foreach ($inProgStmt->fetchAll() as $r) {
+        $o = (string)$r['owner'];
+        $mapInProgCount[$o] = ($mapInProgCount[$o] ?? 0) + 1;
+        $mapInProgList[$o][] = [
+            'id' => (int)$r['id'], 'name' => (string)$r['name'],
+            'amount' => (float)$r['total_amount'], 'currency' => (string)$r['ccy'],
+        ];
+    }
+
     $hasConfirmedAt = false;
     try {
         $col = $pdo->query("PRAGMA table_info(opportunity_payments)")->fetchAll();
@@ -2517,6 +2533,8 @@ function handleGetAnalytics($pdo) {
             'won_opps_amount_cny' => $mapWonAmt[$n]['CNY'] ?? 0,
             'won_opps_amount_idr' => $mapWonAmt[$n]['IDR'] ?? 0,
             'won_opps_list' => $mapWonList[$n] ?? [],
+            'in_progress_count' => $mapInProgCount[$n] ?? 0,
+            'in_progress_list' => $mapInProgList[$n] ?? [],
             'revenue_cny' => $mapRev[$n]['CNY'] ?? 0,
             'revenue_idr' => $mapRev[$n]['IDR'] ?? 0,
             'commission_locked_cny' => $mapCommLocked[$n]['CNY'] ?? 0,

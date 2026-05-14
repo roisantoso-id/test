@@ -866,7 +866,7 @@ export default {
   'pages.analytics.sales.col.newOpps': 'New Opportunities',
   'pages.analytics.sales.col.wonOpps': 'Won Opportunities',
   'pages.analytics.sales.col.wonAmount': 'Collected (Completed)',
-  'pages.analytics.sales.col.revenue': 'Collected (In-progress)',
+  'pages.analytics.sales.col.revenue': 'In-progress Opps',
   'pages.analytics.sales.col.count': 'Count',
   'pages.analytics.sales.col.amount': 'Amount',
   'pages.analytics.sales.col.commissionTitle': 'Commission (Locked / Released)',

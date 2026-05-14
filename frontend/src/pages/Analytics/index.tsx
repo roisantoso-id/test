@@ -275,11 +275,24 @@ const Analytics: React.FC = () => {
     },
     {
       title: t('pages.analytics.sales.col.revenue'),
-      dataIndex: 'revenue',
-      width: 160,
-      align: 'right',
-      render: (_, r) => <span style={{ color: '#1677ff', fontWeight: 500 }}>{renderMulti(r, 'revenue')}</span>,
-      sorter: (a, b) => a.revenue - b.revenue,
+      children: [
+        {
+          title: '执行中数量',
+          dataIndex: 'in_progress_count',
+          width: 100,
+          align: 'right',
+          sorter: (a, b) => (a.in_progress_count || 0) - (b.in_progress_count || 0),
+          render: (_, r) => renderOppCountCell(r.in_progress_count, r.in_progress_list || [], '#fa8c16'),
+        },
+        {
+          title: t('pages.analytics.sales.col.amount'),
+          dataIndex: 'revenue',
+          width: 160,
+          align: 'right',
+          render: (_, r) => <span style={{ color: '#1677ff', fontWeight: 500 }}>{renderMulti(r, 'revenue')}</span>,
+          sorter: (a, b) => a.revenue - b.revenue,
+        },
+      ],
     },
     {
       title: (

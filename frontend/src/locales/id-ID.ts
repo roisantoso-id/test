@@ -866,7 +866,7 @@ export default {
   'pages.analytics.sales.col.newOpps': 'Peluang Baru',
   'pages.analytics.sales.col.wonOpps': 'Peluang Menang',
   'pages.analytics.sales.col.wonAmount': 'Penerimaan (Selesai)',
-  'pages.analytics.sales.col.revenue': 'Penerimaan (Berjalan)',
+  'pages.analytics.sales.col.revenue': 'Peluang Berjalan',
   'pages.analytics.sales.col.count': 'Jumlah',
   'pages.analytics.sales.col.amount': 'Nilai',
   'pages.analytics.sales.col.commissionTitle': 'Komisi (Dikunci / Dibayar)',

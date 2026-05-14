@@ -866,7 +866,7 @@ export default {
   'pages.analytics.sales.col.newOpps': '新增商机',
   'pages.analytics.sales.col.wonOpps': '成交商机',
   'pages.analytics.sales.col.wonAmount': '已完成项目收款',
-  'pages.analytics.sales.col.revenue': '执行中项目收款',
+  'pages.analytics.sales.col.revenue': '执行中商机',
   'pages.analytics.sales.col.count': '数',
   'pages.analytics.sales.col.amount': '金额',
   'pages.analytics.sales.col.commissionTitle': '提成（应发 / 已发）',
