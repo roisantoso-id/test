@@ -1785,14 +1785,22 @@ function handleGetDashboard($pdo) {
     if ($tsMonth !== '' && $tsMonth !== 'all') {
         $mStart = $tsMonth . '-01 00:00:00';
         $mEnd = date('Y-m-t 23:59:59', strtotime($mStart));
-        $tsExtra = " AND COALESCE(status_changed_at, updated_at) BETWEEN ? AND ?";
+        $tsExtra = " AND fp.first_paid_at BETWEEN ? AND ?";
         $tsParams = [$mStart, $mEnd];
     }
-    // 已成交 = delivering + pending_payment + completed（销售已签单的所有阶段，不包括 developing）
-    $tsSql = "SELECT owner, UPPER(COALESCE(currency,'IDR')) ccy, COUNT(*) as won_count, COALESCE(SUM(total_amount),0) as won_amount
-              FROM opportunities
-              WHERE owner != '' AND status IN ('delivering','pending_payment','completed') $tsExtra
-              GROUP BY owner, UPPER(COALESCE(currency,'IDR'))";
+    // 成交口径与「经营分析」一致：本期内拿到首笔确认到账的商机（含部分收款）
+    // 成交时间 = 首笔 confirmed 收款的确认时间；成交金额 = 商机报价总额
+    $tsSql = "SELECT o.owner, UPPER(COALESCE(o.currency,'IDR')) ccy,
+                     COUNT(*) as won_count, COALESCE(SUM(o.total_amount),0) as won_amount
+              FROM opportunities o
+              JOIN (
+                  SELECT opportunity_id, MIN(confirmed_at) AS first_paid_at
+                  FROM opportunity_payments
+                  WHERE status='confirmed' AND confirmed_at IS NOT NULL AND confirmed_at != ''
+                  GROUP BY opportunity_id
+              ) fp ON fp.opportunity_id = o.id
+              WHERE o.owner != '' $tsExtra
+              GROUP BY o.owner, UPPER(COALESCE(o.currency,'IDR'))";
     $tsStmt = $pdo->prepare($tsSql);
     $tsStmt->execute($tsParams);
     $tsAgg = []; // owner => { won_count, won_amount, won_amount_cny }
