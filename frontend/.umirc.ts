@@ -44,11 +44,6 @@ export default defineConfig({
       component: './SupplierPortal',
     },
     {
-      path: '/kbli',
-      layout: false,
-      component: './KbliPublic',
-    },
-    {
       path: '/',
       redirect: '/dashboard',
     },
