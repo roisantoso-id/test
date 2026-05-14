@@ -11,15 +11,16 @@ import {
   translateBatch,
   getDeliveryTasks,
   syncApplicantsFromPassports,
+  checkCustomerOpenOpportunities,
 } from '@/services/api';
 import { API_BASE_URL } from '@/services/config';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
-import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDigit } from '@ant-design/pro-components';
-import { useIntl, useModel } from '@umijs/max';
+import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormTextArea, ProFormDigit, ProFormDependency } from '@ant-design/pro-components';
+import { useIntl, useModel, history } from '@umijs/max';
 import {
   Button, message, Space, Tag, Drawer, Table, InputNumber, Input, Select, Modal, Steps,
   Popconfirm, Popover, Upload, Card, Descriptions, Form, Radio, Divider, List, Typography, Row, Col, Image, Cascader, Tooltip,
-  Timeline, Spin, Empty, Progress, DatePicker,
+  Timeline, Spin, Empty, Progress, DatePicker, Alert,
 } from 'antd';
 import dayjs from 'dayjs';
 import quarterOfYear from 'dayjs/plugin/quarterOfYear';
@@ -135,6 +136,9 @@ const Opportunities: React.FC = () => {
   const actionRef = useRef<ActionType>();
   const [modalOpen, setModalOpen] = useState(false);
   const [currentRow, setCurrentRow] = useState<API.Opportunity | undefined>();
+  // 防重复录入：当前选中客户名下 10 天内的进行中商机
+  const [dupOpps, setDupOpps] = useState<any[]>([]);
+  const [dupChecking, setDupChecking] = useState(false);
   const [poolTab, setPoolTab] = useState<string>('private');
   const [recycleDays, setRecycleDays] = useState<number>(7);
   const [recycleEnabled, setRecycleEnabled] = useState<boolean>(true);
@@ -1238,11 +1242,19 @@ const Opportunities: React.FC = () => {
           loading={customerOptions.length === 0}
         />
       ),
-      render: (_, r: any) => (
-        <Tooltip title={r.customer_name} placement="topLeft">
-          <span>{r.customer_name}</span>
-        </Tooltip>
-      ),
+      render: (_, r: any) => {
+        const openCnt = Number((r as any).customer_open_opp_count || 0);
+        return (
+          <Tooltip title={r.customer_name} placement="topLeft">
+            <span>{r.customer_name}</span>
+            {openCnt > 1 ? (
+              <Tooltip title={`该客户当前有 ${openCnt} 个进行中商机，注意是否重复`}>
+                <Tag color="red" style={{ marginLeft: 4 }}>重复? {openCnt}</Tag>
+              </Tooltip>
+            ) : null}
+          </Tooltip>
+        );
+      },
     },
     {
       title: t('pages.opportunities.col.customerGroup'),
@@ -1493,16 +1505,44 @@ const Opportunities: React.FC = () => {
       <ModalForm
         title={currentRow ? t('pages.opportunities.modal.editTitle') : t('pages.opportunities.modal.addTitle')}
         open={modalOpen}
-        onOpenChange={setModalOpen}
+        onOpenChange={(v) => { setModalOpen(v); if (!v) setDupOpps([]); }}
         initialValues={currentRow}
         modalProps={{ destroyOnClose: true, width: 700, styles: { body: { paddingTop: 24 } } }}
         grid={true}
         rowProps={{ gutter: [24, 16] }}
         colProps={{ span: 12 }}
         onFinish={async (values) => {
+          // 新建商机时：若该客户 10 天内已有进行中商机，二次确认防重复录入
+          if (!currentRow?.id && dupOpps.length > 0) {
+            const ok = await new Promise<boolean>((resolve) => {
+              Modal.confirm({
+                title: '疑似重复录入',
+                width: 520,
+                content: (
+                  <div>
+                    <p>该客户最近 10 天已有 {dupOpps.length} 个进行中商机：</p>
+                    <ul style={{ paddingLeft: 18, margin: '8px 0' }}>
+                      {dupOpps.map((o) => (
+                        <li key={o.id}>
+                          #{o.id}「{o.name}」<span style={{ color: '#999' }}>· {o.status} · {(o.created_at || '').slice(0, 10)} · {o.owner}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <p style={{ color: '#fa8c16' }}>确认这不是重复录入，仍要新建吗？</p>
+                  </div>
+                ),
+                okText: '确认不是重复，继续新建',
+                cancelText: '取消',
+                onOk: () => resolve(true),
+                onCancel: () => resolve(false),
+              });
+            });
+            if (!ok) return false;
+          }
           await saveOpportunity({ ...values, id: currentRow?.id });
           message.success(t('pages.opportunities.msg.saveSuccess'));
           setModalOpen(false);
+          setDupOpps([]);
           actionRef.current?.reload();
           return true;
         }}
@@ -1525,10 +1565,46 @@ const Opportunities: React.FC = () => {
               return String(option?.label || '').toLowerCase().includes(kw);
             },
             loading: customerOptions.length === 0,
+            onChange: async (val: any) => {
+              // 仅新建时查重（编辑已有商机不弹）
+              if (currentRow?.id || !val) { setDupOpps([]); return; }
+              setDupChecking(true);
+              try {
+                const r: any = await checkCustomerOpenOpportunities(Number(val));
+                setDupOpps(r?.data || []);
+              } catch { setDupOpps([]); }
+              finally { setDupChecking(false); }
+            },
           }}
         />
         <ProFormText name="contact_person" label={t('pages.opportunities.form.contactPerson')} />
         <ProFormTextArea colProps={{ span: 24 }} name="requirement" label={t('pages.opportunities.form.requirement')} />
+        {/* 防重复录入提示：选客户后实时显示该客户名下 10 天内进行中商机 */}
+        {!currentRow?.id && (dupChecking || dupOpps.length > 0) ? (
+          <div style={{ gridColumn: '1 / -1' }}>
+            {dupChecking ? (
+              <Alert type="info" showIcon message="正在检查该客户是否已有进行中商机…" />
+            ) : (
+              <Alert
+                type="warning"
+                showIcon
+                message={`⚠️ 该客户最近 10 天已有 ${dupOpps.length} 个进行中商机，请确认本次不是重复录入`}
+                description={
+                  <ul style={{ paddingLeft: 18, margin: 0 }}>
+                    {dupOpps.map((o) => (
+                      <li key={o.id}>
+                        <a onClick={() => { setModalOpen(false); setDupOpps([]); history.push(`/opportunities?oppId=${o.id}`); }}>
+                          #{o.id}「{o.name}」
+                        </a>
+                        <span style={{ color: '#999' }}> · {o.status} · {(o.created_at || '').slice(0, 10)} · {o.owner}</span>
+                      </li>
+                    ))}
+                  </ul>
+                }
+              />
+            )}
+          </div>
+        ) : null}
         {/* 状态 / 负责人 不在表单中手动编辑：
             - 状态由「确认开始交付执行」按钮等业务动作驱动
             - 负责人由 认领 / 转移 / 创建时自动取当前用户 管理 */}
@@ -3363,7 +3439,10 @@ const Opportunities: React.FC = () => {
           <Button key="pdf" type="primary" onClick={async () => {
             const el = document.getElementById('quotation-preview');
             if (!el) return;
-            const title = quotLang === 'zh' ? '斑兔企服 报价单' : quotLang === 'en' ? 'PT BANTU - Quotation' : 'PT BANTU - Penawaran Harga';
+            // 文件名规则：斑兔企服报价单_客户简称_日期
+            const custShort = (detailOpp?.customer_name || '').trim() || '客户';
+            const today = dayjs().format('YYYY-MM-DD');
+            const title = `斑兔企服报价单_${custShort}_${today}`;
             try {
               setAutoTransLoading(true);
               const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
@@ -3937,7 +4016,13 @@ const Opportunities: React.FC = () => {
           <Button key="pdf" type="primary" onClick={async () => {
             const el = document.getElementById('receipt-preview');
             if (!el) return;
-            const title = receiptLang === 'zh' ? '斑兔企服 收据' : receiptLang === 'en' ? 'PT BANTU - Receipt' : 'PT BANTU - Kwitansi';
+            // 文件名规则：斑兔企服收据_客户简称_发票编号
+            const custShort = (detailOpp?.customer_name || '').trim() || '客户';
+            const rInvDate = receiptPreviewData?.created_at?.split(' ')[0] || new Date().toISOString().split('T')[0];
+            const rInvNo = receiptPreviewData
+              ? `INV-${new Date(rInvDate).getFullYear()}-${String(receiptPreviewData.id).padStart(4, '0')}`
+              : 'INV';
+            const title = `斑兔企服收据_${custShort}_${rInvNo}`;
             try {
               const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
                 import('html2canvas'),
