@@ -7123,17 +7123,8 @@ function normalizeRiskLevel(string $raw): string {
 }
 
 // 把 OSS 拉到的 title 调 Azure Translator 转中文（若已经配置 Key）
-function translateKbliTitleToZh($pdo, string $title): string {
-    if ($title === '') return '';
-    // 先查 translations 缓存
-    try {
-        $sel = $pdo->prepare("SELECT translated FROM translations WHERE source_text=? AND target_lang='zh' LIMIT 1");
-        $sel->execute([$title]);
-        $hit = $sel->fetchColumn();
-        if ($hit) return (string)$hit;
-    } catch (PDOException $e) {}
-    // 没缓存 → 跑一遍 Azure 单条翻译（复用 callAzureTranslator）
-    if (!function_exists('callAzureTranslator')) return '';
+// Azure Translator 凭据（KBLI title 翻译的兜底渠道）
+function kbliAzureCreds($pdo): array {
     $apiKey = ''; $region = '';
     try {
         $s = $pdo->prepare("SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('azure_translator_key','azure_translator_region')");
@@ -7149,19 +7140,69 @@ function translateKbliTitleToZh($pdo, string $title): string {
             }
         }
     } catch (Exception $e) {}
-    if ($apiKey === '') return '';
+    return [$apiKey, $region];
+}
+
+// 批量把印尼文 KBLI title 翻成中文：translations 缓存 → OpenAI（带行业上下文，质量好）→ Azure 兜底
+// 返回 [印尼文 => 中文]；新翻译会写入 translations 缓存
+function kbliTranslateBatch($pdo, array $titles): array {
+    $titles = array_values(array_unique(array_filter(
+        array_map(fn($t) => trim((string)$t), $titles),
+        fn($t) => $t !== ''
+    )));
+    if (empty($titles)) return [];
+
+    $out = [];
+    // ① translations 缓存
     try {
-        // KBLI title 是印尼文，from='id' to='zh-Hans'
-        $r = callAzureTranslator([$title], 'zh', $apiKey, $region, 'id');
-        $zh = $r[$title] ?? '';
-        if ($zh !== '') {
-            try {
-                $pdo->prepare("INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, (datetime('now','+7 hours')))")
-                    ->execute([$title, $zh]);
-            } catch (PDOException $e) {}
+        $ph = implode(',', array_fill(0, count($titles), '?'));
+        $sel = $pdo->prepare("SELECT source_text, translated FROM translations WHERE target_lang='zh' AND source_text IN ($ph)");
+        $sel->execute($titles);
+        foreach ($sel->fetchAll() as $r) {
+            if ((string)$r['translated'] !== '') $out[(string)$r['source_text']] = (string)$r['translated'];
         }
-        return $zh;
-    } catch (Exception $e) { return ''; }
+    } catch (PDOException $e) {}
+
+    $todo = array_values(array_filter($titles, fn($t) => !isset($out[$t])));
+    if (empty($todo)) return $out;
+
+    // ② OpenAI 优先
+    $fresh = [];
+    require_once __DIR__ . '/../includes/openai_vision.php';
+    if (function_exists('kbliTranslateViaOpenAI')) {
+        $fresh = kbliTranslateViaOpenAI($pdo, $todo);
+    }
+
+    // ③ OpenAI 没覆盖到的，Azure 兜底
+    $stillTodo = array_values(array_filter($todo, fn($t) => empty($fresh[$t])));
+    if (!empty($stillTodo) && function_exists('callAzureTranslator')) {
+        [$apiKey, $region] = kbliAzureCreds($pdo);
+        if ($apiKey !== '') {
+            try {
+                // KBLI title 是印尼文，from='id' to='zh-Hans'
+                $az = callAzureTranslator($stillTodo, 'zh', $apiKey, $region, 'id');
+                foreach ($az as $src => $tgt) {
+                    if ($tgt !== '' && $tgt !== $src) $fresh[$src] = $tgt;
+                }
+            } catch (Exception $e) {}
+        }
+    }
+
+    // ④ 写 translations 缓存
+    foreach ($fresh as $src => $tgt) {
+        try {
+            $pdo->prepare("INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, (datetime('now','+7 hours')))")
+                ->execute([$src, $tgt]);
+        } catch (PDOException $e) {}
+        $out[$src] = $tgt;
+    }
+    return $out;
+}
+
+function translateKbliTitleToZh($pdo, string $title): string {
+    if ($title === '') return '';
+    $r = kbliTranslateBatch($pdo, [$title]);
+    return $r[$title] ?? '';
 }
 
 // 写一条记录到 kbli_cache（若已存在则更新）
@@ -7327,19 +7368,21 @@ function handleSearchKbli($pdo, $input) {
         }
     }
 
-    // ③ 给前 5 条没中文的补翻译（避免一次大批调 API）
-    $patched = 0;
-    foreach ($hits as &$h) {
-        if (empty($h['title_zh']) && !empty($h['title']) && $patched < 5) {
-            $zh = translateKbliTitleToZh($pdo, $h['title']);
-            if ($zh !== '') {
-                $h['title_zh'] = $zh;
+    // ③ 没中文的批量补翻译（OpenAI 一次请求翻完，不再逐条调 API）
+    $needZh = [];
+    foreach ($hits as $h) {
+        if (empty($h['title_zh']) && !empty($h['title'])) $needZh[] = (string)$h['title'];
+    }
+    if (!empty($needZh)) {
+        $zhMap = kbliTranslateBatch($pdo, $needZh);
+        foreach ($hits as &$h) {
+            if (empty($h['title_zh']) && !empty($zhMap[$h['title']])) {
+                $h['title_zh'] = $zhMap[$h['title']];
                 upsertKbliCache($pdo, (array)$h);
             }
-            $patched++;
         }
+        unset($h);
     }
-    unset($h);
 
     jsonResponse(['success' => true, 'data' => $hits]);
 }
