@@ -7390,20 +7390,45 @@ function handleSearchKbli($pdo, $input) {
         }
     }
 
-    // ② 本地结果 < 5 条 → 调 OSS autocomplete 补充（任何位数都行，模糊匹配）
-    // OSS 会按层级返回：2-3 位 divisi/golongan、4 位 subgolongan、5 位 leaf
+    // ② 本地结果 < 5 条 → 调 OSS autocomplete 补充
+    // OSS autocomplete 只认印尼文/编码：中文查询词必须先转成印尼文，否则会返回一堆不相关的码
     if (count($hits) < 5) {
-        $allRows = fetchKbliSearchOSS($q);
-        foreach ($allRows as $r) {
-            if (findInList($hits, $r['code'])) continue;
-            // 只把 5 位 leaf 码入库；类别码只作为搜索提示返回给前端
-            if (strlen($r['code']) === 5) {
-                try {
-                    $r['title_zh'] = '';
-                    upsertKbliCache($pdo, $r);
-                } catch (Exception $e) {}
+        $ossTerm = $q;
+        if (preg_match('/\p{Han}/u', $q)) {
+            // 中文 → 印尼文检索词：先查 translations 缓存，没有再调 OpenAI 并缓存
+            $ossTerm = '';
+            try {
+                $c = $pdo->prepare("SELECT translated FROM translations WHERE source_text=? AND target_lang='id' LIMIT 1");
+                $c->execute([$q]);
+                $ossTerm = (string)($c->fetchColumn() ?: '');
+            } catch (PDOException $e) {}
+            if ($ossTerm === '') {
+                require_once __DIR__ . '/../includes/openai_vision.php';
+                if (function_exists('kbliQueryToIndonesian')) {
+                    $ossTerm = kbliQueryToIndonesian($pdo, $q);
+                    if ($ossTerm !== '') {
+                        try {
+                            $pdo->prepare("INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'id', ?, (datetime('now','+7 hours')))")
+                                ->execute([$q, $ossTerm]);
+                        } catch (PDOException $e) {}
+                    }
+                }
             }
-            $hits[] = $r;
+        }
+        // 转不出印尼文检索词就不调 OSS（宁可结果少，也别返回脏数据）
+        if ($ossTerm !== '') {
+            $allRows = fetchKbliSearchOSS($ossTerm);
+            foreach ($allRows as $r) {
+                if (findInList($hits, $r['code'])) continue;
+                // 只把 5 位 leaf 码入库；类别码只作为搜索提示返回给前端
+                if (strlen($r['code']) === 5) {
+                    try {
+                        $r['title_zh'] = '';
+                        upsertKbliCache($pdo, $r);
+                    } catch (Exception $e) {}
+                }
+                $hits[] = $r;
+            }
         }
     }
 
