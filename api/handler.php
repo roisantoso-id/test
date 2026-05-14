@@ -728,6 +728,9 @@ try {
         case 'createOpportunity':
             handleCreateOpportunity($pdo, $input);
             break;
+        case 'checkCustomerOpenOpportunities':
+            handleCheckCustomerOpenOpportunities($pdo);
+            break;
         case 'updateOpportunity':
             handleUpdateOpportunity($pdo, $input);
             break;
@@ -4111,7 +4114,8 @@ function handleGetOpportunities($pdo) {
     $sql = "SELECT o.*, COALESCE(c.short_name, c.name) as customer_name, c.name as customer_full_name, c.group_name as customer_group_name,
                    (SELECT COUNT(*) FROM quotation_items WHERE opportunity_id = o.id) as quotation_item_count,
                    (SELECT GROUP_CONCAT(COALESCE(quantity,1), ',') FROM quotation_items WHERE opportunity_id = o.id) as quotation_item_quantities,
-                   (SELECT payment_ratio FROM opportunity_payments WHERE opportunity_id = o.id ORDER BY id ASC LIMIT 1) as first_payment_ratio
+                   (SELECT payment_ratio FROM opportunity_payments WHERE opportunity_id = o.id ORDER BY id ASC LIMIT 1) as first_payment_ratio,
+                   (SELECT COUNT(*) FROM opportunities o2 WHERE o2.customer_id = o.customer_id AND o2.status IN ('developing','delivering','pending_payment')) as customer_open_opp_count
             FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id $where ORDER BY o.created_at DESC LIMIT $pageSize OFFSET $offset";
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
@@ -4122,6 +4126,27 @@ function handleGetOpportunities($pdo) {
     $recycleEnabled = getSystemSetting($pdo, 'opp_auto_recycle_enabled', '1') === '1';
 
     jsonResponse(['success' => true, 'data' => $data, 'total' => $total, 'recycle_days' => $recycleDays, 'recycle_enabled' => $recycleEnabled]);
+}
+
+/**
+ * 防重复录入：查某客户名下"可疑"商机
+ * 判定：进行中（developing/delivering/pending_payment）+ 10 天内创建
+ */
+function handleCheckCustomerOpenOpportunities($pdo) {
+    verifyToken();
+    $customerId = (int)($_GET['customer_id'] ?? 0);
+    if ($customerId <= 0) jsonResponse(['success' => true, 'data' => []]);
+    $stmt = $pdo->prepare("
+        SELECT id, name, status, owner, created_at
+        FROM opportunities
+        WHERE customer_id = ?
+          AND status IN ('developing', 'delivering', 'pending_payment')
+          AND created_at >= datetime('now','+7 hours','-10 days')
+        ORDER BY created_at DESC
+        LIMIT 20
+    ");
+    $stmt->execute([$customerId]);
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
 }
 
 function handleCreateOpportunity($pdo, $input) {

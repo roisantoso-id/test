@@ -189,6 +189,10 @@ export async function getOpportunities(params?: any) {
 export async function saveOpportunity(data: Partial<API.Opportunity>) {
   return request('', { method: 'POST', params: { action: data.id ? 'updateOpportunity' : 'createOpportunity' }, data });
 }
+// 防重复录入：查客户名下 10 天内创建的进行中商机
+export async function checkCustomerOpenOpportunities(customer_id: number) {
+  return request('', { params: { action: 'checkCustomerOpenOpportunities', customer_id } });
+}
 export async function deleteOpportunity(id: number) {
   return request('', { method: 'POST', params: { action: 'deleteOpportunity' }, data: { id } });
 }
