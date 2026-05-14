@@ -220,13 +220,7 @@ const TailPaymentManageDrawer: React.FC<Props> = ({ open, oppId, oppName, curren
                     </Space>
                   }
                 >
-                  <Descriptions size="small" column={2} bordered style={{ marginBottom: 12 }}>
-                    <Descriptions.Item label="抬头">{p.billing_company || '-'}</Descriptions.Item>
-                    <Descriptions.Item label="税号">{p.billing_tax_number || '-'}</Descriptions.Item>
-                    <Descriptions.Item label="地址" span={2}>{p.billing_address || '-'}</Descriptions.Item>
-                    <Descriptions.Item label="电话">{p.billing_phone || '-'}</Descriptions.Item>
-                    <Descriptions.Item label="开户行">{p.billing_bank_info || '-'}</Descriptions.Item>
-                  </Descriptions>
+                  <BillingInfo payment={p} />
 
                   {/* 发票区块 */}
                   <div style={{ marginBottom: 12, padding: 10, background: '#f6ffed', borderRadius: 4 }}>
@@ -441,6 +435,34 @@ const TailPaymentManageDrawer: React.FC<Props> = ({ open, oppId, oppName, curren
         </Form>
       </Modal>
     </Drawer>
+  );
+};
+
+// 抬头/税号/地址 默认折叠，点"展开抬头信息"展开
+const BillingInfo: React.FC<{ payment: any }> = ({ payment }) => {
+  const [open, setOpen] = useState(false);
+  const has = payment.billing_company || payment.billing_tax_number || payment.billing_address || payment.billing_phone || payment.billing_bank_info;
+  if (!has) return null;
+  if (!open) {
+    return (
+      <div style={{ marginBottom: 8 }}>
+        <a style={{ fontSize: 12, color: '#888' }} onClick={() => setOpen(true)}>查看抬头/税号/地址 ▾</a>
+      </div>
+    );
+  }
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <div style={{ marginBottom: 4, textAlign: 'right' }}>
+        <a style={{ fontSize: 12, color: '#888' }} onClick={() => setOpen(false)}>收起 ▴</a>
+      </div>
+      <Descriptions size="small" column={2} bordered>
+        <Descriptions.Item label="抬头">{payment.billing_company || '-'}</Descriptions.Item>
+        <Descriptions.Item label="税号">{payment.billing_tax_number || '-'}</Descriptions.Item>
+        <Descriptions.Item label="地址" span={2}>{payment.billing_address || '-'}</Descriptions.Item>
+        <Descriptions.Item label="电话">{payment.billing_phone || '-'}</Descriptions.Item>
+        <Descriptions.Item label="开户行">{payment.billing_bank_info || '-'}</Descriptions.Item>
+      </Descriptions>
+    </div>
   );
 };
 
