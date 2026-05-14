@@ -71,7 +71,7 @@ if ($RETRANSLATE) {
         }
         usleep(200000);
     }
-    echo "\n[重翻] 完成：成功 $done，失败/跳过 $failed\n";
+    echo "\n[重翻] 完成：成功 {$done}，失败/跳过 {$failed}\n";
     exit(0);
 }
 
