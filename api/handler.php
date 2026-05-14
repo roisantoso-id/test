@@ -2347,13 +2347,26 @@ function computeAnalyticsTrend($pdo, string $start, string $end): array {
         if ($r['ccy'] === 'CNY') $out[$r['d']]['new_opps_amount_cny'] += (float)$r['amt'];
         else $out[$r['d']]['new_opps_amount'] += (float)$r['amt'];
     }
-    // 成交（按 currency 分桶）
-    $b = $pdo->prepare("SELECT DATE(status_changed_at, '+7 hours') d, UPPER(COALESCE(currency,'IDR')) ccy,
-                               COUNT(*) c, COALESCE(SUM(total_amount),0) amt
-                        FROM opportunities
-                        WHERE status='completed' AND status_changed_at BETWEEN ? AND ?
-                          AND id NOT IN ($exclOpp)
-                        GROUP BY DATE(status_changed_at, '+7 hours'), UPPER(COALESCE(currency,'IDR'))");
+    // 回款字段探测：confirmed_at 优先，无则 paid_at
+    $dateCol = 'paid_at';
+    try {
+        $col = $pdo->query("PRAGMA table_info(opportunity_payments)")->fetchAll();
+        foreach ($col as $c) if ($c['name'] === 'confirmed_at') { $dateCol = 'confirmed_at'; break; }
+    } catch (PDOException $e) {}
+
+    // 成交（按 currency 分桶）—— 与个人/团队排行同口径：按"首笔确认到账"日期归集
+    $b = $pdo->prepare("SELECT DATE(fp.first_paid_at, '+7 hours') d, UPPER(COALESCE(o.currency,'IDR')) ccy,
+                               COUNT(*) c, COALESCE(SUM(o.total_amount),0) amt
+                        FROM opportunities o
+                        JOIN (
+                            SELECT opportunity_id, MIN($dateCol) AS first_paid_at
+                            FROM opportunity_payments
+                            WHERE status='confirmed' AND $dateCol IS NOT NULL AND $dateCol != ''
+                            GROUP BY opportunity_id
+                        ) fp ON fp.opportunity_id = o.id
+                        WHERE fp.first_paid_at BETWEEN ? AND ?
+                          AND o.id NOT IN ($exclOpp)
+                        GROUP BY DATE(fp.first_paid_at, '+7 hours'), UPPER(COALESCE(o.currency,'IDR'))");
     $b->execute([$startFull, $endPlus]);
     foreach ($b->fetchAll() as $r) {
         if (!isset($out[$r['d']])) continue;
@@ -2362,11 +2375,6 @@ function computeAnalyticsTrend($pdo, string $start, string $end): array {
         else $out[$r['d']]['won_opps_amount'] += (float)$r['amt'];
     }
     // 回款（按"实收币种"分桶：payment_method 推断）
-    $dateCol = 'paid_at';
-    try {
-        $col = $pdo->query("PRAGMA table_info(opportunity_payments)")->fetchAll();
-        foreach ($col as $c) if ($c['name'] === 'confirmed_at') { $dateCol = 'confirmed_at'; break; }
-    } catch (PDOException $e) {}
     $actualCcySql = "CASE WHEN LOWER(op.payment_method) LIKE 'idr%' THEN 'IDR'
                           WHEN LOWER(op.payment_method) LIKE 'rmb%' THEN 'CNY'
                           ELSE UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR')) END";
