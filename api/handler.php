@@ -2425,11 +2425,27 @@ function handleGetAnalytics($pdo) {
         $mapNewAmt[$o][$c] = (float)$r['amt'];
     }
 
-    $wonOpp = $pdo->prepare("SELECT owner, UPPER(COALESCE(currency,'IDR')) ccy, COUNT(*) c, SUM(total_amount) amt
-                             FROM opportunities
-                             WHERE status='completed' AND status_changed_at BETWEEN ? AND ?
-                               AND id NOT IN ($exclOpp)
-                             GROUP BY owner, UPPER(COALESCE(currency,'IDR'))");
+    // confirmed_at 列检测（成交口径 + 回款口径都用到，提前到这里）
+    $hasConfirmedAt = false;
+    try {
+        $col = $pdo->query("PRAGMA table_info(opportunity_payments)")->fetchAll();
+        foreach ($col as $c) if ($c['name'] === 'confirmed_at') { $hasConfirmedAt = true; break; }
+    } catch (PDOException $e) {}
+    $dateCol = $hasConfirmedAt ? 'confirmed_at' : 'paid_at';
+
+    // 成交商机：本期内拿到「首笔确认到账」的商机（哪怕只是部分收款）
+    // 成交时间 = 该商机首笔 confirmed 收款的确认时间；成交金额 = 商机报价总额
+    $wonOpp = $pdo->prepare("SELECT o.owner, UPPER(COALESCE(o.currency,'IDR')) ccy, COUNT(*) c, SUM(o.total_amount) amt
+                             FROM opportunities o
+                             JOIN (
+                                 SELECT opportunity_id, MIN($dateCol) AS first_paid_at
+                                 FROM opportunity_payments
+                                 WHERE status='confirmed' AND $dateCol IS NOT NULL AND $dateCol != ''
+                                 GROUP BY opportunity_id
+                             ) fp ON fp.opportunity_id = o.id
+                             WHERE fp.first_paid_at BETWEEN ? AND ?
+                               AND o.id NOT IN ($exclOpp)
+                             GROUP BY o.owner, UPPER(COALESCE(o.currency,'IDR'))");
     $wonOpp->execute([$startFull, $endPlus]);
     $mapWonCount = []; $mapWonAmt = [];
     foreach ($wonOpp->fetchAll() as $r) {
@@ -2455,11 +2471,18 @@ function handleGetAnalytics($pdo) {
         ];
     }
     $wonListStmt = $pdo->prepare("SELECT o.owner, o.id, o.name, o.total_amount, UPPER(COALESCE(o.currency,'IDR')) ccy,
-                                         c.group_name AS customer_group_name
-                                  FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id
-                                  WHERE o.status='completed' AND o.status_changed_at BETWEEN ? AND ?
+                                         c.group_name AS customer_group_name, fp.first_paid_at
+                                  FROM opportunities o
+                                  LEFT JOIN customers c ON o.customer_id = c.id
+                                  JOIN (
+                                      SELECT opportunity_id, MIN($dateCol) AS first_paid_at
+                                      FROM opportunity_payments
+                                      WHERE status='confirmed' AND $dateCol IS NOT NULL AND $dateCol != ''
+                                      GROUP BY opportunity_id
+                                  ) fp ON fp.opportunity_id = o.id
+                                  WHERE fp.first_paid_at BETWEEN ? AND ?
                                     AND o.id NOT IN ($exclOpp)
-                                  ORDER BY o.status_changed_at DESC");
+                                  ORDER BY fp.first_paid_at DESC");
     $wonListStmt->execute([$startFull, $endPlus]);
     $mapWonList = [];
     foreach ($wonListStmt->fetchAll() as $r) {
@@ -2488,12 +2511,7 @@ function handleGetAnalytics($pdo) {
         ];
     }
 
-    $hasConfirmedAt = false;
-    try {
-        $col = $pdo->query("PRAGMA table_info(opportunity_payments)")->fetchAll();
-        foreach ($col as $c) if ($c['name'] === 'confirmed_at') { $hasConfirmedAt = true; break; }
-    } catch (PDOException $e) {}
-    $dateCol = $hasConfirmedAt ? 'confirmed_at' : 'paid_at';
+    // $dateCol 已在上方成交口径处检测
     $rev = $pdo->prepare("SELECT o.owner, UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR')) ccy, SUM(op.amount) amt
                           FROM opportunity_payments op JOIN opportunities o ON op.opportunity_id=o.id
                           WHERE op.$dateCol BETWEEN ? AND ?
