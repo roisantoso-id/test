@@ -16,6 +16,8 @@ import {
   Tooltip,
   Alert,
   Segmented,
+  Popover,
+  List,
 } from 'antd';
 import dayjs, { Dayjs } from 'dayjs';
 import isoWeek from 'dayjs/plugin/isoWeek';
@@ -178,6 +180,40 @@ const Analytics: React.FC = () => {
     return Array.from(set);
   }, [bySales]);
 
+  // hover 计数 → 弹卡片列出商机名称 + 金额
+  const renderOppCountCell = (count: number, list: any[], color?: string) => {
+    const n = Number(count || 0);
+    const cell = <span style={{ color, fontWeight: color ? 500 : undefined }}>{n}</span>;
+    if (n === 0 || !Array.isArray(list) || list.length === 0) return cell;
+    const content = (
+      <List
+        size="small"
+        style={{ maxHeight: 320, overflow: 'auto', minWidth: 280 }}
+        dataSource={list}
+        renderItem={(o: any) => {
+          const sym = o.currency === 'CNY' ? '¥' : 'Rp';
+          return (
+            <List.Item style={{ padding: '4px 0' }}>
+              <a
+                onClick={() => window.open(`/opportunities?oppId=${o.id}`, '_blank')}
+                style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginRight: 12 }}
+                title={o.name}
+              >
+                {o.name}
+              </a>
+              <span style={{ color: '#888', whiteSpace: 'nowrap' }}>{sym} {nfmt(o.amount)}</span>
+            </List.Item>
+          );
+        }}
+      />
+    );
+    return (
+      <Popover content={content} title={`共 ${n} 个`} placement="left" trigger="hover">
+        <a style={{ color, fontWeight: 500 }}>{n}</a>
+      </Popover>
+    );
+  };
+
   // ==== 销售列 ====
   const salesColumns: ProColumns<any>[] = [
     { title: t('pages.analytics.sales.col.name'), dataIndex: 'name', width: 120, fixed: 'left' },
@@ -198,7 +234,14 @@ const Analytics: React.FC = () => {
     {
       title: t('pages.analytics.sales.col.newOpps'),
       children: [
-        { title: t('pages.analytics.sales.col.count'), dataIndex: 'new_opps_count', width: 70, align: 'right', sorter: (a, b) => a.new_opps_count - b.new_opps_count },
+        {
+          title: '新增数',
+          dataIndex: 'new_opps_count',
+          width: 80,
+          align: 'right',
+          sorter: (a, b) => a.new_opps_count - b.new_opps_count,
+          render: (_, r) => renderOppCountCell(r.new_opps_count, r.new_opps_list || []),
+        },
         {
           title: t('pages.analytics.sales.col.amount'),
           dataIndex: 'new_opps_amount',
@@ -212,7 +255,14 @@ const Analytics: React.FC = () => {
     {
       title: t('pages.analytics.sales.col.wonOpps'),
       children: [
-        { title: t('pages.analytics.sales.col.count'), dataIndex: 'won_opps_count', width: 70, align: 'right', sorter: (a, b) => a.won_opps_count - b.won_opps_count },
+        {
+          title: '成交数',
+          dataIndex: 'won_opps_count',
+          width: 80,
+          align: 'right',
+          sorter: (a, b) => a.won_opps_count - b.won_opps_count,
+          render: (_, r) => renderOppCountCell(r.won_opps_count, r.won_opps_list || [], '#52c41a'),
+        },
         {
           title: t('pages.analytics.sales.col.wonAmount'),
           dataIndex: 'won_opps_amount',

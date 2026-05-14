@@ -2438,6 +2438,33 @@ function handleGetAnalytics($pdo) {
         $mapWonAmt[$o][$c] = (float)$r['amt'];
     }
 
+    // 明细列表（供前端 hover 弹卡片）：每个 owner 的新增 / 成交商机名称 + 金额
+    $newList = $pdo->prepare("SELECT owner, id, name, total_amount, UPPER(COALESCE(currency,'IDR')) ccy
+                              FROM opportunities WHERE created_at BETWEEN ? AND ?
+                                AND id NOT IN ($exclOpp)
+                              ORDER BY created_at DESC");
+    $newList->execute([$startFull, $endPlus]);
+    $mapNewList = [];
+    foreach ($newList->fetchAll() as $r) {
+        $mapNewList[(string)$r['owner']][] = [
+            'id' => (int)$r['id'], 'name' => (string)$r['name'],
+            'amount' => (float)$r['total_amount'], 'currency' => (string)$r['ccy'],
+        ];
+    }
+    $wonListStmt = $pdo->prepare("SELECT owner, id, name, total_amount, UPPER(COALESCE(currency,'IDR')) ccy
+                                  FROM opportunities
+                                  WHERE status='completed' AND status_changed_at BETWEEN ? AND ?
+                                    AND id NOT IN ($exclOpp)
+                                  ORDER BY status_changed_at DESC");
+    $wonListStmt->execute([$startFull, $endPlus]);
+    $mapWonList = [];
+    foreach ($wonListStmt->fetchAll() as $r) {
+        $mapWonList[(string)$r['owner']][] = [
+            'id' => (int)$r['id'], 'name' => (string)$r['name'],
+            'amount' => (float)$r['total_amount'], 'currency' => (string)$r['ccy'],
+        ];
+    }
+
     $hasConfirmedAt = false;
     try {
         $col = $pdo->query("PRAGMA table_info(opportunity_payments)")->fetchAll();
@@ -2485,9 +2512,11 @@ function handleGetAnalytics($pdo) {
             'new_opps_count' => $mapNewCount[$n] ?? 0,
             'new_opps_amount_cny' => $mapNewAmt[$n]['CNY'] ?? 0,
             'new_opps_amount_idr' => $mapNewAmt[$n]['IDR'] ?? 0,
+            'new_opps_list' => $mapNewList[$n] ?? [],
             'won_opps_count' => $mapWonCount[$n] ?? 0,
             'won_opps_amount_cny' => $mapWonAmt[$n]['CNY'] ?? 0,
             'won_opps_amount_idr' => $mapWonAmt[$n]['IDR'] ?? 0,
+            'won_opps_list' => $mapWonList[$n] ?? [],
             'revenue_cny' => $mapRev[$n]['CNY'] ?? 0,
             'revenue_idr' => $mapRev[$n]['IDR'] ?? 0,
             'commission_locked_cny' => $mapCommLocked[$n]['CNY'] ?? 0,
