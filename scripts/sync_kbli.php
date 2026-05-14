@@ -165,12 +165,13 @@ function parseRows(array $list): array {
     return $out;
 }
 
-// 批量翻译 + 写库（复用 handler.php 的 kbliTranslateBatch：OpenAI 优先，Azure 兜底，自动写 translations 缓存）
+// 批量翻译 + 写库（直接用 OpenAI；不 require handler.php —— 本脚本和 handler.php
+// 都定义了 normalizeRiskLevel，require 会触发重复声明致命错误）
 function translateAndUpdate($pdo, array $codes): int {
     if (empty($codes)) return 0;
-    require_once __DIR__ . '/../api/handler.php';
-    if (!function_exists('kbliTranslateBatch')) {
-        echo "  kbliTranslateBatch 不存在，跳过翻译\n"; return 0;
+    require_once __DIR__ . '/../includes/openai_vision.php';
+    if (!function_exists('kbliTranslateViaOpenAI')) {
+        echo "  kbliTranslateViaOpenAI 不可用，跳过翻译\n"; return 0;
     }
 
     // 取出待翻译 title（从 cache 里 title_zh 为空的）
@@ -181,14 +182,20 @@ function translateAndUpdate($pdo, array $codes): int {
     if (empty($todo)) return 0;
 
     $titles = array_values(array_unique(array_column($todo, 'title')));
-    echo "  翻译 " . count($titles) . " 条 title（OpenAI 优先，Azure 兜底）...\n";
-    $map = kbliTranslateBatch($pdo, $titles);
+    echo "  翻译 " . count($titles) . " 条 title（OpenAI）...\n";
+    $map = kbliTranslateViaOpenAI($pdo, $titles);
+    if (empty($map)) {
+        echo "  OpenAI 未配置或全部失败，跳过翻译（这些 title 之后可由实时搜索补翻译）\n";
+        return 0;
+    }
 
     $translated = 0;
     foreach ($todo as $r) {
         $zh = $map[(string)$r['title']] ?? '';
         if ($zh === '') continue;
         $pdo->prepare("UPDATE kbli_cache SET title_zh=? WHERE code=?")->execute([$zh, $r['code']]);
+        $pdo->prepare("INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, (datetime('now','+7 hours')))")
+            ->execute([(string)$r['title'], $zh]);
         $translated++;
     }
     return $translated;
