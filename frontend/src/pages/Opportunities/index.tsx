@@ -508,7 +508,11 @@ const Opportunities: React.FC = () => {
         const row = (res?.data || [])[0];
         if (row) {
           await openDetail(row);
-          if (tabParam) setActiveTab(tabParam);
+          if (tabParam) {
+            setActiveTab(tabParam);
+            // openDetail 里 setDetailOpp 还没进 loadTabData 闭包，直接把 row 传进去
+            loadTabData(tabParam, row);
+          }
           if (previewPaymentId > 0) {
             // 等 invoice tab 数据加载完再开预览
             setTimeout(async () => {
@@ -588,28 +592,30 @@ const Opportunities: React.FC = () => {
     setDiscountValue(isFinite(dv) ? dv : 0);
   }, []);
 
-  const loadTabData = useCallback(async (tab: string) => {
-    if (!detailOpp) return;
+  // oppOverride：深链场景下 detailOpp 还没 setState 进闭包，直接传 row 进来
+  const loadTabData = useCallback(async (tab: string, oppOverride?: API.Opportunity) => {
+    const opp = oppOverride || detailOpp;
+    if (!opp) return;
     if (tab === 'contract') {
-      const res = await getOpportunityFiles(detailOpp.id, 'contract');
+      const res = await getOpportunityFiles(opp.id, 'contract');
       setContractFiles(res.data || []);
     } else if (tab === 'invoice') {
       const [accRes, payRes] = await Promise.all([
         getPaymentAccounts(),
-        getOpportunityPayments(detailOpp.id),
+        getOpportunityPayments(opp.id),
       ]);
       setPaymentAccounts(accRes.data || []);
       setPayments(payRes.data || []);
     } else if (tab === 'payment') {
-      const res = await getOpportunityFiles(detailOpp.id, 'payment_proof');
+      const res = await getOpportunityFiles(opp.id, 'payment_proof');
       setProofFiles(res.data || []);
     } else if (tab === 'documents') {
       // 办理资料页的"开始交付"按钮需要 payments 判断付款是否确认，
       // 直接加载 documents + payments + proofFiles，避免用户必须先点别的 tab 才能刷新
       const [docRes, payRes, proofRes] = await Promise.all([
-        getOpportunityDocuments(detailOpp.id),
-        getOpportunityPayments(detailOpp.id),
-        getOpportunityFiles(detailOpp.id, 'payment_proof'),
+        getOpportunityDocuments(opp.id),
+        getOpportunityPayments(opp.id),
+        getOpportunityFiles(opp.id, 'payment_proof'),
       ]);
       setOppDocuments(docRes.data || []);
       setApplicantTasks((docRes as any).applicant_tasks || []);
