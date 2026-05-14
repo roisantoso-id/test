@@ -118,7 +118,15 @@ const KbliLookup: React.FC = () => {
     try {
       const res = await fetch(`${API_BASE_URL}?action=getKbliEntry&code=${row.code}`);
       const j = await res.json();
-      if (j?.success && j.data) setSelected(j.data);
+      if (j?.success && j.data) {
+        // getKbliEntry 走 OSS 实拉，risk_level 等字段可能为空；用列表行已有的值兜底，
+        // 只让详情里"非空"的字段覆盖（避免详情把列表行的风险等级清掉）
+        const fresh: Record<string, unknown> = {};
+        Object.entries(j.data).forEach(([k, v]) => {
+          if (v !== '' && v != null) fresh[k] = v;
+        });
+        setSelected({ ...row, ...fresh } as KbliRow);
+      }
     } catch {
       /* keep the row we already have */
     }
@@ -199,7 +207,8 @@ const KbliLookup: React.FC = () => {
 
       {loading ? (
         <div style={{ textAlign: 'center', padding: '32px 0' }}>
-          <Spin tip={tt(T.searching)} />
+          <Spin />
+          <div style={{ marginTop: 8, color: '#999' }}>{tt(T.searching)}</div>
         </div>
       ) : searched && results.length === 0 ? (
         <Empty description={tt(T.noResult)} image={Empty.PRESENTED_IMAGE_SIMPLE} />
