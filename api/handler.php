@@ -24,6 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 }
 
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/kbli_helpers.php';
 
 // Ensure data directory exists
 $dataDir = __DIR__ . '/../data';
@@ -7110,17 +7111,8 @@ function parseOssKbliRow(array $json, string $wantCode): ?array {
     return null;
 }
 
-function normalizeRiskLevel(string $raw): string {
-    $s = mb_strtolower(trim($raw));
-    if ($s === '' ) return '';
-    if (strpos($s, 'rendah') !== false) return 'rendah';
-    if (strpos($s, 'menengah tinggi') !== false || strpos($s, 'menengah_tinggi') !== false) return 'menengah_tinggi';
-    if (strpos($s, 'menengah') !== false) return 'menengah';
-    if (strpos($s, 'tinggi') !== false) return 'tinggi';
-    return $s;
-}
+// normalizeRiskLevel 已移到 includes/kbli_helpers.php（与 sync_kbli.php 共用）
 
-// 把 OSS 拉到的 title 调 Azure Translator 转中文（若已经配置 Key）
 // Azure Translator 凭据（KBLI title 翻译的兜底渠道）
 function kbliAzureCreds($pdo): array {
     $apiKey = ''; $region = '';

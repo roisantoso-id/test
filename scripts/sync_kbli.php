@@ -19,6 +19,7 @@
  */
 
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/kbli_helpers.php';
 
 $REFRESH = in_array('--refresh', $argv ?? [], true);
 $NO_TRANSLATE = in_array('--no-translate', $argv ?? [], true);
@@ -121,15 +122,7 @@ function httpGet(string $url, array $params): ?string {
     return $body;
 }
 
-function normalizeRiskLevel(string $raw): string {
-    $s = mb_strtolower(trim($raw));
-    if ($s === '') return '';
-    if (strpos($s, 'rendah') !== false) return 'rendah';
-    if (strpos($s, 'menengah tinggi') !== false || strpos($s, 'menengah_tinggi') !== false) return 'menengah_tinggi';
-    if (strpos($s, 'menengah') !== false) return 'menengah';
-    if (strpos($s, 'tinggi') !== false) return 'tinggi';
-    return $s;
-}
+// normalizeRiskLevel 在 includes/kbli_helpers.php（与 api/handler.php 共用）
 
 // 把响应统一抽成 [{code,title,description,risk_level}, ...]
 // 兼容 字符串 / autocomplete 对象 / 完整记录 三种格式
