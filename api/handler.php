@@ -2438,38 +2438,44 @@ function handleGetAnalytics($pdo) {
         $mapWonAmt[$o][$c] = (float)$r['amt'];
     }
 
-    // 明细列表（供前端 hover 弹卡片）：每个 owner 的新增 / 成交商机名称 + 金额
-    $newList = $pdo->prepare("SELECT owner, id, name, total_amount, UPPER(COALESCE(currency,'IDR')) ccy
-                              FROM opportunities WHERE created_at BETWEEN ? AND ?
-                                AND id NOT IN ($exclOpp)
-                              ORDER BY created_at DESC");
+    // 明细列表（供前端 hover 弹卡片）：每个 owner 的新增 / 成交 / 执行中商机名称 + 客户群名 + 金额
+    $newList = $pdo->prepare("SELECT o.owner, o.id, o.name, o.total_amount, UPPER(COALESCE(o.currency,'IDR')) ccy,
+                                     c.group_name AS customer_group_name
+                              FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id
+                              WHERE o.created_at BETWEEN ? AND ?
+                                AND o.id NOT IN ($exclOpp)
+                              ORDER BY o.created_at DESC");
     $newList->execute([$startFull, $endPlus]);
     $mapNewList = [];
     foreach ($newList->fetchAll() as $r) {
         $mapNewList[(string)$r['owner']][] = [
             'id' => (int)$r['id'], 'name' => (string)$r['name'],
             'amount' => (float)$r['total_amount'], 'currency' => (string)$r['ccy'],
+            'customer_group_name' => (string)($r['customer_group_name'] ?? ''),
         ];
     }
-    $wonListStmt = $pdo->prepare("SELECT owner, id, name, total_amount, UPPER(COALESCE(currency,'IDR')) ccy
-                                  FROM opportunities
-                                  WHERE status='completed' AND status_changed_at BETWEEN ? AND ?
-                                    AND id NOT IN ($exclOpp)
-                                  ORDER BY status_changed_at DESC");
+    $wonListStmt = $pdo->prepare("SELECT o.owner, o.id, o.name, o.total_amount, UPPER(COALESCE(o.currency,'IDR')) ccy,
+                                         c.group_name AS customer_group_name
+                                  FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id
+                                  WHERE o.status='completed' AND o.status_changed_at BETWEEN ? AND ?
+                                    AND o.id NOT IN ($exclOpp)
+                                  ORDER BY o.status_changed_at DESC");
     $wonListStmt->execute([$startFull, $endPlus]);
     $mapWonList = [];
     foreach ($wonListStmt->fetchAll() as $r) {
         $mapWonList[(string)$r['owner']][] = [
             'id' => (int)$r['id'], 'name' => (string)$r['name'],
             'amount' => (float)$r['total_amount'], 'currency' => (string)$r['ccy'],
+            'customer_group_name' => (string)($r['customer_group_name'] ?? ''),
         ];
     }
 
     // 执行中商机（当前快照，status='delivering'，不按时间窗过滤）
-    $inProgStmt = $pdo->prepare("SELECT owner, id, name, total_amount, UPPER(COALESCE(currency,'IDR')) ccy
-                                 FROM opportunities
-                                 WHERE status='delivering' AND id NOT IN ($exclOpp)
-                                 ORDER BY status_changed_at DESC");
+    $inProgStmt = $pdo->prepare("SELECT o.owner, o.id, o.name, o.total_amount, UPPER(COALESCE(o.currency,'IDR')) ccy,
+                                        c.group_name AS customer_group_name
+                                 FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id
+                                 WHERE o.status='delivering' AND o.id NOT IN ($exclOpp)
+                                 ORDER BY o.status_changed_at DESC");
     $inProgStmt->execute();
     $mapInProgList = []; $mapInProgCount = [];
     foreach ($inProgStmt->fetchAll() as $r) {
@@ -2478,6 +2484,7 @@ function handleGetAnalytics($pdo) {
         $mapInProgList[$o][] = [
             'id' => (int)$r['id'], 'name' => (string)$r['name'],
             'amount' => (float)$r['total_amount'], 'currency' => (string)$r['ccy'],
+            'customer_group_name' => (string)($r['customer_group_name'] ?? ''),
         ];
     }
 

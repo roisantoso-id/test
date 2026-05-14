@@ -194,13 +194,20 @@ const Analytics: React.FC = () => {
           const sym = o.currency === 'CNY' ? '¥' : 'Rp';
           return (
             <List.Item style={{ padding: '4px 0' }}>
-              <a
-                onClick={() => window.open(`/opportunities?oppId=${o.id}`, '_blank')}
-                style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginRight: 12 }}
-                title={o.name}
-              >
-                {o.name}
-              </a>
+              <div style={{ flex: 1, overflow: 'hidden', marginRight: 12 }}>
+                <a
+                  onClick={() => window.open(`/opportunities?oppId=${o.id}`, '_blank')}
+                  style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                  title={o.name}
+                >
+                  {o.name}
+                </a>
+                {o.customer_group_name ? (
+                  <div style={{ color: '#999', fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={o.customer_group_name}>
+                    {o.customer_group_name}
+                  </div>
+                ) : null}
+              </div>
               <span style={{ color: '#888', whiteSpace: 'nowrap' }}>{sym} {nfmt(o.amount)}</span>
             </List.Item>
           );
