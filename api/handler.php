@@ -6976,9 +6976,7 @@ function handleGetOpportunityDocuments($pdo) {
 
 // ==================== KBLI 字典 ====================
 // 数据源优先级：本地 SQLite kbli_cache → OSS / 第三方 API → 兜底 config/kbli/kbli.json
-// 缓存 TTL 7 天，命中即返回。中文翻译优先用缓存里的 title_zh，没有则按需调 Azure Translator
-
-const KBLI_CACHE_TTL_SECONDS = 7 * 86400;
+// 缓存 TTL 7 天，命中即返回。中文翻译优先用缓存里的 title_zh，没有则按需翻译
 
 function loadKbliJsonFallback(): array {
     static $cache = null;
@@ -7231,9 +7229,10 @@ function upsertKbliCache($pdo, array $row): void {
     } catch (PDOException $e) { error_log('upsertKbliCache failed: ' . $e->getMessage()); }
 }
 
-// 查一条 KBLI：cache → OSS → JSON 兜底；返回时 title_zh 缺失则按需 Azure 翻译
+// 查一条 KBLI：cache → OSS → JSON 兜底；返回时 title_zh 缺失则按需翻译
 function lookupKbli($pdo, string $code): ?array {
     if (!preg_match('/^\d{5}$/', $code)) return null;
+    $ttl = 7 * 86400; // kbli_cache 缓存 7 天
     // 1) cache
     try {
         $s = $pdo->prepare("SELECT * FROM kbli_cache WHERE code=? LIMIT 1");
@@ -7242,7 +7241,7 @@ function lookupKbli($pdo, string $code): ?array {
         if ($row) {
             $age = time() - strtotime($row['fetched_at']);
             // 已有中文 + 未过期 → 直接返回
-            if ($row['title_zh'] !== '' && $age < KBLI_CACHE_TTL_SECONDS) {
+            if ($row['title_zh'] !== '' && $age < $ttl) {
                 return $row;
             }
             // 缺中文 → 翻译并写回，返回最新
@@ -7254,7 +7253,7 @@ function lookupKbli($pdo, string $code): ?array {
                 }
             }
             // TTL 过期但有数据 → 返回旧值，异步可考虑刷新（这里同步简化）
-            if ($age >= KBLI_CACHE_TTL_SECONDS) {
+            if ($age >= $ttl) {
                 $fresh = fetchKbliFromOSS($code);
                 if ($fresh) {
                     $fresh['title_zh'] = $row['title_zh'] ?: translateKbliTitleToZh($pdo, $fresh['title']);
