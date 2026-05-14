@@ -4950,6 +4950,12 @@ function handleGetProducts($pdo) {
         $params[] = $kwLike;
         $params[] = $kwLike;
     }
+    // 编号列搜索：ProTable 列 dataIndex='code' 会以 code 参数提交
+    $codeKw = trim((string)($_GET['code'] ?? ''));
+    if ($codeKw !== '') {
+        $where .= " AND code LIKE ?";
+        $params[] = '%' . $codeKw . '%';
+    }
     if (!empty($_GET['category'])) {
         $where .= " AND category = ?";
         $params[] = $_GET['category'];

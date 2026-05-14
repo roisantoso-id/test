@@ -556,13 +556,26 @@ const Pricing: React.FC = () => {
     return false; // prevent auto-upload
   };
 
+  // 印尼语(简) 列：印尼语界面保持在服务项目后面（方便对照），中文/英文界面挪到状态列后面
+  const orderedColumns = (() => {
+    if (intl.locale === 'id-ID') return columns;
+    const idIdx = columns.findIndex((c: any) => c.dataIndex === 'name_id');
+    if (idIdx < 0) return columns;
+    const arr = [...columns];
+    const [idCol] = arr.splice(idIdx, 1);
+    const statusIdx = arr.findIndex((c: any) => c.dataIndex === 'status');
+    if (statusIdx < 0) { arr.push(idCol); return arr; }
+    arr.splice(statusIdx + 1, 0, idCol);
+    return arr;
+  })();
+
   return (
     <>
       <ProTable<API.Product>
         headerTitle={intl.formatMessage({ id: 'menu.pricing' })}
         actionRef={actionRef}
         rowKey="id"
-        columns={columns}
+        columns={orderedColumns}
         scroll={{ x: 1600, y: 'calc(100vh - 360px)' }}
         search={{ labelWidth: 80, defaultCollapsed: false, span: 6 }}
         request={async (params) => {
