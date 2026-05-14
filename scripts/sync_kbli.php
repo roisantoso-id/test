@@ -7,19 +7,27 @@
  *   2. 按 2 位部门前缀（01-99）逐个搜索，每次最多取 200 条
  *   3. 解析多种可能的响应结构（OSS / 第三方镜像）
  *   4. 入 kbli_cache 表，断点续传（已存在的跳过 except --refresh）
- *   5. 全部完成后批量调 Azure Translator 翻译 title → title_zh
+ *   5. 全部完成后批量翻译 title → title_zh（OpenAI 优先，Azure 兜底）
  *
  * 用法：
  *   php scripts/sync_kbli.php                # 拉数据 + 翻译，跳过已有
  *   php scripts/sync_kbli.php --refresh      # 强制重拉所有
  *   php scripts/sync_kbli.php --no-translate # 只拉，不翻译
  *   php scripts/sync_kbli.php --section 46   # 只拉 46xx 部门
+ *   php scripts/sync_kbli.php --retranslate  # 不拉数据，用 OpenAI 把已有 title 全部重翻一遍
+ *                                            #（修复早期 Azure 机翻产生的坏译名）
+ *   php scripts/sync_kbli.php --fetch-risk   # 不拉数据，抓 OSS 详情页填 risk_detail（按经营规模分
+ *                                            # 的风险等级+许可类型）+ risk_level（取 Usaha Besar）
+ *                                            # 配 --refresh 强制全部重抓，否则跳过已有 risk_detail
  */
 
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/kbli_helpers.php';
 
 $REFRESH = in_array('--refresh', $argv ?? [], true);
 $NO_TRANSLATE = in_array('--no-translate', $argv ?? [], true);
+$RETRANSLATE = in_array('--retranslate', $argv ?? [], true);
+$FETCH_RISK = in_array('--fetch-risk', $argv ?? [], true);
 $SECTION = null;
 foreach ($argv ?? [] as $i => $a) {
     if ($a === '--section' && isset($argv[$i + 1])) { $SECTION = trim($argv[$i + 1]); break; }
@@ -28,10 +36,77 @@ foreach ($argv ?? [] as $i => $a) {
 $pdo = Database::getInstance()->getConnection();
 
 echo "=== KBLI 同步 ===\n";
-echo "模式: " . ($REFRESH ? "刷新所有" : "增量（跳过已存在）") . "\n";
-if ($NO_TRANSLATE) echo "翻译: 关闭\n"; else echo "翻译: 开启（Azure，前提是配了 Key）\n";
-if ($SECTION) echo "限定部门: " . $SECTION . "xx\n";
-echo "\n";
+if ($RETRANSLATE) {
+    echo "模式: 重翻（不拉数据，OpenAI 重新翻译所有 title）\n\n";
+} elseif ($FETCH_RISK) {
+    echo "模式: 抓风险（不拉数据，抓 OSS 详情页填 risk_detail / risk_level）"
+        . ($REFRESH ? " · 全部重抓\n\n" : " · 跳过已有\n\n");
+} else {
+    echo "模式: " . ($REFRESH ? "刷新所有" : "增量（跳过已存在）") . "\n";
+    if ($NO_TRANSLATE) echo "翻译: 关闭\n"; else echo "翻译: 开启（OpenAI 优先，Azure 兜底，前提是配了 Key）\n";
+    if ($SECTION) echo "限定部门: " . $SECTION . "xx\n";
+    echo "\n";
+}
+
+// --retranslate：跳过抓取，直接用 OpenAI 把 kbli_cache 里所有 title 重新翻译一遍。
+// 必须绕过 translations 缓存（坏翻译就存在那里），调 kbliTranslateViaOpenAI 后覆盖写。
+if ($RETRANSLATE) {
+    require_once __DIR__ . '/../includes/openai_vision.php';
+    if (!function_exists('kbliTranslateViaOpenAI')) {
+        echo "kbliTranslateViaOpenAI 不可用，无法重翻\n";
+        exit(1);
+    }
+    $rows = $pdo->query("SELECT title FROM kbli_cache WHERE title != ''")->fetchAll(PDO::FETCH_COLUMN);
+    $titles = array_values(array_unique(array_filter(
+        array_map(fn($t) => trim((string)$t), $rows),
+        fn($t) => $t !== ''
+    )));
+    echo "[重翻] 待重翻 title: " . count($titles) . " 条（OpenAI）\n\n";
+    if (empty($titles)) { echo "kbli_cache 为空，先跑一次普通同步\n"; exit(0); }
+
+    $done = 0; $failed = 0;
+    foreach (array_chunk($titles, 40) as $i => $chunk) {
+        echo "  第 " . ($i + 1) . " 批（" . count($chunk) . " 条）...\n";
+        $map = kbliTranslateViaOpenAI($pdo, $chunk);
+        foreach ($chunk as $t) {
+            $zh = $map[$t] ?? '';
+            if ($zh === '') { $failed++; continue; }
+            $pdo->prepare("UPDATE kbli_cache SET title_zh=? WHERE title=?")->execute([$zh, $t]);
+            $pdo->prepare("INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, (datetime('now','+7 hours')))")
+                ->execute([$t, $zh]);
+            $done++;
+        }
+        usleep(200000);
+    }
+    echo "\n[重翻] 完成：成功 {$done}，失败/跳过 {$failed}\n";
+    exit(0);
+}
+
+// --fetch-risk：遍历 kbli_cache，抓 OSS 详情页填 risk_detail（按经营规模分的风险+许可）
+// + risk_level（取 Usaha Besar）。fetchKbliRiskFromOSS 在 includes/kbli_helpers.php。
+if ($FETCH_RISK) {
+    $where = $REFRESH ? "length(code) = 5" : "length(code) = 5 AND (risk_detail IS NULL OR risk_detail = '')";
+    $codes = $pdo->query("SELECT code FROM kbli_cache WHERE $where ORDER BY code")->fetchAll(PDO::FETCH_COLUMN);
+    $total = count($codes);
+    echo "[抓风险] 待处理: {$total} 个码" . ($REFRESH ? "（--refresh：全部重抓）" : "（跳过已有 risk_detail）") . "\n\n";
+    if ($total === 0) { echo "没有待处理的码\n"; exit(0); }
+
+    $done = 0; $failed = 0; $i = 0;
+    foreach ($codes as $code) {
+        $i++;
+        if ($i % 25 === 0) echo "  进度 {$i}/{$total} · 成功 {$done} · 失败 {$failed}\n";
+        $scales = fetchKbliRiskFromOSS((string)$code);
+        if (empty($scales)) { $failed++; usleep(300000); continue; }
+        $def = kbliPickDefaultScale($scales);
+        $riskLevel = (string)($def['risk'] ?? '');
+        $pdo->prepare("UPDATE kbli_cache SET risk_detail = ?, risk_level = CASE WHEN ? = '' THEN risk_level ELSE ? END WHERE code = ?")
+            ->execute([json_encode($scales, JSON_UNESCAPED_UNICODE), $riskLevel, $riskLevel, $code]);
+        $done++;
+        usleep(400000); // 每个码 2 个请求（搜索+详情页），节流慢一点别被 OSS 拦
+    }
+    echo "\n[抓风险] 完成：成功 {$done}，失败/跳过 {$failed}\n";
+    exit(0);
+}
 
 // 候选 endpoint：[url, queryBuilder]
 // 实测仅 gw.autocomplete 可用，每次返回 5 条相邻码字符串
@@ -80,15 +155,7 @@ function httpGet(string $url, array $params): ?string {
     return $body;
 }
 
-function normalizeRiskLevel(string $raw): string {
-    $s = mb_strtolower(trim($raw));
-    if ($s === '') return '';
-    if (strpos($s, 'rendah') !== false) return 'rendah';
-    if (strpos($s, 'menengah tinggi') !== false || strpos($s, 'menengah_tinggi') !== false) return 'menengah_tinggi';
-    if (strpos($s, 'menengah') !== false) return 'menengah';
-    if (strpos($s, 'tinggi') !== false) return 'tinggi';
-    return $s;
-}
+// normalizeRiskLevel 在 includes/kbli_helpers.php（与 api/handler.php 共用）
 
 // 把响应统一抽成 [{code,title,description,risk_level}, ...]
 // 兼容 字符串 / autocomplete 对象 / 完整记录 三种格式
@@ -124,30 +191,14 @@ function parseRows(array $list): array {
     return $out;
 }
 
-// 批量翻译 + 写库
+// 批量翻译 + 写库（直接用 OpenAI；不 require handler.php —— 本脚本和 handler.php
+// 都定义了 normalizeRiskLevel，require 会触发重复声明致命错误）
 function translateAndUpdate($pdo, array $codes): int {
     if (empty($codes)) return 0;
-    require_once __DIR__ . '/../api/handler.php';
-    if (!function_exists('callAzureTranslator')) {
-        echo "  callAzureTranslator 不存在，跳过翻译\n"; return 0;
+    require_once __DIR__ . '/../includes/openai_vision.php';
+    if (!function_exists('kbliTranslateViaOpenAI')) {
+        echo "  kbliTranslateViaOpenAI 不可用，跳过翻译\n"; return 0;
     }
-    // 拿 Azure key
-    $apiKey = ''; $region = '';
-    try {
-        $s = $pdo->prepare("SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('azure_translator_key','azure_translator_region')");
-        $s->execute();
-        require_once __DIR__ . '/../includes/oss.php';
-        foreach ($s->fetchAll() as $r) {
-            $k = $r['setting_key']; $v = (string)($r['setting_value'] ?? '');
-            if ($v === '') continue;
-            if ($k === 'azure_translator_key') {
-                $apiKey = function_exists('decryptSecret') ? (@decryptSecret($v) ?: $v) : $v;
-            } elseif ($k === 'azure_translator_region') {
-                $region = trim($v);
-            }
-        }
-    } catch (Exception $e) {}
-    if ($apiKey === '') { echo "  未配置 Azure Translator Key，跳过翻译\n"; return 0; }
 
     // 取出待翻译 title（从 cache 里 title_zh 为空的）
     $ph = implode(',', array_fill(0, count($codes), '?'));
@@ -156,30 +207,22 @@ function translateAndUpdate($pdo, array $codes): int {
     $todo = $stmt->fetchAll();
     if (empty($todo)) return 0;
 
-    $titles = array_column($todo, 'title');
-    $codeByTitle = [];
-    foreach ($todo as $r) $codeByTitle[$r['title']] = $r['code'];
+    $titles = array_values(array_unique(array_column($todo, 'title')));
+    echo "  翻译 " . count($titles) . " 条 title（OpenAI）...\n";
+    $map = kbliTranslateViaOpenAI($pdo, $titles);
+    if (empty($map)) {
+        echo "  OpenAI 未配置或全部失败，跳过翻译（这些 title 之后可由实时搜索补翻译）\n";
+        return 0;
+    }
 
-    // Azure 一次最多 100 条，分批；KBLI title 是印尼文，from='id'
     $translated = 0;
-    foreach (array_chunk($titles, 50) as $batchIdx => $chunk) {
-        echo "  Azure 翻译第 " . ($batchIdx + 1) . " 批（" . count($chunk) . " 条）...\n";
-        try {
-            $result = callAzureTranslator($chunk, 'zh', $apiKey, $region, 'id');
-            foreach ($result as $src => $tgt) {
-                if ($tgt === '' || $tgt === $src) continue;
-                $code = $codeByTitle[$src] ?? null;
-                if (!$code) continue;
-                $pdo->prepare("UPDATE kbli_cache SET title_zh=? WHERE code=?")->execute([$tgt, $code]);
-                // 同步进 translations 缓存
-                $pdo->prepare("INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, (datetime('now','+7 hours')))")
-                    ->execute([$src, $tgt]);
-                $translated++;
-            }
-        } catch (Exception $e) {
-            echo "  翻译失败: " . $e->getMessage() . "\n";
-        }
-        usleep(200000); // 200ms 节流
+    foreach ($todo as $r) {
+        $zh = $map[(string)$r['title']] ?? '';
+        if ($zh === '') continue;
+        $pdo->prepare("UPDATE kbli_cache SET title_zh=? WHERE code=?")->execute([$zh, $r['code']]);
+        $pdo->prepare("INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, (datetime('now','+7 hours')))")
+            ->execute([(string)$r['title'], $zh]);
+        $translated++;
     }
     return $translated;
 }

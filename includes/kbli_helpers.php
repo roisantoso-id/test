@@ -1,0 +1,124 @@
+<?php
+/**
+ * KBLI 共享 helper —— api/handler.php 和 scripts/sync_kbli.php 都要用。
+ * 单独成文件，避免两边各定义一份导致 require 时 Cannot redeclare 致命错误。
+ */
+
+// 把 OSS / 各种来源的风险等级原始字符串归一成 rendah / menengah / menengah_tinggi / tinggi
+function normalizeRiskLevel(string $raw): string {
+    $s = mb_strtolower(trim($raw));
+    if ($s === '') return '';
+    if (strpos($s, 'rendah') !== false) return 'rendah';
+    if (strpos($s, 'menengah tinggi') !== false || strpos($s, 'menengah_tinggi') !== false) return 'menengah_tinggi';
+    if (strpos($s, 'menengah') !== false) return 'menengah';
+    if (strpos($s, 'tinggi') !== false) return 'tinggi';
+    return $s;
+}
+
+// 轻量 HTTP GET（独立命名，避免和 sync_kbli.php 的 httpGet 撞名）
+function kbliHttpGet(string $url, int $timeout = 12): ?string {
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => $timeout,
+        CURLOPT_CONNECTTIMEOUT => 6,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_HTTPHEADER => [
+            'Accept: application/json,text/html',
+            'Accept-Language: id,en;q=0.9',
+            'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0',
+            'Referer: https://oss.go.id/',
+        ],
+    ]);
+    $body = curl_exec($ch);
+    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($code >= 400 || !$body) return null;
+    return $body;
+}
+
+/**
+ * 从 OSS 详情页抓某个 KBLI 的「按经营规模分的风险等级 + 许可类型」。
+ * 链路：搜索接口拿 _id → 抓 oss.go.id/en/kbli/detail/{_id} 页面 → 解析内嵌的 KbliResikos。
+ * OSS 公开 API 不直接给 risk_level，只有详情页 HTML（Next.js SSR payload）里有。
+ *
+ * @return array 形如 [
+ *   ['scale_code'=>'04','scale_name'=>'Usaha Besar','risk_raw'=>'Menengah Tinggi',
+ *    'risk'=>'menengah_tinggi','licenses'=>['Sertifikat Standar']], ... 4 个规模
+ * ]，失败返回 []
+ */
+function fetchKbliRiskFromOSS(string $code): array {
+    if (!preg_match('/^\d{5}$/', $code)) return [];
+
+    // 1) 搜索接口拿 _id（_source.kode 精确命中目标码的那条）
+    $searchUrl = 'https://gw.oss.go.id/v2/portal/kbli?' . http_build_query([
+        'search' => $code, 'lang' => 'id', 'localization' => 'id',
+    ]);
+    $body = kbliHttpGet($searchUrl);
+    if ($body === null) return [];
+    $json = json_decode($body, true);
+    $results = $json['data']['result'] ?? null;
+    if (!is_array($results)) return [];
+    $id = '';
+    foreach ($results as $r) {
+        if ((string)($r['_source']['kode'] ?? '') === $code) { $id = (string)($r['_id'] ?? ''); break; }
+    }
+    if ($id === '') return [];
+
+    // 2) 抓详情页 HTML
+    $html = kbliHttpGet('https://oss.go.id/en/kbli/detail/' . rawurlencode($id), 15);
+    if ($html === null) return [];
+
+    // 3) RSC payload 把 JSON 转义成 \" \\，反转义一层后提取内嵌的 "KbliResikos":[...]
+    $h = str_replace(['\\"', '\\\\'], ['"', '\\'], $html);
+    $pos = strpos($h, '"KbliResikos"');
+    if ($pos === false) return [];
+    $start = strpos($h, '[', $pos);
+    if ($start === false) return [];
+    $depth = 0; $inStr = false; $esc = false; $len = strlen($h); $end = -1;
+    for ($j = $start; $j < $len; $j++) {
+        $c = $h[$j];
+        if ($esc) { $esc = false; continue; }
+        if ($c === '\\') { $esc = true; continue; }
+        if ($c === '"') { $inStr = !$inStr; continue; }
+        if ($inStr) continue;
+        if ($c === '[') { $depth++; }
+        elseif ($c === ']') { $depth--; if ($depth === 0) { $end = $j; break; } }
+    }
+    if ($end < 0) return [];
+    $arr = json_decode(substr($h, $start, $end - $start + 1), true);
+    if (!is_array($arr)) return [];
+
+    // 4) 抽每个规模的 风险等级 + 许可类型
+    $out = [];
+    foreach ($arr as $e) {
+        if (!is_array($e)) continue;
+        $su = $e['SkalaUsaha'] ?? [];
+        $scaleCode = (string)($su['kode'] ?? '');
+        $scaleName = (string)($su['localization']['en']['uraian'] ?? $su['localization']['id']['uraian'] ?? '');
+        $riskRaw   = (string)($e['Resiko']['localization']['en']['uraian'] ?? $e['Resiko']['localization']['id']['uraian'] ?? '');
+        if ($scaleCode === '' || $riskRaw === '') continue;
+        $licenses = [];
+        foreach (($e['KbliIzins'] ?? []) as $z) {
+            $lt = (string)($z['JenisPerizinan']['localization']['en']['uraian'] ?? $z['JenisPerizinan']['localization']['id']['uraian'] ?? '');
+            if ($lt !== '' && !in_array($lt, $licenses, true)) $licenses[] = $lt;
+        }
+        $out[] = [
+            'scale_code' => $scaleCode,
+            'scale_name' => $scaleName,
+            'risk_raw'   => $riskRaw,
+            'risk'       => normalizeRiskLevel($riskRaw),
+            'licenses'   => $licenses,
+        ];
+    }
+    usort($out, fn($a, $b) => strcmp($a['scale_code'], $b['scale_code']));
+    return $out;
+}
+
+// 从 fetchKbliRiskFromOSS 的结果里取「默认规模」（Usaha Besar / kode 04）那条；没有则取最后一条
+function kbliPickDefaultScale(array $scales): ?array {
+    foreach ($scales as $s) {
+        if (($s['scale_code'] ?? '') === '04') return $s;
+    }
+    return $scales ? end($scales) : null;
+}

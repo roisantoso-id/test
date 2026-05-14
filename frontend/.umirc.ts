@@ -107,6 +107,12 @@ export default defineConfig({
       access: 'canAccessPricing',
     },
     {
+      name: 'kbliLookup',
+      icon: 'SearchOutlined',
+      path: '/kbli-lookup',
+      component: './KbliLookup',
+    },
+    {
       name: 'channels',
       icon: 'TeamOutlined',
       path: '/channels',

@@ -283,3 +283,80 @@ function openaiRecognizePassport($pdo, string $imageBinary, array $logContext = 
     logPassportOcr($pdo, $logContext, $r);
     return $r;
 }
+
+/**
+ * 用 OpenAI 把印尼文 KBLI 行业名翻成简洁中文行业名
+ *
+ * Azure 通用机翻对 KBLI 这种简短的官方行业分类名很弱（例：
+ * "Perdagangan Eceran Padi Dan Palawija" 被翻成 "零售贸易与零售贸易"），
+ * 这里换成带行业上下文的 LLM 翻译。复用护照 OCR 的 OpenAI 配置。
+ *
+ * @param array $idTitles 印尼文 title 列表
+ * @return array [印尼文 => 中文]，未配置 / 全部失败返回 []
+ */
+function kbliTranslateViaOpenAI($pdo, array $idTitles): array {
+    $idTitles = array_values(array_unique(array_filter(
+        array_map(fn($t) => trim((string)$t), $idTitles),
+        fn($t) => $t !== ''
+    )));
+    if (empty($idTitles)) return [];
+
+    $cfg = openaiOcrConfig($pdo);
+    if (!$cfg) return [];
+
+    $systemPrompt = "你是印尼 KBLI（Klasifikasi Baku Lapangan Usaha Indonesia，印尼标准行业分类）翻译专家。\n"
+        . "用户给你一个 JSON 数组，里面是印尼文的 KBLI 行业分类名称。\n"
+        . "把每一条翻译成简洁、专业、符合中文商业习惯的行业名称：\n"
+        . "- 不要逐字直译，不要加解释或括注\n"
+        . "- 保留行业层级语义：Perdagangan Besar=批发、Perdagangan Eceran=零售、Industri=制造/工业、"
+        . "Jasa=服务、Aktivitas=活动/业务、Budidaya=养殖/种植\n"
+        . "- 专有名词（Padi=稻谷、Palawija=杂粮、Tekstil=纺织品等）要译准\n"
+        . "只输出一个 JSON 对象：key 是原印尼文（与输入完全一致），value 是中文译名。不要 markdown，不要多余文字。";
+
+    $out = [];
+    // 一次最多翻 40 条，避免单请求过大
+    foreach (array_chunk($idTitles, 40) as $chunk) {
+        $body = json_encode([
+            'model' => $cfg['model'],
+            'messages' => [
+                ['role' => 'system', 'content' => $systemPrompt],
+                ['role' => 'user', 'content' => json_encode(array_values($chunk), JSON_UNESCAPED_UNICODE)],
+            ],
+            'response_format' => ['type' => 'json_object'],
+            'temperature' => 0,
+        ], JSON_UNESCAPED_UNICODE);
+
+        $ch = curl_init($cfg['endpoint']);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $body,
+            CURLOPT_HTTPHEADER => [
+                'Content-Type: application/json',
+                'Authorization: Bearer ' . $cfg['api_key'],
+            ],
+            CURLOPT_TIMEOUT => 60,
+            CURLOPT_CONNECTTIMEOUT => 15,
+        ]);
+        $resp = curl_exec($ch);
+        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($resp === false || $httpCode !== 200) {
+            error_log("kbliTranslateViaOpenAI HTTP $httpCode: " . substr((string)$resp, 0, 300));
+            continue;
+        }
+        $json = json_decode($resp, true);
+        $content = (string)($json['choices'][0]['message']['content'] ?? '');
+        if ($content === '') continue;
+        $map = json_decode($content, true);
+        if (!is_array($map)) continue;
+        foreach ($chunk as $t) {
+            $zh = $map[$t] ?? '';
+            if (is_string($zh) && trim($zh) !== '' && trim($zh) !== $t) {
+                $out[$t] = trim($zh);
+            }
+        }
+    }
+    return $out;
+}

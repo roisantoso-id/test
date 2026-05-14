@@ -24,6 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 }
 
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/kbli_helpers.php';
 
 // Ensure data directory exists
 $dataDir = __DIR__ . '/../data';
@@ -7001,9 +7002,7 @@ function handleGetOpportunityDocuments($pdo) {
 
 // ==================== KBLI 字典 ====================
 // 数据源优先级：本地 SQLite kbli_cache → OSS / 第三方 API → 兜底 config/kbli/kbli.json
-// 缓存 TTL 7 天，命中即返回。中文翻译优先用缓存里的 title_zh，没有则按需调 Azure Translator
-
-const KBLI_CACHE_TTL_SECONDS = 7 * 86400;
+// 缓存 TTL 7 天，命中即返回。中文翻译优先用缓存里的 title_zh，没有则按需翻译
 
 function loadKbliJsonFallback(): array {
     static $cache = null;
@@ -7137,28 +7136,10 @@ function parseOssKbliRow(array $json, string $wantCode): ?array {
     return null;
 }
 
-function normalizeRiskLevel(string $raw): string {
-    $s = mb_strtolower(trim($raw));
-    if ($s === '' ) return '';
-    if (strpos($s, 'rendah') !== false) return 'rendah';
-    if (strpos($s, 'menengah tinggi') !== false || strpos($s, 'menengah_tinggi') !== false) return 'menengah_tinggi';
-    if (strpos($s, 'menengah') !== false) return 'menengah';
-    if (strpos($s, 'tinggi') !== false) return 'tinggi';
-    return $s;
-}
+// normalizeRiskLevel 已移到 includes/kbli_helpers.php（与 sync_kbli.php 共用）
 
-// 把 OSS 拉到的 title 调 Azure Translator 转中文（若已经配置 Key）
-function translateKbliTitleToZh($pdo, string $title): string {
-    if ($title === '') return '';
-    // 先查 translations 缓存
-    try {
-        $sel = $pdo->prepare("SELECT translated FROM translations WHERE source_text=? AND target_lang='zh' LIMIT 1");
-        $sel->execute([$title]);
-        $hit = $sel->fetchColumn();
-        if ($hit) return (string)$hit;
-    } catch (PDOException $e) {}
-    // 没缓存 → 跑一遍 Azure 单条翻译（复用 callAzureTranslator）
-    if (!function_exists('callAzureTranslator')) return '';
+// Azure Translator 凭据（KBLI title 翻译的兜底渠道）
+function kbliAzureCreds($pdo): array {
     $apiKey = ''; $region = '';
     try {
         $s = $pdo->prepare("SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('azure_translator_key','azure_translator_region')");
@@ -7174,32 +7155,85 @@ function translateKbliTitleToZh($pdo, string $title): string {
             }
         }
     } catch (Exception $e) {}
-    if ($apiKey === '') return '';
+    return [$apiKey, $region];
+}
+
+// 批量把印尼文 KBLI title 翻成中文：translations 缓存 → OpenAI（带行业上下文，质量好）→ Azure 兜底
+// 返回 [印尼文 => 中文]；新翻译会写入 translations 缓存
+function kbliTranslateBatch($pdo, array $titles): array {
+    $titles = array_values(array_unique(array_filter(
+        array_map(fn($t) => trim((string)$t), $titles),
+        fn($t) => $t !== ''
+    )));
+    if (empty($titles)) return [];
+
+    $out = [];
+    // ① translations 缓存
     try {
-        // KBLI title 是印尼文，from='id' to='zh-Hans'
-        $r = callAzureTranslator([$title], 'zh', $apiKey, $region, 'id');
-        $zh = $r[$title] ?? '';
-        if ($zh !== '') {
-            try {
-                $pdo->prepare("INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, (datetime('now','+7 hours')))")
-                    ->execute([$title, $zh]);
-            } catch (PDOException $e) {}
+        $ph = implode(',', array_fill(0, count($titles), '?'));
+        $sel = $pdo->prepare("SELECT source_text, translated FROM translations WHERE target_lang='zh' AND source_text IN ($ph)");
+        $sel->execute($titles);
+        foreach ($sel->fetchAll() as $r) {
+            if ((string)$r['translated'] !== '') $out[(string)$r['source_text']] = (string)$r['translated'];
         }
-        return $zh;
-    } catch (Exception $e) { return ''; }
+    } catch (PDOException $e) {}
+
+    $todo = array_values(array_filter($titles, fn($t) => !isset($out[$t])));
+    if (empty($todo)) return $out;
+
+    // ② OpenAI 优先
+    $fresh = [];
+    require_once __DIR__ . '/../includes/openai_vision.php';
+    if (function_exists('kbliTranslateViaOpenAI')) {
+        $fresh = kbliTranslateViaOpenAI($pdo, $todo);
+    }
+
+    // ③ OpenAI 没覆盖到的，Azure 兜底
+    $stillTodo = array_values(array_filter($todo, fn($t) => empty($fresh[$t])));
+    if (!empty($stillTodo) && function_exists('callAzureTranslator')) {
+        [$apiKey, $region] = kbliAzureCreds($pdo);
+        if ($apiKey !== '') {
+            try {
+                // KBLI title 是印尼文，from='id' to='zh-Hans'
+                $az = callAzureTranslator($stillTodo, 'zh', $apiKey, $region, 'id');
+                foreach ($az as $src => $tgt) {
+                    if ($tgt !== '' && $tgt !== $src) $fresh[$src] = $tgt;
+                }
+            } catch (Exception $e) {}
+        }
+    }
+
+    // ④ 写 translations 缓存
+    foreach ($fresh as $src => $tgt) {
+        try {
+            $pdo->prepare("INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, (datetime('now','+7 hours')))")
+                ->execute([$src, $tgt]);
+        } catch (PDOException $e) {}
+        $out[$src] = $tgt;
+    }
+    return $out;
+}
+
+function translateKbliTitleToZh($pdo, string $title): string {
+    if ($title === '') return '';
+    $r = kbliTranslateBatch($pdo, [$title]);
+    return $r[$title] ?? '';
 }
 
 // 写一条记录到 kbli_cache（若已存在则更新）
 function upsertKbliCache($pdo, array $row): void {
     if (empty($row['code']) || empty($row['title'])) return;
     try {
-        $pdo->prepare("INSERT INTO kbli_cache (code, title, title_zh, description, risk_level, min_capital, source, fetched_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))
+        // risk_level / risk_detail 只在新值非空时覆盖：很多 upsert（相邻码、JSON 兜底）
+        // 不带 risk 数据，不能把已抓到的风险信息冲掉
+        $pdo->prepare("INSERT INTO kbli_cache (code, title, title_zh, description, risk_level, risk_detail, min_capital, source, fetched_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))
                        ON CONFLICT(code) DO UPDATE SET
                            title=excluded.title,
                            title_zh=CASE WHEN excluded.title_zh != '' THEN excluded.title_zh ELSE kbli_cache.title_zh END,
                            description=excluded.description,
-                           risk_level=excluded.risk_level,
+                           risk_level=CASE WHEN excluded.risk_level != '' THEN excluded.risk_level ELSE kbli_cache.risk_level END,
+                           risk_detail=CASE WHEN excluded.risk_detail != '' THEN excluded.risk_detail ELSE kbli_cache.risk_detail END,
                            min_capital=excluded.min_capital,
                            source=excluded.source,
                            fetched_at=(datetime('now','+7 hours'))")
@@ -7209,15 +7243,32 @@ function upsertKbliCache($pdo, array $row): void {
                 $row['title_zh'] ?? '',
                 $row['description'] ?? '',
                 $row['risk_level'] ?? '',
+                $row['risk_detail'] ?? '',
                 (int)($row['min_capital'] ?? 0),
                 $row['source'] ?? '',
             ]);
     } catch (PDOException $e) { error_log('upsertKbliCache failed: ' . $e->getMessage()); }
 }
 
-// 查一条 KBLI：cache → OSS → JSON 兜底；返回时 title_zh 缺失则按需 Azure 翻译
+// 给一条 KBLI row 补 risk_detail（按需抓 OSS 详情页：按经营规模分的风险等级+许可）。
+// risk_level 同步成「默认规模」(Usaha Besar) 的值。返回补好的 row。
+function ensureKbliRiskDetail($pdo, array $row): array {
+    if (!empty($row['risk_detail'])) return $row;
+    $code = (string)($row['code'] ?? '');
+    if (!preg_match('/^\d{5}$/', $code)) return $row;
+    $scales = fetchKbliRiskFromOSS($code);
+    if (empty($scales)) return $row;
+    $row['risk_detail'] = json_encode($scales, JSON_UNESCAPED_UNICODE);
+    $def = kbliPickDefaultScale($scales);
+    if ($def && !empty($def['risk'])) $row['risk_level'] = $def['risk'];
+    upsertKbliCache($pdo, $row);
+    return $row;
+}
+
+// 查一条 KBLI：cache → OSS → JSON 兜底；返回时 title_zh 缺失则按需翻译
 function lookupKbli($pdo, string $code): ?array {
     if (!preg_match('/^\d{5}$/', $code)) return null;
+    $ttl = 7 * 86400; // kbli_cache 缓存 7 天
     // 1) cache
     try {
         $s = $pdo->prepare("SELECT * FROM kbli_cache WHERE code=? LIMIT 1");
@@ -7225,8 +7276,10 @@ function lookupKbli($pdo, string $code): ?array {
         $row = $s->fetch();
         if ($row) {
             $age = time() - strtotime($row['fetched_at']);
+            // 缺 risk_detail → 按需抓 OSS 详情页补（按经营规模分的风险等级+许可）
+            $row = ensureKbliRiskDetail($pdo, (array)$row);
             // 已有中文 + 未过期 → 直接返回
-            if ($row['title_zh'] !== '' && $age < KBLI_CACHE_TTL_SECONDS) {
+            if ($row['title_zh'] !== '' && $age < $ttl) {
                 return $row;
             }
             // 缺中文 → 翻译并写回，返回最新
@@ -7238,7 +7291,7 @@ function lookupKbli($pdo, string $code): ?array {
                 }
             }
             // TTL 过期但有数据 → 返回旧值，异步可考虑刷新（这里同步简化）
-            if ($age >= KBLI_CACHE_TTL_SECONDS) {
+            if ($age >= $ttl) {
                 $fresh = fetchKbliFromOSS($code);
                 if ($fresh) {
                     $fresh['title_zh'] = $row['title_zh'] ?: translateKbliTitleToZh($pdo, $fresh['title']);
@@ -7268,6 +7321,7 @@ function lookupKbli($pdo, string $code): ?array {
                 }
             } catch (Exception $e) {}
         }
+        $target = ensureKbliRiskDetail($pdo, $target);
         return $target;
     }
 
@@ -7277,6 +7331,7 @@ function lookupKbli($pdo, string $code): ?array {
             $row['source'] = 'json_fallback';
             // 顺便写入 cache 以后免重读 JSON
             upsertKbliCache($pdo, $row);
+            $row = ensureKbliRiskDetail($pdo, $row);
             return $row;
         }
     }
@@ -7352,19 +7407,21 @@ function handleSearchKbli($pdo, $input) {
         }
     }
 
-    // ③ 给前 5 条没中文的补翻译（避免一次大批调 API）
-    $patched = 0;
-    foreach ($hits as &$h) {
-        if (empty($h['title_zh']) && !empty($h['title']) && $patched < 5) {
-            $zh = translateKbliTitleToZh($pdo, $h['title']);
-            if ($zh !== '') {
-                $h['title_zh'] = $zh;
+    // ③ 没中文的批量补翻译（OpenAI 一次请求翻完，不再逐条调 API）
+    $needZh = [];
+    foreach ($hits as $h) {
+        if (empty($h['title_zh']) && !empty($h['title'])) $needZh[] = (string)$h['title'];
+    }
+    if (!empty($needZh)) {
+        $zhMap = kbliTranslateBatch($pdo, $needZh);
+        foreach ($hits as &$h) {
+            if (empty($h['title_zh']) && !empty($zhMap[$h['title']])) {
+                $h['title_zh'] = $zhMap[$h['title']];
                 upsertKbliCache($pdo, (array)$h);
             }
-            $patched++;
         }
+        unset($h);
     }
-    unset($h);
 
     jsonResponse(['success' => true, 'data' => $hits]);
 }

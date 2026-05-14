@@ -15,6 +15,7 @@ export default {
   'menu.opportunities': 'Opportunities',
   'menu.contracts': 'Contracts',
   'menu.pricing': 'Service Pricing',
+  'menu.kbliLookup': 'KBLI Lookup',
   'menu.channels': 'Channels',
   'menu.dispatch': 'Dispatch',
   'menu.deliveryExec': 'My Delivery',
