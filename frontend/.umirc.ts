@@ -86,6 +86,12 @@ export default defineConfig({
       access: 'canAccessOpportunities',
     },
     {
+      name: 'kbliLookup',
+      icon: 'SearchOutlined',
+      path: '/kbli-lookup',
+      component: './KbliLookup',
+    },
+    {
       name: 'dispatch',
       icon: 'DeploymentUnitOutlined',
       path: '/dispatch',
@@ -105,12 +111,6 @@ export default defineConfig({
       path: '/pricing',
       component: './Pricing',
       access: 'canAccessPricing',
-    },
-    {
-      name: 'kbliLookup',
-      icon: 'SearchOutlined',
-      path: '/kbli-lookup',
-      component: './KbliLookup',
     },
     {
       name: 'channels',
