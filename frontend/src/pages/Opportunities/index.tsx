@@ -3439,7 +3439,10 @@ const Opportunities: React.FC = () => {
           <Button key="pdf" type="primary" onClick={async () => {
             const el = document.getElementById('quotation-preview');
             if (!el) return;
-            const title = quotLang === 'zh' ? '斑兔企服 报价单' : quotLang === 'en' ? 'PT BANTU - Quotation' : 'PT BANTU - Penawaran Harga';
+            // 文件名规则：斑兔企服报价单_客户简称_日期
+            const custShort = (detailOpp?.customer_name || '').trim() || '客户';
+            const today = dayjs().format('YYYY-MM-DD');
+            const title = `斑兔企服报价单_${custShort}_${today}`;
             try {
               setAutoTransLoading(true);
               const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
@@ -4013,7 +4016,13 @@ const Opportunities: React.FC = () => {
           <Button key="pdf" type="primary" onClick={async () => {
             const el = document.getElementById('receipt-preview');
             if (!el) return;
-            const title = receiptLang === 'zh' ? '斑兔企服 收据' : receiptLang === 'en' ? 'PT BANTU - Receipt' : 'PT BANTU - Kwitansi';
+            // 文件名规则：斑兔企服收据_客户简称_发票编号
+            const custShort = (detailOpp?.customer_name || '').trim() || '客户';
+            const rInvDate = receiptPreviewData?.created_at?.split(' ')[0] || new Date().toISOString().split('T')[0];
+            const rInvNo = receiptPreviewData
+              ? `INV-${new Date(rInvDate).getFullYear()}-${String(receiptPreviewData.id).padStart(4, '0')}`
+              : 'INV';
+            const title = `斑兔企服收据_${custShort}_${rInvNo}`;
             try {
               const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
                 import('html2canvas'),
