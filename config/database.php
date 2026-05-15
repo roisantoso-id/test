@@ -204,6 +204,39 @@ class Database {
                 }
             }
         } catch (PDOException $e) { /* 容错：列还不存在或表为空时跳过 */ }
+
+        // 回填 pass 2：service_name 没有前缀的老任务，从 quotation_items.unit_config 计算
+        try {
+            $rows2 = $pdo->query("
+                SELECT dt.id, qi.unit_config, qi.quantity, p.period_unit
+                FROM delivery_tasks dt
+                LEFT JOIN quotation_items qi ON qi.opportunity_id = dt.opportunity_id AND qi.product_id = dt.product_id
+                LEFT JOIN products p ON p.id = dt.product_id
+                WHERE (dt.period_start IS NULL OR dt.period_start = '')
+                  AND qi.unit_config IS NOT NULL AND qi.unit_config LIKE '%service_period%'
+            ")->fetchAll(PDO::FETCH_ASSOC);
+            $upd2 = $pdo->prepare("UPDATE delivery_tasks SET period_start=?, period_end=?, period_label=? WHERE id=?");
+            foreach ($rows2 as $r) {
+                $uc = json_decode((string)($r['unit_config'] ?? ''), true);
+                if (!is_array($uc)) continue;
+                $sp = $uc['service_period'] ?? null;
+                if (empty($sp['start_date'])) continue;
+                try {
+                    $start = new DateTime((string)$sp['start_date']);
+                    $qty = max(1, (int)($r['quantity'] ?? 1));
+                    $unit = strtolower((string)($r['period_unit'] ?? 'month'));
+                    $monthsPerUnit = $unit === 'year' ? 12 : ($unit === 'quarter' ? 3 : 1);
+                    $totalMonths = $qty * $monthsPerUnit;
+                    $end = (clone $start)->modify("+{$totalMonths} months")->modify('-1 day');
+                    $upd2->execute([
+                        $start->format('Y-m-d'),
+                        $end->format('Y-m-d'),
+                        $start->format('Y-m-d') . ' ~ ' . $end->format('Y-m-d'),
+                        (int)$r['id'],
+                    ]);
+                } catch (Exception $e) {}
+            }
+        } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN daily_reports TEXT DEFAULT ''"); } catch (PDOException $e) {}
         // 多申请人支持：per_unit 场景下一条任务承载 N 个申请人，每人独立护照/护照号/文件
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN applicants TEXT DEFAULT '[]'"); } catch (PDOException $e) {}
