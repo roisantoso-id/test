@@ -319,7 +319,7 @@ const Dashboard: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
                 <Text type="secondary" style={{ fontSize: 13 }}>{tr('累计营收')}</Text>
-                <Title level={3} style={{ margin: '4px 0 0', color: '#faad14' }}>{formatMoney(totalRevenue, totalRevenueCNY)}</Title>
+                <Title level={3} style={{ margin: '4px 0 0', color: '#faad14', fontSize: 18, lineHeight: 1.3 }}>{formatMoney(totalRevenue, totalRevenueCNY)}</Title>
                 <div style={{ marginTop: 6, fontSize: 12 }}>
                   <Text type="secondary">{tr('全部回款 (IDR / CNY)')}</Text>
                 </div>
@@ -339,7 +339,7 @@ const Dashboard: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
                 <Text type="secondary" style={{ fontSize: 13 }}>{tr('本月营收')}</Text>
-                <Title level={3} style={{ margin: '4px 0 0', color: '#faad14' }}>{formatMoney(revenueThisMonth, revenueThisMonthCNY)}</Title>
+                <Title level={3} style={{ margin: '4px 0 0', color: '#faad14', fontSize: 18, lineHeight: 1.3 }}>{formatMoney(revenueThisMonth, revenueThisMonthCNY)}</Title>
                 <div style={{ marginTop: 6, fontSize: 12 }}>
                   {revenueGrowth >= 0 ? (
                     <Text type="success"><RiseOutlined /> {revenueGrowth}% {tr('环比')}</Text>
@@ -375,7 +375,7 @@ const Dashboard: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
                 <Text type="secondary" style={{ fontSize: 13 }}>{tr('在途商机总额')}</Text>
-                <Title level={3} style={{ margin: '4px 0 0', color: '#1890ff' }}>{formatMoney(pipelineValue, pipelineValueCNY)}</Title>
+                <Title level={3} style={{ margin: '4px 0 0', color: '#1890ff', fontSize: 18, lineHeight: 1.3 }}>{formatMoney(pipelineValue, pipelineValueCNY)}</Title>
                 <div style={{ marginTop: 6, fontSize: 12 }}>
                   <Text type="secondary">{tr('开发 + 交付 + 待回款')}</Text>
                 </div>
