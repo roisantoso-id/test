@@ -712,10 +712,18 @@ const DeliveryExec: React.FC = () => {
                   ellipsis: { showTitle: false } as any,
                   render: (_: any, t: any) => {
                     const display = localizeServiceName(t, intl.locale);
-                    // 把【服务周期 YYYY-MM-DD ~ YYYY-MM-DD】抽成独立 Tag 显示
-                    const m = display.match(/^【服务周期\s*([\d\-~\s]+)】\s*(.*)$/);
-                    const periodLabel = m ? m[1].trim() : '';
-                    const cleanName = m ? m[2] : display;
+                    // 服务周期：优先用独立字段 period_start/end（新任务都写入），兜底从 service_name 前缀解析
+                    let periodLabel = '';
+                    if (t.period_start && t.period_end) {
+                      periodLabel = `${t.period_start} ~ ${t.period_end}`;
+                    } else if (t.period_label) {
+                      periodLabel = t.period_label;
+                    } else {
+                      const m = display.match(/^【服务周期\s*([\d\-~\s]+)】/);
+                      if (m) periodLabel = m[1].trim();
+                    }
+                    // 去掉显示名里的"【服务周期...】"前缀（独立 Tag 已经展示了）
+                    const cleanName = display.replace(/^【服务周期\s*[\d\-~\s]+】\s*/, '');
                     return (
                       <Tooltip title={display} placement="topLeft">
                         <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.3 }}>
@@ -974,7 +982,8 @@ const DeliveryExec: React.FC = () => {
                 {detail.data.assigned_user_name || detail.data.assigned_to_name || '-'}
               </Descriptions.Item>
               <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelService' })}>
-                {localizeServiceName(detail.data, intl.locale)}
+                {/* 去掉【服务周期...】前缀（下方独立行展示） */}
+                {String(localizeServiceName(detail.data, intl.locale) || '').replace(/^【服务周期\s*[\d\-~\s]+】\s*/, '')}
                 {detail.data.product_code ? (
                   <Tag color="blue" style={{ marginLeft: 6 }}>{detail.data.product_code}</Tag>
                 ) : null}
@@ -984,6 +993,17 @@ const DeliveryExec: React.FC = () => {
                   </span>
                 ) : null}
               </Descriptions.Item>
+              {(() => {
+                const ps = detail.data.period_start;
+                const pe = detail.data.period_end;
+                if (!ps && !pe && !detail.data.period_label) return null;
+                const label = (ps && pe) ? `${ps} ~ ${pe}` : (detail.data.period_label || '');
+                return (
+                  <Descriptions.Item label="服务周期" span={2}>
+                    <Tag color="cyan" style={{ fontSize: 13 }}>📅 {label}</Tag>
+                  </Descriptions.Item>
+                );
+              })()}
               <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelDueDate' })}>{detail.data.due_date || '-'}</Descriptions.Item>
               <Descriptions.Item label={intl.formatMessage({ id: 'deliveryExec.labelStatus' })}>
                 <Badge

@@ -189,7 +189,21 @@ class Database {
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN period_index INTEGER DEFAULT 0"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN period_label TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN period_start DATE"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN period_end DATE"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN scheduled_activate_at DATE"); } catch (PDOException $e) {}
+
+        // 回填：已存在的 periodic 任务从 service_name 前缀【服务周期 YYYY-MM-DD ~ YYYY-MM-DD】解析到独立列
+        try {
+            $rows = $pdo->query("SELECT id, service_name FROM delivery_tasks
+                                 WHERE (period_start IS NULL OR period_start = '')
+                                   AND service_name LIKE '【服务周期%'")->fetchAll(PDO::FETCH_ASSOC);
+            $upd = $pdo->prepare("UPDATE delivery_tasks SET period_start=?, period_end=?, period_label=? WHERE id=?");
+            foreach ($rows as $r) {
+                if (preg_match('/^【服务周期\s*(\d{4}-\d{2}-\d{2})\s*~\s*(\d{4}-\d{2}-\d{2})】/u', (string)$r['service_name'], $m)) {
+                    $upd->execute([$m[1], $m[2], $m[1].' ~ '.$m[2], (int)$r['id']]);
+                }
+            }
+        } catch (PDOException $e) { /* 容错：列还不存在或表为空时跳过 */ }
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN daily_reports TEXT DEFAULT ''"); } catch (PDOException $e) {}
         // 多申请人支持：per_unit 场景下一条任务承载 N 个申请人，每人独立护照/护照号/文件
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN applicants TEXT DEFAULT '[]'"); } catch (PDOException $e) {}

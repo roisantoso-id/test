@@ -11832,6 +11832,16 @@ function executeStartDelivery($pdo, $oppId, $userId) {
                     $tdef['applicants_json'],
                 ]);
             }
+            $newTaskId = (int)$pdo->lastInsertId();
+            // 周期任务：写入 period_start / period_end / period_label 三个独立字段，列表/详情可直接读
+            if ($mode === 'periodic' && $servicePeriodLabel !== '' && $newTaskId > 0) {
+                try {
+                    if (preg_match('/【服务周期\s*(\d{4}-\d{2}-\d{2})\s*~\s*(\d{4}-\d{2}-\d{2})】/u', $servicePeriodLabel, $mm)) {
+                        $pdo->prepare("UPDATE delivery_tasks SET period_start=?, period_end=?, period_label=? WHERE id=?")
+                            ->execute([$mm[1], $mm[2], $mm[1] . ' ~ ' . $mm[2], $newTaskId]);
+                    }
+                } catch (PDOException $e) {}
+            }
             $created++;
             if ($initialStatus === 'suspended') {
                 $suspendedTasks[] = $tdef['service_name'];
