@@ -196,6 +196,25 @@ export async function checkCustomerOpenOpportunities(customer_id: number) {
 export async function deleteOpportunity(id: number) {
   return request('', { method: 'POST', params: { action: 'deleteOpportunity' }, data: { id } });
 }
+// 商机中途终止 + 部分退款
+export async function requestTermination(data: { opportunity_id: number; reason: string; requested_refund: number }) {
+  return request('', { method: 'POST', params: { action: 'requestTermination' }, data });
+}
+export async function approveTermination(id: number) {
+  return request('', { method: 'POST', params: { action: 'approveTermination' }, data: { id } });
+}
+export async function rejectTermination(data: { id: number; reason: string }) {
+  return request('', { method: 'POST', params: { action: 'rejectTermination' }, data });
+}
+export async function confirmRefund(data: { id: number; actual_refund: number; files: any[]; notes?: string }) {
+  return request('', { method: 'POST', params: { action: 'confirmRefund' }, data });
+}
+export async function getTerminations(params?: { status?: 'pending' | 'approved' | 'refunded' | 'rejected' | 'all' }) {
+  return request('', { params: { action: 'getTerminations', ...(params || {}) } });
+}
+export async function getTerminationByOpp(opportunity_id: number) {
+  return request('', { params: { action: 'getTerminationByOpp', opportunity_id } });
+}
 export async function claimOpportunity(id: number) {
   return request('', { method: 'POST', params: { action: 'claimOpportunity' }, data: { id } });
 }

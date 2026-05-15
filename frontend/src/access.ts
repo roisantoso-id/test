@@ -29,6 +29,12 @@ export default function access(initialState: { currentUser?: API.CurrentUser } |
     canAccessSettings: isAdmin || modules.includes('settings'),
     // 内部财务管理：收款确认 / 尾款追踪 / 供应商结算
     canAccessFinance: isAdmin || modules.includes('finance') || currentUser?.role === 'finance_team',
+    // 退款处理（销售经理审批 + 财务退款）
+    canAccessRefunds:
+      isAdmin ||
+      currentUser?.role === 'finance_team' ||
+      currentUser?.role === 'sales_manager' ||
+      modules.includes('finance'),
     // 供应商管理（独立模块）
     canAccessVendors: isAdmin || modules.includes('vendors') || currentUser?.role === 'finance_team',
     // 执行绩效管理：admin + finance 全视角；交付执行类角色看自己

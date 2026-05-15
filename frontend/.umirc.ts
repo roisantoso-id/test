@@ -133,6 +133,7 @@ export default defineConfig({
         { name: 'commission', path: '/finance/commission', component: './Finance/Commission' },
         { name: 'executorCommission', path: '/finance/executor-commission', component: './Finance/ExecutorCommission', access: 'canAccessExecutorCommission' },
         { name: 'channelSettlement', path: '/finance/channel-settlement', component: './Finance/ChannelSettlement' },
+        { name: 'refunds', path: '/finance/refunds', component: './Finance/Refunds', access: 'canAccessRefunds' },
       ],
     },
     {

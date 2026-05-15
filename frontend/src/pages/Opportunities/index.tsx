@@ -12,6 +12,7 @@ import {
   getDeliveryTasks,
   syncApplicantsFromPassports,
   checkCustomerOpenOpportunities,
+  requestTermination, getTerminationByOpp,
 } from '@/services/api';
 import { API_BASE_URL } from '@/services/config';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
@@ -121,6 +122,7 @@ const Opportunities: React.FC = () => {
     { label: t('pages.opportunities.status.delivering'), value: 'delivering', color: 'warning' },
     { label: t('pages.opportunities.status.pendingPayment'), value: 'pending_payment', color: 'orange' },
     { label: t('pages.opportunities.status.completed'), value: 'completed', color: 'success' },
+    { label: '已终止', value: 'terminated', color: 'red' },
   ];
   const paymentMethodLabels: Record<string, string> = {
     rmb_public: t('pages.opportunities.invoice.method.rmbPublic'),
@@ -169,6 +171,10 @@ const Opportunities: React.FC = () => {
 
   // Detail drawer state
   const [detailOpen, setDetailOpen] = useState(false);
+  // 终止单
+  const [termination, setTermination] = useState<any>(null);
+  const [terminationModalOpen, setTerminationModalOpen] = useState(false);
+  const [terminationForm] = Form.useForm();
   const [detailOpp, setDetailOpp] = useState<API.Opportunity | undefined>();
   const [activeTab, setActiveTab] = useState('quotation');
 
@@ -559,6 +565,11 @@ const Opportunities: React.FC = () => {
     setDetailOpp(record);
     setActiveTab('quotation');
     setDetailOpen(true);
+    // 拉这个商机的终止单状态
+    try {
+      const tr: any = await getTerminationByOpp(record.id);
+      setTermination(tr?.data || null);
+    } catch { setTermination(null); }
     setFollowups([]);
     setFollowupInput('');
     setFollowupsExpanded(false);
@@ -1315,6 +1326,10 @@ const Opportunities: React.FC = () => {
       dataIndex: 'status',
       width: 100,
       render: (_, record) => {
+        // 终止状态优先
+        if (record.status === 'terminated') {
+          return <Tag color="red">已终止</Tag>;
+        }
         // 已签约子状态：DB status 仍为 developing，但已开过收据（signed_at 非空）
         if (record.status === 'developing' && (record as any).signed_at) {
           return <Tag color="cyan">{t('pages.opportunities.status.signed')}</Tag>;
@@ -1700,6 +1715,44 @@ const Opportunities: React.FC = () => {
               fontSize: 13,
             }}>
               该商机已进入交付阶段，报价 / 签约 / 收款 / 付款凭证 仅管理员或中台可修改；销售可继续维护办理资料和跟进记录。
+            </div>
+          )}
+
+          {/* 终止状态横幅 */}
+          {termination && ['pending', 'approved', 'refunded', 'rejected'].includes(termination.status) && (
+            <div style={{
+              marginBottom: 12,
+              padding: '10px 14px',
+              borderRadius: 4,
+              background: termination.status === 'refunded' ? '#fff1f0' : termination.status === 'rejected' ? '#fafafa' : '#fffbe6',
+              border: `1px solid ${termination.status === 'refunded' ? '#ffa39e' : termination.status === 'rejected' ? '#d9d9d9' : '#ffd591'}`,
+              color: termination.status === 'refunded' ? '#cf1322' : '#d46b08',
+              fontSize: 13,
+            }}>
+              <Text strong>
+                {termination.status === 'pending' && '⏳ 终止申请待审批'}
+                {termination.status === 'approved' && '✅ 终止已批准，等待财务退款'}
+                {termination.status === 'refunded' && `🔴 商机已终止，退款 ${(detailOpp as any)?.currency === 'CNY' ? '¥' : 'Rp'} ${Number(termination.actual_refund || 0).toLocaleString()}`}
+                {termination.status === 'rejected' && '❌ 终止申请已驳回'}
+              </Text>
+              <div style={{ fontSize: 12, marginTop: 4 }}>
+                {termination.status === 'rejected' ? `原因：${termination.rejected_reason || '-'}` : `理由：${termination.reason || '-'}`}
+                {termination.requested_by_name ? ` · 发起人 ${termination.requested_by_name}` : ''}
+                {termination.requested_at ? ` · ${termination.requested_at.slice(0, 16)}` : ''}
+              </div>
+            </div>
+          )}
+
+          {/* 申请终止按钮（仅 delivering / pending_payment 状态，且没有进行中的终止单时显示） */}
+          {((detailOpp.status === 'delivering' || detailOpp.status === 'pending_payment')
+            && (!termination || ['rejected'].includes(termination.status))) && (
+            <div style={{ marginBottom: 12, textAlign: 'right' }}>
+              <Button danger size="small" onClick={() => {
+                terminationForm.resetFields();
+                setTerminationModalOpen(true);
+              }}>
+                申请终止商机
+              </Button>
             </div>
           )}
           <Card
@@ -3180,6 +3233,54 @@ const Opportunities: React.FC = () => {
           );
         })()}
       </Drawer>
+
+      {/* 申请终止 Modal */}
+      <Modal
+        title="申请终止商机"
+        open={terminationModalOpen}
+        onCancel={() => setTerminationModalOpen(false)}
+        onOk={async () => {
+          if (!detailOpp?.id) return;
+          try {
+            const v = await terminationForm.validateFields();
+            const r: any = await requestTermination({
+              opportunity_id: detailOpp.id,
+              reason: v.reason,
+              requested_refund: Number(v.requested_refund) || 0,
+            });
+            if (r?.success !== false) {
+              message.success('终止申请已提交，等待经理审批');
+              setTerminationModalOpen(false);
+              // 重新拉终止单状态
+              try {
+                const tr: any = await getTerminationByOpp(detailOpp.id);
+                setTermination(tr?.data || null);
+              } catch {}
+            } else {
+              message.error(r?.errorMessage || '提交失败');
+            }
+          } catch (e: any) {
+            if (e?.errorFields) return;
+            message.error(e?.message || '提交失败');
+          }
+        }}
+        okText="提交申请"
+        okButtonProps={{ danger: true }}
+        destroyOnClose
+        zIndex={9999}
+      >
+        <Form form={terminationForm} layout="vertical">
+          <div style={{ marginBottom: 12, padding: 10, background: '#fff7e6', border: '1px solid #ffd591', borderRadius: 4, fontSize: 12, color: '#d46b08' }}>
+            ⚠️ 提交后将通知销售经理审批。批准后系统会自动取消进行中的所有任务；财务会按你期望金额（不超过已收款 40%）退款。
+          </div>
+          <Form.Item name="reason" label="终止原因" rules={[{ required: true, message: '请详细说明终止原因' }]}>
+            <Input.TextArea rows={3} placeholder="例：客户突然出国、客户改变主意、其他不可抗力等" />
+          </Form.Item>
+          <Form.Item name="requested_refund" label={`期望退款金额（不超过已收款 40%）`} rules={[{ required: true, message: '请填期望退款金额' }]} initialValue={0}>
+            <InputNumber style={{ width: '100%' }} min={0} placeholder="0" />
+          </Form.Item>
+        </Form>
+      </Modal>
 
       {/* File Preview Modal — 必须 zIndex>=9999，否则二次打开会被 Drawer (1000) 累加压住 */}
       <Modal
