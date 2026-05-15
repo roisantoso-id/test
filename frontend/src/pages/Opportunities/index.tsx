@@ -2237,7 +2237,11 @@ const Opportunities: React.FC = () => {
                         {quotationItems.length > 0 && (
                           <div style={{ marginTop: 8 }}>
                             <Text type="secondary">{t('pages.opportunities.invoice.serviceList')} </Text>
-                            <Text>{quotationItems.map((item) => item.service_name).join(', ')}</Text>
+                            <Text>{quotationItems.map((item) => {
+                              // 优先取最新产品名（同步服务定价改名），quotation_items.service_name 是快照兜底
+                              const prod = products.find((p) => p.id === item.product_id);
+                              return prod?.name_zh || item.service_name || '';
+                            }).filter(Boolean).join(', ')}</Text>
                           </div>
                         )}
                         {/* 付款凭证：和 payment 行直接绑定，财务/销售收到客户转账截图后内部上传 */}
