@@ -1692,6 +1692,18 @@ const Opportunities: React.FC = () => {
         onClose={() => { setDetailOpen(false); setDetailOpp(undefined); }}
         destroyOnClose
         zIndex={1000}
+        extra={
+          detailOpp && (detailOpp.status === 'delivering' || detailOpp.status === 'pending_payment')
+            && (!termination || termination.status === 'rejected')
+            ? (
+              <Button danger size="small" onClick={() => {
+                terminationForm.resetFields();
+                setTerminationModalOpen(true);
+              }}>
+                申请终止商机
+              </Button>
+            ) : null
+        }
       >
         {detailOpp && (() => {
           const isDevStatus = (detailOpp.status || '') === 'developing';
@@ -1743,18 +1755,7 @@ const Opportunities: React.FC = () => {
             </div>
           )}
 
-          {/* 申请终止按钮（仅 delivering / pending_payment 状态，且没有进行中的终止单时显示） */}
-          {((detailOpp.status === 'delivering' || detailOpp.status === 'pending_payment')
-            && (!termination || ['rejected'].includes(termination.status))) && (
-            <div style={{ marginBottom: 12, textAlign: 'right' }}>
-              <Button danger size="small" onClick={() => {
-                terminationForm.resetFields();
-                setTerminationModalOpen(true);
-              }}>
-                申请终止商机
-              </Button>
-            </div>
-          )}
+          {/* 申请终止按钮已挪到 Drawer 顶部右侧 extra 区域 */}
           <Card
             size="small"
             style={{ marginBottom: 16 }}
