@@ -8637,11 +8637,17 @@ function ensureFinanceRole($pdo) {
     $userId = verifyToken();
     $r = $pdo->prepare("SELECT role FROM users WHERE id=?");
     $r->execute([$userId]);
-    $role = $r->fetchColumn();
-    if (!in_array($role, ['admin', 'finance_team'], true)) {
-        jsonResponse(['success' => false, 'errorMessage' => '仅管理员和内部财务可操作'], 403);
-    }
-    return $userId;
+    $role = (string)$r->fetchColumn();
+    // admin / finance_team 默认放行
+    if (in_array($role, ['admin', 'finance_team'], true)) return $userId;
+    // 其它角色看 role_permissions.modules 是否分配了 'finance'（admin 在「角色权限」开启财务模块即可）
+    try {
+        $p = $pdo->prepare("SELECT modules FROM role_permissions WHERE role=?");
+        $p->execute([$role]);
+        $mods = json_decode((string)$p->fetchColumn(), true);
+        if (is_array($mods) && in_array('finance', $mods, true)) return $userId;
+    } catch (Throwable $e) {}
+    jsonResponse(['success' => false, 'errorMessage' => '无权访问财务模块（请联系管理员在「角色权限」分配 finance）'], 403);
 }
 
 function handleConfirmOpportunityPayment($pdo, $input) {
