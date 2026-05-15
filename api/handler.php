@@ -842,6 +842,27 @@ try {
         case 'getDocumentChangeLogs':
             handleGetDocumentChangeLogs($pdo);
             break;
+
+        // --- 商机中途终止 + 部分退款 ---
+        case 'requestTermination':
+            handleRequestTermination($pdo, $input);
+            break;
+        case 'approveTermination':
+            handleApproveTermination($pdo, $input);
+            break;
+        case 'rejectTermination':
+            handleRejectTermination($pdo, $input);
+            break;
+        case 'confirmRefund':
+            handleConfirmRefund($pdo, $input);
+            break;
+        case 'getTerminations':
+            handleGetTerminations($pdo);
+            break;
+        case 'getTerminationByOpp':
+            handleGetTerminationByOpp($pdo);
+            break;
+
         // 尾款门户已下线（2026-05），财务/销售直接在内部上传客户付款凭证
 
         // --- Customer Sources ---
@@ -8320,6 +8341,306 @@ function handleGetDocumentChangeLogs($pdo): void {
     jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
 }
 
+// ==================== 商机中途终止 + 部分退款 ====================
+// 上限：退款不超过已收款的 40%
+const TERMINATION_REFUND_CAP_PCT = 0.4;
+
+// 已 confirmed 净收款总额（退款行以负数 amount 写入，SUM 自动抵扣）
+function getConfirmedReceiptsTotal(PDO $pdo, int $oppId): float {
+    $st = $pdo->prepare("SELECT COALESCE(SUM(amount), 0)
+                         FROM opportunity_payments
+                         WHERE opportunity_id=? AND status='confirmed'");
+    $st->execute([$oppId]);
+    return (float)$st->fetchColumn();
+}
+
+// 销售发起终止申请
+function handleRequestTermination($pdo, $input): void {
+    $userId = verifyToken();
+    $oppId = (int)($input['opportunity_id'] ?? 0);
+    $reason = trim((string)($input['reason'] ?? ''));
+    $reqRefund = (float)($input['requested_refund'] ?? 0);
+    if ($oppId <= 0 || $reason === '') jsonResponse(['success' => false, 'errorMessage' => '请填写终止原因与商机 ID'], 400);
+
+    $opp = $pdo->prepare("SELECT id, name, owner, status, currency FROM opportunities WHERE id=?");
+    $opp->execute([$oppId]);
+    $oppRow = $opp->fetch();
+    if (!$oppRow) jsonResponse(['success' => false, 'errorMessage' => '商机不存在'], 404);
+    if (!in_array($oppRow['status'], ['delivering', 'pending_payment'], true)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅交付中 / 待回款阶段的商机可发起终止'], 400);
+    }
+    // 单个商机同时只能有一条进行中的终止
+    $existing = $pdo->prepare("SELECT id FROM opportunity_terminations WHERE opportunity_id=? AND status IN ('pending','approved') LIMIT 1");
+    $existing->execute([$oppId]);
+    if ($existing->fetchColumn()) jsonResponse(['success' => false, 'errorMessage' => '该商机已有进行中的终止申请'], 400);
+
+    $netConfirmed = getConfirmedReceiptsTotal($pdo, $oppId);
+    $cap = $netConfirmed * TERMINATION_REFUND_CAP_PCT;
+    if ($reqRefund < 0 || $reqRefund > $cap + 0.001) {
+        jsonResponse(['success' => false, 'errorMessage' => sprintf('期望退款超过上限：当前已收款 %s，最多可退 40%% = %s', number_format($netConfirmed), number_format($cap))], 400);
+    }
+
+    $uname = getCurrentUserName($pdo);
+    $ins = $pdo->prepare("INSERT INTO opportunity_terminations
+        (opportunity_id, status, reason, requested_refund, currency, requested_by, requested_by_name, requested_at, created_at, updated_at)
+        VALUES (?, 'pending', ?, ?, ?, ?, ?, (datetime('now','+7 hours')), (datetime('now','+7 hours')), (datetime('now','+7 hours')))");
+    $ins->execute([$oppId, $reason, $reqRefund, $oppRow['currency'] ?? 'IDR', $userId, $uname]);
+    $tid = (int)$pdo->lastInsertId();
+
+    // 通知销售经理 + admin
+    try {
+        notifyByRoles($pdo, ['sales_manager', 'admin'], 'termination_requested',
+            "终止申请：{$oppRow['name']}",
+            "{$uname} 发起终止申请，期望退款 " . number_format($reqRefund) . "。请在「中控管理 → 终止审批」处理。",
+            '/dispatch?tab=terminations&id=' . $tid,
+            'opportunity', $oppId);
+    } catch (Throwable $e) {}
+
+    jsonResponse(['success' => true, 'id' => $tid]);
+}
+
+// 销售经理 / admin 审批通过
+function handleApproveTermination($pdo, $input): void {
+    $userId = verifyToken();
+    $role = getUserRole($pdo, $userId);
+    if (!in_array($role, ['admin', 'sales_manager'], true)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员 / 销售经理可审批'], 403);
+    }
+    $tid = (int)($input['id'] ?? 0);
+    if ($tid <= 0) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $tr = $pdo->prepare("SELECT * FROM opportunity_terminations WHERE id=?");
+    $tr->execute([$tid]);
+    $row = $tr->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => '终止单不存在'], 404);
+    if ($row['status'] !== 'pending') jsonResponse(['success' => false, 'errorMessage' => '该终止单当前状态不可审批'], 400);
+
+    $uname = getCurrentUserName($pdo);
+    $oppId = (int)$row['opportunity_id'];
+
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare("UPDATE opportunity_terminations SET status='approved', approved_by=?, approved_by_name=?, approved_at=(datetime('now','+7 hours')), updated_at=(datetime('now','+7 hours')) WHERE id=?")
+            ->execute([$userId, $uname, $tid]);
+        // 自动取消该商机所有 pending / in_progress / assigned 状态任务（已完成保留）
+        $pdo->prepare("UPDATE delivery_tasks SET status='cancelled', updated_at=(datetime('now','+7 hours')) WHERE opportunity_id=? AND status IN ('pending','assigned','in_progress','awaiting_assignment','suspended')")
+            ->execute([$oppId]);
+        // 未结算的 task_costs 也标 cancelled
+        try {
+            $pdo->prepare("UPDATE task_costs SET status='cancelled', cancelled_reason=?, cancelled_by=?, cancelled_at=(datetime('now','+7 hours')), updated_at=(datetime('now','+7 hours')) WHERE opportunity_id=? AND status NOT IN ('settled','cancelled')")
+                ->execute(['商机终止', $userId, $oppId]);
+        } catch (PDOException $e) {}
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        jsonResponse(['success' => false, 'errorMessage' => '审批失败：' . $e->getMessage()], 500);
+    }
+
+    // 通知财务 + 销售
+    try {
+        $oppName = (string)$pdo->query("SELECT name FROM opportunities WHERE id={$oppId}")->fetchColumn();
+        notifyByRoles($pdo, ['finance_team', 'admin'], 'termination_approved',
+            "终止已批准，待退款：{$oppName}",
+            "{$uname} 批准了终止申请，期望退款 " . number_format((float)$row['requested_refund']) . "。请在「财务管理 → 退款处理」录入实际退款金额与凭证。",
+            '/finance/refunds?id=' . $tid,
+            'opportunity', $oppId);
+        $reqUid = (int)$row['requested_by'];
+        if ($reqUid) {
+            createNotification($pdo, $reqUid, 'termination_approved',
+                "终止申请已批准：{$oppName}",
+                "{$uname} 已批准你的终止申请，未完成的任务已自动取消，财务正在处理退款。",
+                '/opportunities?oppId=' . $oppId, 'opportunity', $oppId);
+        }
+    } catch (Throwable $e) {}
+
+    jsonResponse(['success' => true]);
+}
+
+// 销售经理 / admin 驳回
+function handleRejectTermination($pdo, $input): void {
+    $userId = verifyToken();
+    $role = getUserRole($pdo, $userId);
+    if (!in_array($role, ['admin', 'sales_manager'], true)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员 / 销售经理可审批'], 403);
+    }
+    $tid = (int)($input['id'] ?? 0);
+    $reason = trim((string)($input['reason'] ?? ''));
+    if ($tid <= 0 || $reason === '') jsonResponse(['success' => false, 'errorMessage' => '请填写驳回原因'], 400);
+    $row = $pdo->prepare("SELECT * FROM opportunity_terminations WHERE id=?");
+    $row->execute([$tid]);
+    $r = $row->fetch();
+    if (!$r) jsonResponse(['success' => false, 'errorMessage' => '终止单不存在'], 404);
+    if ($r['status'] !== 'pending') jsonResponse(['success' => false, 'errorMessage' => '当前状态不可驳回'], 400);
+    $uname = getCurrentUserName($pdo);
+    $pdo->prepare("UPDATE opportunity_terminations SET status='rejected', rejected_reason=?, approved_by=?, approved_by_name=?, approved_at=(datetime('now','+7 hours')), updated_at=(datetime('now','+7 hours')) WHERE id=?")
+        ->execute([$reason, $userId, $uname, $tid]);
+    // 通知销售
+    try {
+        $oppName = (string)$pdo->query("SELECT name FROM opportunities WHERE id={$r['opportunity_id']}")->fetchColumn();
+        $reqUid = (int)$r['requested_by'];
+        if ($reqUid) {
+            createNotification($pdo, $reqUid, 'termination_rejected',
+                "终止申请被驳回：{$oppName}",
+                "原因：{$reason}",
+                '/opportunities?oppId=' . (int)$r['opportunity_id'], 'opportunity', (int)$r['opportunity_id']);
+        }
+    } catch (Throwable $e) {}
+    jsonResponse(['success' => true]);
+}
+
+// 财务确认退款：录入实际退款金额 + 上传凭证 → 写负向 payment + 终止单 refunded + 商机 terminated + 重算利润提成
+function handleConfirmRefund($pdo, $input): void {
+    ensureFinanceRole($pdo);
+    $userId = verifyToken();
+    $tid = (int)($input['id'] ?? 0);
+    $actual = (float)($input['actual_refund'] ?? 0);
+    $files = is_array($input['files'] ?? null) ? $input['files'] : [];
+    $notes = (string)($input['notes'] ?? '');
+    if ($tid <= 0 || $actual < 0) jsonResponse(['success' => false, 'errorMessage' => '参数错误'], 400);
+
+    $tr = $pdo->prepare("SELECT * FROM opportunity_terminations WHERE id=?");
+    $tr->execute([$tid]);
+    $row = $tr->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => '终止单不存在'], 404);
+    if ($row['status'] !== 'approved') jsonResponse(['success' => false, 'errorMessage' => '终止单未审批通过，无法退款'], 400);
+
+    $oppId = (int)$row['opportunity_id'];
+    $netConfirmed = getConfirmedReceiptsTotal($pdo, $oppId);
+    $cap = $netConfirmed * TERMINATION_REFUND_CAP_PCT;
+    if ($actual > $cap + 0.001) {
+        jsonResponse(['success' => false, 'errorMessage' => sprintf('实际退款超过 40%% 上限：最多可退 %s', number_format($cap))], 400);
+    }
+
+    $uname = getCurrentUserName($pdo);
+    $currency = (string)($row['currency'] ?? 'IDR');
+
+    $pdo->beginTransaction();
+    try {
+        // 写一条负向 opportunity_payments 表示退款（amount/actual_amount 为负，全站 SUM 自动抵扣）
+        $negAmt = -1 * $actual;
+        $payIns = $pdo->prepare("INSERT INTO opportunity_payments
+            (opportunity_id, payment_method, payment_ratio, amount, actual_amount, status,
+             confirmed_by, confirmed_at, confirmation_notes, payment_type, termination_id,
+             quotation_currency, notes, created_at)
+            VALUES (?, 'refund', '退款', ?, ?, 'confirmed',
+                    ?, (datetime('now','+7 hours')), ?, 'refund', ?,
+                    ?, ?, (datetime('now','+7 hours')))");
+        $payIns->execute([
+            $oppId, $negAmt, $negAmt, $userId,
+            '商机终止退款（终止单 #' . $tid . '）' . ($notes ? ' · ' . $notes : ''),
+            $tid, $currency, $notes,
+        ]);
+
+        // 终止单 → refunded
+        $pdo->prepare("UPDATE opportunity_terminations
+                       SET status='refunded', actual_refund=?, refund_proof_files=?, refunded_by=?, refunded_by_name=?, refunded_at=(datetime('now','+7 hours')), notes=?, updated_at=(datetime('now','+7 hours'))
+                       WHERE id=?")
+            ->execute([$actual, json_encode($files, JSON_UNESCAPED_UNICODE), $userId, $uname, $notes, $tid]);
+
+        // 商机 → terminated + 关联终止单
+        $pdo->prepare("UPDATE opportunities SET status='terminated', terminated_at=(datetime('now','+7 hours')), termination_id=?, status_changed_at=(datetime('now','+7 hours')), updated_at=(datetime('now','+7 hours')) WHERE id=?")
+            ->execute([$tid, $oppId]);
+
+        // 重算 opportunity_profits（按新算的来，已发部分不退；多发的差额由 commission_adjustment 反向 / 挂账）
+        recomputeOpportunityProfit($pdo, $oppId, $userId, $uname);
+
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        jsonResponse(['success' => false, 'errorMessage' => '退款失败：' . $e->getMessage()], 500);
+    }
+
+    // 通知销售
+    try {
+        $oppName = (string)$pdo->query("SELECT name FROM opportunities WHERE id={$oppId}")->fetchColumn();
+        $reqUid = (int)$row['requested_by'];
+        if ($reqUid) {
+            createNotification($pdo, $reqUid, 'termination_refunded',
+                "退款已完成：{$oppName}",
+                "财务已退款 " . number_format($actual) . "。商机已终止。提成已按新口径调整，详情见提成页面。",
+                '/opportunities?oppId=' . $oppId, 'opportunity', $oppId);
+        }
+    } catch (Throwable $e) {}
+
+    jsonResponse(['success' => true]);
+}
+
+// 重算商机利润 + 调整提成
+function recomputeOpportunityProfit(PDO $pdo, int $oppId, int $actorUid, string $actorName): void {
+    // 新的 revenue = 已 confirmed 正向收款 - 已 confirmed 退款
+    $revenue = getConfirmedReceiptsTotal($pdo, $oppId);
+    // vendor_cost = 已 settled 的 task_costs
+    $vcStmt = $pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM task_costs WHERE opportunity_id=? AND status='settled'");
+    $vcStmt->execute([$oppId]);
+    $vendorCost = (float)$vcStmt->fetchColumn();
+    $gross = $revenue - $vendorCost;
+    $rate = (float)getSystemSetting($pdo, 'commission_rate_percent', '20');
+    $newComm = $gross * $rate / 100.0;
+
+    // 取现有 opportunity_profits 快照
+    $cur = $pdo->prepare("SELECT * FROM opportunity_profits WHERE opportunity_id=?");
+    $cur->execute([$oppId]);
+    $exist = $cur->fetch();
+
+    if ($exist) {
+        $oldComm = (float)$exist['commission'];
+        $delta = $newComm - $oldComm; // 可能负（应回退）
+        $pdo->prepare("UPDATE opportunity_profits SET revenue=?, vendor_cost=?, gross_profit=?, commission=?, updated_at=(datetime('now','+7 hours')) WHERE opportunity_id=?")
+            ->execute([$revenue, $vendorCost, $gross, $newComm, $oppId]);
+        // 调整记录可放 operation_logs
+        try {
+            $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip, created_at) VALUES (?, ?, 'commission_adjusted', 'opportunity', ?, ?, '', (datetime('now','+7 hours')))")
+                ->execute([$actorUid, $actorName, $oppId, json_encode(['old' => $oldComm, 'new' => $newComm, 'delta' => $delta], JSON_UNESCAPED_UNICODE)]);
+        } catch (PDOException $e) {}
+    } else {
+        // 第一次落账（商机原本没结算）
+        $oppRow = $pdo->prepare("SELECT owner, currency FROM opportunities WHERE id=?");
+        $oppRow->execute([$oppId]);
+        $o = $oppRow->fetch() ?: [];
+        $pdo->prepare("INSERT INTO opportunity_profits (opportunity_id, owner, currency, revenue, vendor_cost, channel_cost, gross_profit, commission_rate, commission) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)")
+            ->execute([$oppId, $o['owner'] ?? '', $o['currency'] ?? 'IDR', $revenue, $vendorCost, $gross, $rate, $newComm]);
+    }
+}
+
+// 列表：按角色过滤
+function handleGetTerminations($pdo): void {
+    $userId = verifyToken();
+    $role = getUserRole($pdo, $userId);
+    $status = (string)($_GET['status'] ?? '');
+    $where = '1=1'; $args = [];
+    if ($status !== '' && $status !== 'all') { $where .= ' AND t.status=?'; $args[] = $status; }
+    // 财务看 approved/refunded；经理看 pending（审批）+ 自己批的；销售看自己发起的；admin 全部
+    if ($role === 'finance_team') {
+        $where .= " AND t.status IN ('approved','refunded')";
+    } elseif ($role === 'sales_manager') {
+        // 看全部（销售经理通常需要审批 + 查历史）
+    } elseif ($role === 'sales') {
+        $where .= ' AND t.requested_by=?'; $args[] = $userId;
+    } elseif ($role !== 'admin') {
+        jsonResponse(['success' => false, 'errorMessage' => '无权访问'], 403);
+    }
+    $sql = "SELECT t.*, o.name as opportunity_name, o.owner, c.group_name as customer_group_name,
+                   COALESCE((SELECT SUM(CASE WHEN COALESCE(payment_type,'receipt')='refund' THEN -amount ELSE amount END) FROM opportunity_payments WHERE opportunity_id=t.opportunity_id AND status='confirmed'), 0) as net_confirmed_receipts
+            FROM opportunity_terminations t
+            LEFT JOIN opportunities o ON t.opportunity_id=o.id
+            LEFT JOIN customers c ON o.customer_id=c.id
+            WHERE $where
+            ORDER BY t.id DESC
+            LIMIT 200";
+    $st = $pdo->prepare($sql);
+    $st->execute($args);
+    jsonResponse(['success' => true, 'data' => $st->fetchAll()]);
+}
+
+// 单个商机的当前终止单（用于商机详情显示状态）
+function handleGetTerminationByOpp($pdo): void {
+    verifyToken();
+    $oppId = (int)($_GET['opportunity_id'] ?? 0);
+    if ($oppId <= 0) jsonResponse(['success' => true, 'data' => null]);
+    $st = $pdo->prepare("SELECT * FROM opportunity_terminations WHERE opportunity_id=? ORDER BY id DESC LIMIT 1");
+    $st->execute([$oppId]);
+    jsonResponse(['success' => true, 'data' => $st->fetch() ?: null]);
+}
+
 // ==================== 客户尾款门户（公开 token） ====================
 // 生成或返回 opp 的 tail_payment_token；regenerate=1 重置
 function handleGenerateTailPaymentPortal($pdo, $input): void {
@@ -8765,6 +9086,8 @@ function handleGetPendingPaymentsForFinance($pdo) {
 
     // 0% 首款（amount=0 或 payment_ratio='0%'）走销售经理审批，不进财务审核——排除
     $where .= " AND COALESCE(op.amount, 0) > 0 AND COALESCE(op.payment_ratio, '') NOT IN ('0%', '0')";
+    // 商机终止退款记录不进收款确认列表
+    $where .= " AND COALESCE(op.payment_type, 'receipt') <> 'refund'";
 
     // 仅显示已有付款凭证的行——上传走商机详情 invoice tab，财务这里专心审核
     // 优先按 payment_id 精确绑定；老数据 payment_id=0 的散凭证按 opportunity_id 兜底

@@ -729,6 +729,39 @@ class Database {
         // 商机办理资料每日提醒节流
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN docs_reminder_last_at DATETIME"); } catch (PDOException $e) {}
 
+        // === 商机中途终止 + 部分退款 ===
+        // opportunity_payments 增加 payment_type：'receipt'（正向收款）/ 'refund'（退款，金额为负）
+        try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN payment_type TEXT DEFAULT 'receipt'"); } catch (PDOException $e) {}
+        // opportunity_payments 关联终止单（退款记录的来源）
+        try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN termination_id INTEGER DEFAULT 0"); } catch (PDOException $e) {}
+        // opportunities 加终止字段
+        try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN terminated_at DATETIME"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN termination_id INTEGER DEFAULT 0"); } catch (PDOException $e) {}
+        // 终止单表
+        $pdo->exec("CREATE TABLE IF NOT EXISTS opportunity_terminations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            opportunity_id INTEGER NOT NULL,
+            status TEXT DEFAULT 'pending',
+            reason TEXT DEFAULT '',
+            requested_refund REAL DEFAULT 0,
+            actual_refund REAL DEFAULT 0,
+            currency TEXT DEFAULT 'IDR',
+            requested_by INTEGER DEFAULT 0,
+            requested_by_name TEXT DEFAULT '',
+            requested_at DATETIME,
+            approved_by INTEGER DEFAULT 0,
+            approved_by_name TEXT DEFAULT '',
+            approved_at DATETIME,
+            refunded_by INTEGER DEFAULT 0,
+            refunded_by_name TEXT DEFAULT '',
+            refunded_at DATETIME,
+            rejected_reason TEXT DEFAULT '',
+            refund_proof_files TEXT DEFAULT '[]',
+            notes TEXT DEFAULT '',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+
         // 商机毛利快照 + 提成发放记录
         $pdo->exec("CREATE TABLE IF NOT EXISTS opportunity_profits (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
