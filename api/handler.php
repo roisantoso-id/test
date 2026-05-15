@@ -1863,7 +1863,7 @@ function handleGetDashboard($pdo) {
         }
     }
     usort($recentDailyReports, function($a, $b) { return strcmp($b['created_at'] ?? '', $a['created_at'] ?? ''); });
-    $recentDailyReports = array_slice($recentDailyReports, 0, 8);
+    $recentDailyReports = array_slice($recentDailyReports, 0, 200);
 
     // 最新商机跟进记录
     $recentOppFollowupsStmt = $pdo->query("
@@ -1873,7 +1873,7 @@ function handleGetDashboard($pdo) {
         FROM opportunity_followups f
         LEFT JOIN opportunities o ON f.opportunity_id = o.id
         LEFT JOIN customers c ON o.customer_id = c.id
-        ORDER BY f.id DESC LIMIT 10
+        ORDER BY f.id DESC LIMIT 200
     ");
     $recentOppFollowups = $recentOppFollowupsStmt ? $recentOppFollowupsStmt->fetchAll() : [];
 
