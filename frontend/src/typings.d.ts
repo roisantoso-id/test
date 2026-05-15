@@ -102,6 +102,8 @@ declare namespace API {
     unit_price: number;
     amount: number;
     notes?: string;
+    // 商标类产品：每个商标注册的类目数（默认 1，仅商标类用）
+    category_count?: number;
   }
 
   interface Contract {

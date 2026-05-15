@@ -156,6 +156,8 @@ class Database {
         try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_opportunity_form_data_opp ON opportunity_form_data(opportunity_id)"); } catch (PDOException $e) {}
         // Quotation items: per-line unit config (applicants list for per_unit, start_month+period_count for periodic)
         try { $pdo->exec("ALTER TABLE quotation_items ADD COLUMN unit_config TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        // 商标类报价：每个商标注册的类目数（仅商标类产品填，其它默认 1）
+        try { $pdo->exec("ALTER TABLE quotation_items ADD COLUMN category_count INTEGER DEFAULT 1"); } catch (PDOException $e) {}
         // Opportunity documents: group key for per_unit (applicant name/index)
         try { $pdo->exec("ALTER TABLE opportunity_documents ADD COLUMN unit_key TEXT DEFAULT ''"); } catch (PDOException $e) {}
         // 把客户资料行 upsert 锁到报价项粒度（解决同一产品选两次互相覆盖 bug），

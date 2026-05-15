@@ -4657,11 +4657,13 @@ function handleSaveQuotationItems($pdo, $input) {
     // Insert new items
     $totalAmount = 0;
     $overpriced = []; // 超出直客价 20% 的行
-    $insertStmt = $pdo->prepare("INSERT INTO quotation_items (opportunity_id, product_id, service_name, quantity, unit_price, amount, notes, unit_config) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    $insertStmt = $pdo->prepare("INSERT INTO quotation_items (opportunity_id, product_id, service_name, quantity, unit_price, amount, notes, unit_config, category_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
     foreach ($items as $item) {
         $qty = $item['quantity'] ?? 1;
         $price = $item['unit_price'] ?? 0;
-        $amount = $qty * $price;
+        $catCnt = max(1, (int)($item['category_count'] ?? 1));
+        // 商标类：amount = qty × unit_price × category_count；其它产品 catCnt=1 时退化为 qty × price
+        $amount = $qty * $price * $catCnt;
         $pid = $item['product_id'] ?? null;
         // unit_config: 财税服务 = 服务周期 {start_date, end_date}; 签证 = applicants 名单
         $unitConfig = '';
@@ -4678,6 +4680,7 @@ function handleSaveQuotationItems($pdo, $input) {
             $amount,
             $item['notes'] ?? '',
             $unitConfig,
+            $catCnt,
         ]);
         $totalAmount += $amount;
 

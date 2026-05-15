@@ -25,7 +25,7 @@ import {
 import dayjs from 'dayjs';
 import quarterOfYear from 'dayjs/plugin/quarterOfYear';
 dayjs.extend(quarterOfYear);
-import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, DollarOutlined, FieldTimeOutlined } from '@ant-design/icons';
+import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, DollarOutlined, FieldTimeOutlined, QuestionCircleOutlined } from '@ant-design/icons';
 import { PassportUploadButton, PassportExampleButton, isPassportDoc } from '@/components/PassportValidator';
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
 import SchemaSection from './SchemaSection';
@@ -302,7 +302,7 @@ const Opportunities: React.FC = () => {
       const product = products.find((p) => p.id === item.product_id);
       if (!product) return item;
       const price = pickProductPrice(product, currency, customerType);
-      return { ...item, unit_price: price, amount: (item.quantity || 1) * price };
+      return { ...item, unit_price: price, amount: (item.quantity || 1) * price * Math.max(1, Number((item as any).category_count) || 1) };
     }));
   }, [products, customerType, pickProductPrice]);
 
@@ -314,7 +314,7 @@ const Opportunities: React.FC = () => {
       const product = products.find((p) => p.id === item.product_id);
       if (!product) return item;
       const price = pickProductPrice(product, quotationCurrency, ct);
-      return { ...item, unit_price: price, amount: (item.quantity || 1) * price };
+      return { ...item, unit_price: price, amount: (item.quantity || 1) * price * Math.max(1, Number((item as any).category_count) || 1) };
     }));
   }, [products, quotationCurrency, pickProductPrice]);
 
@@ -656,8 +656,9 @@ const Opportunities: React.FC = () => {
     setQuotationItems((prev) => {
       const updated = [...prev];
       const item = { ...updated[index], [field]: value };
-      if (field === 'quantity' || field === 'unit_price') {
-        item.amount = (item.quantity || 0) * (item.unit_price || 0);
+      if (field === 'quantity' || field === 'unit_price' || field === 'category_count') {
+        const cat = Math.max(1, Number(item.category_count) || 1);
+        item.amount = (item.quantity || 0) * (item.unit_price || 0) * cat;
       }
       updated[index] = item;
       return updated;
@@ -688,12 +689,13 @@ const Opportunities: React.FC = () => {
     const price = pickProductPrice(product, quotationCurrency, customerType);
     setQuotationItems((prev) => {
       const updated = [...prev];
+      const cat = Math.max(1, Number((updated[index] as any).category_count) || 1);
       updated[index] = {
         ...updated[index],
         product_id: productId,
         service_name: product.name_zh,
         unit_price: price,
-        amount: (updated[index].quantity || 1) * price,
+        amount: (updated[index].quantity || 1) * price * cat,
       };
       return updated;
     });
@@ -923,6 +925,25 @@ const Opportunities: React.FC = () => {
           style={{ width: '100%' }}
         />
       ),
+    },
+    {
+      // 类目数：仅商标类（category='商标' 或 subcategory 含'商标'）显示
+      title: <span>类目数 <Tooltip title="商标注册：每个商标涉及几个类目。总价 = 数量 × 单价 × 类目数"><QuestionCircleOutlined style={{ color: '#999', fontSize: 12 }} /></Tooltip></span>,
+      width: 100,
+      render: (_: any, __: any, index: number) => {
+        const it: any = quotationItems[index];
+        const product: any = it?.product_id ? products.find((p) => p.id === it.product_id) : undefined;
+        const isTrademark = String(product?.category || '').includes('商标') || String(product?.subcategory || '').includes('商标');
+        if (!isTrademark) return <Text type="secondary">—</Text>;
+        return (
+          <InputNumber
+            min={1}
+            value={it?.category_count ?? 1}
+            onChange={(v) => handleItemChange(index, 'category_count', Math.max(1, Number(v) || 1))}
+            style={{ width: '100%' }}
+          />
+        );
+      },
     },
     {
       // 服务周期：仅财税类显示。周期单位/补报权限/窗口提示读 product 配置
@@ -2240,7 +2261,13 @@ const Opportunities: React.FC = () => {
                             <Text>{quotationItems.map((item) => {
                               // 优先取最新产品名（同步服务定价改名），quotation_items.service_name 是快照兜底
                               const prod = products.find((p) => p.id === item.product_id);
-                              return prod?.name_zh || item.service_name || '';
+                              const name = prod?.name_zh || item.service_name || '';
+                              const isTrademark = String((prod as any)?.category || '').includes('商标') || String((prod as any)?.subcategory || '').includes('商标');
+                              const cat = Number((item as any).category_count || 1);
+                              if (isTrademark && cat > 1) {
+                                return `${name}（${item.quantity || 1} 商标 × ${cat} 类目）`;
+                              }
+                              return name;
                             }).filter(Boolean).join(', ')}</Text>
                           </div>
                         )}
@@ -4174,7 +4201,19 @@ const Opportunities: React.FC = () => {
                   }
                   return (
                   <tr key={idx} style={{ borderBottom: '1px solid #e8e8e8', background: idx % 2 === 0 ? '#fafbfc' : '#fff' }}>
-                    <td style={{ padding: '10px 12px' }}>{receiptLang === 'zh' ? item.service_name : (autoTrans[`${receiptLang}|${item.service_name}`] || item.service_name)}</td>
+                    <td style={{ padding: '10px 12px' }}>
+                      {receiptLang === 'zh' ? item.service_name : (autoTrans[`${receiptLang}|${item.service_name}`] || item.service_name)}
+                      {(() => {
+                        const cat = Number((item as any).category_count || 1);
+                        const prod: any = products.find((p) => p.id === item.product_id);
+                        const isTm = String(prod?.category || '').includes('商标') || String(prod?.subcategory || '').includes('商标');
+                        if (isTm && cat > 1) {
+                          const label = receiptLang === 'zh' ? `（× ${cat} 类目）` : receiptLang === 'en' ? ` (× ${cat} classes)` : ` (× ${cat} kelas)`;
+                          return <span style={{ color: '#666', fontSize: 12, marginLeft: 4 }}>{label}</span>;
+                        }
+                        return null;
+                      })()}
+                    </td>
                     <td style={{ padding: '10px 12px', textAlign: 'center' }}>{Number(item.quantity).toFixed(2)}</td>
                     <td style={{ padding: '10px 12px', textAlign: 'right' }}>{itemCs}{displayUnitPrice.toLocaleString()}</td>
                     <td style={{ padding: '10px 12px', textAlign: 'right' }}>{itemCs}{displayAmount.toLocaleString()}</td>
