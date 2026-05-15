@@ -267,8 +267,8 @@ const Dashboard: React.FC = () => {
       {/* ====== KPI Row 1: Overall scale ====== */}
       <Row gutter={[16, 16]}>
         <Col xs={12} sm={12} lg={6}>
-          <Card hoverable bodyStyle={{ padding: 20 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <Card hoverable bodyStyle={{ padding: 20 }} style={{ height: '100%' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', height: '100%' }}>
               <div>
                 <Text type="secondary" style={{ fontSize: 13 }}>{tr('客户总数')}</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: '#722ed1' }}>{customerCount}</Title>
@@ -283,8 +283,8 @@ const Dashboard: React.FC = () => {
           </Card>
         </Col>
         <Col xs={12} sm={12} lg={6}>
-          <Card hoverable bodyStyle={{ padding: 20 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <Card hoverable bodyStyle={{ padding: 20 }} style={{ height: '100%' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', height: '100%' }}>
               <div>
                 <Text type="secondary" style={{ fontSize: 13 }}>{tr('商机总数')}</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: '#1890ff' }}>{oppTotal}</Title>
@@ -299,8 +299,8 @@ const Dashboard: React.FC = () => {
           </Card>
         </Col>
         <Col xs={12} sm={12} lg={6}>
-          <Card hoverable bodyStyle={{ padding: 20 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <Card hoverable bodyStyle={{ padding: 20 }} style={{ height: '100%' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', height: '100%' }}>
               <div>
                 <Text type="secondary" style={{ fontSize: 13 }}>{tr('累计成交')}</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: '#52c41a' }}>{wonCount}</Title>
@@ -315,8 +315,8 @@ const Dashboard: React.FC = () => {
           </Card>
         </Col>
         <Col xs={12} sm={12} lg={6}>
-          <Card hoverable bodyStyle={{ padding: 20 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <Card hoverable bodyStyle={{ padding: 20 }} style={{ height: '100%' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', height: '100%' }}>
               <div>
                 <Text type="secondary" style={{ fontSize: 13 }}>{tr('累计营收')}</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: '#faad14', fontSize: 18, lineHeight: 1.3 }}>{formatMoney(totalRevenue, totalRevenueCNY)}</Title>
@@ -335,8 +335,8 @@ const Dashboard: React.FC = () => {
       {/* ====== KPI Row 2: This month / pipeline / overdue ====== */}
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col xs={12} sm={12} lg={6}>
-          <Card hoverable bodyStyle={{ padding: 20 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <Card hoverable bodyStyle={{ padding: 20 }} style={{ height: '100%' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', height: '100%' }}>
               <div>
                 <Text type="secondary" style={{ fontSize: 13 }}>{tr('本月营收')}</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: '#faad14', fontSize: 18, lineHeight: 1.3 }}>{formatMoney(revenueThisMonth, revenueThisMonthCNY)}</Title>
@@ -355,8 +355,8 @@ const Dashboard: React.FC = () => {
           </Card>
         </Col>
         <Col xs={12} sm={12} lg={6}>
-          <Card hoverable bodyStyle={{ padding: 20 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <Card hoverable bodyStyle={{ padding: 20 }} style={{ height: '100%' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', height: '100%' }}>
               <div>
                 <Text type="secondary" style={{ fontSize: 13 }}>{tr('本月成交')}</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: '#52c41a' }}>{wonThisMonthCount}</Title>
@@ -371,8 +371,8 @@ const Dashboard: React.FC = () => {
           </Card>
         </Col>
         <Col xs={12} sm={12} lg={6}>
-          <Card hoverable bodyStyle={{ padding: 20 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <Card hoverable bodyStyle={{ padding: 20 }} style={{ height: '100%' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', height: '100%' }}>
               <div>
                 <Text type="secondary" style={{ fontSize: 13 }}>{tr('在途商机总额')}</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: '#1890ff', fontSize: 18, lineHeight: 1.3 }}>{formatMoney(pipelineValue, pipelineValueCNY)}</Title>
@@ -387,8 +387,8 @@ const Dashboard: React.FC = () => {
           </Card>
         </Col>
         <Col xs={12} sm={12} lg={6}>
-          <Card hoverable bodyStyle={{ padding: 20 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <Card hoverable bodyStyle={{ padding: 20 }} style={{ height: '100%' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', height: '100%' }}>
               <div>
                 <Text type="secondary" style={{ fontSize: 13 }}>{tr('逾期交付任务')}</Text>
                 <Title level={3} style={{ margin: '4px 0 0', color: overdueCount > 0 ? '#ff4d4f' : '#999' }}>{overdueCount}</Title>
