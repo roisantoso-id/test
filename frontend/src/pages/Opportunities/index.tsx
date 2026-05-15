@@ -1031,7 +1031,7 @@ const Opportunities: React.FC = () => {
     {
       title: t('pages.opportunities.quot.col.unitPrice', { ccy: quotationCurrency }),
       dataIndex: 'unit_price',
-      width: 190,
+      width: 162,
       render: (_: any, __: any, index: number) => {
         const pid = quotationItems[index]?.product_id;
         const product: any = pid ? products.find((p) => p.id === pid) : undefined;
