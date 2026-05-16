@@ -7393,34 +7393,7 @@ function translateKbliTitleToZh($pdo, string $title): string {
 }
 
 // 写一条记录到 kbli_cache（若已存在则更新）
-function upsertKbliCache($pdo, array $row): void {
-    if (empty($row['code']) || empty($row['title'])) return;
-    try {
-        // risk_level / risk_detail 只在新值非空时覆盖：很多 upsert（相邻码、JSON 兜底）
-        // 不带 risk 数据，不能把已抓到的风险信息冲掉
-        $pdo->prepare("INSERT INTO kbli_cache (code, title, title_zh, description, risk_level, risk_detail, min_capital, source, fetched_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))
-                       ON CONFLICT(code) DO UPDATE SET
-                           title=excluded.title,
-                           title_zh=CASE WHEN excluded.title_zh != '' THEN excluded.title_zh ELSE kbli_cache.title_zh END,
-                           description=excluded.description,
-                           risk_level=CASE WHEN excluded.risk_level != '' THEN excluded.risk_level ELSE kbli_cache.risk_level END,
-                           risk_detail=CASE WHEN excluded.risk_detail != '' THEN excluded.risk_detail ELSE kbli_cache.risk_detail END,
-                           min_capital=excluded.min_capital,
-                           source=excluded.source,
-                           fetched_at=(datetime('now','+7 hours'))")
-            ->execute([
-                $row['code'],
-                $row['title'],
-                $row['title_zh'] ?? '',
-                $row['description'] ?? '',
-                $row['risk_level'] ?? '',
-                $row['risk_detail'] ?? '',
-                (int)($row['min_capital'] ?? 0),
-                $row['source'] ?? '',
-            ]);
-    } catch (PDOException $e) { error_log('upsertKbliCache failed: ' . $e->getMessage()); }
-}
+// upsertKbliCache 已移到 includes/kbli_helpers.php（与 sync_kbli.php / import_kbli_pdf.php 共用）
 
 // 给一条 KBLI row 补 risk_detail（按需抓 OSS 详情页：按经营规模分的风险等级+许可）。
 // risk_level 同步成「默认规模」(Usaha Besar) 的值。返回补好的 row。

@@ -122,3 +122,35 @@ function kbliPickDefaultScale(array $scales): ?array {
     }
     return $scales ? end($scales) : null;
 }
+
+/**
+ * 写一条记录到 kbli_cache（已存在则更新）。
+ * title_zh / risk_level / risk_detail 只在新值非空时覆盖 —— 很多 upsert
+ * 路径（相邻码、JSON 兜底、PDF 导入）不带这些字段，不能把已抓到的好数据冲掉。
+ */
+function upsertKbliCache($pdo, array $row): void {
+    if (empty($row['code']) || empty($row['title'])) return;
+    try {
+        $pdo->prepare("INSERT INTO kbli_cache (code, title, title_zh, description, risk_level, risk_detail, min_capital, source, fetched_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))
+                       ON CONFLICT(code) DO UPDATE SET
+                           title=excluded.title,
+                           title_zh=CASE WHEN excluded.title_zh != '' THEN excluded.title_zh ELSE kbli_cache.title_zh END,
+                           description=excluded.description,
+                           risk_level=CASE WHEN excluded.risk_level != '' THEN excluded.risk_level ELSE kbli_cache.risk_level END,
+                           risk_detail=CASE WHEN excluded.risk_detail != '' THEN excluded.risk_detail ELSE kbli_cache.risk_detail END,
+                           min_capital=excluded.min_capital,
+                           source=excluded.source,
+                           fetched_at=(datetime('now','+7 hours'))")
+            ->execute([
+                $row['code'],
+                $row['title'],
+                $row['title_zh'] ?? '',
+                $row['description'] ?? '',
+                $row['risk_level'] ?? '',
+                $row['risk_detail'] ?? '',
+                (int)($row['min_capital'] ?? 0),
+                $row['source'] ?? '',
+            ]);
+    } catch (PDOException $e) { error_log('upsertKbliCache failed: ' . $e->getMessage()); }
+}

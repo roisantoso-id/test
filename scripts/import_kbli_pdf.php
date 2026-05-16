@@ -40,7 +40,7 @@ if (!is_array($data)) {
 $pdo = Database::getInstance()->getConnection();
 
 echo "=== 导入 KBLI 2025 ===\n";
-echo "源: $jsonPath（" . count($data) . " 条）\n\n";
+echo "源: {$jsonPath}（" . count($data) . " 条）\n\n";
 
 // 1) 导入 / 更新（不动 title_zh、risk_level、risk_detail —— upsertKbliCache 已经"非空才覆盖"）
 echo "[1/2] 写入 kbli_cache\n";
