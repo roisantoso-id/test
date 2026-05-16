@@ -3236,52 +3236,86 @@ const Opportunities: React.FC = () => {
       </Drawer>
 
       {/* 申请终止 Modal */}
-      <Modal
-        title="申请终止商机"
-        open={terminationModalOpen}
-        onCancel={() => setTerminationModalOpen(false)}
-        onOk={async () => {
-          if (!detailOpp?.id) return;
-          try {
-            const v = await terminationForm.validateFields();
-            const r: any = await requestTermination({
-              opportunity_id: detailOpp.id,
-              reason: v.reason,
-              requested_refund: Number(v.requested_refund) || 0,
-            });
-            if (r?.success !== false) {
-              message.success('终止申请已提交，等待经理审批');
-              setTerminationModalOpen(false);
-              // 重新拉终止单状态
-              try {
-                const tr: any = await getTerminationByOpp(detailOpp.id);
-                setTermination(tr?.data || null);
-              } catch {}
-            } else {
-              message.error(r?.errorMessage || '提交失败');
+      {(() => {
+        const paidTotal = (payments || [])
+          .filter((p: any) => p.status === 'confirmed')
+          .reduce((s: number, p: any) => s + Number(p.amount || 0), 0);
+        const cs = (detailOpp as any)?.currency === 'CNY' ? '¥' : 'Rp';
+        const pctOptions = [10, 20, 30, 40, 50, 80];
+        return (
+        <Modal
+          title="申请终止商机"
+          open={terminationModalOpen}
+          onCancel={() => setTerminationModalOpen(false)}
+          onOk={async () => {
+            if (!detailOpp?.id) return;
+            try {
+              const v = await terminationForm.validateFields();
+              const pct = Number(v.refund_pct) || 0;
+              const refundAmt = Math.round(paidTotal * pct / 100);
+              const r: any = await requestTermination({
+                opportunity_id: detailOpp.id,
+                reason: v.reason,
+                requested_refund: refundAmt,
+              });
+              if (r?.success !== false) {
+                message.success('终止申请已提交，等待经理审批');
+                setTerminationModalOpen(false);
+                try {
+                  const tr: any = await getTerminationByOpp(detailOpp.id);
+                  setTermination(tr?.data || null);
+                } catch {}
+              } else {
+                message.error(r?.errorMessage || '提交失败');
+              }
+            } catch (e: any) {
+              if (e?.errorFields) return;
+              message.error(e?.message || '提交失败');
             }
-          } catch (e: any) {
-            if (e?.errorFields) return;
-            message.error(e?.message || '提交失败');
-          }
-        }}
-        okText="提交申请"
-        okButtonProps={{ danger: true }}
-        destroyOnClose
-        zIndex={9999}
-      >
-        <Form form={terminationForm} layout="vertical">
-          <div style={{ marginBottom: 12, padding: 10, background: '#fff7e6', border: '1px solid #ffd591', borderRadius: 4, fontSize: 12, color: '#d46b08' }}>
-            ⚠️ 提交后将通知销售经理审批。批准后系统会自动取消进行中的所有任务；财务会按你期望金额（不超过已收款 40%）退款。
-          </div>
-          <Form.Item name="reason" label="终止原因" rules={[{ required: true, message: '请详细说明终止原因' }]}>
-            <Input.TextArea rows={3} placeholder="例：客户突然出国、客户改变主意、其他不可抗力等" />
-          </Form.Item>
-          <Form.Item name="requested_refund" label={`期望退款金额（不超过已收款 40%）`} rules={[{ required: true, message: '请填期望退款金额' }]} initialValue={0}>
-            <InputNumber style={{ width: '100%' }} min={0} placeholder="0" />
-          </Form.Item>
-        </Form>
-      </Modal>
+          }}
+          okText="提交申请"
+          okButtonProps={{ danger: true }}
+          destroyOnClose
+          zIndex={9999}
+        >
+          <Form form={terminationForm} layout="vertical">
+            <div style={{ marginBottom: 12, padding: 10, background: '#fff7e6', border: '1px solid #ffd591', borderRadius: 4, fontSize: 12, color: '#d46b08' }}>
+              ⚠️ 提交后将通知销售经理审批。批准后系统会自动取消进行中的所有任务；财务会按你选择的比例退款（不超过已收款 80%）。
+            </div>
+            <div style={{ marginBottom: 12, padding: 10, background: '#f0f5ff', border: '1px solid #adc6ff', borderRadius: 4, fontSize: 13 }}>
+              客户已确认到账：<b>{cs} {paidTotal.toLocaleString()}</b>
+            </div>
+            <Form.Item name="reason" label="终止原因" rules={[{ required: true, message: '请详细说明终止原因' }]}>
+              <Input.TextArea rows={3} placeholder="例：客户突然出国、客户改变主意、其他不可抗力等" />
+            </Form.Item>
+            <Form.Item
+              name="refund_pct"
+              label="退款比例（按已收款百分比）"
+              rules={[{ required: true, message: '请选择退款比例' }]}
+            >
+              <Radio.Group optionType="button" buttonStyle="solid">
+                {pctOptions.map((p) => (
+                  <Radio.Button key={p} value={p}>{p}%</Radio.Button>
+                ))}
+              </Radio.Group>
+            </Form.Item>
+            <Form.Item shouldUpdate noStyle>
+              {() => {
+                const pct = Number(terminationForm.getFieldValue('refund_pct')) || 0;
+                if (!pct) return null;
+                const amt = Math.round(paidTotal * pct / 100);
+                return (
+                  <div style={{ marginTop: -8, padding: 10, background: '#fff1f0', border: '1px solid #ffa39e', borderRadius: 4, fontSize: 13, color: '#cf1322' }}>
+                    预计退款金额：<b>{cs} {amt.toLocaleString()}</b>
+                    <span style={{ marginLeft: 8, color: '#8c8c8c' }}>= {cs} {paidTotal.toLocaleString()} × {pct}%</span>
+                  </div>
+                );
+              }}
+            </Form.Item>
+          </Form>
+        </Modal>
+        );
+      })()}
 
       {/* File Preview Modal — 必须 zIndex>=9999，否则二次打开会被 Drawer (1000) 累加压住 */}
       <Modal

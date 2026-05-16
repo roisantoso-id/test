@@ -8382,8 +8382,8 @@ function handleGetDocumentChangeLogs($pdo): void {
 }
 
 // ==================== 商机中途终止 + 部分退款 ====================
-// 上限：退款不超过已收款的 40%
-const TERMINATION_REFUND_CAP_PCT = 0.4;
+// 上限：退款不超过已收款的 80%
+const TERMINATION_REFUND_CAP_PCT = 0.8;
 
 // 已 confirmed 净收款总额（退款行以负数 amount 写入，SUM 自动抵扣）
 function getConfirmedReceiptsTotal(PDO $pdo, int $oppId): float {
@@ -8417,7 +8417,7 @@ function handleRequestTermination($pdo, $input): void {
     $netConfirmed = getConfirmedReceiptsTotal($pdo, $oppId);
     $cap = $netConfirmed * TERMINATION_REFUND_CAP_PCT;
     if ($reqRefund < 0 || $reqRefund > $cap + 0.001) {
-        jsonResponse(['success' => false, 'errorMessage' => sprintf('期望退款超过上限：当前已收款 %s，最多可退 40%% = %s', number_format($netConfirmed), number_format($cap))], 400);
+        jsonResponse(['success' => false, 'errorMessage' => sprintf('期望退款超过上限：当前已收款 %s，最多可退 80%% = %s', number_format($netConfirmed), number_format($cap))], 400);
     }
 
     $uname = getCurrentUserName($pdo);
@@ -8547,7 +8547,7 @@ function handleConfirmRefund($pdo, $input): void {
     $netConfirmed = getConfirmedReceiptsTotal($pdo, $oppId);
     $cap = $netConfirmed * TERMINATION_REFUND_CAP_PCT;
     if ($actual > $cap + 0.001) {
-        jsonResponse(['success' => false, 'errorMessage' => sprintf('实际退款超过 40%% 上限：最多可退 %s', number_format($cap))], 400);
+        jsonResponse(['success' => false, 'errorMessage' => sprintf('实际退款超过 80%% 上限：最多可退 %s', number_format($cap))], 400);
     }
 
     $uname = getCurrentUserName($pdo);

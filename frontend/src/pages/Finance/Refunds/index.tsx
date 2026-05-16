@@ -243,9 +243,9 @@ const Refunds: React.FC = () => {
               <Descriptions.Item label="已收款（净）">
                 {(refundRow.currency === 'CNY' ? '¥' : 'Rp')} {fmt(refundRow.net_confirmed_receipts || 0)}
               </Descriptions.Item>
-              <Descriptions.Item label="40% 上限">
+              <Descriptions.Item label="80% 上限">
                 <Text type="warning">
-                  {(refundRow.currency === 'CNY' ? '¥' : 'Rp')} {fmt((refundRow.net_confirmed_receipts || 0) * 0.4)}
+                  {(refundRow.currency === 'CNY' ? '¥' : 'Rp')} {fmt((refundRow.net_confirmed_receipts || 0) * 0.8)}
                 </Text>
               </Descriptions.Item>
               <Descriptions.Item label="销售期望">
@@ -254,8 +254,8 @@ const Refunds: React.FC = () => {
               <Descriptions.Item label="终止原因">{refundRow.reason}</Descriptions.Item>
             </Descriptions>
             <Form form={refundForm} layout="vertical">
-              <Form.Item name="actual_refund" label="实际退款金额" rules={[{ required: true, message: '请填实际退款金额' }]} extra={`不可超过 40% 上限：${fmt((refundRow.net_confirmed_receipts || 0) * 0.4)}`}>
-                <InputNumber style={{ width: '100%' }} min={0} max={(refundRow.net_confirmed_receipts || 0) * 0.4} />
+              <Form.Item name="actual_refund" label="实际退款金额" rules={[{ required: true, message: '请填实际退款金额' }]} extra={`不可超过 80% 上限：${fmt((refundRow.net_confirmed_receipts || 0) * 0.8)}`}>
+                <InputNumber style={{ width: '100%' }} min={0} max={(refundRow.net_confirmed_receipts || 0) * 0.8} />
               </Form.Item>
               <Form.Item label="退款凭证（银行转账截图等）" required>
                 <Upload
