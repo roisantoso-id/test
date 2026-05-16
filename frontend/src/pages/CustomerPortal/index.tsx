@@ -136,15 +136,20 @@ const CustomerPortal: React.FC = () => {
   const docKey = (qiId: number, unitKey: string, name: string) => `${qiId}|${unitKey}|${name}`;
   const findExisting = (qiId: number, productId: number, unitKey: string, name: string) => {
     if (!info) return undefined;
-    // PDO/SQLite 可能把整数列返回成字符串，统一 Number() 后再比；unit_key 也按字符串归一化
-    return info.documents.find((d) => {
+    // PDO/SQLite 可能把整数列返回成字符串，统一 Number() 后再比
+    const cur = String(unitKey || '');
+    const candidates = info.documents.filter((d) => {
       if (d.doc_name !== name) return false;
       const dQi = Number(d.quotation_item_id || 0);
       const dPid = Number(d.product_id || 0);
-      const dUnit = String(d.unit_key || '');
-      const matchScope = dQi > 0 ? dQi === Number(qiId) : dPid === Number(productId);
-      return matchScope && dUnit === String(unitKey || '');
+      return dQi > 0 ? dQi === Number(qiId) : dPid === Number(productId);
     });
+    // 优先 unit_key 精确命中；找不到时——若当前是单 unit 视图（unitKey=''）——
+    // 放宽：返回最近一条（兼容历史 per_unit 数据 / qty 变更后 unit_key 不匹配的场景）
+    const exact = candidates.find((d) => String(d.unit_key || '') === cur);
+    if (exact) return exact;
+    if (cur === '' && candidates.length > 0) return candidates[candidates.length - 1];
+    return undefined;
   };
 
   const handleSubmitText = async (qiId: number, productId: number, unitKey: string, docName: string) => {
