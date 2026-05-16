@@ -70,43 +70,80 @@ foreach ($data as $e) {
 echo "  新增 $inserted · 更新 $updated · 跳过 $skipped\n\n";
 
 if ($NO_TRANSLATE) {
-    echo "[2/2] 跳过翻译（--no-translate）\n";
+    echo "[2/3] 跳过翻译（--no-translate）\n";
+    echo "[3/3] 跳过翻译（--no-translate）\n";
     exit(0);
 }
 
-// 2) 翻译：找 title_zh 为空的，批量调 OpenAI
-echo "[2/2] OpenAI 翻译 title → title_zh\n";
+// 2) 翻译 title：找 title_zh 为空的，批量调 OpenAI
+echo "[2/3] OpenAI 翻译 title → title_zh\n";
 if (!function_exists('kbliTranslateViaOpenAI')) {
     echo "  kbliTranslateViaOpenAI 不可用，跳过\n";
+} else {
+    $pending = $pdo->query("SELECT title FROM kbli_cache WHERE (title_zh IS NULL OR title_zh = '') AND title != ''")
+        ->fetchAll(PDO::FETCH_COLUMN);
+    $titles = array_values(array_unique(array_filter(
+        array_map(fn($t) => trim((string)$t), $pending),
+        fn($t) => $t !== ''
+    )));
+    echo "  待翻 " . count($titles) . " 条\n";
+    if (empty($titles)) {
+        echo "  无需翻译\n";
+    } else {
+        $done = 0; $failed = 0;
+        foreach (array_chunk($titles, 40) as $i => $chunk) {
+            echo "  第 " . ($i + 1) . " 批（" . count($chunk) . " 条）...\n";
+            $map = kbliTranslateViaOpenAI($pdo, $chunk);
+            if (empty($map)) {
+                echo "  OpenAI 未配置或这批全部失败，继续下一批\n";
+                $failed += count($chunk);
+                continue;
+            }
+            foreach ($chunk as $t) {
+                $zh = $map[$t] ?? '';
+                if ($zh === '') { $failed++; continue; }
+                $pdo->prepare("UPDATE kbli_cache SET title_zh = ? WHERE title = ?")->execute([$zh, $t]);
+                $pdo->prepare("INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, (datetime('now','+7 hours')))")
+                    ->execute([$t, $zh]);
+                $done++;
+            }
+            usleep(200000);
+        }
+        echo "  完成：成功 {$done}，失败/跳过 {$failed}\n";
+    }
+}
+
+// 3) 翻译 description：找 description_zh 为空但 description 非空的，批量调 OpenAI
+echo "\n[3/3] OpenAI 翻译 description → description_zh\n";
+if (!function_exists('kbliTranslateDescViaOpenAI')) {
+    echo "  kbliTranslateDescViaOpenAI 不可用，跳过\n";
     exit(0);
 }
 
-$pending = $pdo->query("SELECT title FROM kbli_cache WHERE (title_zh IS NULL OR title_zh = '') AND title != ''")
+$pendingDesc = $pdo->query("SELECT description FROM kbli_cache WHERE (description_zh IS NULL OR description_zh = '') AND description != ''")
     ->fetchAll(PDO::FETCH_COLUMN);
-$titles = array_values(array_unique(array_filter(
-    array_map(fn($t) => trim((string)$t), $pending),
-    fn($t) => $t !== ''
+$descs = array_values(array_unique(array_filter(
+    array_map(fn($d) => trim((string)$d), $pendingDesc),
+    fn($d) => $d !== ''
 )));
-echo "  待翻 " . count($titles) . " 条\n";
-if (empty($titles)) { echo "  无需翻译\n"; exit(0); }
+echo "  待翻 " . count($descs) . " 条（每批 10 条，描述较长，慢些）\n";
+if (empty($descs)) { echo "  无需翻译\n"; exit(0); }
 
-$done = 0; $failed = 0;
-foreach (array_chunk($titles, 40) as $i => $chunk) {
+$ddone = 0; $dfailed = 0;
+foreach (array_chunk($descs, 10) as $i => $chunk) {
     echo "  第 " . ($i + 1) . " 批（" . count($chunk) . " 条）...\n";
-    $map = kbliTranslateViaOpenAI($pdo, $chunk);
+    $map = kbliTranslateDescViaOpenAI($pdo, $chunk);
     if (empty($map)) {
         echo "  OpenAI 未配置或这批全部失败，继续下一批\n";
-        $failed += count($chunk);
+        $dfailed += count($chunk);
         continue;
     }
-    foreach ($chunk as $t) {
-        $zh = $map[$t] ?? '';
-        if ($zh === '') { $failed++; continue; }
-        $pdo->prepare("UPDATE kbli_cache SET title_zh = ? WHERE title = ?")->execute([$zh, $t]);
-        $pdo->prepare("INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, (datetime('now','+7 hours')))")
-            ->execute([$t, $zh]);
-        $done++;
+    foreach ($chunk as $d) {
+        $zh = $map[$d] ?? '';
+        if ($zh === '') { $dfailed++; continue; }
+        $pdo->prepare("UPDATE kbli_cache SET description_zh = ? WHERE description = ?")->execute([$zh, $d]);
+        $ddone++;
     }
-    usleep(200000);
+    usleep(300000);
 }
-echo "\n完成：翻译成功 {$done}，失败/跳过 {$failed}\n";
+echo "\n[3/3] 完成：成功 {$ddone}，失败/跳过 {$dfailed}\n";

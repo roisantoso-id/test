@@ -128,6 +128,7 @@ class Database {
             title TEXT NOT NULL,
             title_zh TEXT DEFAULT '',
             description TEXT DEFAULT '',
+            description_zh TEXT DEFAULT '',
             risk_level TEXT DEFAULT '',
             risk_detail TEXT DEFAULT '',
             oss_detail_id TEXT DEFAULT '',
@@ -140,6 +141,8 @@ class Database {
         try { $pdo->exec("ALTER TABLE kbli_cache ADD COLUMN risk_detail TEXT DEFAULT ''"); } catch (PDOException $e) {}
         // oss_detail_id：OSS 详情页的 UUID，用来拼 https://oss.go.id/en/kbli/detail/{id} 链接
         try { $pdo->exec("ALTER TABLE kbli_cache ADD COLUMN oss_detail_id TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        // description_zh：业务描述的中文翻译（OpenAI）；description 是印尼文原文
+        try { $pdo->exec("ALTER TABLE kbli_cache ADD COLUMN description_zh TEXT DEFAULT ''"); } catch (PDOException $e) {}
 
         // 商机表单数据（schema 模式下结构化字段值，每商机+服务条目+申请单位 一行）
         // 文件字段不在这里，仍写到 opportunity_documents（doc_name 用 schema field key 或 subject.{id}.{key}）

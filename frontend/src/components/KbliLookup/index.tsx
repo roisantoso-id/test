@@ -16,6 +16,7 @@ interface KbliRow {
   title: string;
   title_zh?: string;
   description?: string;
+  description_zh?: string;
   risk_level?: string;
   risk_detail?: string; // JSON of RiskScale[]
   oss_detail_id?: string; // OSS 详情页 UUID，拼 https://oss.go.id/en/kbli/detail/{id}
@@ -45,6 +46,7 @@ const T = {
   categoryCode: { zh: '这是 KBLI 分类码（非 5 位经营码），仅用于检索定位，不能直接用于公司注册。', en: 'This is a KBLI category code (not a 5-digit business code) — for navigation only, not usable for company registration.', id: 'Ini adalah kode kategori KBLI, bukan kode usaha 5 digit.' },
   ossLink: { zh: '在 OSS 官网查看完整信息', en: 'View full details on OSS', id: 'Lihat detail lengkap di OSS' },
   result: { zh: '条结果', en: 'result(s)', id: 'hasil' },
+  origText: { zh: '原文（印尼文）', en: 'Original (Indonesian)', id: 'Asli (Bahasa Indonesia)' },
   riskByScale: { zh: '按经营规模的风险等级与准入许可', en: 'Risk level & licensing by business scale', id: 'Tingkat risiko & perizinan per skala usaha' },
   scaleCol: { zh: '经营规模', en: 'Business scale', id: 'Skala usaha' },
   licenseCol: { zh: '准入许可', en: 'Licensing', id: 'Perizinan' },
@@ -229,9 +231,20 @@ const KbliLookup: React.FC = () => {
                 </Descriptions.Item>
               ) : null}
               <Descriptions.Item label={tt(T.description)}>
-                {selected.description
-                  ? <span style={{ whiteSpace: 'pre-wrap' }}>{selected.description}</span>
-                  : <span style={{ color: '#999' }}>{tt(T.noDescription)}</span>}
+                {selected.description_zh ? (
+                  <div>
+                    <div style={{ whiteSpace: 'pre-wrap' }}>{selected.description_zh}</div>
+                    {selected.description ? (
+                      <div style={{ color: '#888', fontSize: 12, marginTop: 8, whiteSpace: 'pre-wrap', borderTop: '1px dashed #eee', paddingTop: 6 }}>
+                        <span style={{ color: '#bbb' }}>{tt(T.origText)}：</span>{selected.description}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : selected.description ? (
+                  <span style={{ whiteSpace: 'pre-wrap' }}>{selected.description}</span>
+                ) : (
+                  <span style={{ color: '#999' }}>{tt(T.noDescription)}</span>
+                )}
               </Descriptions.Item>
             </Descriptions>
 

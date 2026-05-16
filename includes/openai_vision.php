@@ -366,6 +366,79 @@ function kbliTranslateViaOpenAI($pdo, array $idTitles): array {
  * OSS autocomplete 只认印尼文/编码，喂中文会返回一堆不相关的码。
  * 例：化妆品 → kosmetik；餐厅 → restoran。失败返回空字符串。
  */
+/**
+ * 用 OpenAI 把印尼文 KBLI 业务描述（"Kelompok ini mencakup..." 之类的整段文字）
+ * 批量翻成中文。比 title 长很多（500-1500 字），所以每批只翻 10 条。
+ * 返回 [印尼文原文 => 中文译文]，失败/未配置返回 []
+ */
+function kbliTranslateDescViaOpenAI($pdo, array $idDescs): array {
+    $idDescs = array_values(array_unique(array_filter(
+        array_map(fn($t) => trim((string)$t), $idDescs),
+        fn($t) => $t !== ''
+    )));
+    if (empty($idDescs)) return [];
+
+    $cfg = openaiOcrConfig($pdo);
+    if (!$cfg) return [];
+
+    $systemPrompt = "你是印尼 KBLI 行业分类翻译专家。\n"
+        . "用户给你一个 JSON 数组，里面是印尼文的 KBLI 行业业务描述段（通常以 \"Kelompok/Subgolongan/Golongan/Kegiatan ini mencakup/meliputi...\" 开头）。\n"
+        . "把每一段完整、准确地翻译成中文：\n"
+        . "- 保持原意完整，不要省略例子或细节\n"
+        . "- 行业术语规范：Perdagangan Besar=批发、Perdagangan Eceran=零售、Industri=制造业、Jasa=服务、Aktivitas=活动\n"
+        . "- 开头 \"Kelompok ini mencakup...\" 译为 \"本组包括...\"；\"Kelompok ini juga mencakup\" = \"本组还包括\"；\"Kelompok ini tidak mencakup\" = \"本组不包括\"\n"
+        . "- 保留括号里的印尼文专有名词（如 \"标准认证书（Sertifikat Standar）\"），让用户能对照原文\n"
+        . "- 不要加额外解释或译注\n"
+        . "只输出一个 JSON 对象：key 是原印尼文（与输入完全一致），value 是中文译文。不要 markdown。";
+
+    $out = [];
+    // 描述很长，每批只翻 10 条
+    foreach (array_chunk($idDescs, 10) as $chunk) {
+        $body = json_encode([
+            'model' => $cfg['model'],
+            'messages' => [
+                ['role' => 'system', 'content' => $systemPrompt],
+                ['role' => 'user', 'content' => json_encode(array_values($chunk), JSON_UNESCAPED_UNICODE)],
+            ],
+            'response_format' => ['type' => 'json_object'],
+            'temperature' => 0,
+        ], JSON_UNESCAPED_UNICODE);
+
+        $ch = curl_init($cfg['endpoint']);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $body,
+            CURLOPT_HTTPHEADER => [
+                'Content-Type: application/json',
+                'Authorization: Bearer ' . $cfg['api_key'],
+            ],
+            CURLOPT_TIMEOUT => 120,
+            CURLOPT_CONNECTTIMEOUT => 15,
+        ]);
+        $resp = curl_exec($ch);
+        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($resp === false || $httpCode !== 200) {
+            error_log("kbliTranslateDescViaOpenAI HTTP $httpCode: " . substr((string)$resp, 0, 300));
+            continue;
+        }
+        $json = json_decode($resp, true);
+        $content = (string)($json['choices'][0]['message']['content'] ?? '');
+        if ($content === '') continue;
+        $map = json_decode($content, true);
+        if (!is_array($map)) continue;
+        foreach ($chunk as $t) {
+            $zh = $map[$t] ?? '';
+            if (is_string($zh) && trim($zh) !== '' && trim($zh) !== $t) {
+                $out[$t] = trim($zh);
+            }
+        }
+    }
+    return $out;
+}
+
 function kbliQueryToIndonesian($pdo, string $q): string {
     $q = trim($q);
     if ($q === '') return '';
