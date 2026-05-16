@@ -1696,7 +1696,7 @@ const Opportunities: React.FC = () => {
           detailOpp && (detailOpp.status === 'delivering' || detailOpp.status === 'pending_payment')
             && (!termination || termination.status === 'rejected')
             ? (
-              <Button danger size="small" onClick={() => {
+              <Button type="primary" danger onClick={() => {
                 terminationForm.resetFields();
                 setTerminationModalOpen(true);
               }}>
