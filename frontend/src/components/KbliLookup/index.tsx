@@ -1,6 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { Input, List, Tag, Spin, Card, Button, Empty, Alert, Descriptions, Table } from 'antd';
-import { ArrowLeftOutlined } from '@ant-design/icons';
+import { Input, List, Tag, Spin, Card, Button, Empty, Alert, Descriptions, Table, Tooltip, message } from 'antd';
+import { ArrowLeftOutlined, CopyOutlined } from '@ant-design/icons';
 import { getLocale } from '@umijs/max';
 import { API_BASE_URL } from '@/services/config';
 
@@ -51,6 +51,37 @@ const T = {
   scaleCol: { zh: '经营规模', en: 'Business scale', id: 'Skala usaha' },
   licenseCol: { zh: '准入许可', en: 'Licensing', id: 'Perizinan' },
   defaultScaleNote: { zh: '顶部徽章按「大型企业 Usaha Besar」口径（PT PMA 通常属此类）', en: 'The badge above reflects "Usaha Besar" (large) — PT PMA is usually this scale', id: 'Lencana di atas memakai skala "Usaha Besar"' },
+  copyCode: { zh: '复制编码', en: 'Copy code', id: 'Salin kode' },
+  copied: { zh: '已复制', en: 'Copied', id: 'Disalin' },
+  copyFailed: { zh: '复制失败', en: 'Copy failed', id: 'Gagal menyalin' },
+};
+
+// 复制到剪贴板：优先 navigator.clipboard（https / localhost），否则用 textarea 兜底
+const copyToClipboard = async (text: string): Promise<boolean> => {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch { /* fall through to textarea */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+};
+const handleCopyCode = async (code: string) => {
+  const ok = await copyToClipboard(code);
+  if (ok) message.success(`${tt(T.copied)} ${code}`);
+  else message.error(tt(T.copyFailed));
 };
 
 // OSS 经营规模 → 中文
@@ -183,6 +214,9 @@ const KbliLookup: React.FC = () => {
           <Card>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 4 }}>
               <span style={{ fontSize: 24, fontWeight: 700, color: '#0052D9' }}>{selected.code}</span>
+              <Tooltip title={tt(T.copyCode)}>
+                <Button type="text" size="small" icon={<CopyOutlined />} onClick={() => handleCopyCode(selected.code)} />
+              </Tooltip>
               {riskTag(selected.risk_level)}
             </div>
             <div style={{ fontSize: 17, fontWeight: 600 }}>{selected.title_zh || selected.title}</div>
@@ -296,7 +330,17 @@ const KbliLookup: React.FC = () => {
               <List.Item
                 style={{ cursor: 'pointer' }}
                 onClick={() => openDetail(row)}
-                actions={[riskTag(row.risk_level)]}
+                actions={[
+                  <Tooltip key="copy" title={tt(T.copyCode)}>
+                    <Button
+                      type="text"
+                      size="small"
+                      icon={<CopyOutlined />}
+                      onClick={(e) => { e.stopPropagation(); handleCopyCode(row.code); }}
+                    />
+                  </Tooltip>,
+                  riskTag(row.risk_level),
+                ]}
               >
                 <List.Item.Meta
                   title={
