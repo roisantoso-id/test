@@ -392,8 +392,9 @@ function kbliTranslateDescViaOpenAI($pdo, array $idDescs): array {
         . "只输出一个 JSON 对象：key 是原印尼文（与输入完全一致），value 是中文译文。不要 markdown。";
 
     $out = [];
-    // 描述很长，每批只翻 10 条
-    foreach (array_chunk($idDescs, 10) as $chunk) {
+    // 描述很长（~500-1500 字/条 → 中文 ~400-600 tokens/条）。
+    // gpt-4.1-mini 输出上限 ~16k tokens，每批 20 条最坏 ~12k，留 4k 余量防长条截断
+    foreach (array_chunk($idDescs, 20) as $chunk) {
         $body = json_encode([
             'model' => $cfg['model'],
             'messages' => [

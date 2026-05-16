@@ -126,11 +126,11 @@ $descs = array_values(array_unique(array_filter(
     array_map(fn($d) => trim((string)$d), $pendingDesc),
     fn($d) => $d !== ''
 )));
-echo "  待翻 " . count($descs) . " 条（每批 10 条，描述较长，慢些）\n";
+echo "  待翻 " . count($descs) . " 条（每批 20 条，描述较长，慢些）\n";
 if (empty($descs)) { echo "  无需翻译\n"; exit(0); }
 
 $ddone = 0; $dfailed = 0;
-foreach (array_chunk($descs, 10) as $i => $chunk) {
+foreach (array_chunk($descs, 20) as $i => $chunk) {
     echo "  第 " . ($i + 1) . " 批（" . count($chunk) . " 条）...\n";
     $map = kbliTranslateDescViaOpenAI($pdo, $chunk);
     if (empty($map)) {
