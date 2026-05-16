@@ -1990,6 +1990,10 @@ export default {
   'pages.settings.notification.triggers.type.invoice_voided': 'Invoice voided',
   'pages.settings.notification.triggers.type.balance_invoice_created': 'Balance invoice auto-generated',
   'pages.settings.notification.triggers.type.vendor_portal_upload': 'Vendor portal upload pending review',
+  'pages.settings.notification.triggers.type.termination_requested': 'Opportunity termination requested',
+  'pages.settings.notification.triggers.type.termination_approved': 'Termination approved (pending refund)',
+  'pages.settings.notification.triggers.type.termination_rejected': 'Termination rejected',
+  'pages.settings.notification.triggers.type.termination_refunded': 'Termination refund completed',
 
   // Logs
   'pages.settings.logs.login': 'Login Logs',

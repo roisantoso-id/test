@@ -1990,6 +1990,10 @@ export default {
   'pages.settings.notification.triggers.type.invoice_voided': 'Faktur dibatalkan',
   'pages.settings.notification.triggers.type.balance_invoice_created': 'Faktur pelunasan dibuat otomatis',
   'pages.settings.notification.triggers.type.vendor_portal_upload': 'Unggahan vendor menunggu review',
+  'pages.settings.notification.triggers.type.termination_requested': 'Permintaan pembatalan peluang',
+  'pages.settings.notification.triggers.type.termination_approved': 'Pembatalan disetujui (menunggu refund)',
+  'pages.settings.notification.triggers.type.termination_rejected': 'Pembatalan ditolak',
+  'pages.settings.notification.triggers.type.termination_refunded': 'Refund pembatalan selesai',
 
   // Logs
   'pages.settings.logs.login': 'Log Login',

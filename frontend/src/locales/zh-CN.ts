@@ -1991,6 +1991,10 @@ export default {
   'pages.settings.notification.triggers.type.invoice_voided': '发票已作废',
   'pages.settings.notification.triggers.type.balance_invoice_created': '尾款发票自动生成',
   'pages.settings.notification.triggers.type.vendor_portal_upload': '供应商门户上传待审核',
+  'pages.settings.notification.triggers.type.termination_requested': '商机终止申请',
+  'pages.settings.notification.triggers.type.termination_approved': '终止申请已批准（待退款）',
+  'pages.settings.notification.triggers.type.termination_rejected': '终止申请被驳回',
+  'pages.settings.notification.triggers.type.termination_refunded': '终止退款已完成',
 
   // Logs
   'pages.settings.logs.login': '登录日志',
