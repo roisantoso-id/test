@@ -1696,8 +1696,15 @@ const Opportunities: React.FC = () => {
           detailOpp && (detailOpp.status === 'delivering' || detailOpp.status === 'pending_payment')
             && (!termination || termination.status === 'rejected')
             ? (
-              <Button type="primary" danger onClick={() => {
+              <Button type="primary" danger onClick={async () => {
                 terminationForm.resetFields();
+                // 主动拉一次收款，避免没点过收款 tab 时 payments 为空导致"已确认到账"显示 0
+                if (detailOpp?.id) {
+                  try {
+                    const payRes: any = await getOpportunityPayments(detailOpp.id);
+                    setPayments(payRes?.data || []);
+                  } catch {}
+                }
                 setTerminationModalOpen(true);
               }}>
                 申请终止商机
