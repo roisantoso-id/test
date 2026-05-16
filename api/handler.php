@@ -1871,18 +1871,23 @@ function handleGetDashboard($pdo) {
 
     // Recent daily reports (flatten from delivery_tasks.daily_reports JSON)
     $recentDailyReports = [];
-    $drStmt = $pdo->query("SELECT dt.id, dt.service_name, dt.daily_reports, o.name as opportunity_name FROM delivery_tasks dt LEFT JOIN opportunities o ON dt.opportunity_id=o.id WHERE dt.daily_reports != '' AND dt.daily_reports != '[]'");
+    $drStmt = $pdo->query("SELECT dt.id, dt.service_name, dt.daily_reports, dt.opportunity_id, o.name as opportunity_name, c.group_name as customer_group_name FROM delivery_tasks dt LEFT JOIN opportunities o ON dt.opportunity_id=o.id LEFT JOIN customers c ON c.id=o.customer_id WHERE dt.daily_reports != '' AND dt.daily_reports != '[]'");
     while ($row = $drStmt->fetch()) {
         $reports = json_decode($row['daily_reports'] ?: '[]', true) ?: [];
         foreach ($reports as $r) {
+            // 兼容新字段（author_name / date）与历史字段（author / report_date）
+            $author = $r['author_name'] ?? $r['author'] ?? '';
+            $date = $r['date'] ?? $r['report_date'] ?? '';
             $recentDailyReports[] = [
                 'task_id' => $row['id'],
+                'opportunity_id' => (int)$row['opportunity_id'],
                 'service_name' => $row['service_name'],
                 'opportunity_name' => $row['opportunity_name'],
-                'author' => $r['author'] ?? '',
-                'report_date' => $r['report_date'] ?? '',
+                'customer_group_name' => $row['customer_group_name'] ?? '',
+                'author' => $author,
+                'report_date' => $date,
                 'content' => $r['content'] ?? '',
-                'created_at' => $r['created_at'] ?? ($r['report_date'] ?? ''),
+                'created_at' => $r['created_at'] ?? $date,
             ];
         }
     }

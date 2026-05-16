@@ -1006,12 +1006,21 @@ const Dashboard: React.FC = () => {
               <List
                 dataSource={recentDailyReports}
                 renderItem={(r: any) => (
-                  <List.Item style={{ padding: '10px 0' }}>
+                  <List.Item
+                    style={{ padding: '10px 0', cursor: r.opportunity_id ? 'pointer' : 'default' }}
+                    onClick={() => { if (r.opportunity_id) history.push(`/opportunities?oppId=${r.opportunity_id}`); }}
+                  >
                     <List.Item.Meta
                       avatar={<Avatar style={{ background: '#1890ff' }}>{(r.author || '?').slice(0, 1)}</Avatar>}
                       title={
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <Text style={{ fontSize: 13 }}>{r.author} · <Text type="secondary" style={{ fontSize: 12 }}>{r.service_name}</Text></Text>
+                          <Text style={{ fontSize: 13 }}>
+                            {r.author || '-'}
+                            {' · '}
+                            <Text type="secondary" style={{ fontSize: 12 }}>
+                              {r.customer_group_name || ''}{r.customer_group_name ? ' / ' : ''}{r.opportunity_name} · {r.service_name}
+                            </Text>
+                          </Text>
                           <Text type="secondary" style={{ fontSize: 11 }}>{r.report_date}</Text>
                         </div>
                       }
