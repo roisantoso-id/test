@@ -134,12 +134,16 @@ const CustomerPortal: React.FC = () => {
 
   // 用 (quotation_item_id, unit_key, doc_name) 作为唯一键，兼容历史数据（quotation_item_id=0）
   const docKey = (qiId: number, unitKey: string, name: string) => `${qiId}|${unitKey}|${name}`;
+  // 比对 doc_name 前剥掉可能的 "1." / "2. " 等编号前缀；
+  // 兼容产品 required_documents 改名前后历史上传不一致的场景
+  const normalizeDocName = (s: string) => String(s || '').replace(/^\d+\s*[.、]\s*/, '').trim();
   const findExisting = (qiId: number, productId: number, unitKey: string, name: string) => {
     if (!info) return undefined;
     // PDO/SQLite 可能把整数列返回成字符串，统一 Number() 后再比
     const cur = String(unitKey || '');
+    const target = normalizeDocName(name);
     const candidates = info.documents.filter((d) => {
-      if (d.doc_name !== name) return false;
+      if (normalizeDocName(d.doc_name) !== target) return false;
       const dQi = Number(d.quotation_item_id || 0);
       const dPid = Number(d.product_id || 0);
       return dQi > 0 ? dQi === Number(qiId) : dPid === Number(productId);

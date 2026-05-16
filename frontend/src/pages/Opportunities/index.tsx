@@ -2756,10 +2756,13 @@ const Opportunities: React.FC = () => {
                         const dQi = Number(d.quotation_item_id || 0);
                         return dQi === 0 || dQi === Number(item.id);
                       };
+                      // 剥掉可能的 "1." / "2. " 等编号前缀，兼容产品 required_documents 改名后历史上传 doc_name 不一致
+                      const normName = (s: string) => String(s || '').replace(/^\d+\s*[.、]\s*/, '').trim();
                       const findExistingDoc = (docName: string, unitKey: string) => {
+                        const target = normName(docName);
                         // 1) 严格按 unit_key 命中
                         const exact = productDocs.find((d) => {
-                          if (d.doc_name !== docName) return false;
+                          if (normName(d.doc_name) !== target) return false;
                           if (((d as any).unit_key || '') !== unitKey) return false;
                           return matchQi(d);
                         });
@@ -2769,7 +2772,7 @@ const Opportunities: React.FC = () => {
                         const isFirstUnit = unitKey === '' || unitKey === '1';
                         if (isFirstUnit) {
                           return productDocs.find((d) => {
-                            if (d.doc_name !== docName) return false;
+                            if (normName(d.doc_name) !== target) return false;
                             return matchQi(d);
                           });
                         }
@@ -3120,9 +3123,11 @@ const Opportunities: React.FC = () => {
                       if (!product) return;
                       const reqs = parseDocs(product.required_documents || '');
                       const productDocs = oppDocuments.filter((d) => Number((d as any).product_id || 0) === Number(product.id));
+                      const normName2 = (s: string) => String(s || '').replace(/^\d+\s*[.、]\s*/, '').trim();
                       totalReq += reqs.length;
                       reqs.forEach((r) => {
-                        const found = productDocs.find((d) => d.doc_name === r.name && d.status === 'submitted');
+                        const target = normName2(r.name);
+                        const found = productDocs.find((d) => normName2(d.doc_name) === target && d.status === 'submitted');
                         if (found) totalDone += 1;
                         else missing.push(`${it.service_name || product.name_zh} - ${r.name}`);
                       });
