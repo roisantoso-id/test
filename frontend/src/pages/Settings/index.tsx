@@ -1414,6 +1414,10 @@ const NOTIF_TRIGGERS: Array<{ type: string; channel: 'both' | 'inapp' | 'wecom';
   { type: 'task_suspended', channel: 'both', recipients: '商机销售负责人' },
   { type: 'task_unsuspended', channel: 'both', recipients: '商机销售负责人' },
   { type: 'vendor_portal_upload', channel: 'both', recipients: '任务执行人（供应商上传待审核时）' },
+  { type: 'termination_requested', channel: 'both', recipients: '销售经理 + admin + 该商机执行人' },
+  { type: 'termination_approved', channel: 'both', recipients: 'finance_team + 销售经理 + 发起销售 + 执行人' },
+  { type: 'termination_rejected', channel: 'both', recipients: '发起销售 + 销售经理 + 执行人' },
+  { type: 'termination_refunded', channel: 'both', recipients: '发起销售 + 销售经理' },
 ];
 
 const NotificationConfigTab: React.FC = () => {

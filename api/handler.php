@@ -842,6 +842,27 @@ try {
         case 'getDocumentChangeLogs':
             handleGetDocumentChangeLogs($pdo);
             break;
+
+        // --- 商机中途终止 + 部分退款 ---
+        case 'requestTermination':
+            handleRequestTermination($pdo, $input);
+            break;
+        case 'approveTermination':
+            handleApproveTermination($pdo, $input);
+            break;
+        case 'rejectTermination':
+            handleRejectTermination($pdo, $input);
+            break;
+        case 'confirmRefund':
+            handleConfirmRefund($pdo, $input);
+            break;
+        case 'getTerminations':
+            handleGetTerminations($pdo);
+            break;
+        case 'getTerminationByOpp':
+            handleGetTerminationByOpp($pdo);
+            break;
+
         // 尾款门户已下线（2026-05），财务/销售直接在内部上传客户付款凭证
 
         // --- Customer Sources ---
@@ -867,6 +888,9 @@ try {
             break;
         case 'deleteChannel':
             handleDeleteChannel($pdo, $input);
+            break;
+        case 'getChannelCustomers':
+            handleGetChannelCustomers($pdo);
             break;
 
         // --- Delivery Tasks ---
@@ -1785,14 +1809,22 @@ function handleGetDashboard($pdo) {
     if ($tsMonth !== '' && $tsMonth !== 'all') {
         $mStart = $tsMonth . '-01 00:00:00';
         $mEnd = date('Y-m-t 23:59:59', strtotime($mStart));
-        $tsExtra = " AND COALESCE(status_changed_at, updated_at) BETWEEN ? AND ?";
+        $tsExtra = " AND fp.first_paid_at BETWEEN ? AND ?";
         $tsParams = [$mStart, $mEnd];
     }
-    // 已成交 = delivering + pending_payment + completed（销售已签单的所有阶段，不包括 developing）
-    $tsSql = "SELECT owner, UPPER(COALESCE(currency,'IDR')) ccy, COUNT(*) as won_count, COALESCE(SUM(total_amount),0) as won_amount
-              FROM opportunities
-              WHERE owner != '' AND status IN ('delivering','pending_payment','completed') $tsExtra
-              GROUP BY owner, UPPER(COALESCE(currency,'IDR'))";
+    // 成交口径与「经营分析」一致：本期内拿到首笔确认到账的商机（含部分收款）
+    // 成交时间 = 首笔 confirmed 收款的确认时间；成交金额 = 商机报价总额
+    $tsSql = "SELECT o.owner, UPPER(COALESCE(o.currency,'IDR')) ccy,
+                     COUNT(*) as won_count, COALESCE(SUM(o.total_amount),0) as won_amount
+              FROM opportunities o
+              JOIN (
+                  SELECT opportunity_id, MIN(confirmed_at) AS first_paid_at
+                  FROM opportunity_payments
+                  WHERE status='confirmed' AND confirmed_at IS NOT NULL AND confirmed_at != ''
+                  GROUP BY opportunity_id
+              ) fp ON fp.opportunity_id = o.id
+              WHERE o.owner != '' $tsExtra
+              GROUP BY o.owner, UPPER(COALESCE(o.currency,'IDR'))";
     $tsStmt = $pdo->prepare($tsSql);
     $tsStmt->execute($tsParams);
     $tsAgg = []; // owner => { won_count, won_amount, won_amount_cny }
@@ -1839,23 +1871,28 @@ function handleGetDashboard($pdo) {
 
     // Recent daily reports (flatten from delivery_tasks.daily_reports JSON)
     $recentDailyReports = [];
-    $drStmt = $pdo->query("SELECT dt.id, dt.service_name, dt.daily_reports, o.name as opportunity_name FROM delivery_tasks dt LEFT JOIN opportunities o ON dt.opportunity_id=o.id WHERE dt.daily_reports != '' AND dt.daily_reports != '[]'");
+    $drStmt = $pdo->query("SELECT dt.id, dt.service_name, dt.daily_reports, dt.opportunity_id, o.name as opportunity_name, c.group_name as customer_group_name FROM delivery_tasks dt LEFT JOIN opportunities o ON dt.opportunity_id=o.id LEFT JOIN customers c ON c.id=o.customer_id WHERE dt.daily_reports != '' AND dt.daily_reports != '[]'");
     while ($row = $drStmt->fetch()) {
         $reports = json_decode($row['daily_reports'] ?: '[]', true) ?: [];
         foreach ($reports as $r) {
+            // 兼容新字段（author_name / date）与历史字段（author / report_date）
+            $author = $r['author_name'] ?? $r['author'] ?? '';
+            $date = $r['date'] ?? $r['report_date'] ?? '';
             $recentDailyReports[] = [
                 'task_id' => $row['id'],
+                'opportunity_id' => (int)$row['opportunity_id'],
                 'service_name' => $row['service_name'],
                 'opportunity_name' => $row['opportunity_name'],
-                'author' => $r['author'] ?? '',
-                'report_date' => $r['report_date'] ?? '',
+                'customer_group_name' => $row['customer_group_name'] ?? '',
+                'author' => $author,
+                'report_date' => $date,
                 'content' => $r['content'] ?? '',
-                'created_at' => $r['created_at'] ?? ($r['report_date'] ?? ''),
+                'created_at' => $r['created_at'] ?? $date,
             ];
         }
     }
     usort($recentDailyReports, function($a, $b) { return strcmp($b['created_at'] ?? '', $a['created_at'] ?? ''); });
-    $recentDailyReports = array_slice($recentDailyReports, 0, 8);
+    $recentDailyReports = array_slice($recentDailyReports, 0, 200);
 
     // 最新商机跟进记录
     $recentOppFollowupsStmt = $pdo->query("
@@ -1865,7 +1902,7 @@ function handleGetDashboard($pdo) {
         FROM opportunity_followups f
         LEFT JOIN opportunities o ON f.opportunity_id = o.id
         LEFT JOIN customers c ON o.customer_id = c.id
-        ORDER BY f.id DESC LIMIT 10
+        ORDER BY f.id DESC LIMIT 200
     ");
     $recentOppFollowups = $recentOppFollowupsStmt ? $recentOppFollowupsStmt->fetchAll() : [];
 
@@ -2214,10 +2251,18 @@ function computeAnalyticsSummary($pdo, string $start, string $end): array {
         else $new['amt'] += (float)$r['amt'];
     }
 
-    $s2 = $pdo->prepare("SELECT UPPER(COALESCE(currency,'IDR')) ccy, COUNT(*) c, COALESCE(SUM(total_amount),0) amt
-                          FROM opportunities WHERE status='completed' AND status_changed_at BETWEEN ? AND ?
-                            AND id NOT IN ($exclOpp)
-                          GROUP BY UPPER(COALESCE(currency,'IDR'))");
+    // 成交商机：本期内拿到首笔确认到账的商机（与个人/团队排行同口径）
+    $s2 = $pdo->prepare("SELECT UPPER(COALESCE(o.currency,'IDR')) ccy, COUNT(*) c, COALESCE(SUM(o.total_amount),0) amt
+                          FROM opportunities o
+                          JOIN (
+                              SELECT opportunity_id, MIN($dateCol) AS first_paid_at
+                              FROM opportunity_payments
+                              WHERE status='confirmed' AND $dateCol IS NOT NULL AND $dateCol != ''
+                              GROUP BY opportunity_id
+                          ) fp ON fp.opportunity_id = o.id
+                          WHERE fp.first_paid_at BETWEEN ? AND ?
+                            AND o.id NOT IN ($exclOpp)
+                          GROUP BY UPPER(COALESCE(o.currency,'IDR'))");
     $s2->execute([$startFull, $endPlus]);
     $won = ['c' => 0, 'amt' => 0, 'amt_cny' => 0];
     foreach ($s2 as $r) {
@@ -2331,13 +2376,26 @@ function computeAnalyticsTrend($pdo, string $start, string $end): array {
         if ($r['ccy'] === 'CNY') $out[$r['d']]['new_opps_amount_cny'] += (float)$r['amt'];
         else $out[$r['d']]['new_opps_amount'] += (float)$r['amt'];
     }
-    // 成交（按 currency 分桶）
-    $b = $pdo->prepare("SELECT DATE(status_changed_at, '+7 hours') d, UPPER(COALESCE(currency,'IDR')) ccy,
-                               COUNT(*) c, COALESCE(SUM(total_amount),0) amt
-                        FROM opportunities
-                        WHERE status='completed' AND status_changed_at BETWEEN ? AND ?
-                          AND id NOT IN ($exclOpp)
-                        GROUP BY DATE(status_changed_at, '+7 hours'), UPPER(COALESCE(currency,'IDR'))");
+    // 回款字段探测：confirmed_at 优先，无则 paid_at
+    $dateCol = 'paid_at';
+    try {
+        $col = $pdo->query("PRAGMA table_info(opportunity_payments)")->fetchAll();
+        foreach ($col as $c) if ($c['name'] === 'confirmed_at') { $dateCol = 'confirmed_at'; break; }
+    } catch (PDOException $e) {}
+
+    // 成交（按 currency 分桶）—— 与个人/团队排行同口径：按"首笔确认到账"日期归集
+    $b = $pdo->prepare("SELECT DATE(fp.first_paid_at, '+7 hours') d, UPPER(COALESCE(o.currency,'IDR')) ccy,
+                               COUNT(*) c, COALESCE(SUM(o.total_amount),0) amt
+                        FROM opportunities o
+                        JOIN (
+                            SELECT opportunity_id, MIN($dateCol) AS first_paid_at
+                            FROM opportunity_payments
+                            WHERE status='confirmed' AND $dateCol IS NOT NULL AND $dateCol != ''
+                            GROUP BY opportunity_id
+                        ) fp ON fp.opportunity_id = o.id
+                        WHERE fp.first_paid_at BETWEEN ? AND ?
+                          AND o.id NOT IN ($exclOpp)
+                        GROUP BY DATE(fp.first_paid_at, '+7 hours'), UPPER(COALESCE(o.currency,'IDR'))");
     $b->execute([$startFull, $endPlus]);
     foreach ($b->fetchAll() as $r) {
         if (!isset($out[$r['d']])) continue;
@@ -2346,11 +2404,6 @@ function computeAnalyticsTrend($pdo, string $start, string $end): array {
         else $out[$r['d']]['won_opps_amount'] += (float)$r['amt'];
     }
     // 回款（按"实收币种"分桶：payment_method 推断）
-    $dateCol = 'paid_at';
-    try {
-        $col = $pdo->query("PRAGMA table_info(opportunity_payments)")->fetchAll();
-        foreach ($col as $c) if ($c['name'] === 'confirmed_at') { $dateCol = 'confirmed_at'; break; }
-    } catch (PDOException $e) {}
     $actualCcySql = "CASE WHEN LOWER(op.payment_method) LIKE 'idr%' THEN 'IDR'
                           WHEN LOWER(op.payment_method) LIKE 'rmb%' THEN 'CNY'
                           ELSE UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR')) END";
@@ -2425,11 +2478,27 @@ function handleGetAnalytics($pdo) {
         $mapNewAmt[$o][$c] = (float)$r['amt'];
     }
 
-    $wonOpp = $pdo->prepare("SELECT owner, UPPER(COALESCE(currency,'IDR')) ccy, COUNT(*) c, SUM(total_amount) amt
-                             FROM opportunities
-                             WHERE status='completed' AND status_changed_at BETWEEN ? AND ?
-                               AND id NOT IN ($exclOpp)
-                             GROUP BY owner, UPPER(COALESCE(currency,'IDR'))");
+    // confirmed_at 列检测（成交口径 + 回款口径都用到，提前到这里）
+    $hasConfirmedAt = false;
+    try {
+        $col = $pdo->query("PRAGMA table_info(opportunity_payments)")->fetchAll();
+        foreach ($col as $c) if ($c['name'] === 'confirmed_at') { $hasConfirmedAt = true; break; }
+    } catch (PDOException $e) {}
+    $dateCol = $hasConfirmedAt ? 'confirmed_at' : 'paid_at';
+
+    // 成交商机：本期内拿到「首笔确认到账」的商机（哪怕只是部分收款）
+    // 成交时间 = 该商机首笔 confirmed 收款的确认时间；成交金额 = 商机报价总额
+    $wonOpp = $pdo->prepare("SELECT o.owner, UPPER(COALESCE(o.currency,'IDR')) ccy, COUNT(*) c, SUM(o.total_amount) amt
+                             FROM opportunities o
+                             JOIN (
+                                 SELECT opportunity_id, MIN($dateCol) AS first_paid_at
+                                 FROM opportunity_payments
+                                 WHERE status='confirmed' AND $dateCol IS NOT NULL AND $dateCol != ''
+                                 GROUP BY opportunity_id
+                             ) fp ON fp.opportunity_id = o.id
+                             WHERE fp.first_paid_at BETWEEN ? AND ?
+                               AND o.id NOT IN ($exclOpp)
+                             GROUP BY o.owner, UPPER(COALESCE(o.currency,'IDR'))");
     $wonOpp->execute([$startFull, $endPlus]);
     $mapWonCount = []; $mapWonAmt = [];
     foreach ($wonOpp->fetchAll() as $r) {
@@ -2438,12 +2507,64 @@ function handleGetAnalytics($pdo) {
         $mapWonAmt[$o][$c] = (float)$r['amt'];
     }
 
-    $hasConfirmedAt = false;
-    try {
-        $col = $pdo->query("PRAGMA table_info(opportunity_payments)")->fetchAll();
-        foreach ($col as $c) if ($c['name'] === 'confirmed_at') { $hasConfirmedAt = true; break; }
-    } catch (PDOException $e) {}
-    $dateCol = $hasConfirmedAt ? 'confirmed_at' : 'paid_at';
+    // 明细列表（供前端 hover 弹卡片）：每个 owner 的新增 / 成交 / 执行中商机名称 + 客户群名 + 金额
+    $newList = $pdo->prepare("SELECT o.owner, o.id, o.name, o.total_amount, UPPER(COALESCE(o.currency,'IDR')) ccy,
+                                     c.group_name AS customer_group_name
+                              FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id
+                              WHERE o.created_at BETWEEN ? AND ?
+                                AND o.id NOT IN ($exclOpp)
+                              ORDER BY o.created_at DESC");
+    $newList->execute([$startFull, $endPlus]);
+    $mapNewList = [];
+    foreach ($newList->fetchAll() as $r) {
+        $mapNewList[(string)$r['owner']][] = [
+            'id' => (int)$r['id'], 'name' => (string)$r['name'],
+            'amount' => (float)$r['total_amount'], 'currency' => (string)$r['ccy'],
+            'customer_group_name' => (string)($r['customer_group_name'] ?? ''),
+        ];
+    }
+    $wonListStmt = $pdo->prepare("SELECT o.owner, o.id, o.name, o.total_amount, UPPER(COALESCE(o.currency,'IDR')) ccy,
+                                         c.group_name AS customer_group_name, fp.first_paid_at
+                                  FROM opportunities o
+                                  LEFT JOIN customers c ON o.customer_id = c.id
+                                  JOIN (
+                                      SELECT opportunity_id, MIN($dateCol) AS first_paid_at
+                                      FROM opportunity_payments
+                                      WHERE status='confirmed' AND $dateCol IS NOT NULL AND $dateCol != ''
+                                      GROUP BY opportunity_id
+                                  ) fp ON fp.opportunity_id = o.id
+                                  WHERE fp.first_paid_at BETWEEN ? AND ?
+                                    AND o.id NOT IN ($exclOpp)
+                                  ORDER BY fp.first_paid_at DESC");
+    $wonListStmt->execute([$startFull, $endPlus]);
+    $mapWonList = [];
+    foreach ($wonListStmt->fetchAll() as $r) {
+        $mapWonList[(string)$r['owner']][] = [
+            'id' => (int)$r['id'], 'name' => (string)$r['name'],
+            'amount' => (float)$r['total_amount'], 'currency' => (string)$r['ccy'],
+            'customer_group_name' => (string)($r['customer_group_name'] ?? ''),
+        ];
+    }
+
+    // 执行中商机（当前快照，status='delivering'，不按时间窗过滤）
+    $inProgStmt = $pdo->prepare("SELECT o.owner, o.id, o.name, o.total_amount, UPPER(COALESCE(o.currency,'IDR')) ccy,
+                                        c.group_name AS customer_group_name
+                                 FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id
+                                 WHERE o.status='delivering' AND o.id NOT IN ($exclOpp)
+                                 ORDER BY o.status_changed_at DESC");
+    $inProgStmt->execute();
+    $mapInProgList = []; $mapInProgCount = [];
+    foreach ($inProgStmt->fetchAll() as $r) {
+        $o = (string)$r['owner'];
+        $mapInProgCount[$o] = ($mapInProgCount[$o] ?? 0) + 1;
+        $mapInProgList[$o][] = [
+            'id' => (int)$r['id'], 'name' => (string)$r['name'],
+            'amount' => (float)$r['total_amount'], 'currency' => (string)$r['ccy'],
+            'customer_group_name' => (string)($r['customer_group_name'] ?? ''),
+        ];
+    }
+
+    // $dateCol 已在上方成交口径处检测
     $rev = $pdo->prepare("SELECT o.owner, UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR')) ccy, SUM(op.amount) amt
                           FROM opportunity_payments op JOIN opportunities o ON op.opportunity_id=o.id
                           WHERE op.$dateCol BETWEEN ? AND ?
@@ -2485,9 +2606,13 @@ function handleGetAnalytics($pdo) {
             'new_opps_count' => $mapNewCount[$n] ?? 0,
             'new_opps_amount_cny' => $mapNewAmt[$n]['CNY'] ?? 0,
             'new_opps_amount_idr' => $mapNewAmt[$n]['IDR'] ?? 0,
+            'new_opps_list' => $mapNewList[$n] ?? [],
             'won_opps_count' => $mapWonCount[$n] ?? 0,
             'won_opps_amount_cny' => $mapWonAmt[$n]['CNY'] ?? 0,
             'won_opps_amount_idr' => $mapWonAmt[$n]['IDR'] ?? 0,
+            'won_opps_list' => $mapWonList[$n] ?? [],
+            'in_progress_count' => $mapInProgCount[$n] ?? 0,
+            'in_progress_list' => $mapInProgList[$n] ?? [],
             'revenue_cny' => $mapRev[$n]['CNY'] ?? 0,
             'revenue_idr' => $mapRev[$n]['IDR'] ?? 0,
             'commission_locked_cny' => $mapCommLocked[$n]['CNY'] ?? 0,
@@ -3987,18 +4112,15 @@ function autoRecycleOpportunities($pdo) {
             $prevOwnerId = findUserIdByName($pdo, $opp['owner'] ?? '');
             if ($prevOwnerId) {
                 createNotification($pdo, $prevOwnerId, 'opportunity_auto_recycled',
-                    "商机已自动流转回公海：{$opp['name']}",
-                    "超过 {$days} 天无跟进记录，系统已自动流转回公海。",
-                    '/opportunities?pool=public&oppId=' . (int)$opp['id'],
-                    'opportunity', (int)$opp['id']);
+                    '', '', '/opportunities?pool=public&oppId=' . (int)$opp['id'],
+                    'opportunity', (int)$opp['id'],
+                    'opportunity_auto_recycled', ['oppName' => $opp['name'], 'days' => $days]);
             }
             // 通知所有销售/销售经理：公海新增
             notifyByRoles($pdo, ['sales', 'sales_manager'], 'opportunity_in_public_pool',
-                "公海新增商机：{$opp['name']}",
-                "有商机因超期自动流转回公海，可前往认领。",
-                '/opportunities?pool=public&oppId=' . (int)$opp['id'],
-                'opportunity', (int)$opp['id'],
-                $prevOwnerId);
+                '', '', '/opportunities?pool=public&oppId=' . (int)$opp['id'],
+                'opportunity', (int)$opp['id'], $prevOwnerId,
+                'opportunity_in_public_pool_recycled', ['oppName' => $opp['name']]);
         }
         return $recycled;
     } catch (PDOException $e) {
@@ -4207,11 +4329,9 @@ function handleCreateOpportunity($pdo, $input) {
     if ($pool === 'public') {
         $oppName = $input['name'] ?? '';
         notifyByRoles($pdo, ['sales', 'sales_manager'], 'opportunity_in_public_pool',
-            "公海新增商机：{$oppName}",
-            "有新商机进入公海，可前往认领。",
-            '/opportunities?pool=public&oppId=' . $newId,
-            'opportunity', $newId,
-            currentUserIdSafe());
+            '', '', '/opportunities?pool=public&oppId=' . $newId,
+            'opportunity', $newId, currentUserIdSafe(),
+            'opportunity_in_public_pool_new', ['oppName' => $oppName]);
     }
 
     jsonResponse(['success' => true, 'id' => $newId]);
@@ -4448,17 +4568,14 @@ function handleTransferOpportunity($pdo, $input) {
         $oppName = $oppNameRow->fetchColumn() ?: '';
         if ($prevOwnerId) {
             createNotification($pdo, $prevOwnerId, 'opportunity_released',
-                "商机已被转回公海：{$oppName}",
-                "由 {$currentUserName} 操作退回公海。",
-                '/opportunities?pool=public&oppId=' . (int)$id,
-                'opportunity', (int)$id);
+                '', '', '/opportunities?pool=public&oppId=' . (int)$id,
+                'opportunity', (int)$id,
+                'opportunity_released', ['oppName' => $oppName, 'uname' => $currentUserName]);
         }
         notifyByRoles($pdo, ['sales', 'sales_manager'], 'opportunity_in_public_pool',
-            "公海新增商机：{$oppName}",
-            "有商机被转回公海，可前往认领。",
-            '/opportunities?pool=public&oppId=' . (int)$id,
-            'opportunity', (int)$id,
-            currentUserIdSafe());
+            '', '', '/opportunities?pool=public&oppId=' . (int)$id,
+            'opportunity', (int)$id, currentUserIdSafe(),
+            'opportunity_in_public_pool_returned', ['oppName' => $oppName]);
     } else {
         // 转移给指定人 — 重置7天计时器
         if (!$newOwner) {
@@ -4478,11 +4595,12 @@ function handleTransferOpportunity($pdo, $input) {
             $oppNameRow = $pdo->prepare("SELECT name FROM opportunities WHERE id=?");
             $oppNameRow->execute([$id]);
             $oppName = $oppNameRow->fetchColumn() ?: '';
+            $fromOwner = $opp['owner'] ?? '';
+            $tplK = $fromOwner === '' ? 'opportunity_transferred_from_pool' : 'opportunity_transferred';
             createNotification($pdo, $newOwnerId, 'opportunity_transferred',
-                "商机转让给你：{$oppName}",
-                "由 {$currentUserName} 转让，原负责人：" . ($opp['owner'] ?: '公海'),
-                '/opportunities?oppId=' . (int)$id,
-                'opportunity', (int)$id);
+                '', '', '/opportunities?oppId=' . (int)$id,
+                'opportunity', (int)$id,
+                $tplK, ['oppName' => $oppName, 'uname' => $currentUserName, 'fromOwner' => $fromOwner]);
         }
     }
     jsonResponse(['success' => true]);
@@ -4523,7 +4641,15 @@ function handleGetQuotationItems($pdo) {
     if (!$opportunityId) {
         jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id is required'], 400);
     }
-    $stmt = $pdo->prepare("SELECT qi.*, p.name_zh as product_name FROM quotation_items qi LEFT JOIN products p ON qi.product_id = p.id WHERE qi.opportunity_id = ? ORDER BY qi.id ASC");
+    // 同时带 product 的 required_documents / schema / 分类等，
+    // 避免前端 getProducts(status=active) 没拿到 archived 商品时整张办理资料卡片不渲染
+    $stmt = $pdo->prepare("SELECT qi.*, p.name_zh as product_name,
+                                  p.required_documents as product_required_documents,
+                                  p.document_schema_code as product_document_schema_code,
+                                  p.category as product_category,
+                                  p.subcategory as product_subcategory
+                           FROM quotation_items qi LEFT JOIN products p ON qi.product_id = p.id
+                           WHERE qi.opportunity_id = ? ORDER BY qi.id ASC");
     $stmt->execute([$opportunityId]);
     $data = $stmt->fetchAll();
     jsonResponse(['success' => true, 'data' => $data]);
@@ -4561,11 +4687,13 @@ function handleSaveQuotationItems($pdo, $input) {
     // Insert new items
     $totalAmount = 0;
     $overpriced = []; // 超出直客价 20% 的行
-    $insertStmt = $pdo->prepare("INSERT INTO quotation_items (opportunity_id, product_id, service_name, quantity, unit_price, amount, notes, unit_config) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    $insertStmt = $pdo->prepare("INSERT INTO quotation_items (opportunity_id, product_id, service_name, quantity, unit_price, amount, notes, unit_config, category_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
     foreach ($items as $item) {
         $qty = $item['quantity'] ?? 1;
         $price = $item['unit_price'] ?? 0;
-        $amount = $qty * $price;
+        $catCnt = max(1, (int)($item['category_count'] ?? 1));
+        // 商标类：amount = qty × unit_price × category_count；其它产品 catCnt=1 时退化为 qty × price
+        $amount = $qty * $price * $catCnt;
         $pid = $item['product_id'] ?? null;
         // unit_config: 财税服务 = 服务周期 {start_date, end_date}; 签证 = applicants 名单
         $unitConfig = '';
@@ -4582,6 +4710,7 @@ function handleSaveQuotationItems($pdo, $input) {
             $amount,
             $item['notes'] ?? '',
             $unitConfig,
+            $catCnt,
         ]);
         $totalAmount += $amount;
 
@@ -4615,17 +4744,16 @@ function handleSaveQuotationItems($pdo, $input) {
         foreach ($overpriced as $o) {
             $lines[] = "「{$o['name']}」报价 {$o['price']}，直客价 {$o['direct_price']}，高出 {$o['ratio_percent']}%";
         }
-        $content = "销售「{$owner}」对商机「{$oppName}」的报价中，以下服务报价超出直客价 20%：\n" . implode("\n", $lines);
+        $linesStr = "\n" . implode("\n", $lines);
         $link = '/opportunities?oppId=' . (int)$opportunityId . '&tab=quotation';
         try {
-            // 仅通知该销售所属销售组的销售经理（避免跨组打扰）
             $mgrStmt = $pdo->prepare("SELECT st.manager_id FROM users u JOIN sales_teams st ON st.id = u.team_id WHERE u.name = ? LIMIT 1");
             $mgrStmt->execute([$owner]);
             $mgrId = (int)($mgrStmt->fetchColumn() ?: 0);
             if ($mgrId > 0) {
                 createNotification($pdo, $mgrId, 'quotation_overpriced',
-                    "报价超直客价 20%：{$oppName}",
-                    $content, $link, 'opportunity', (int)$opportunityId);
+                    '', '', $link, 'opportunity', (int)$opportunityId,
+                    'quotation_overpriced', ['oppName' => $oppName, 'owner' => $owner, 'lines' => $linesStr]);
             }
         } catch (Exception $e) { error_log('notify quotation_overpriced failed: ' . $e->getMessage()); }
     }
@@ -5498,12 +5626,11 @@ function handlePortalUpload($pdo) {
     // 通知商机负责人：客户提交/更新了一份资料
     $ownerUserId = findUserIdByName($pdo, $opp['owner'] ?? '');
     if ($ownerUserId) {
-        $verb = $isNew ? '提交' : '更新';
+        $tplK = $isNew ? 'portal_document_submitted_new' : 'portal_document_submitted_update';
         createNotification($pdo, $ownerUserId, 'portal_document_submitted',
-            "客户已{$verb}资料：{$docName}",
-            "商机「" . ($opp['name'] ?? '') . "」的客户通过专属链接{$verb}了「{$docName}」。",
-            '/opportunities?oppId=' . (int)$opp['id'] . '&tab=documents',
-            'opportunity', (int)$opp['id']);
+            '', '', '/opportunities?oppId=' . (int)$opp['id'] . '&tab=documents',
+            'opportunity', (int)$opp['id'],
+            $tplK, ['oppName' => $opp['name'] ?? '', 'docName' => $docName]);
     }
 
     // 资料变更日志（客户上传）
@@ -5553,12 +5680,11 @@ function handlePortalSubmitText($pdo, $input) {
     // 通知商机负责人：客户提交/更新了一份资料
     $ownerUserId = findUserIdByName($pdo, $opp['owner'] ?? '');
     if ($ownerUserId) {
-        $verb = $isNew ? '提交' : '更新';
+        $tplK = $isNew ? 'portal_document_submitted_new' : 'portal_document_submitted_update';
         createNotification($pdo, $ownerUserId, 'portal_document_submitted',
-            "客户已{$verb}资料：{$docName}",
-            "商机「" . ($opp['name'] ?? '') . "」的客户通过专属链接{$verb}了「{$docName}」。",
-            '/opportunities?oppId=' . (int)$opp['id'] . '&tab=documents',
-            'opportunity', (int)$opp['id']);
+            '', '', '/opportunities?oppId=' . (int)$opp['id'] . '&tab=documents',
+            'opportunity', (int)$opp['id'],
+            $tplK, ['oppName' => $opp['name'] ?? '', 'docName' => $docName]);
     }
     jsonResponse(['success' => true, 'id' => $docId]);
 }
@@ -5631,10 +5757,9 @@ function handlePortalSaveFormData($pdo, $input) {
         $ownerUserId = findUserIdByName($pdo, $opp['owner'] ?? '');
         if ($ownerUserId) {
             createNotification($pdo, $ownerUserId, 'portal_document_submitted',
-                '客户已更新办理资料表单',
-                "商机「" . ($opp['name'] ?? '') . "」的客户通过专属链接更新了结构化表单数据。",
-                '/opportunities?oppId=' . (int)$opp['id'] . '&tab=documents',
-                'opportunity', (int)$opp['id']);
+                '', '', '/opportunities?oppId=' . (int)$opp['id'] . '&tab=documents',
+                'opportunity', (int)$opp['id'],
+                'portal_document_submitted_form', ['oppName' => $opp['name'] ?? '']);
         }
     } catch (Exception $e) {}
 
@@ -5824,10 +5949,9 @@ function handleVendorPortalUpload($pdo) {
         $assigned = (int)($task['assigned_to'] ?? 0);
         if ($assigned) {
             createNotification($pdo, $assigned, 'vendor_portal_upload',
-                "供应商上传待审核：{$task['service_name']}",
-                "供应商通过专属链接上传了一份文件「" . basename($file['name']) . "」，请在任务详情里审核。",
-                '/delivery-exec?taskId=' . (int)$task['id'],
-                'delivery_task', (int)$task['id']);
+                '', '', '/delivery-exec?taskId=' . (int)$task['id'],
+                'delivery_task', (int)$task['id'],
+                'vendor_portal_upload', ['svc' => $task['service_name'], 'fileName' => basename($file['name'])]);
         }
     } catch (Exception $e) { error_log('vendor upload notify failed: ' . $e->getMessage()); }
 
@@ -6520,14 +6644,13 @@ function handleUpdateOpportunityStage($pdo, $input) {
 
     // 关键阶段推进：通知交付中控 + 商机所有者销售
     if ($oldOpp && $oldOpp['stage'] !== $stage && in_array($stage, ['contract', 'payment'], true)) {
-        $stageLabel = $stage === 'contract' ? '已签约' : '已付款';
         $oppName = $oldOpp['name'] ?? '';
         $ownerName = $oldOpp['owner'] ?? '';
-        $title = "商机进入{$stageLabel}：{$oppName}";
-        $content = "销售 {$ownerName} 的商机阶段已推进到「{$stageLabel}」。";
+        $tplK = $stage === 'contract' ? 'opportunity_stage_advanced_contract' : 'opportunity_stage_advanced_payment';
+        $params = ['oppName' => $oppName, 'owner' => $ownerName];
         $link = '/opportunities?oppId=' . (int)$id;
-        notifyByRoles($pdo, ['dispatcher'], 'opportunity_stage_advanced', $title, $content, $link, 'opportunity', (int)$id);
-        // 通知商机所有者（销售本人）：先看 owner_id；fallback 按 owner 名字查 user
+        notifyByRoles($pdo, ['dispatcher'], 'opportunity_stage_advanced',
+            '', '', $link, 'opportunity', (int)$id, 0, $tplK, $params);
         try {
             $ownerUid = 0;
             $oid = $pdo->prepare("SELECT owner_id FROM opportunities WHERE id=?");
@@ -6539,7 +6662,8 @@ function handleUpdateOpportunityStage($pdo, $input) {
                 $ownerUid = (int)($u->fetchColumn() ?: 0);
             }
             if ($ownerUid > 0) {
-                createNotification($pdo, $ownerUid, 'opportunity_stage_advanced', $title, $content, $link, 'opportunity', (int)$id);
+                createNotification($pdo, $ownerUid, 'opportunity_stage_advanced',
+                    '', '', $link, 'opportunity', (int)$id, $tplK, $params);
             }
         } catch (Exception $e) { error_log('owner notify failed: ' . $e->getMessage()); }
     }
@@ -6664,14 +6788,18 @@ function handleUploadFile($pdo, $input) {
                 $_SERVER['REMOTE_ADDR'] ?? '']);
         } catch (Exception $e) { error_log('notify_start log failed: ' . $e->getMessage()); }
 
-        $amtStr = ((float)$amount > 0) ? ('，金额 ' . number_format((float)$amount, 2)) : '';
-        $title = '付款凭证待审核';
-        $content = ($cust !== '' ? ('客户「' . $cust . '」') : '客户') . '已上传付款凭证' . $amtStr . '，请尽快在「付款管理」中确认。';
+        $hasAmt = ((float)$amount > 0);
+        $hasCust = ($cust !== '');
+        $tplK = $hasCust
+            ? ($hasAmt ? 'payment_proof_uploaded_with_amount' : 'payment_proof_uploaded')
+            : ($hasAmt ? 'payment_proof_uploaded_no_customer_with_amount' : 'payment_proof_uploaded_no_customer');
+        $tplParams = ['customer' => $cust, 'amount' => $hasAmt ? number_format((float)$amount, 2) : ''];
         $link = '/opportunities?opportunity_id=' . (int)$opportunityId;
 
         $sent = 0;
         try {
-            $sent = notifyByRoles($pdo, ['finance_team'], 'payment_proof_uploaded', $title, $content, $link, 'opportunity', (int)$opportunityId, $uploader);
+            $sent = notifyByRoles($pdo, ['finance_team'], 'payment_proof_uploaded',
+                '', '', $link, 'opportunity', (int)$opportunityId, $uploader, $tplK, $tplParams);
         } catch (Exception $e) { error_log('notifyByRoles failed: ' . $e->getMessage()); }
         error_log('[payment_proof] opp=' . (int)$opportunityId . ' uploader=' . $uploader . ' notified=' . $sent);
 
@@ -6689,7 +6817,8 @@ function handleUploadFile($pdo, $input) {
                 $mgr->execute([$ownerId]);
                 $mid = (int)($mgr->fetchColumn() ?: 0);
                 if ($mid && $mid !== $uploader) {
-                    createNotification($pdo, $mid, 'payment_proof_uploaded', $title, $content, $link, 'opportunity', (int)$opportunityId);
+                    createNotification($pdo, $mid, 'payment_proof_uploaded',
+                        '', '', $link, 'opportunity', (int)$opportunityId, $tplK, $tplParams);
                 }
             } catch (Exception $e) { error_log('mgr notify failed: ' . $e->getMessage()); }
         }
@@ -6973,6 +7102,43 @@ function handleDeleteChannel($pdo, $input) {
     $stmt = $pdo->prepare("DELETE FROM channels WHERE id = ?");
     $stmt->execute([$id]);
     jsonResponse(['success' => true]);
+}
+
+// 渠道下的所有客户 + 每个客户名下的商机数 + 商机列表
+function handleGetChannelCustomers($pdo) {
+    verifyToken();
+    $channelId = (int)($_GET['channel_id'] ?? 0);
+    if ($channelId <= 0) jsonResponse(['success' => false, 'errorMessage' => 'channel_id required'], 400);
+    // 客户列表 + 商机数
+    $sql = "SELECT c.id, c.name, c.short_name, c.group_name, c.contact_person, c.phone, c.created_at,
+                   (SELECT COUNT(*) FROM opportunities o WHERE o.customer_id = c.id) AS opp_count
+            FROM customers c
+            WHERE c.channel_id = ?
+            ORDER BY c.created_at DESC";
+    $st = $pdo->prepare($sql);
+    $st->execute([$channelId]);
+    $customers = $st->fetchAll();
+    // 一次性拉取所有商机，按 customer_id 分组
+    $opps = [];
+    if (!empty($customers)) {
+        $ids = array_values(array_unique(array_map(fn($r) => (int)$r['id'], $customers)));
+        $ph = implode(',', array_fill(0, count($ids), '?'));
+        $os = $pdo->prepare("SELECT id, customer_id, name, status, total_amount, currency, owner, created_at
+                             FROM opportunities WHERE customer_id IN ($ph) ORDER BY created_at DESC");
+        $os->execute($ids);
+        foreach ($os->fetchAll() as $o) {
+            $opps[(int)$o['customer_id']][] = [
+                'id' => (int)$o['id'], 'name' => (string)$o['name'], 'status' => (string)$o['status'],
+                'total_amount' => (float)$o['total_amount'], 'currency' => (string)$o['currency'],
+                'owner' => (string)$o['owner'], 'created_at' => (string)$o['created_at'],
+            ];
+        }
+        foreach ($customers as &$c) {
+            $c['opps'] = $opps[(int)$c['id']] ?? [];
+        }
+        unset($c);
+    }
+    jsonResponse(['success' => true, 'data' => $customers]);
 }
 
 // ==================== OPPORTUNITY DOCUMENTS ====================
@@ -8064,9 +8230,11 @@ function handleCreateOpportunityPayment($pdo, $input) {
             $ccyInv = $input['quotation_currency'] ?? 'CNY';
             $amtInv = $input['amount'] ?? 0;
             notifyByRoles($pdo, ['finance_team'], 'invoice_request_created',
-                "新发票申请：{$oppNameForInv}",
-                "对公人民币收据已生成发票申请（{$ccyInv} " . number_format((float)$amtInv) . "），抬头：{$billingCompany}。请在「财务管理 → 发票申请」处理。",
-                '/finance/invoices', 'opportunity_payment', $newPaymentId);
+                '', '', '/finance/invoices', 'opportunity_payment', $newPaymentId, 0,
+                'invoice_request_created_normal', [
+                    'oppName' => $oppNameForInv, 'currency' => $ccyInv,
+                    'amount' => number_format((float)$amtInv), 'billingCompany' => $billingCompany,
+                ]);
         } catch (Exception $e) { error_log('notify invoice_request_created failed: ' . $e->getMessage()); }
     }
 
@@ -8083,10 +8251,9 @@ function handleCreateOpportunityPayment($pdo, $input) {
         $ownerUserId = findUserIdByName($pdo, $oppInfo['owner'] ?? '');
         if ($ownerUserId && $ownerUserId !== $myId) {
             createNotification($pdo, $ownerUserId, 'payment_created',
-                "新增收款：{$oppName}",
-                "{$creator} 在「{$oppName}」新增收款 {$amt} {$ccy}。",
-                '/opportunities?oppId=' . (int)$opportunityId . '&tab=payment',
-                'opportunity', (int)$opportunityId);
+                '', '', '/opportunities?oppId=' . (int)$opportunityId . '&tab=payment',
+                'opportunity', (int)$opportunityId,
+                'payment_created', ['oppName' => $oppName, 'creator' => $creator, 'amount' => (string)$amt, 'currency' => $ccy]);
         }
     }
 
@@ -8221,6 +8388,350 @@ function handleGetDocumentChangeLogs($pdo): void {
     jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
 }
 
+// ==================== 商机中途终止 + 部分退款 ====================
+// 上限：退款不超过已收款的 80%
+const TERMINATION_REFUND_CAP_PCT = 0.8;
+
+// 已 confirmed 净收款总额（退款行以负数 amount 写入，SUM 自动抵扣）
+function getConfirmedReceiptsTotal(PDO $pdo, int $oppId): float {
+    $st = $pdo->prepare("SELECT COALESCE(SUM(amount), 0)
+                         FROM opportunity_payments
+                         WHERE opportunity_id=? AND status='confirmed'");
+    $st->execute([$oppId]);
+    return (float)$st->fetchColumn();
+}
+
+// 销售发起终止申请
+function handleRequestTermination($pdo, $input): void {
+    $userId = verifyToken();
+    $oppId = (int)($input['opportunity_id'] ?? 0);
+    $reason = trim((string)($input['reason'] ?? ''));
+    $reqRefund = (float)($input['requested_refund'] ?? 0);
+    if ($oppId <= 0 || $reason === '') jsonResponse(['success' => false, 'errorMessage' => '请填写终止原因与商机 ID'], 400);
+
+    $opp = $pdo->prepare("SELECT id, name, owner, status, currency FROM opportunities WHERE id=?");
+    $opp->execute([$oppId]);
+    $oppRow = $opp->fetch();
+    if (!$oppRow) jsonResponse(['success' => false, 'errorMessage' => '商机不存在'], 404);
+    if (!in_array($oppRow['status'], ['delivering', 'pending_payment'], true)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅交付中 / 待回款阶段的商机可发起终止'], 400);
+    }
+    // 单个商机同时只能有一条进行中的终止
+    $existing = $pdo->prepare("SELECT id FROM opportunity_terminations WHERE opportunity_id=? AND status IN ('pending','approved') LIMIT 1");
+    $existing->execute([$oppId]);
+    if ($existing->fetchColumn()) jsonResponse(['success' => false, 'errorMessage' => '该商机已有进行中的终止申请'], 400);
+
+    $netConfirmed = getConfirmedReceiptsTotal($pdo, $oppId);
+    $cap = $netConfirmed * TERMINATION_REFUND_CAP_PCT;
+    if ($reqRefund < 0 || $reqRefund > $cap + 0.001) {
+        jsonResponse(['success' => false, 'errorMessage' => sprintf('期望退款超过上限：当前已收款 %s，最多可退 80%% = %s', number_format($netConfirmed), number_format($cap))], 400);
+    }
+
+    $uname = getCurrentUserName($pdo);
+    $ins = $pdo->prepare("INSERT INTO opportunity_terminations
+        (opportunity_id, status, reason, requested_refund, currency, requested_by, requested_by_name, requested_at, created_at, updated_at)
+        VALUES (?, 'pending', ?, ?, ?, ?, ?, (datetime('now','+7 hours')), (datetime('now','+7 hours')), (datetime('now','+7 hours')))");
+    $ins->execute([$oppId, $reason, $reqRefund, $oppRow['currency'] ?? 'IDR', $userId, $uname]);
+    $tid = (int)$pdo->lastInsertId();
+
+    // 通知销售经理 + admin
+    try {
+        $tplParams = ['oppName' => $oppRow['name'], 'uname' => $uname, 'amount' => number_format($reqRefund)];
+        notifyByRoles($pdo, ['sales_manager', 'admin'], 'termination_requested',
+            '', '', '/dispatch?tab=terminations&id=' . $tid,
+            'opportunity', $oppId, 0,
+            'termination_requested_managers', $tplParams);
+    } catch (Throwable $e) {}
+
+    // 通知该商机所有未完成交付任务的执行人（审批通过后他们的任务会被自动取消，提前知会）
+    try {
+        $execIds = getActiveDeliveryAssignees($pdo, $oppId);
+        $tplParams = ['oppName' => $oppRow['name'], 'uname' => $uname];
+        foreach ($execIds as $execId) {
+            createNotification($pdo, (int)$execId, 'termination_requested',
+                '', '', '/delivery?oppId=' . $oppId, 'opportunity', $oppId,
+                'termination_requested_executor', $tplParams);
+        }
+    } catch (Throwable $e) {}
+
+    jsonResponse(['success' => true, 'id' => $tid]);
+}
+
+// 取出某商机所有未完成交付任务的去重 assignee 用户 id
+function getActiveDeliveryAssignees(PDO $pdo, int $oppId): array {
+    try {
+        $st = $pdo->prepare("SELECT DISTINCT assigned_to FROM delivery_tasks
+                             WHERE opportunity_id=? AND assigned_to IS NOT NULL AND assigned_to > 0
+                             AND status IN ('pending','assigned','in_progress','awaiting_assignment','suspended')");
+        $st->execute([$oppId]);
+        return array_values(array_filter(array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN) ?: [])));
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+// 销售经理 / admin 审批通过
+function handleApproveTermination($pdo, $input): void {
+    $userId = verifyToken();
+    $role = getUserRole($pdo, $userId);
+    if (!in_array($role, ['admin', 'sales_manager'], true)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员 / 销售经理可审批'], 403);
+    }
+    $tid = (int)($input['id'] ?? 0);
+    if ($tid <= 0) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $tr = $pdo->prepare("SELECT * FROM opportunity_terminations WHERE id=?");
+    $tr->execute([$tid]);
+    $row = $tr->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => '终止单不存在'], 404);
+    if ($row['status'] !== 'pending') jsonResponse(['success' => false, 'errorMessage' => '该终止单当前状态不可审批'], 400);
+
+    $uname = getCurrentUserName($pdo);
+    $oppId = (int)$row['opportunity_id'];
+
+    // 取消前先记下执行人，用于稍后通知
+    $execIds = getActiveDeliveryAssignees($pdo, $oppId);
+
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare("UPDATE opportunity_terminations SET status='approved', approved_by=?, approved_by_name=?, approved_at=(datetime('now','+7 hours')), updated_at=(datetime('now','+7 hours')) WHERE id=?")
+            ->execute([$userId, $uname, $tid]);
+        // 自动取消该商机所有 pending / in_progress / assigned 状态任务（已完成保留）
+        $pdo->prepare("UPDATE delivery_tasks SET status='cancelled', updated_at=(datetime('now','+7 hours')) WHERE opportunity_id=? AND status IN ('pending','assigned','in_progress','awaiting_assignment','suspended')")
+            ->execute([$oppId]);
+        // 未结算的 task_costs 也标 cancelled
+        try {
+            $pdo->prepare("UPDATE task_costs SET status='cancelled', cancelled_reason=?, cancelled_by=?, cancelled_at=(datetime('now','+7 hours')), updated_at=(datetime('now','+7 hours')) WHERE opportunity_id=? AND status NOT IN ('settled','cancelled')")
+                ->execute(['商机终止', $userId, $oppId]);
+        } catch (PDOException $e) {}
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        jsonResponse(['success' => false, 'errorMessage' => '审批失败：' . $e->getMessage()], 500);
+    }
+
+    // 通知财务 + 销售经理 + 发起销售 + 执行人员
+    try {
+        $oppName = (string)$pdo->query("SELECT name FROM opportunities WHERE id={$oppId}")->fetchColumn();
+        $amountStr = number_format((float)$row['requested_refund']);
+        notifyByRoles($pdo, ['finance_team', 'admin'], 'termination_approved',
+            '', '', '/finance/refunds?id=' . $tid, 'opportunity', $oppId, 0,
+            'termination_approved_finance', ['oppName' => $oppName, 'uname' => $uname, 'amount' => $amountStr]);
+        notifyByRoles($pdo, ['sales_manager'], 'termination_approved',
+            '', '', '/dispatch?tab=terminations&id=' . $tid, 'opportunity', $oppId, $userId,
+            'termination_approved_manager', ['oppName' => $oppName, 'uname' => $uname]);
+        $reqUid = (int)$row['requested_by'];
+        if ($reqUid) {
+            createNotification($pdo, $reqUid, 'termination_approved',
+                '', '', '/opportunities?oppId=' . $oppId, 'opportunity', $oppId,
+                'termination_approved_requester', ['oppName' => $oppName, 'uname' => $uname]);
+        }
+        foreach ($execIds as $execId) {
+            createNotification($pdo, (int)$execId, 'termination_approved',
+                '', '', '/delivery?oppId=' . $oppId, 'opportunity', $oppId,
+                'termination_approved_executor', ['oppName' => $oppName, 'uname' => $uname]);
+        }
+    } catch (Throwable $e) {}
+
+    jsonResponse(['success' => true]);
+}
+
+// 销售经理 / admin 驳回
+function handleRejectTermination($pdo, $input): void {
+    $userId = verifyToken();
+    $role = getUserRole($pdo, $userId);
+    if (!in_array($role, ['admin', 'sales_manager'], true)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员 / 销售经理可审批'], 403);
+    }
+    $tid = (int)($input['id'] ?? 0);
+    $reason = trim((string)($input['reason'] ?? ''));
+    if ($tid <= 0 || $reason === '') jsonResponse(['success' => false, 'errorMessage' => '请填写驳回原因'], 400);
+    $row = $pdo->prepare("SELECT * FROM opportunity_terminations WHERE id=?");
+    $row->execute([$tid]);
+    $r = $row->fetch();
+    if (!$r) jsonResponse(['success' => false, 'errorMessage' => '终止单不存在'], 404);
+    if ($r['status'] !== 'pending') jsonResponse(['success' => false, 'errorMessage' => '当前状态不可驳回'], 400);
+    $uname = getCurrentUserName($pdo);
+    $pdo->prepare("UPDATE opportunity_terminations SET status='rejected', rejected_reason=?, approved_by=?, approved_by_name=?, approved_at=(datetime('now','+7 hours')), updated_at=(datetime('now','+7 hours')) WHERE id=?")
+        ->execute([$reason, $userId, $uname, $tid]);
+    // 通知发起销售 + 销售经理 + 执行人员（让收过①通知的人知道任务继续）
+    try {
+        $oppIdR = (int)$r['opportunity_id'];
+        $oppName = (string)$pdo->query("SELECT name FROM opportunities WHERE id={$oppIdR}")->fetchColumn();
+        $reqUid = (int)$r['requested_by'];
+        if ($reqUid) {
+            createNotification($pdo, $reqUid, 'termination_rejected',
+                '', '', '/opportunities?oppId=' . $oppIdR, 'opportunity', $oppIdR,
+                'termination_rejected_requester', ['oppName' => $oppName, 'reason' => $reason]);
+        }
+        notifyByRoles($pdo, ['sales_manager'], 'termination_rejected',
+            '', '', '/dispatch?tab=terminations&id=' . $tid, 'opportunity', $oppIdR, $userId,
+            'termination_rejected_manager', ['oppName' => $oppName, 'uname' => $uname, 'reason' => $reason]);
+        foreach (getActiveDeliveryAssignees($pdo, $oppIdR) as $execId) {
+            createNotification($pdo, (int)$execId, 'termination_rejected',
+                '', '', '/delivery?oppId=' . $oppIdR, 'opportunity', $oppIdR,
+                'termination_rejected_executor', ['oppName' => $oppName]);
+        }
+    } catch (Throwable $e) {}
+    jsonResponse(['success' => true]);
+}
+
+// 财务确认退款：录入实际退款金额 + 上传凭证 → 写负向 payment + 终止单 refunded + 商机 terminated + 重算利润提成
+function handleConfirmRefund($pdo, $input): void {
+    ensureFinanceRole($pdo);
+    $userId = verifyToken();
+    $tid = (int)($input['id'] ?? 0);
+    $actual = (float)($input['actual_refund'] ?? 0);
+    $files = is_array($input['files'] ?? null) ? $input['files'] : [];
+    $notes = (string)($input['notes'] ?? '');
+    if ($tid <= 0 || $actual < 0) jsonResponse(['success' => false, 'errorMessage' => '参数错误'], 400);
+
+    $tr = $pdo->prepare("SELECT * FROM opportunity_terminations WHERE id=?");
+    $tr->execute([$tid]);
+    $row = $tr->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => '终止单不存在'], 404);
+    if ($row['status'] !== 'approved') jsonResponse(['success' => false, 'errorMessage' => '终止单未审批通过，无法退款'], 400);
+
+    $oppId = (int)$row['opportunity_id'];
+    $netConfirmed = getConfirmedReceiptsTotal($pdo, $oppId);
+    $cap = $netConfirmed * TERMINATION_REFUND_CAP_PCT;
+    if ($actual > $cap + 0.001) {
+        jsonResponse(['success' => false, 'errorMessage' => sprintf('实际退款超过 80%% 上限：最多可退 %s', number_format($cap))], 400);
+    }
+
+    $uname = getCurrentUserName($pdo);
+    $currency = (string)($row['currency'] ?? 'IDR');
+
+    $pdo->beginTransaction();
+    try {
+        // 写一条负向 opportunity_payments 表示退款（amount/actual_amount 为负，全站 SUM 自动抵扣）
+        $negAmt = -1 * $actual;
+        $payIns = $pdo->prepare("INSERT INTO opportunity_payments
+            (opportunity_id, payment_method, payment_ratio, amount, actual_amount, status,
+             confirmed_by, confirmed_at, confirmation_notes, payment_type, termination_id,
+             quotation_currency, notes, created_at)
+            VALUES (?, 'refund', '退款', ?, ?, 'confirmed',
+                    ?, (datetime('now','+7 hours')), ?, 'refund', ?,
+                    ?, ?, (datetime('now','+7 hours')))");
+        $payIns->execute([
+            $oppId, $negAmt, $negAmt, $userId,
+            '商机终止退款（终止单 #' . $tid . '）' . ($notes ? ' · ' . $notes : ''),
+            $tid, $currency, $notes,
+        ]);
+
+        // 终止单 → refunded
+        $pdo->prepare("UPDATE opportunity_terminations
+                       SET status='refunded', actual_refund=?, refund_proof_files=?, refunded_by=?, refunded_by_name=?, refunded_at=(datetime('now','+7 hours')), notes=?, updated_at=(datetime('now','+7 hours'))
+                       WHERE id=?")
+            ->execute([$actual, json_encode($files, JSON_UNESCAPED_UNICODE), $userId, $uname, $notes, $tid]);
+
+        // 商机 → terminated + 关联终止单
+        $pdo->prepare("UPDATE opportunities SET status='terminated', terminated_at=(datetime('now','+7 hours')), termination_id=?, status_changed_at=(datetime('now','+7 hours')), updated_at=(datetime('now','+7 hours')) WHERE id=?")
+            ->execute([$tid, $oppId]);
+
+        // 重算 opportunity_profits（按新算的来，已发部分不退；多发的差额由 commission_adjustment 反向 / 挂账）
+        recomputeOpportunityProfit($pdo, $oppId, $userId, $uname);
+
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        jsonResponse(['success' => false, 'errorMessage' => '退款失败：' . $e->getMessage()], 500);
+    }
+
+    // 通知发起销售 + 销售经理
+    try {
+        $oppName = (string)$pdo->query("SELECT name FROM opportunities WHERE id={$oppId}")->fetchColumn();
+        $reqUid = (int)$row['requested_by'];
+        $amountStr = number_format($actual);
+        if ($reqUid) {
+            createNotification($pdo, $reqUid, 'termination_refunded',
+                '', '', '/opportunities?oppId=' . $oppId, 'opportunity', $oppId,
+                'termination_refunded_requester', ['oppName' => $oppName, 'amount' => $amountStr]);
+        }
+        notifyByRoles($pdo, ['sales_manager'], 'termination_refunded',
+            '', '', '/opportunities?oppId=' . $oppId, 'opportunity', $oppId, $userId,
+            'termination_refunded_manager', ['oppName' => $oppName, 'amount' => $amountStr]);
+    } catch (Throwable $e) {}
+
+    jsonResponse(['success' => true]);
+}
+
+// 重算商机利润 + 调整提成
+function recomputeOpportunityProfit(PDO $pdo, int $oppId, int $actorUid, string $actorName): void {
+    // 新的 revenue = 已 confirmed 正向收款 - 已 confirmed 退款
+    $revenue = getConfirmedReceiptsTotal($pdo, $oppId);
+    // vendor_cost = 已 settled 的 task_costs
+    $vcStmt = $pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM task_costs WHERE opportunity_id=? AND status='settled'");
+    $vcStmt->execute([$oppId]);
+    $vendorCost = (float)$vcStmt->fetchColumn();
+    $gross = $revenue - $vendorCost;
+    $rate = (float)getSystemSetting($pdo, 'commission_rate_percent', '20');
+    $newComm = $gross * $rate / 100.0;
+
+    // 取现有 opportunity_profits 快照
+    $cur = $pdo->prepare("SELECT * FROM opportunity_profits WHERE opportunity_id=?");
+    $cur->execute([$oppId]);
+    $exist = $cur->fetch();
+
+    if ($exist) {
+        $oldComm = (float)$exist['commission'];
+        $delta = $newComm - $oldComm; // 可能负（应回退）
+        $pdo->prepare("UPDATE opportunity_profits SET revenue=?, vendor_cost=?, gross_profit=?, commission=?, updated_at=(datetime('now','+7 hours')) WHERE opportunity_id=?")
+            ->execute([$revenue, $vendorCost, $gross, $newComm, $oppId]);
+        // 调整记录可放 operation_logs
+        try {
+            $pdo->prepare("INSERT INTO operation_logs (user_id, username, action, target_type, target_id, detail, ip, created_at) VALUES (?, ?, 'commission_adjusted', 'opportunity', ?, ?, '', (datetime('now','+7 hours')))")
+                ->execute([$actorUid, $actorName, $oppId, json_encode(['old' => $oldComm, 'new' => $newComm, 'delta' => $delta], JSON_UNESCAPED_UNICODE)]);
+        } catch (PDOException $e) {}
+    } else {
+        // 第一次落账（商机原本没结算）
+        $oppRow = $pdo->prepare("SELECT owner, currency FROM opportunities WHERE id=?");
+        $oppRow->execute([$oppId]);
+        $o = $oppRow->fetch() ?: [];
+        $pdo->prepare("INSERT INTO opportunity_profits (opportunity_id, owner, currency, revenue, vendor_cost, channel_cost, gross_profit, commission_rate, commission) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)")
+            ->execute([$oppId, $o['owner'] ?? '', $o['currency'] ?? 'IDR', $revenue, $vendorCost, $gross, $rate, $newComm]);
+    }
+}
+
+// 列表：按角色过滤
+function handleGetTerminations($pdo): void {
+    $userId = verifyToken();
+    $role = getUserRole($pdo, $userId);
+    $status = (string)($_GET['status'] ?? '');
+    $where = '1=1'; $args = [];
+    if ($status !== '' && $status !== 'all') { $where .= ' AND t.status=?'; $args[] = $status; }
+    // 财务看 approved/refunded；经理看 pending（审批）+ 自己批的；销售看自己发起的；admin 全部
+    if ($role === 'finance_team') {
+        $where .= " AND t.status IN ('approved','refunded')";
+    } elseif ($role === 'sales_manager') {
+        // 看全部（销售经理通常需要审批 + 查历史）
+    } elseif ($role === 'sales') {
+        $where .= ' AND t.requested_by=?'; $args[] = $userId;
+    } elseif ($role !== 'admin') {
+        jsonResponse(['success' => false, 'errorMessage' => '无权访问'], 403);
+    }
+    $sql = "SELECT t.*, o.name as opportunity_name, o.owner, c.group_name as customer_group_name,
+                   COALESCE((SELECT SUM(CASE WHEN COALESCE(payment_type,'receipt')='refund' THEN -amount ELSE amount END) FROM opportunity_payments WHERE opportunity_id=t.opportunity_id AND status='confirmed'), 0) as net_confirmed_receipts
+            FROM opportunity_terminations t
+            LEFT JOIN opportunities o ON t.opportunity_id=o.id
+            LEFT JOIN customers c ON o.customer_id=c.id
+            WHERE $where
+            ORDER BY t.id DESC
+            LIMIT 200";
+    $st = $pdo->prepare($sql);
+    $st->execute($args);
+    jsonResponse(['success' => true, 'data' => $st->fetchAll()]);
+}
+
+// 单个商机的当前终止单（用于商机详情显示状态）
+function handleGetTerminationByOpp($pdo): void {
+    verifyToken();
+    $oppId = (int)($_GET['opportunity_id'] ?? 0);
+    if ($oppId <= 0) jsonResponse(['success' => true, 'data' => null]);
+    $st = $pdo->prepare("SELECT * FROM opportunity_terminations WHERE opportunity_id=? ORDER BY id DESC LIMIT 1");
+    $st->execute([$oppId]);
+    jsonResponse(['success' => true, 'data' => $st->fetch() ?: null]);
+}
+
 // ==================== 客户尾款门户（公开 token） ====================
 // 生成或返回 opp 的 tail_payment_token；regenerate=1 重置
 function handleGenerateTailPaymentPortal($pdo, $input): void {
@@ -8310,13 +8821,14 @@ function handleTailPortalUpload($pdo): void {
             ->execute([(int)$rec['opportunity_id'], $up['path'], $fname]);
     } catch (PDOException $e) {}
     // 通知财务全组 + 销售
-    $title = "客户已上传付款凭证：{$rec['opp_name']}";
-    $content = "客户在尾款门户上传了转账截图，请在「财务管理 → 收款确认」核对后确认到账。文件：{$fname}";
     $link = '/opportunities?oppId=' . (int)$rec['opportunity_id'] . '&tab=invoice';
-    notifyByRoles($pdo, ['finance_team'], 'tail_payment_uploaded', $title, $content, $link, 'opportunity_payment', $paymentId);
+    $tplParams = ['oppName' => $rec['opp_name'], 'fileName' => $fname];
+    notifyByRoles($pdo, ['finance_team'], 'tail_payment_uploaded',
+        '', '', $link, 'opportunity_payment', $paymentId, 0, 'tail_payment_uploaded', $tplParams);
     $ownerUserId = findUserIdByName($pdo, $rec['owner'] ?? '');
     if ($ownerUserId) {
-        createNotification($pdo, $ownerUserId, 'tail_payment_uploaded', $title, $content, $link, 'opportunity_payment', $paymentId);
+        createNotification($pdo, $ownerUserId, 'tail_payment_uploaded',
+            '', '', $link, 'opportunity_payment', $paymentId, 'tail_payment_uploaded', $tplParams);
     }
     jsonResponse(['success' => true]);
 }
@@ -8412,9 +8924,11 @@ function maybeGenerateBalanceInvoice(PDO $pdo, int $oppId): void {
     if ($invoiceStatus === 'pending') {
         try {
             notifyByRoles($pdo, ['finance_team'], 'invoice_request_created',
-                "新发票申请（尾款）：{$opp['name']}",
-                "交付完成，系统自动生成尾款开票申请（{$quotationCurrency} " . number_format((float)$amount) . "），抬头：{$billingCompany}。请在「财务管理 → 发票申请」处理。",
-                '/finance/invoices', 'opportunity_payment', $newId);
+                '', '', '/finance/invoices', 'opportunity_payment', $newId, 0,
+                'invoice_request_created_balance', [
+                    'oppName' => $opp['name'], 'currency' => $quotationCurrency,
+                    'amount' => number_format((float)$amount), 'billingCompany' => $billingCompany,
+                ]);
         } catch (Exception $e) { error_log('notify balance invoice_request_created failed: ' . $e->getMessage()); }
     }
 
@@ -8422,14 +8936,14 @@ function maybeGenerateBalanceInvoice(PDO $pdo, int $oppId): void {
     try {
         $ownerUserId = findUserIdByName($pdo, (string)($opp['owner'] ?? ''));
         if ($ownerUserId) {
-            $extra = $invoiceStatus === 'pending'
-                ? '发票申请已转财务开具，开票后下载发给客户催款。'
-                : '可在商机「收款」页生成收据发给客户催款。';
+            $tplK = $invoiceStatus === 'pending' ? 'balance_invoice_created_with_invoice' : 'balance_invoice_created_no_invoice';
             createNotification($pdo, $ownerUserId, 'balance_invoice_created',
-                "尾款发票已生成：{$opp['name']}",
-                "交付完成，系统已自动生成 {$remainingRatio}% 尾款（{$quotationCurrency} " . number_format((float)$amount) . "）。{$extra}",
-                '/opportunities?oppId=' . $oppId . '&tab=invoice',
-                'opportunity', $oppId);
+                '', '', '/opportunities?oppId=' . $oppId . '&tab=invoice',
+                'opportunity', $oppId,
+                $tplK, [
+                    'oppName' => $opp['name'], 'ratio' => $remainingRatio,
+                    'currency' => $quotationCurrency, 'amount' => number_format((float)$amount),
+                ]);
         }
     } catch (Exception $e) { error_log('notify balance_invoice_created failed: ' . $e->getMessage()); }
 }
@@ -8473,9 +8987,11 @@ function handleDeleteOpportunityPayment($pdo, $input) {
             $amt = number_format((float)($r['amount'] ?? 0));
             $bc = (string)($r['billing_company'] ?? '');
             notifyByRoles($pdo, ['finance_team'], 'invoice_request_cancelled',
-                "发票申请已撤销：{$r['opp_name']}",
-                "销售已撤销对应收据（{$ccy} {$amt}，抬头：{$bc}）。无需开票，请知悉。",
-                '/finance/invoices', 'opportunity', (int)$r['opportunity_id']);
+                '', '', '/finance/invoices', 'opportunity', (int)$r['opportunity_id'], 0,
+                'invoice_request_cancelled', [
+                    'oppName' => $r['opp_name'], 'currency' => $ccy,
+                    'amount' => (string)$amt, 'billingCompany' => $bc,
+                ]);
         } catch (Exception $e) { error_log('notify invoice_request_cancelled failed: ' . $e->getMessage()); }
     }
 
@@ -8524,10 +9040,10 @@ function handleVoidInvoice($pdo, $input) {
         $ownerUserId = findUserIdByName($pdo, (string)($r['owner'] ?? ''));
         if ($ownerUserId) {
             createNotification($pdo, $ownerUserId, 'invoice_voided',
-                "发票已作废：{$r['opp_name']}",
-                "财务已作废该收据的发票。原因：{$reason}" . ($keepRequest ? '（申请保留待重开）' : '（申请已一并取消）'),
-                '/opportunities?oppId=' . (int)$r['opportunity_id'] . '&tab=invoice',
-                'opportunity', (int)$r['opportunity_id']);
+                '', '', '/opportunities?oppId=' . (int)$r['opportunity_id'] . '&tab=invoice',
+                'opportunity', (int)$r['opportunity_id'],
+                ($keepRequest ? 'invoice_voided_keep' : 'invoice_voided_drop'),
+                ['oppName' => $r['opp_name'], 'reason' => $reason]);
         }
     } catch (Exception $e) {}
 
@@ -8541,11 +9057,17 @@ function ensureFinanceRole($pdo) {
     $userId = verifyToken();
     $r = $pdo->prepare("SELECT role FROM users WHERE id=?");
     $r->execute([$userId]);
-    $role = $r->fetchColumn();
-    if (!in_array($role, ['admin', 'finance_team'], true)) {
-        jsonResponse(['success' => false, 'errorMessage' => '仅管理员和内部财务可操作'], 403);
-    }
-    return $userId;
+    $role = (string)$r->fetchColumn();
+    // admin / finance_team 默认放行
+    if (in_array($role, ['admin', 'finance_team'], true)) return $userId;
+    // 其它角色看 role_permissions.modules 是否分配了 'finance'（admin 在「角色权限」开启财务模块即可）
+    try {
+        $p = $pdo->prepare("SELECT modules FROM role_permissions WHERE role=?");
+        $p->execute([$role]);
+        $mods = json_decode((string)$p->fetchColumn(), true);
+        if (is_array($mods) && in_array('finance', $mods, true)) return $userId;
+    } catch (Throwable $e) {}
+    jsonResponse(['success' => false, 'errorMessage' => '无权访问财务模块（请联系管理员在「角色权限」分配 finance）'], 403);
 }
 
 function handleConfirmOpportunityPayment($pdo, $input) {
@@ -8582,10 +9104,12 @@ function handleConfirmOpportunityPayment($pdo, $input) {
             $diffTip = "（录入 {$recordedStr} / 实际到账 {$amountStr}）";
         }
         createNotification($pdo, $ownerUserId, 'payment_confirmed',
-            "收款已确认到账：{$p['opp_name']}",
-            "财务 {$confirmerName} 已确认收款 {$payCcy} {$amountStr} 到账{$diffTip}。",
-            '/opportunities?oppId=' . (int)$p['opportunity_id'] . '&tab=invoice',
-            'opportunity', (int)$p['opportunity_id']);
+            '', '', '/opportunities?oppId=' . (int)$p['opportunity_id'] . '&tab=invoice',
+            'opportunity', (int)$p['opportunity_id'],
+            'payment_confirmed', [
+                'oppName' => $p['opp_name'], 'confirmer' => $confirmerName,
+                'currency' => $payCcy, 'amount' => $amountStr, 'diffTip' => $diffTip,
+            ]);
     }
 
     // 尝试锁定商机毛利快照（若所有条件已就绪）
@@ -8609,9 +9133,8 @@ function handleConfirmOpportunityPayment($pdo, $input) {
             // 通知销售：尾款收齐，商机已完成
             if ($ownerUserId) {
                 createNotification($pdo, $ownerUserId, 'opportunity_completed',
-                    "尾款已结清：{$p['opp_name']}",
-                    "客户已付清全部款项，商机已自动完成。",
-                    '/opportunities?oppId=' . $oid, 'opportunity', $oid);
+                    '', '', '/opportunities?oppId=' . $oid, 'opportunity', $oid,
+                    'opportunity_completed', ['oppName' => $p['opp_name']]);
             }
         }
     } catch (Exception $e) { error_log('auto-complete-on-paid failed: ' . $e->getMessage()); }
@@ -8640,10 +9163,9 @@ function handleRevokeOpportunityPayment($pdo, $input) {
     if ($ownerUserId) {
         $operator = getCurrentUserName($pdo);
         createNotification($pdo, $ownerUserId, 'payment_revoked',
-            "收款确认已被撤销：{$p['opp_name']}",
-            "财务 {$operator} 撤销了此前对该笔收款的确认。原因：{$reason}",
-            '/opportunities?oppId=' . (int)$p['opportunity_id'] . '&tab=invoice',
-            'opportunity', (int)$p['opportunity_id']);
+            '', '', '/opportunities?oppId=' . (int)$p['opportunity_id'] . '&tab=invoice',
+            'opportunity', (int)$p['opportunity_id'],
+            'payment_revoked', ['oppName' => $p['opp_name'], 'operator' => $operator, 'reason' => $reason]);
     }
 
     jsonResponse(['success' => true]);
@@ -8660,6 +9182,8 @@ function handleGetPendingPaymentsForFinance($pdo) {
 
     // 0% 首款（amount=0 或 payment_ratio='0%'）走销售经理审批，不进财务审核——排除
     $where .= " AND COALESCE(op.amount, 0) > 0 AND COALESCE(op.payment_ratio, '') NOT IN ('0%', '0')";
+    // 商机终止退款记录不进收款确认列表
+    $where .= " AND COALESCE(op.payment_type, 'receipt') <> 'refund'";
 
     // 仅显示已有付款凭证的行——上传走商机详情 invoice tab，财务这里专心审核
     // 优先按 payment_id 精确绑定；老数据 payment_id=0 的散凭证按 opportunity_id 兜底
@@ -8807,10 +9331,12 @@ function handleIssueInvoice($pdo, $input) {
             $amt = number_format((float)$row['amount']);
             $ccy = $row['quotation_currency'] ?: '';
             createNotification($pdo, $ownerId, 'invoice_issued',
-                "发票已开：{$row['opportunity_name']}",
-                "财务已开具发票（{$ccy} {$amt}，抬头：{$row['billing_company']}）。可在商机「收款」展页中下载。",
-                '/opportunities?oppId=' . (int)$row['opp_id'] . '&tab=invoice',
-                'opportunity', (int)$row['opp_id']);
+                '', '', '/opportunities?oppId=' . (int)$row['opp_id'] . '&tab=invoice',
+                'opportunity', (int)$row['opp_id'],
+                'invoice_issued', [
+                    'oppName' => $row['opportunity_name'], 'currency' => $ccy,
+                    'amount' => $amt, 'billingCompany' => $row['billing_company'],
+                ]);
         }
     } catch (Exception $e) { error_log('notify invoice_issued failed: ' . $e->getMessage()); }
 
@@ -8931,38 +9457,36 @@ function sendTailPaymentReminder($pdo, array $o, array $agg, $isAuto) {
     $ccy = $o['currency'] ?: '';
     $remaining = $agg['remaining'];
     $days = $agg['days_since_delivery'];
-    $prefix = $isAuto ? '[自动提醒]' : '[手动提醒]';
-    $title = "{$prefix} 尾款待收：{$o['name']}";
-    $content = sprintf(
-        "客户「%s」的商机「%s」已交付完成 %s 天，当前尾款 %s %s 未收齐（应收 %s，已收 %s）。请及时跟进。",
-        $o['customer_name'] ?? '-',
-        $o['name'],
-        $days === null ? '?' : (string)$days,
-        number_format($remaining, 2),
-        $ccy,
-        number_format((float)$o['total_amount'], 2),
-        number_format((float)$o['paid_confirmed'], 2)
-    );
+    $tplK = $isAuto ? 'tail_payment_overdue_auto' : 'tail_payment_overdue_manual';
+    $tplParams = [
+        'oppName' => $o['name'],
+        'customer' => $o['customer_name'] ?? '-',
+        'days' => $days === null ? '?' : (string)$days,
+        'remaining' => number_format($remaining, 2),
+        'currency' => $ccy,
+        'total' => number_format((float)$o['total_amount'], 2),
+        'paid' => number_format((float)$o['paid_confirmed'], 2),
+    ];
     $link = '/opportunities?oppId=' . $oppId . '&tab=invoice';
 
-    // 商机销售
     $ownerUserId = findUserIdByName($pdo, $o['owner'] ?? '');
     if ($ownerUserId) {
-        createNotification($pdo, $ownerUserId, 'tail_payment_overdue', $title, $content, $link, 'opportunity', $oppId);
+        createNotification($pdo, $ownerUserId, 'tail_payment_overdue',
+            '', '', $link, 'opportunity', $oppId, $tplK, $tplParams);
     }
-    // 该商机所属销售组的销售经理（仅通知本组经理，避免跨组打扰）
     if ($ownerUserId > 0) {
         try {
             $mgrStmt = $pdo->prepare("SELECT st.manager_id FROM users u JOIN sales_teams st ON st.id = u.team_id WHERE u.id = ? LIMIT 1");
             $mgrStmt->execute([$ownerUserId]);
             $mgrId = (int)($mgrStmt->fetchColumn() ?: 0);
             if ($mgrId > 0 && $mgrId !== $ownerUserId) {
-                createNotification($pdo, $mgrId, 'tail_payment_overdue', $title, $content, $link, 'opportunity', $oppId);
+                createNotification($pdo, $mgrId, 'tail_payment_overdue',
+                    '', '', $link, 'opportunity', $oppId, $tplK, $tplParams);
             }
         } catch (PDOException $e) {}
     }
-    // 财务组（全组通知，排除刚刚已通知的销售本人）
-    notifyByRoles($pdo, ['finance_team'], 'tail_payment_overdue', $title, $content, $link, 'opportunity', $oppId, $ownerUserId ?: 0);
+    notifyByRoles($pdo, ['finance_team'], 'tail_payment_overdue',
+        '', '', $link, 'opportunity', $oppId, $ownerUserId ?: 0, $tplK, $tplParams);
 
     try {
         $pdo->prepare("UPDATE opportunities SET tail_payment_last_notified_at=(datetime('now','+7 hours')) WHERE id=?")->execute([$oppId]);
@@ -9028,24 +9552,23 @@ function autoScanPaymentProofReminders($pdo) {
             $ownerId = findUserIdByName($pdo, $r['opp_owner'] ?? '');
             $amt = number_format((float)$r['amount']);
             $cur = $r['currency'] ?: 'IDR';
-            $title = "请上传付款凭证：{$r['opp_name']}";
-            $content = "收据已生成超过 2 天（{$cur} {$amt}），请上传付款凭证；上传后财务才能进入下一步流程。";
+            $tplParams = ['oppName' => $r['opp_name'], 'currency' => $cur, 'amount' => $amt];
             $link = '/opportunities?oppId=' . (int)$r['opportunity_id'] . '&tab=payment';
             if ($ownerId) {
-                createNotification($pdo, $ownerId, 'payment_proof_pending', $title, $content, $link, 'opportunity', (int)$r['opportunity_id']);
-                // 找销售经理
+                createNotification($pdo, $ownerId, 'payment_proof_pending',
+                    '', '', $link, 'opportunity', (int)$r['opportunity_id'], 'payment_proof_pending', $tplParams);
                 try {
                     $mgr = $pdo->prepare("SELECT u.id FROM users u JOIN sales_teams st ON st.manager_id=u.id WHERE st.id IN (SELECT team_id FROM users WHERE id=?)");
                     $mgr->execute([$ownerId]);
                     $mid = (int)($mgr->fetchColumn() ?: 0);
                     if ($mid && $mid !== $ownerId) {
-                        createNotification($pdo, $mid, 'payment_proof_pending', $title, $content, $link, 'opportunity', (int)$r['opportunity_id']);
+                        createNotification($pdo, $mid, 'payment_proof_pending',
+                            '', '', $link, 'opportunity', (int)$r['opportunity_id'], 'payment_proof_pending', $tplParams);
                     }
                 } catch (PDOException $e) {}
             }
-            // 内部财务负责人：finance_team
             notifyByRoles($pdo, ['finance_team'], 'payment_proof_pending',
-                $title, $content, $link, 'opportunity', (int)$r['opportunity_id'], $ownerId ?: 0);
+                '', '', $link, 'opportunity', (int)$r['opportunity_id'], $ownerId ?: 0, 'payment_proof_pending', $tplParams);
             // createNotification 已内置企微推送（双通道）
             try {
                 $pdo->prepare("UPDATE opportunity_payments SET last_proof_reminder_at=(datetime('now','+7 hours')) WHERE id=?")->execute([$r['id']]);
@@ -9173,25 +9696,23 @@ function sendTailPaymentReminderStaged($pdo, array $o, array $agg, string $stage
     $ccy = $o['currency'] ?: '';
     $remaining = $agg['remaining'];
     $days = $agg['days_since_delivery'];
-    $stageLabel = $stage === 'finance' ? '【三级催收】' : ($stage === 'manager' ? '【二级催收】' : '【一级催收】');
-    $title = "{$stageLabel}尾款待收：{$o['name']}";
-    $content = sprintf(
-        "客户「%s」的商机「%s」已交付完成 %s 天，当前尾款 %s %s 未收齐（应收 %s，已收 %s）。请及时跟进。",
-        $o['customer_name'] ?? '-',
-        $o['name'],
-        $days === null ? '?' : (string)$days,
-        number_format($remaining, 2), $ccy,
-        number_format((float)$o['total_amount'], 2),
-        number_format((float)$o['paid_confirmed'], 2)
-    );
+    $tplK = $stage === 'finance' ? 'tail_payment_overdue_stage_3' : ($stage === 'manager' ? 'tail_payment_overdue_stage_2' : 'tail_payment_overdue_stage_1');
+    $tplParams = [
+        'oppName' => $o['name'],
+        'customer' => $o['customer_name'] ?? '-',
+        'days' => $days === null ? '?' : (string)$days,
+        'remaining' => number_format($remaining, 2),
+        'currency' => $ccy,
+        'total' => number_format((float)$o['total_amount'], 2),
+        'paid' => number_format((float)$o['paid_confirmed'], 2),
+    ];
     $link = '/opportunities?oppId=' . $oppId . '&tab=invoice';
 
-    // 总是通知销售本人
     $ownerUserId = findUserIdByName($pdo, $o['owner'] ?? '');
     if ($ownerUserId) {
-        createNotification($pdo, $ownerUserId, 'tail_payment_overdue', $title, $content, $link, 'opportunity', $oppId);
+        createNotification($pdo, $ownerUserId, 'tail_payment_overdue',
+            '', '', $link, 'opportunity', $oppId, $tplK, $tplParams);
     }
-    // 二级及以上通知销售经理
     if ($stage === 'manager' || $stage === 'finance') {
         if ($ownerUserId > 0) {
             try {
@@ -9199,14 +9720,15 @@ function sendTailPaymentReminderStaged($pdo, array $o, array $agg, string $stage
                 $mgr->execute([$ownerUserId]);
                 $mgrId = (int)($mgr->fetchColumn() ?: 0);
                 if ($mgrId > 0 && $mgrId !== $ownerUserId) {
-                    createNotification($pdo, $mgrId, 'tail_payment_overdue', $title, $content, $link, 'opportunity', $oppId);
+                    createNotification($pdo, $mgrId, 'tail_payment_overdue',
+                        '', '', $link, 'opportunity', $oppId, $tplK, $tplParams);
                 }
             } catch (PDOException $e) {}
         }
     }
-    // 三级通知财务全组
     if ($stage === 'finance') {
-        notifyByRoles($pdo, ['finance_team'], 'tail_payment_overdue', $title, $content, $link, 'opportunity', $oppId, $ownerUserId ?: 0);
+        notifyByRoles($pdo, ['finance_team'], 'tail_payment_overdue',
+            '', '', $link, 'opportunity', $oppId, $ownerUserId ?: 0, $tplK, $tplParams);
     }
     try {
         $pdo->prepare("UPDATE opportunities SET tail_payment_last_notified_at=(datetime('now','+7 hours')) WHERE id=?")->execute([$oppId]);
@@ -9500,22 +10022,19 @@ function handleCancelTaskCost($pdo, $input) {
         $link = '/delivery-exec';
         if ((int)$cost['assigned_to'] > 0) {
             createNotification($pdo, (int)$cost['assigned_to'], 'task_cost_cancelled',
-                "成本被撤回：{$svc}",
-                "商机「{$opn}」的「{$svc}」成本登记（{$cur} {$amt}）被财务撤回。原因：{$reason}。请重新提交。",
-                $link, 'delivery_task', (int)$cost['task_id']);
+                '', '', $link, 'delivery_task', (int)$cost['task_id'],
+                'task_cost_cancelled_executor', ['svc' => $svc, 'oppName' => $opn, 'currency' => $cur, 'amount' => $amt, 'reason' => $reason]);
         }
         $ownerUserId = findUserIdByName($pdo, $cost['opp_owner'] ?? '');
         if ($ownerUserId) {
             createNotification($pdo, $ownerUserId, 'task_cost_cancelled',
-                "成本被撤回：{$svc}",
-                "商机「{$opn}」的「{$svc}」成本登记被财务撤回（原因：{$reason}），执行人将重新提交。",
-                '/opportunities?oppId=' . (int)$cost['opportunity_id'] . '&tab=delivery',
-                'opportunity', (int)$cost['opportunity_id']);
+                '', '', '/opportunities?oppId=' . (int)$cost['opportunity_id'] . '&tab=delivery',
+                'opportunity', (int)$cost['opportunity_id'],
+                'task_cost_cancelled_sales', ['svc' => $svc, 'oppName' => $opn, 'reason' => $reason]);
         }
         notifyByRoles($pdo, ['finance_team'], 'task_cost_cancelled',
-            "成本被撤回：{$svc}",
-            "商机「{$opn}」的「{$svc}」成本记录已撤回，原因：{$reason}。",
-            '/finance/settlements', 'delivery_task', (int)$cost['task_id'], $userId);
+            '', '', '/finance/settlements', 'delivery_task', (int)$cost['task_id'], $userId,
+            'task_cost_cancelled_finance', ['svc' => $svc, 'oppName' => $opn, 'reason' => $reason]);
     } catch (Exception $e) { error_log('notify task_cost_cancelled failed: ' . $e->getMessage()); }
 
     jsonResponse(['success' => true]);
@@ -9885,16 +10404,14 @@ function handleUnsuspendDeliveryTask($pdo, $input) {
         $oppName = $task['opportunity_name'] ?: '商机';
         if ($ownerUserId) {
             createNotification($pdo, $ownerUserId, 'task_unsuspended',
-                "挂起已解除：{$oppName}",
-                "中台手动释放了挂起任务「{$svc}」，已进入待派单队列。",
-                '/opportunities?oppId=' . (int)$task['opportunity_id'] . '&tab=documents',
-                'opportunity', (int)$task['opportunity_id']);
+                '', '', '/opportunities?oppId=' . (int)$task['opportunity_id'] . '&tab=documents',
+                'opportunity', (int)$task['opportunity_id'],
+                'task_unsuspended_manual', ['oppName' => $oppName, 'svc' => $svc]);
         }
         notifyByRoles($pdo, ['dispatcher'], 'delivery_ready_for_dispatch',
-            "新增待派单：{$oppName}",
-            "中台已手动释放挂起任务「{$svc}」，可派单。",
-            '/dispatch?oppId=' . (int)$task['opportunity_id'],
-            'opportunity', (int)$task['opportunity_id'], $userId);
+            '', '', '/dispatch?oppId=' . (int)$task['opportunity_id'],
+            'opportunity', (int)$task['opportunity_id'], $userId,
+            'delivery_ready_for_dispatch_release', ['oppName' => $oppName, 'svc' => $svc]);
     } catch (Exception $e) { error_log('notify unsuspend failed: ' . $e->getMessage()); }
 
     jsonResponse(['success' => true]);
@@ -10330,9 +10847,8 @@ function handleUploadCommissionSettlementProof($pdo) {
         $ownerUid = findUserIdByName($pdo, (string)$b['owner_name']);
         if ($ownerUid) {
             createNotification($pdo, $ownerUid, 'commission_released',
-                '销售提成已发放',
-                "你的提成批次 {$b['owner_name']} 已完成结算，可在财务管理中查看凭证。",
-                '/finance/commission', 'commission_batch', $batchId);
+                '', '', '/finance/commission', 'commission_batch', $batchId,
+                'commission_released', ['batch' => $b['owner_name']]);
         }
     } catch (Exception $e) {}
 
@@ -10486,9 +11002,8 @@ function handleUploadExecutorCommissionSettlementProof($pdo) {
         ->execute([$userId, $uname, $batchId]);
     try {
         createNotification($pdo, (int)$b['executor_id'], 'executor_commission_released',
-            '执行提成已发放',
-            "你的执行提成批次已完成结算，可在财务管理中查看凭证。",
-            '/finance/executor-commission', 'executor_commission_batch', $batchId);
+            '', '', '/finance/executor-commission', 'executor_commission_batch', $batchId,
+            'executor_commission_released', []);
     } catch (Exception $e) {}
     jsonResponse(['success' => true, 'proof_files' => $all]);
 }
@@ -11736,6 +12251,16 @@ function executeStartDelivery($pdo, $oppId, $userId) {
                     $tdef['applicants_json'],
                 ]);
             }
+            $newTaskId = (int)$pdo->lastInsertId();
+            // 周期任务：写入 period_start / period_end / period_label 三个独立字段，列表/详情可直接读
+            if ($mode === 'periodic' && $servicePeriodLabel !== '' && $newTaskId > 0) {
+                try {
+                    if (preg_match('/【服务周期\s*(\d{4}-\d{2}-\d{2})\s*~\s*(\d{4}-\d{2}-\d{2})】/u', $servicePeriodLabel, $mm)) {
+                        $pdo->prepare("UPDATE delivery_tasks SET period_start=?, period_end=?, period_label=? WHERE id=?")
+                            ->execute([$mm[1], $mm[2], $mm[1] . ' ~ ' . $mm[2], $newTaskId]);
+                    }
+                } catch (PDOException $e) {}
+            }
             $created++;
             if ($initialStatus === 'suspended') {
                 $suspendedTasks[] = $tdef['service_name'];
@@ -11750,11 +12275,15 @@ function executeStartDelivery($pdo, $oppId, $userId) {
     if ($created > 0) {
         $dispatchableCount = $created - count($suspendedTasks);
         $suffix = empty($suspendedTasks) ? '' : "（其中 " . count($suspendedTasks) . " 个因「公司注册+长期签证」组合单规则已挂起，待公司注册完成后自动释放）";
+        $hasSus = !empty($suspendedTasks);
+        $tplK = $hasSus ? 'delivery_ready_for_dispatch_start_with_suspended' : 'delivery_ready_for_dispatch_start';
         notifyByRoles($pdo, ['dispatcher'], 'delivery_ready_for_dispatch',
-            "待派单：{$opp['name']}",
-            "销售 " . ($opp['owner'] ?? '') . " 已确认开始交付，共 {$dispatchableCount} 个交付任务待派单{$suffix}。",
-            '/dispatch?oppId=' . (int)$oppId,
-            'opportunity', (int)$oppId);
+            '', '', '/dispatch?oppId=' . (int)$oppId, 'opportunity', (int)$oppId, 0,
+            $tplK, [
+                'oppName' => $opp['name'], 'owner' => $opp['owner'] ?? '',
+                'count' => (string)$dispatchableCount,
+                'suspendedCount' => (string)count($suspendedTasks),
+            ]);
     }
 
     // 挂起通知销售
@@ -11764,10 +12293,9 @@ function executeStartDelivery($pdo, $oppId, $userId) {
             if ($ownerId) {
                 $names = implode('、', $suspendedTasks);
                 createNotification($pdo, $ownerId, 'task_suspended',
-                    "任务已挂起：{$opp['name']}",
-                    "由于该商机为「公司注册 + 长期签证」组合单，以下任务已挂起：{$names}。待公司注册完成后将自动释放派单。",
-                    '/opportunities?oppId=' . (int)$oppId . '&tab=documents',
-                    'opportunity', (int)$oppId);
+                    '', '', '/opportunities?oppId=' . (int)$oppId . '&tab=documents',
+                    'opportunity', (int)$oppId,
+                    'task_suspended', ['oppName' => $opp['name'], 'names' => $names]);
             }
         } catch (Exception $e) { error_log('notify task_suspended failed: ' . $e->getMessage()); }
     }
@@ -11939,7 +12467,7 @@ function handleGetNotifications($pdo) {
     $userId = verifyToken();
     $limit = max(1, min(100, (int)($_GET['limit'] ?? 20)));
     $onlyUnread = (int)($_GET['unread'] ?? 0) === 1;
-    $sql = "SELECT id, type, title, content, link_url, ref_type, ref_id, is_read, created_at FROM notifications WHERE user_id = ?";
+    $sql = "SELECT id, type, title, content, link_url, ref_type, ref_id, is_read, created_at, template_key, template_params FROM notifications WHERE user_id = ?";
     if ($onlyUnread) $sql .= " AND is_read = 0";
     $sql .= " ORDER BY id DESC LIMIT " . $limit;
     $s = $pdo->prepare($sql);
@@ -12014,7 +12542,7 @@ function resolveCustomerGroupName($pdo, string $refType, int $refId): string {
     return $name;
 }
 
-function createNotification($pdo, $userId, $type, $title, $content = '', $linkUrl = '', $refType = '', $refId = 0) {
+function createNotification($pdo, $userId, $type, $title, $content = '', $linkUrl = '', $refType = '', $refId = 0, $tplKey = '', $tplParams = []) {
     if (!$userId) {
         // 记录无用户 ID 的丢弃日志，方便排查
         try {
@@ -12036,6 +12564,20 @@ function createNotification($pdo, $userId, $type, $title, $content = '', $linkUr
         return false;
     }
 
+    // i18n: 若传入模板 key，按收件人语言渲染标题/正文快照（DB 同时存 tplKey+params，前端按当前语言重渲染）
+    if ($tplKey !== '') {
+        require_once __DIR__ . '/notif_templates.php';
+        $userLang = 'zh-CN';
+        try {
+            $ls = $pdo->prepare("SELECT lang FROM users WHERE id=?");
+            $ls->execute([(int)$userId]);
+            $userLang = (string)($ls->fetchColumn() ?: 'zh-CN');
+        } catch (Exception $e) {}
+        $rendered = notif_render($tplKey, $tplParams, $userLang);
+        $title = $rendered['title'];
+        $content = $rendered['content'];
+    }
+
     // 商机/任务类通知：自动在标题前加【群名】前缀（避免商机同名难区分）
     if (in_array($refType, ['opportunity', 'delivery_task'], true) && $refId > 0) {
         $group = resolveCustomerGroupName($pdo, $refType, (int)$refId);
@@ -12046,8 +12588,9 @@ function createNotification($pdo, $userId, $type, $title, $content = '', $linkUr
 
     $newId = false;
     try {
-        $stmt = $pdo->prepare("INSERT INTO notifications (user_id, type, title, content, link_url, ref_type, ref_id) VALUES (?, ?, ?, ?, ?, ?, ?)");
-        $stmt->execute([(int)$userId, $type, $title, $content, $linkUrl, $refType, (int)$refId]);
+        $stmt = $pdo->prepare("INSERT INTO notifications (user_id, type, title, content, link_url, ref_type, ref_id, template_key, template_params) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->execute([(int)$userId, $type, $title, $content, $linkUrl, $refType, (int)$refId,
+            $tplKey, $tplKey !== '' ? json_encode($tplParams, JSON_UNESCAPED_UNICODE) : '']);
         $newId = (int)$pdo->lastInsertId();
     } catch (PDOException $e) {
         error_log('createNotification failed: ' . $e->getMessage());
@@ -12082,7 +12625,7 @@ function createNotification($pdo, $userId, $type, $title, $content = '', $linkUr
 }
 
 // notifyByRoles: 给指定角色的所有启用用户批量发站内信。返回实际发出条数。
-function notifyByRoles($pdo, array $roles, $type, $title, $content, $linkUrl = '', $refType = '', $refId = 0, $excludeUserId = 0) {
+function notifyByRoles($pdo, array $roles, $type, $title, $content, $linkUrl = '', $refType = '', $refId = 0, $excludeUserId = 0, $tplKey = '', $tplParams = []) {
     if (empty($roles)) return 0;
     $roles = array_values($roles);
     $place = implode(',', array_fill(0, count($roles), '?'));
@@ -12095,7 +12638,7 @@ function notifyByRoles($pdo, array $roles, $type, $title, $content, $linkUrl = '
     } catch (PDOException $e) { return 0; }
     $n = 0;
     while ($uid = $s->fetchColumn()) {
-        if (createNotification($pdo, (int)$uid, $type, $title, $content, $linkUrl, $refType, $refId)) $n++;
+        if (createNotification($pdo, (int)$uid, $type, $title, $content, $linkUrl, $refType, $refId, $tplKey, $tplParams)) $n++;
     }
     return $n;
 }
@@ -12578,12 +13121,10 @@ function handleAssignDeliveryTask($pdo, $input) {
     if ($ti) {
         $svc = $ti['service_name'] ?: '交付任务';
         $opn = $ti['opportunity_name'] ?: '';
-        $dueHint = $dueDate ? "，截止 {$dueDate}" : '';
+        $tplK = $dueDate ? 'delivery_task_assigned_with_due' : 'delivery_task_assigned';
         createNotification($pdo, (int)$assignTo, 'delivery_task_assigned',
-            "新交付任务：{$svc}",
-            "已派给你「{$opn} - {$svc}」，优先级 {$priority}{$dueHint}。",
-            '/delivery/my?taskId=' . (int)$id,
-            'delivery_task', (int)$id);
+            '', '', '/delivery/my?taskId=' . (int)$id, 'delivery_task', (int)$id,
+            $tplK, ['svc' => $svc, 'oppName' => $opn, 'priority' => (string)$priority, 'dueDate' => $dueDate ?: '']);
     }
 
     jsonResponse(['success' => true]);
@@ -12855,14 +13396,10 @@ function handleCompleteDeliveryTask($pdo, $input) {
             if ($ownerUserId) {
                 $svc = $row['service_name'] ?: '交付任务';
                 createNotification(
-                    $pdo,
-                    $ownerUserId,
-                    'delivery_task_completed',
-                    "交付完成：{$svc}",
-                    "商机「{$opp['name']}」的「{$svc}」已由交付组完成，可通知客户下载交付资料。",
-                    '/opportunities?oppId=' . (int)$opp['id'] . '&tab=delivery',
-                    'opportunity',
-                    (int)$opp['id']
+                    $pdo, $ownerUserId, 'delivery_task_completed',
+                    '', '', '/opportunities?oppId=' . (int)$opp['id'] . '&tab=delivery',
+                    'opportunity', (int)$opp['id'],
+                    'delivery_task_completed', ['svc' => $svc, 'oppName' => $opp['name']]
                 );
             }
 
@@ -12882,17 +13419,16 @@ function handleCompleteDeliveryTask($pdo, $input) {
                         if ($ownerUserId) {
                             $names = implode('、', array_map(fn($t) => $t['service_name'] ?: '交付任务', $releaseList));
                             createNotification($pdo, $ownerUserId, 'task_unsuspended',
-                                "挂起已解除：{$opp['name']}",
-                                "公司注册已完成，以下挂起任务已自动释放到待派单队列：{$names}。",
-                                '/opportunities?oppId=' . (int)$opp['id'] . '&tab=documents',
-                                'opportunity', (int)$opp['id']);
+                                '', '', '/opportunities?oppId=' . (int)$opp['id'] . '&tab=documents',
+                                'opportunity', (int)$opp['id'],
+                                'task_unsuspended_auto', ['oppName' => $opp['name'], 'names' => $names]);
                         }
                         // 通知中控新的可派单
                         notifyByRoles($pdo, ['admin', 'dispatcher'], 'delivery_ready_for_dispatch',
-                            "新增待派单：{$opp['name']}",
-                            "「公司注册」已完成，组合单中原本挂起的 " . count($releaseList) . " 个任务已释放，可派单。",
-                            '/dispatch?oppId=' . (int)$opp['id'],
-                            'opportunity', (int)$opp['id']);
+                            '', '', '/dispatch?oppId=' . (int)$opp['id'],
+                            'opportunity', (int)$opp['id'], 0,
+                            'delivery_ready_for_dispatch_auto_release',
+                            ['oppName' => $opp['name'], 'count' => (string)count($releaseList)]);
                     }
                 }
             } catch (Exception $e) { error_log('release suspended tasks failed: ' . $e->getMessage()); }
@@ -12952,10 +13488,9 @@ function handleRejectDeliveryTask($pdo, $input) {
         $svc = $ti['service_name'] ?: '交付任务';
         $opn = $ti['opportunity_name'] ?: '';
         notifyByRoles($pdo, ['admin', 'dispatcher'], 'delivery_task_rejected',
-            "交付任务被打回：{$svc}",
-            "{$rejectorName} 打回了「{$opn} - {$svc}」，原因：{$reason}",
-            '/delivery/dispatch?taskId=' . (int)$id,
-            'delivery_task', (int)$id);
+            '', '', '/delivery/dispatch?taskId=' . (int)$id,
+            'delivery_task', (int)$id, 0,
+            'delivery_task_rejected', ['svc' => $svc, 'oppName' => $opn, 'rejector' => $rejectorName, 'reason' => $reason]);
     }
 
     jsonResponse(['success' => true]);
@@ -12997,10 +13532,9 @@ function handleSubmitDailyReport($pdo, $input) {
             $opn = $row['opportunity_name'] ?: '';
             $excerpt = mb_substr($content, 0, 80);
             createNotification($pdo, $ownerUserId, 'delivery_daily_report',
-                "交付日报：{$svc}",
-                "{$authorName} 提交了「{$opn} - {$svc}」{$reportDate} 的日报：{$excerpt}",
-                '/opportunities?oppId=' . (int)$row['opportunity_id'] . '&tab=delivery',
-                'delivery_task', (int)$id);
+                '', '', '/opportunities?oppId=' . (int)$row['opportunity_id'] . '&tab=delivery',
+                'delivery_task', (int)$id,
+                'delivery_daily_report', ['svc' => $svc, 'oppName' => $opn, 'author' => $authorName, 'reportDate' => $reportDate, 'excerpt' => $excerpt]);
         }
     }
 

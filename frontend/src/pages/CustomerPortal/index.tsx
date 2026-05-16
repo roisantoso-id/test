@@ -134,14 +134,31 @@ const CustomerPortal: React.FC = () => {
 
   // 用 (quotation_item_id, unit_key, doc_name) 作为唯一键，兼容历史数据（quotation_item_id=0）
   const docKey = (qiId: number, unitKey: string, name: string) => `${qiId}|${unitKey}|${name}`;
+  // 比对 doc_name 前剥掉可能的 "1." / "2. " 等编号前缀；
+  // 兼容产品 required_documents 改名前后历史上传不一致的场景
+  const normalizeDocName = (s: string) => String(s || '').replace(/^\d+\s*[.、]\s*/, '').trim();
   const findExisting = (qiId: number, productId: number, unitKey: string, name: string) => {
     if (!info) return undefined;
-    // 优先精确命中
-    return info.documents.find((d) =>
-      d.doc_name === name &&
-      (d.quotation_item_id ? d.quotation_item_id === qiId : d.product_id === productId) &&
-      (d.unit_key || '') === unitKey
-    );
+    // PDO/SQLite 可能把整数列返回成字符串，统一 Number() 后再比
+    const cur = String(unitKey || '');
+    const target = normalizeDocName(name);
+    // 同产品在本商机出现几次：>1 才需要按 quotation_item_id 严格区分；否则放宽用 product_id
+    // （覆盖：历史上传的 quotation_item_id 是旧的报价行 id，新建报价行后 id 变化但 product_id 仍一致）
+    const sameProductCount = info.items.filter((i) => Number(i.product_id) === Number(productId)).length;
+    const candidates = info.documents.filter((d) => {
+      if (normalizeDocName(d.doc_name) !== target) return false;
+      const dQi = Number(d.quotation_item_id || 0);
+      const dPid = Number(d.product_id || 0);
+      if (sameProductCount <= 1) return dPid === Number(productId);
+      // 多个同产品报价行：严格按 quotation_item_id 区分；dQi=0 历史数据落回 product_id
+      return dQi > 0 ? dQi === Number(qiId) : dPid === Number(productId);
+    });
+    // 优先 unit_key 精确命中；找不到时——若当前是单 unit 视图（unitKey=''）——
+    // 放宽：返回最近一条（兼容历史 per_unit 数据 / qty 变更后 unit_key 不匹配的场景）
+    const exact = candidates.find((d) => String(d.unit_key || '') === cur);
+    if (exact) return exact;
+    if (cur === '' && candidates.length > 0) return candidates[candidates.length - 1];
+    return undefined;
   };
 
   const handleSubmitText = async (qiId: number, productId: number, unitKey: string, docName: string) => {

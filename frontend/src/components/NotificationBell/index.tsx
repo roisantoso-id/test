@@ -1,13 +1,14 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Badge, Popover, List, Button, Empty, Spin, Tag, message } from 'antd';
 import { BellOutlined, CheckOutlined } from '@ant-design/icons';
-import { history } from '@umijs/max';
+import { history, useIntl } from '@umijs/max';
 import {
   getNotifications,
   markNotificationRead,
   markAllNotificationsRead,
   type NotificationItem,
 } from '@/services/api';
+import { renderNotification } from '@/utils/renderNotification';
 
 // 轮询间隔（毫秒）。MVP 阶段用轮询；后续可替换为 SSE / WebSocket。
 const POLL_INTERVAL = 60 * 1000;
@@ -30,6 +31,7 @@ function timeAgo(iso: string): string {
 }
 
 const NotificationBell: React.FC = () => {
+  const intl = useIntl();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
@@ -121,6 +123,7 @@ const NotificationBell: React.FC = () => {
             style={{ maxHeight: 420, overflow: 'auto' }}
             renderItem={(n) => {
               const t = typeLabels[n.type];
+              const { title, content } = renderNotification(n, intl);
               return (
                 <List.Item
                   onClick={() => handleItemClick(n)}
@@ -134,11 +137,11 @@ const NotificationBell: React.FC = () => {
                   <div style={{ width: '100%' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                       {t && <Tag color={t.color} style={{ margin: 0, fontSize: 11 }}>{t.label}</Tag>}
-                      <span style={{ fontWeight: n.is_read ? 400 : 600, fontSize: 13 }}>{n.title}</span>
+                      <span style={{ fontWeight: n.is_read ? 400 : 600, fontSize: 13 }}>{title}</span>
                       {!n.is_read && <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#1677ff' }} />}
                     </div>
-                    {n.content && (
-                      <div style={{ color: '#666', fontSize: 12, marginBottom: 4, lineHeight: 1.5 }}>{n.content}</div>
+                    {content && (
+                      <div style={{ color: '#666', fontSize: 12, marginBottom: 4, lineHeight: 1.5, whiteSpace: 'pre-line' }}>{content}</div>
                     )}
                     <div style={{ color: '#aaa', fontSize: 11 }}>{timeAgo(n.created_at)}</div>
                   </div>

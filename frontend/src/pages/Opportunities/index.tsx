@@ -12,6 +12,7 @@ import {
   getDeliveryTasks,
   syncApplicantsFromPassports,
   checkCustomerOpenOpportunities,
+  requestTermination, getTerminationByOpp,
 } from '@/services/api';
 import { API_BASE_URL } from '@/services/config';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
@@ -25,7 +26,7 @@ import {
 import dayjs from 'dayjs';
 import quarterOfYear from 'dayjs/plugin/quarterOfYear';
 dayjs.extend(quarterOfYear);
-import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, DollarOutlined, FieldTimeOutlined } from '@ant-design/icons';
+import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, DollarOutlined, FieldTimeOutlined, QuestionCircleOutlined } from '@ant-design/icons';
 import { PassportUploadButton, PassportExampleButton, isPassportDoc } from '@/components/PassportValidator';
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
 import SchemaSection from './SchemaSection';
@@ -121,6 +122,7 @@ const Opportunities: React.FC = () => {
     { label: t('pages.opportunities.status.delivering'), value: 'delivering', color: 'warning' },
     { label: t('pages.opportunities.status.pendingPayment'), value: 'pending_payment', color: 'orange' },
     { label: t('pages.opportunities.status.completed'), value: 'completed', color: 'success' },
+    { label: '已终止', value: 'terminated', color: 'red' },
   ];
   const paymentMethodLabels: Record<string, string> = {
     rmb_public: t('pages.opportunities.invoice.method.rmbPublic'),
@@ -169,6 +171,10 @@ const Opportunities: React.FC = () => {
 
   // Detail drawer state
   const [detailOpen, setDetailOpen] = useState(false);
+  // 终止单
+  const [termination, setTermination] = useState<any>(null);
+  const [terminationModalOpen, setTerminationModalOpen] = useState(false);
+  const [terminationForm] = Form.useForm();
   const [detailOpp, setDetailOpp] = useState<API.Opportunity | undefined>();
   const [activeTab, setActiveTab] = useState('quotation');
 
@@ -302,7 +308,7 @@ const Opportunities: React.FC = () => {
       const product = products.find((p) => p.id === item.product_id);
       if (!product) return item;
       const price = pickProductPrice(product, currency, customerType);
-      return { ...item, unit_price: price, amount: (item.quantity || 1) * price };
+      return { ...item, unit_price: price, amount: (item.quantity || 1) * price * Math.max(1, Number((item as any).category_count) || 1) };
     }));
   }, [products, customerType, pickProductPrice]);
 
@@ -314,7 +320,7 @@ const Opportunities: React.FC = () => {
       const product = products.find((p) => p.id === item.product_id);
       if (!product) return item;
       const price = pickProductPrice(product, quotationCurrency, ct);
-      return { ...item, unit_price: price, amount: (item.quantity || 1) * price };
+      return { ...item, unit_price: price, amount: (item.quantity || 1) * price * Math.max(1, Number((item as any).category_count) || 1) };
     }));
   }, [products, quotationCurrency, pickProductPrice]);
 
@@ -559,6 +565,11 @@ const Opportunities: React.FC = () => {
     setDetailOpp(record);
     setActiveTab('quotation');
     setDetailOpen(true);
+    // 拉这个商机的终止单状态
+    try {
+      const tr: any = await getTerminationByOpp(record.id);
+      setTermination(tr?.data || null);
+    } catch { setTermination(null); }
     setFollowups([]);
     setFollowupInput('');
     setFollowupsExpanded(false);
@@ -656,8 +667,9 @@ const Opportunities: React.FC = () => {
     setQuotationItems((prev) => {
       const updated = [...prev];
       const item = { ...updated[index], [field]: value };
-      if (field === 'quantity' || field === 'unit_price') {
-        item.amount = (item.quantity || 0) * (item.unit_price || 0);
+      if (field === 'quantity' || field === 'unit_price' || field === 'category_count') {
+        const cat = Math.max(1, Number(item.category_count) || 1);
+        item.amount = (item.quantity || 0) * (item.unit_price || 0) * cat;
       }
       updated[index] = item;
       return updated;
@@ -688,12 +700,13 @@ const Opportunities: React.FC = () => {
     const price = pickProductPrice(product, quotationCurrency, customerType);
     setQuotationItems((prev) => {
       const updated = [...prev];
+      const cat = Math.max(1, Number((updated[index] as any).category_count) || 1);
       updated[index] = {
         ...updated[index],
         product_id: productId,
         service_name: product.name_zh,
         unit_price: price,
-        amount: (updated[index].quantity || 1) * price,
+        amount: (updated[index].quantity || 1) * price * cat,
       };
       return updated;
     });
@@ -925,6 +938,25 @@ const Opportunities: React.FC = () => {
       ),
     },
     {
+      // 类目数：仅商标类（category='商标' 或 subcategory 含'商标'）显示
+      title: <span>类目数 <Tooltip title="商标注册：每个商标涉及几个类目。总价 = 数量 × 单价 × 类目数"><QuestionCircleOutlined style={{ color: '#999', fontSize: 12 }} /></Tooltip></span>,
+      width: 100,
+      render: (_: any, __: any, index: number) => {
+        const it: any = quotationItems[index];
+        const product: any = it?.product_id ? products.find((p) => p.id === it.product_id) : undefined;
+        const isTrademark = String(product?.category || '').includes('商标') || String(product?.subcategory || '').includes('商标');
+        if (!isTrademark) return <Text type="secondary">—</Text>;
+        return (
+          <InputNumber
+            min={1}
+            value={it?.category_count ?? 1}
+            onChange={(v) => handleItemChange(index, 'category_count', Math.max(1, Number(v) || 1))}
+            style={{ width: '100%' }}
+          />
+        );
+      },
+    },
+    {
       // 服务周期：仅财税类显示。周期单位/补报权限/窗口提示读 product 配置
       title: '服务周期',
       width: 170,
@@ -999,7 +1031,7 @@ const Opportunities: React.FC = () => {
     {
       title: t('pages.opportunities.quot.col.unitPrice', { ccy: quotationCurrency }),
       dataIndex: 'unit_price',
-      width: 190,
+      width: 162,
       render: (_: any, __: any, index: number) => {
         const pid = quotationItems[index]?.product_id;
         const product: any = pid ? products.find((p) => p.id === pid) : undefined;
@@ -1294,6 +1326,10 @@ const Opportunities: React.FC = () => {
       dataIndex: 'status',
       width: 100,
       render: (_, record) => {
+        // 终止状态优先
+        if (record.status === 'terminated') {
+          return <Tag color="red">已终止</Tag>;
+        }
         // 已签约子状态：DB status 仍为 developing，但已开过收据（signed_at 非空）
         if (record.status === 'developing' && (record as any).signed_at) {
           return <Tag color="cyan">{t('pages.opportunities.status.signed')}</Tag>;
@@ -1656,6 +1692,25 @@ const Opportunities: React.FC = () => {
         onClose={() => { setDetailOpen(false); setDetailOpp(undefined); }}
         destroyOnClose
         zIndex={1000}
+        extra={
+          detailOpp && (detailOpp.status === 'delivering' || detailOpp.status === 'pending_payment')
+            && (!termination || termination.status === 'rejected')
+            ? (
+              <Button type="primary" danger onClick={async () => {
+                terminationForm.resetFields();
+                // 主动拉一次收款，避免没点过收款 tab 时 payments 为空导致"已确认到账"显示 0
+                if (detailOpp?.id) {
+                  try {
+                    const payRes: any = await getOpportunityPayments(detailOpp.id);
+                    setPayments(payRes?.data || []);
+                  } catch {}
+                }
+                setTerminationModalOpen(true);
+              }}>
+                申请终止商机
+              </Button>
+            ) : null
+        }
       >
         {detailOpp && (() => {
           const isDevStatus = (detailOpp.status || '') === 'developing';
@@ -1681,6 +1736,33 @@ const Opportunities: React.FC = () => {
               该商机已进入交付阶段，报价 / 签约 / 收款 / 付款凭证 仅管理员或中台可修改；销售可继续维护办理资料和跟进记录。
             </div>
           )}
+
+          {/* 终止状态横幅 */}
+          {termination && ['pending', 'approved', 'refunded', 'rejected'].includes(termination.status) && (
+            <div style={{
+              marginBottom: 12,
+              padding: '10px 14px',
+              borderRadius: 4,
+              background: termination.status === 'refunded' ? '#fff1f0' : termination.status === 'rejected' ? '#fafafa' : '#fffbe6',
+              border: `1px solid ${termination.status === 'refunded' ? '#ffa39e' : termination.status === 'rejected' ? '#d9d9d9' : '#ffd591'}`,
+              color: termination.status === 'refunded' ? '#cf1322' : '#d46b08',
+              fontSize: 13,
+            }}>
+              <Text strong>
+                {termination.status === 'pending' && '⏳ 终止申请待审批'}
+                {termination.status === 'approved' && '✅ 终止已批准，等待财务退款'}
+                {termination.status === 'refunded' && `🔴 商机已终止，退款 ${(detailOpp as any)?.currency === 'CNY' ? '¥' : 'Rp'} ${Number(termination.actual_refund || 0).toLocaleString()}`}
+                {termination.status === 'rejected' && '❌ 终止申请已驳回'}
+              </Text>
+              <div style={{ fontSize: 12, marginTop: 4 }}>
+                {termination.status === 'rejected' ? `原因：${termination.rejected_reason || '-'}` : `理由：${termination.reason || '-'}`}
+                {termination.requested_by_name ? ` · 发起人 ${termination.requested_by_name}` : ''}
+                {termination.requested_at ? ` · ${termination.requested_at.slice(0, 16)}` : ''}
+              </div>
+            </div>
+          )}
+
+          {/* 申请终止按钮已挪到 Drawer 顶部右侧 extra 区域 */}
           <Card
             size="small"
             style={{ marginBottom: 16 }}
@@ -2237,7 +2319,17 @@ const Opportunities: React.FC = () => {
                         {quotationItems.length > 0 && (
                           <div style={{ marginTop: 8 }}>
                             <Text type="secondary">{t('pages.opportunities.invoice.serviceList')} </Text>
-                            <Text>{quotationItems.map((item) => item.service_name).join(', ')}</Text>
+                            <Text>{quotationItems.map((item) => {
+                              // 优先取最新产品名（同步服务定价改名），quotation_items.service_name 是快照兜底
+                              const prod = products.find((p) => p.id === item.product_id);
+                              const name = prod?.name_zh || item.service_name || '';
+                              const isTrademark = String((prod as any)?.category || '').includes('商标') || String((prod as any)?.subcategory || '').includes('商标');
+                              const cat = Number((item as any).category_count || 1);
+                              if (isTrademark && cat > 1) {
+                                return `${name}（${item.quantity || 1} 商标 × ${cat} 类目）`;
+                              }
+                              return name;
+                            }).filter(Boolean).join(', ')}</Text>
                           </div>
                         )}
                         {/* 付款凭证：和 payment 行直接绑定，财务/销售收到客户转账截图后内部上传 */}
@@ -2597,7 +2689,19 @@ const Opportunities: React.FC = () => {
                     const serviceProducts = quotationItems
                       .filter((item) => item.product_id)
                       .map((item) => {
-                        const product = products.find((p) => p.id === item.product_id);
+                        let product = products.find((p) => Number(p.id) === Number(item.product_id));
+                        // 商品被归档时 products(status=active) 拿不到 → 用 item 自带字段合成最小 product 兜底
+                        if (!product) {
+                          const it: any = item;
+                          product = {
+                            id: Number(it.product_id),
+                            name_zh: it.product_name || it.service_name || '',
+                            required_documents: it.product_required_documents || '',
+                            document_schema_code: it.product_document_schema_code || '',
+                            category: it.product_category || '',
+                            subcategory: it.product_subcategory || '',
+                          } as any;
+                        }
                         return product ? { item, product } : null;
                       })
                       .filter(Boolean) as { item: API.QuotationItem; product: API.Product }[];
@@ -2649,24 +2753,28 @@ const Opportunities: React.FC = () => {
                       const sameProductCount = quotationItems.filter((q) => q.product_id === product.id).length;
                       // 按 quotation_item 精确过滤；只有同产品出现 ≥2 次时才严格匹配 quotation_item_id
                       // 否则放宽（覆盖"删过报价行重建导致 quotation_item_id 漂移"的历史数据）
+                      // PDO/SQLite 把整数列返回成字符串，比对前统一 Number()
                       const productDocs = oppDocuments.filter((d) => {
-                        if (d.product_id !== product.id) return false;
+                        if (Number((d as any).product_id || 0) !== Number(product.id)) return false;
                         if (sameProductCount <= 1) return true;
-                        const dQi = (d as any).quotation_item_id || 0;
-                        return dQi === 0 || dQi === item.id;
+                        const dQi = Number((d as any).quotation_item_id || 0);
+                        return dQi === 0 || dQi === Number(item.id);
                       });
                       // 数量>1：一律拆 N 份子区块（签证=每个申请人一份；其它=每套一份）
                       const qty = Math.max(1, Number((item as any).quantity || 1));
                       const units: string[] = qty > 1 ? Array.from({ length: qty }, (_, i) => String(i + 1)) : [''];
                       const matchQi = (d: any) => {
                         if (sameProductCount <= 1) return true;
-                        const dQi = (d.quotation_item_id || 0);
-                        return dQi === 0 || dQi === item.id;
+                        const dQi = Number(d.quotation_item_id || 0);
+                        return dQi === 0 || dQi === Number(item.id);
                       };
+                      // 剥掉可能的 "1." / "2. " 等编号前缀，兼容产品 required_documents 改名后历史上传 doc_name 不一致
+                      const normName = (s: string) => String(s || '').replace(/^\d+\s*[.、]\s*/, '').trim();
                       const findExistingDoc = (docName: string, unitKey: string) => {
+                        const target = normName(docName);
                         // 1) 严格按 unit_key 命中
                         const exact = productDocs.find((d) => {
-                          if (d.doc_name !== docName) return false;
+                          if (normName(d.doc_name) !== target) return false;
                           if (((d as any).unit_key || '') !== unitKey) return false;
                           return matchQi(d);
                         });
@@ -2676,7 +2784,7 @@ const Opportunities: React.FC = () => {
                         const isFirstUnit = unitKey === '' || unitKey === '1';
                         if (isFirstUnit) {
                           return productDocs.find((d) => {
-                            if (d.doc_name !== docName) return false;
+                            if (normName(d.doc_name) !== target) return false;
                             return matchQi(d);
                           });
                         }
@@ -3026,10 +3134,12 @@ const Opportunities: React.FC = () => {
                       const product = products.find((p) => p.id === it.product_id);
                       if (!product) return;
                       const reqs = parseDocs(product.required_documents || '');
-                      const productDocs = oppDocuments.filter((d) => d.product_id === product.id);
+                      const productDocs = oppDocuments.filter((d) => Number((d as any).product_id || 0) === Number(product.id));
+                      const normName2 = (s: string) => String(s || '').replace(/^\d+\s*[.、]\s*/, '').trim();
                       totalReq += reqs.length;
                       reqs.forEach((r) => {
-                        const found = productDocs.find((d) => d.doc_name === r.name && d.status === 'submitted');
+                        const target = normName2(r.name);
+                        const found = productDocs.find((d) => normName2(d.doc_name) === target && d.status === 'submitted');
                         if (found) totalDone += 1;
                         else missing.push(`${it.service_name || product.name_zh} - ${r.name}`);
                       });
@@ -3149,6 +3259,88 @@ const Opportunities: React.FC = () => {
           );
         })()}
       </Drawer>
+
+      {/* 申请终止 Modal */}
+      {(() => {
+        const paidTotal = (payments || [])
+          .filter((p: any) => p.status === 'confirmed')
+          .reduce((s: number, p: any) => s + Number(p.amount || 0), 0);
+        const cs = (detailOpp as any)?.currency === 'CNY' ? '¥' : 'Rp';
+        const pctOptions = [10, 20, 30, 40, 50, 80];
+        return (
+        <Modal
+          title="申请终止商机"
+          open={terminationModalOpen}
+          onCancel={() => setTerminationModalOpen(false)}
+          onOk={async () => {
+            if (!detailOpp?.id) return;
+            try {
+              const v = await terminationForm.validateFields();
+              const pct = Number(v.refund_pct) || 0;
+              const refundAmt = Math.round(paidTotal * pct / 100);
+              const r: any = await requestTermination({
+                opportunity_id: detailOpp.id,
+                reason: v.reason,
+                requested_refund: refundAmt,
+              });
+              if (r?.success !== false) {
+                message.success('终止申请已提交，等待经理审批');
+                setTerminationModalOpen(false);
+                try {
+                  const tr: any = await getTerminationByOpp(detailOpp.id);
+                  setTermination(tr?.data || null);
+                } catch {}
+              } else {
+                message.error(r?.errorMessage || '提交失败');
+              }
+            } catch (e: any) {
+              if (e?.errorFields) return;
+              message.error(e?.message || '提交失败');
+            }
+          }}
+          okText="提交申请"
+          okButtonProps={{ danger: true }}
+          destroyOnClose
+          zIndex={9999}
+        >
+          <Form form={terminationForm} layout="vertical">
+            <div style={{ marginBottom: 12, padding: 10, background: '#fff7e6', border: '1px solid #ffd591', borderRadius: 4, fontSize: 12, color: '#d46b08' }}>
+              ⚠️ 提交后将通知销售经理审批。批准后系统会自动取消进行中的所有任务；财务会按你选择的比例退款（不超过已收款 80%）。
+            </div>
+            <div style={{ marginBottom: 12, padding: 10, background: '#f0f5ff', border: '1px solid #adc6ff', borderRadius: 4, fontSize: 13 }}>
+              客户已确认到账：<b>{cs} {paidTotal.toLocaleString()}</b>
+            </div>
+            <Form.Item name="reason" label="终止原因" rules={[{ required: true, message: '请详细说明终止原因' }]}>
+              <Input.TextArea rows={3} placeholder="例：客户突然出国、客户改变主意、其他不可抗力等" />
+            </Form.Item>
+            <Form.Item
+              name="refund_pct"
+              label="退款比例（按已收款百分比）"
+              rules={[{ required: true, message: '请选择退款比例' }]}
+            >
+              <Radio.Group optionType="button" buttonStyle="solid">
+                {pctOptions.map((p) => (
+                  <Radio.Button key={p} value={p}>{p}%</Radio.Button>
+                ))}
+              </Radio.Group>
+            </Form.Item>
+            <Form.Item shouldUpdate noStyle>
+              {() => {
+                const pct = Number(terminationForm.getFieldValue('refund_pct')) || 0;
+                if (!pct) return null;
+                const amt = Math.round(paidTotal * pct / 100);
+                return (
+                  <div style={{ marginTop: -8, padding: 10, background: '#fff1f0', border: '1px solid #ffa39e', borderRadius: 4, fontSize: 13, color: '#cf1322' }}>
+                    预计退款金额：<b>{cs} {amt.toLocaleString()}</b>
+                    <span style={{ marginLeft: 8, color: '#8c8c8c' }}>= {cs} {paidTotal.toLocaleString()} × {pct}%</span>
+                  </div>
+                );
+              }}
+            </Form.Item>
+          </Form>
+        </Modal>
+        );
+      })()}
 
       {/* File Preview Modal — 必须 zIndex>=9999，否则二次打开会被 Drawer (1000) 累加压住 */}
       <Modal
@@ -4170,7 +4362,19 @@ const Opportunities: React.FC = () => {
                   }
                   return (
                   <tr key={idx} style={{ borderBottom: '1px solid #e8e8e8', background: idx % 2 === 0 ? '#fafbfc' : '#fff' }}>
-                    <td style={{ padding: '10px 12px' }}>{receiptLang === 'zh' ? item.service_name : (autoTrans[`${receiptLang}|${item.service_name}`] || item.service_name)}</td>
+                    <td style={{ padding: '10px 12px' }}>
+                      {receiptLang === 'zh' ? item.service_name : (autoTrans[`${receiptLang}|${item.service_name}`] || item.service_name)}
+                      {(() => {
+                        const cat = Number((item as any).category_count || 1);
+                        const prod: any = products.find((p) => p.id === item.product_id);
+                        const isTm = String(prod?.category || '').includes('商标') || String(prod?.subcategory || '').includes('商标');
+                        if (isTm && cat > 1) {
+                          const label = receiptLang === 'zh' ? `（× ${cat} 类目）` : receiptLang === 'en' ? ` (× ${cat} classes)` : ` (× ${cat} kelas)`;
+                          return <span style={{ color: '#666', fontSize: 12, marginLeft: 4 }}>{label}</span>;
+                        }
+                        return null;
+                      })()}
+                    </td>
                     <td style={{ padding: '10px 12px', textAlign: 'center' }}>{Number(item.quantity).toFixed(2)}</td>
                     <td style={{ padding: '10px 12px', textAlign: 'right' }}>{itemCs}{displayUnitPrice.toLocaleString()}</td>
                     <td style={{ padding: '10px 12px', textAlign: 'right' }}>{itemCs}{displayAmount.toLocaleString()}</td>

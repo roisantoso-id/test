@@ -156,6 +156,8 @@ class Database {
         try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_opportunity_form_data_opp ON opportunity_form_data(opportunity_id)"); } catch (PDOException $e) {}
         // Quotation items: per-line unit config (applicants list for per_unit, start_month+period_count for periodic)
         try { $pdo->exec("ALTER TABLE quotation_items ADD COLUMN unit_config TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        // 商标类报价：每个商标注册的类目数（仅商标类产品填，其它默认 1）
+        try { $pdo->exec("ALTER TABLE quotation_items ADD COLUMN category_count INTEGER DEFAULT 1"); } catch (PDOException $e) {}
         // Opportunity documents: group key for per_unit (applicant name/index)
         try { $pdo->exec("ALTER TABLE opportunity_documents ADD COLUMN unit_key TEXT DEFAULT ''"); } catch (PDOException $e) {}
         // 把客户资料行 upsert 锁到报价项粒度（解决同一产品选两次互相覆盖 bug），
@@ -189,7 +191,54 @@ class Database {
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN period_index INTEGER DEFAULT 0"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN period_label TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN period_start DATE"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN period_end DATE"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN scheduled_activate_at DATE"); } catch (PDOException $e) {}
+
+        // 回填：已存在的 periodic 任务从 service_name 前缀【服务周期 YYYY-MM-DD ~ YYYY-MM-DD】解析到独立列
+        try {
+            $rows = $pdo->query("SELECT id, service_name FROM delivery_tasks
+                                 WHERE (period_start IS NULL OR period_start = '')
+                                   AND service_name LIKE '【服务周期%'")->fetchAll(PDO::FETCH_ASSOC);
+            $upd = $pdo->prepare("UPDATE delivery_tasks SET period_start=?, period_end=?, period_label=? WHERE id=?");
+            foreach ($rows as $r) {
+                if (preg_match('/^【服务周期\s*(\d{4}-\d{2}-\d{2})\s*~\s*(\d{4}-\d{2}-\d{2})】/u', (string)$r['service_name'], $m)) {
+                    $upd->execute([$m[1], $m[2], $m[1].' ~ '.$m[2], (int)$r['id']]);
+                }
+            }
+        } catch (PDOException $e) { /* 容错：列还不存在或表为空时跳过 */ }
+
+        // 回填 pass 2：service_name 没有前缀的老任务，从 quotation_items.unit_config 计算
+        try {
+            $rows2 = $pdo->query("
+                SELECT dt.id, qi.unit_config, qi.quantity, p.period_unit
+                FROM delivery_tasks dt
+                LEFT JOIN quotation_items qi ON qi.opportunity_id = dt.opportunity_id AND qi.product_id = dt.product_id
+                LEFT JOIN products p ON p.id = dt.product_id
+                WHERE (dt.period_start IS NULL OR dt.period_start = '')
+                  AND qi.unit_config IS NOT NULL AND qi.unit_config LIKE '%service_period%'
+            ")->fetchAll(PDO::FETCH_ASSOC);
+            $upd2 = $pdo->prepare("UPDATE delivery_tasks SET period_start=?, period_end=?, period_label=? WHERE id=?");
+            foreach ($rows2 as $r) {
+                $uc = json_decode((string)($r['unit_config'] ?? ''), true);
+                if (!is_array($uc)) continue;
+                $sp = $uc['service_period'] ?? null;
+                if (empty($sp['start_date'])) continue;
+                try {
+                    $start = new DateTime((string)$sp['start_date']);
+                    $qty = max(1, (int)($r['quantity'] ?? 1));
+                    $unit = strtolower((string)($r['period_unit'] ?? 'month'));
+                    $monthsPerUnit = $unit === 'year' ? 12 : ($unit === 'quarter' ? 3 : 1);
+                    $totalMonths = $qty * $monthsPerUnit;
+                    $end = (clone $start)->modify("+{$totalMonths} months")->modify('-1 day');
+                    $upd2->execute([
+                        $start->format('Y-m-d'),
+                        $end->format('Y-m-d'),
+                        $start->format('Y-m-d') . ' ~ ' . $end->format('Y-m-d'),
+                        (int)$r['id'],
+                    ]);
+                } catch (Exception $e) {}
+            }
+        } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN daily_reports TEXT DEFAULT ''"); } catch (PDOException $e) {}
         // 多申请人支持：per_unit 场景下一条任务承载 N 个申请人，每人独立护照/护照号/文件
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN applicants TEXT DEFAULT '[]'"); } catch (PDOException $e) {}
@@ -680,6 +729,39 @@ class Database {
         // 商机办理资料每日提醒节流
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN docs_reminder_last_at DATETIME"); } catch (PDOException $e) {}
 
+        // === 商机中途终止 + 部分退款 ===
+        // opportunity_payments 增加 payment_type：'receipt'（正向收款）/ 'refund'（退款，金额为负）
+        try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN payment_type TEXT DEFAULT 'receipt'"); } catch (PDOException $e) {}
+        // opportunity_payments 关联终止单（退款记录的来源）
+        try { $pdo->exec("ALTER TABLE opportunity_payments ADD COLUMN termination_id INTEGER DEFAULT 0"); } catch (PDOException $e) {}
+        // opportunities 加终止字段
+        try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN terminated_at DATETIME"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN termination_id INTEGER DEFAULT 0"); } catch (PDOException $e) {}
+        // 终止单表
+        $pdo->exec("CREATE TABLE IF NOT EXISTS opportunity_terminations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            opportunity_id INTEGER NOT NULL,
+            status TEXT DEFAULT 'pending',
+            reason TEXT DEFAULT '',
+            requested_refund REAL DEFAULT 0,
+            actual_refund REAL DEFAULT 0,
+            currency TEXT DEFAULT 'IDR',
+            requested_by INTEGER DEFAULT 0,
+            requested_by_name TEXT DEFAULT '',
+            requested_at DATETIME,
+            approved_by INTEGER DEFAULT 0,
+            approved_by_name TEXT DEFAULT '',
+            approved_at DATETIME,
+            refunded_by INTEGER DEFAULT 0,
+            refunded_by_name TEXT DEFAULT '',
+            refunded_at DATETIME,
+            rejected_reason TEXT DEFAULT '',
+            refund_proof_files TEXT DEFAULT '[]',
+            notes TEXT DEFAULT '',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+
         // 商机毛利快照 + 提成发放记录
         $pdo->exec("CREATE TABLE IF NOT EXISTS opportunity_profits (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1096,6 +1178,9 @@ class Database {
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )");
         try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_notifications_user_unread ON notifications(user_id, is_read, created_at)"); } catch (PDOException $e) {}
+        // i18n: 模板 key + JSON 参数；前端按当前用户语言渲染，title/content 作为发送时已渲染的快照（fallback）
+        try { $pdo->exec("ALTER TABLE notifications ADD COLUMN template_key TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE notifications ADD COLUMN template_params TEXT DEFAULT ''"); } catch (PDOException $e) {}
 
         // Migration: add status_changed_at to opportunities for auto-recycle tracking
         try {

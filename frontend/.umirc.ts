@@ -86,6 +86,12 @@ export default defineConfig({
       access: 'canAccessOpportunities',
     },
     {
+      name: 'kbliLookup',
+      icon: 'SearchOutlined',
+      path: '/kbli-lookup',
+      component: './KbliLookup',
+    },
+    {
       name: 'dispatch',
       icon: 'DeploymentUnitOutlined',
       path: '/dispatch',
@@ -105,12 +111,6 @@ export default defineConfig({
       path: '/pricing',
       component: './Pricing',
       access: 'canAccessPricing',
-    },
-    {
-      name: 'kbliLookup',
-      icon: 'SearchOutlined',
-      path: '/kbli-lookup',
-      component: './KbliLookup',
     },
     {
       name: 'channels',
@@ -133,6 +133,7 @@ export default defineConfig({
         { name: 'commission', path: '/finance/commission', component: './Finance/Commission' },
         { name: 'executorCommission', path: '/finance/executor-commission', component: './Finance/ExecutorCommission', access: 'canAccessExecutorCommission' },
         { name: 'channelSettlement', path: '/finance/channel-settlement', component: './Finance/ChannelSettlement' },
+        { name: 'refunds', path: '/finance/refunds', component: './Finance/Refunds', access: 'canAccessRefunds' },
       ],
     },
     {
