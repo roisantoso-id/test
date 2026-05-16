@@ -39,10 +39,11 @@ interface Props {
 
 function filterFiles(docs: PortalDoc[], item: PortalItem): DocFile[] {
   return docs
-    .filter((d) => d.product_id === item.product_id)
+    // PDO/SQLite 可能把整数列返回成字符串，统一 Number() 后再比
+    .filter((d) => Number(d.product_id || 0) === Number(item.product_id))
     .filter((d) => {
-      const qi = d.quotation_item_id || 0;
-      return qi === 0 || qi === item.quotation_item_id;
+      const qi = Number(d.quotation_item_id || 0);
+      return qi === 0 || qi === Number(item.quotation_item_id);
     })
     .filter((d) => {
       const n = d.doc_name || '';

@@ -136,12 +136,15 @@ const CustomerPortal: React.FC = () => {
   const docKey = (qiId: number, unitKey: string, name: string) => `${qiId}|${unitKey}|${name}`;
   const findExisting = (qiId: number, productId: number, unitKey: string, name: string) => {
     if (!info) return undefined;
-    // 优先精确命中
-    return info.documents.find((d) =>
-      d.doc_name === name &&
-      (d.quotation_item_id ? d.quotation_item_id === qiId : d.product_id === productId) &&
-      (d.unit_key || '') === unitKey
-    );
+    // PDO/SQLite 可能把整数列返回成字符串，统一 Number() 后再比；unit_key 也按字符串归一化
+    return info.documents.find((d) => {
+      if (d.doc_name !== name) return false;
+      const dQi = Number(d.quotation_item_id || 0);
+      const dPid = Number(d.product_id || 0);
+      const dUnit = String(d.unit_key || '');
+      const matchScope = dQi > 0 ? dQi === Number(qiId) : dPid === Number(productId);
+      return matchScope && dUnit === String(unitKey || '');
+    });
   };
 
   const handleSubmitText = async (qiId: number, productId: number, unitKey: string, docName: string) => {
