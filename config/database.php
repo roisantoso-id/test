@@ -1178,6 +1178,9 @@ class Database {
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )");
         try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_notifications_user_unread ON notifications(user_id, is_read, created_at)"); } catch (PDOException $e) {}
+        // i18n: 模板 key + JSON 参数；前端按当前用户语言渲染，title/content 作为发送时已渲染的快照（fallback）
+        try { $pdo->exec("ALTER TABLE notifications ADD COLUMN template_key TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE notifications ADD COLUMN template_params TEXT DEFAULT ''"); } catch (PDOException $e) {}
 
         // Migration: add status_changed_at to opportunities for auto-recycle tracking
         try {

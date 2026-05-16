@@ -807,6 +807,8 @@ export interface NotificationItem {
   ref_id: number;
   is_read: number;
   created_at: string;
+  template_key?: string;
+  template_params?: string; // JSON string
 }
 export async function getNotifications(params?: { limit?: number; unread?: 0 | 1 }) {
   return request<{ success: boolean; data: NotificationItem[]; unreadCount: number }>('', {
