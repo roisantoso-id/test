@@ -2689,7 +2689,19 @@ const Opportunities: React.FC = () => {
                     const serviceProducts = quotationItems
                       .filter((item) => item.product_id)
                       .map((item) => {
-                        const product = products.find((p) => p.id === item.product_id);
+                        let product = products.find((p) => Number(p.id) === Number(item.product_id));
+                        // 商品被归档时 products(status=active) 拿不到 → 用 item 自带字段合成最小 product 兜底
+                        if (!product) {
+                          const it: any = item;
+                          product = {
+                            id: Number(it.product_id),
+                            name_zh: it.product_name || it.service_name || '',
+                            required_documents: it.product_required_documents || '',
+                            document_schema_code: it.product_document_schema_code || '',
+                            category: it.product_category || '',
+                            subcategory: it.product_subcategory || '',
+                          } as any;
+                        }
                         return product ? { item, product } : null;
                       })
                       .filter(Boolean) as { item: API.QuotationItem; product: API.Product }[];

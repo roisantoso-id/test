@@ -4641,7 +4641,15 @@ function handleGetQuotationItems($pdo) {
     if (!$opportunityId) {
         jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id is required'], 400);
     }
-    $stmt = $pdo->prepare("SELECT qi.*, p.name_zh as product_name FROM quotation_items qi LEFT JOIN products p ON qi.product_id = p.id WHERE qi.opportunity_id = ? ORDER BY qi.id ASC");
+    // 同时带 product 的 required_documents / schema / 分类等，
+    // 避免前端 getProducts(status=active) 没拿到 archived 商品时整张办理资料卡片不渲染
+    $stmt = $pdo->prepare("SELECT qi.*, p.name_zh as product_name,
+                                  p.required_documents as product_required_documents,
+                                  p.document_schema_code as product_document_schema_code,
+                                  p.category as product_category,
+                                  p.subcategory as product_subcategory
+                           FROM quotation_items qi LEFT JOIN products p ON qi.product_id = p.id
+                           WHERE qi.opportunity_id = ? ORDER BY qi.id ASC");
     $stmt->execute([$opportunityId]);
     $data = $stmt->fetchAll();
     jsonResponse(['success' => true, 'data' => $data]);
