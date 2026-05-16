@@ -8436,7 +8436,31 @@ function handleRequestTermination($pdo, $input): void {
             'opportunity', $oppId);
     } catch (Throwable $e) {}
 
+    // 通知该商机所有未完成交付任务的执行人（审批通过后他们的任务会被自动取消，提前知会）
+    try {
+        $execIds = getActiveDeliveryAssignees($pdo, $oppId);
+        foreach ($execIds as $execId) {
+            createNotification($pdo, (int)$execId, 'termination_requested',
+                "客户申请终止商机：{$oppRow['name']}",
+                "{$uname} 发起终止申请，等待销售经理审批。若批准，你负责的交付任务会被自动取消，建议先暂缓推进。",
+                '/delivery?oppId=' . $oppId, 'opportunity', $oppId);
+        }
+    } catch (Throwable $e) {}
+
     jsonResponse(['success' => true, 'id' => $tid]);
+}
+
+// 取出某商机所有未完成交付任务的去重 assignee 用户 id
+function getActiveDeliveryAssignees(PDO $pdo, int $oppId): array {
+    try {
+        $st = $pdo->prepare("SELECT DISTINCT assigned_to FROM delivery_tasks
+                             WHERE opportunity_id=? AND assigned_to IS NOT NULL AND assigned_to > 0
+                             AND status IN ('pending','assigned','in_progress','awaiting_assignment','suspended')");
+        $st->execute([$oppId]);
+        return array_values(array_filter(array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN) ?: [])));
+    } catch (Throwable $e) {
+        return [];
+    }
 }
 
 // 销售经理 / admin 审批通过
@@ -8457,6 +8481,9 @@ function handleApproveTermination($pdo, $input): void {
     $uname = getCurrentUserName($pdo);
     $oppId = (int)$row['opportunity_id'];
 
+    // 取消前先记下执行人，用于稍后通知
+    $execIds = getActiveDeliveryAssignees($pdo, $oppId);
+
     $pdo->beginTransaction();
     try {
         $pdo->prepare("UPDATE opportunity_terminations SET status='approved', approved_by=?, approved_by_name=?, approved_at=(datetime('now','+7 hours')), updated_at=(datetime('now','+7 hours')) WHERE id=?")
@@ -8475,7 +8502,7 @@ function handleApproveTermination($pdo, $input): void {
         jsonResponse(['success' => false, 'errorMessage' => '审批失败：' . $e->getMessage()], 500);
     }
 
-    // 通知财务 + 销售
+    // 通知财务 + 销售经理 + 发起销售 + 执行人员
     try {
         $oppName = (string)$pdo->query("SELECT name FROM opportunities WHERE id={$oppId}")->fetchColumn();
         notifyByRoles($pdo, ['finance_team', 'admin'], 'termination_approved',
@@ -8483,12 +8510,25 @@ function handleApproveTermination($pdo, $input): void {
             "{$uname} 批准了终止申请，期望退款 " . number_format((float)$row['requested_refund']) . "。请在「财务管理 → 退款处理」录入实际退款金额与凭证。",
             '/finance/refunds?id=' . $tid,
             'opportunity', $oppId);
+        // 销售经理也通知（除自己外，避免自审自批收两条）
+        notifyByRoles($pdo, ['sales_manager'], 'termination_approved',
+            "终止已批准：{$oppName}",
+            "{$uname} 批准了终止申请，未完成任务已自动取消，财务待处理退款。",
+            '/dispatch?tab=terminations&id=' . $tid,
+            'opportunity', $oppId, $userId);
         $reqUid = (int)$row['requested_by'];
         if ($reqUid) {
             createNotification($pdo, $reqUid, 'termination_approved',
                 "终止申请已批准：{$oppName}",
                 "{$uname} 已批准你的终止申请，未完成的任务已自动取消，财务正在处理退款。",
                 '/opportunities?oppId=' . $oppId, 'opportunity', $oppId);
+        }
+        // 执行人员
+        foreach ($execIds as $execId) {
+            createNotification($pdo, (int)$execId, 'termination_approved',
+                "商机已终止，任务已取消：{$oppName}",
+                "{$uname} 批准了客户终止申请，你负责的相关交付任务已自动取消，无需继续推进。",
+                '/delivery?oppId=' . $oppId, 'opportunity', $oppId);
         }
     } catch (Throwable $e) {}
 
@@ -8513,15 +8553,27 @@ function handleRejectTermination($pdo, $input): void {
     $uname = getCurrentUserName($pdo);
     $pdo->prepare("UPDATE opportunity_terminations SET status='rejected', rejected_reason=?, approved_by=?, approved_by_name=?, approved_at=(datetime('now','+7 hours')), updated_at=(datetime('now','+7 hours')) WHERE id=?")
         ->execute([$reason, $userId, $uname, $tid]);
-    // 通知销售
+    // 通知发起销售 + 销售经理 + 执行人员（让收过①通知的人知道任务继续）
     try {
-        $oppName = (string)$pdo->query("SELECT name FROM opportunities WHERE id={$r['opportunity_id']}")->fetchColumn();
+        $oppIdR = (int)$r['opportunity_id'];
+        $oppName = (string)$pdo->query("SELECT name FROM opportunities WHERE id={$oppIdR}")->fetchColumn();
         $reqUid = (int)$r['requested_by'];
         if ($reqUid) {
             createNotification($pdo, $reqUid, 'termination_rejected',
                 "终止申请被驳回：{$oppName}",
                 "原因：{$reason}",
-                '/opportunities?oppId=' . (int)$r['opportunity_id'], 'opportunity', (int)$r['opportunity_id']);
+                '/opportunities?oppId=' . $oppIdR, 'opportunity', $oppIdR);
+        }
+        notifyByRoles($pdo, ['sales_manager'], 'termination_rejected',
+            "终止申请已驳回：{$oppName}",
+            "{$uname} 驳回了终止申请。原因：{$reason}",
+            '/dispatch?tab=terminations&id=' . $tid,
+            'opportunity', $oppIdR, $userId);
+        foreach (getActiveDeliveryAssignees($pdo, $oppIdR) as $execId) {
+            createNotification($pdo, (int)$execId, 'termination_rejected',
+                "终止申请已驳回，任务继续：{$oppName}",
+                "客户终止申请被驳回，你负责的交付任务继续正常推进。",
+                '/delivery?oppId=' . $oppIdR, 'opportunity', $oppIdR);
         }
     } catch (Throwable $e) {}
     jsonResponse(['success' => true]);
@@ -8589,7 +8641,7 @@ function handleConfirmRefund($pdo, $input): void {
         jsonResponse(['success' => false, 'errorMessage' => '退款失败：' . $e->getMessage()], 500);
     }
 
-    // 通知销售
+    // 通知发起销售 + 销售经理
     try {
         $oppName = (string)$pdo->query("SELECT name FROM opportunities WHERE id={$oppId}")->fetchColumn();
         $reqUid = (int)$row['requested_by'];
@@ -8599,6 +8651,10 @@ function handleConfirmRefund($pdo, $input): void {
                 "财务已退款 " . number_format($actual) . "。商机已终止。提成已按新口径调整，详情见提成页面。",
                 '/opportunities?oppId=' . $oppId, 'opportunity', $oppId);
         }
+        notifyByRoles($pdo, ['sales_manager'], 'termination_refunded',
+            "退款已完成：{$oppName}",
+            "财务已退款 " . number_format($actual) . "，商机已终止。",
+            '/opportunities?oppId=' . $oppId, 'opportunity', $oppId, $userId);
     } catch (Throwable $e) {}
 
     jsonResponse(['success' => true]);
