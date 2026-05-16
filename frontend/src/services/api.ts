@@ -657,6 +657,9 @@ export async function saveChannel(data: Partial<API.Channel>) {
 export async function deleteChannel(id: number) {
   return request('', { method: 'POST', params: { action: 'deleteChannel' }, data: { id } });
 }
+export async function getChannelCustomers(channel_id: number) {
+  return request('', { params: { action: 'getChannelCustomers', channel_id } });
+}
 
 // Users
 export async function getUsers(params?: any) {

@@ -1,9 +1,19 @@
-import { getChannels, saveChannel, deleteChannel } from '@/services/api';
+import { getChannels, saveChannel, deleteChannel, getChannelCustomers } from '@/services/api';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable, ModalForm, ProFormText, ProFormSelect, ProFormDigit, ProFormTextArea } from '@ant-design/pro-components';
-import { Button, message, Popconfirm, Tag } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
-import React, { useRef, useState } from 'react';
+import { Button, message, Popconfirm, Tag, Drawer, Table, Popover, List, Typography, Empty, Spin } from 'antd';
+import { PlusOutlined, UserOutlined } from '@ant-design/icons';
+import React, { useRef, useState, useCallback, useEffect } from 'react';
+
+const { Text } = Typography;
+
+const STATUS_LABEL: Record<string, { color: string; label: string }> = {
+  developing: { color: 'processing', label: '开发中' },
+  delivering: { color: 'warning', label: '交付中' },
+  pending_payment: { color: 'orange', label: '待回款' },
+  completed: { color: 'success', label: '已完结' },
+  terminated: { color: 'red', label: '已终止' },
+};
 
 const settlementCycleOptions = [
   { label: '月结', value: 'monthly' },
@@ -17,6 +27,19 @@ const Channels: React.FC = () => {
   const actionRef = useRef<ActionType>();
   const [modalOpen, setModalOpen] = useState(false);
   const [currentRow, setCurrentRow] = useState<API.Channel | undefined>();
+  // 查看客户 Drawer
+  const [custDrawerOpen, setCustDrawerOpen] = useState(false);
+  const [custChannel, setCustChannel] = useState<API.Channel | null>(null);
+  const [custList, setCustList] = useState<any[]>([]);
+  const [custLoading, setCustLoading] = useState(false);
+  const openCustomers = useCallback(async (ch: API.Channel) => {
+    setCustChannel(ch); setCustDrawerOpen(true); setCustLoading(true);
+    try {
+      const r: any = await getChannelCustomers(ch.id);
+      setCustList(r?.data || []);
+    } catch (e: any) { message.error(e?.message || '加载失败'); setCustList([]); }
+    finally { setCustLoading(false); }
+  }, []);
 
   const columns: ProColumns<API.Channel>[] = [
     { title: '渠道名称', dataIndex: 'name', ellipsis: true },
@@ -50,8 +73,9 @@ const Channels: React.FC = () => {
     {
       title: '操作',
       valueType: 'option',
-      width: 120,
+      width: 180,
       render: (_, record) => [
+        <a key="view" onClick={() => openCustomers(record)}><UserOutlined /> 查看客户</a>,
         <a key="edit" onClick={() => { setCurrentRow(record); setModalOpen(true); }}>编辑</a>,
         <Popconfirm key="del" title="确认删除该渠道?" onConfirm={async () => {
           await deleteChannel(record.id);
@@ -112,6 +136,90 @@ const Channels: React.FC = () => {
           tooltip="新口径：渠道佣金 = 逐项(实际成交金额 - 服务定价.渠道价 × 数量) 累加，不再乘 ratio"
         />
       </ModalForm>
+
+      <Drawer
+        title={custChannel ? `${custChannel.name} — 推荐客户` : '推荐客户'}
+        open={custDrawerOpen}
+        onClose={() => setCustDrawerOpen(false)}
+        width={900}
+        destroyOnClose
+      >
+        {custLoading ? (
+          <Spin />
+        ) : custList.length === 0 ? (
+          <Empty description="该渠道暂无客户" />
+        ) : (
+          <Table
+            rowKey="id"
+            dataSource={custList}
+            pagination={{ pageSize: 30 }}
+            scroll={{ x: 800 }}
+            columns={[
+              { title: '#', dataIndex: 'id', width: 60 },
+              {
+                title: '客户',
+                dataIndex: 'short_name',
+                ellipsis: true,
+                render: (_: any, r: any) => (
+                  <a onClick={() => window.open(`/customers?id=${r.id}`, '_blank')}>
+                    {r.short_name || r.name}
+                  </a>
+                ),
+              },
+              { title: '客户群', dataIndex: 'group_name', width: 180, ellipsis: true, render: (v: string) => v || '-' },
+              { title: '联系人', dataIndex: 'contact_person', width: 100 },
+              { title: '电话', dataIndex: 'phone', width: 130 },
+              {
+                title: '商机数',
+                dataIndex: 'opp_count',
+                width: 100,
+                align: 'right' as const,
+                render: (_: any, r: any) => {
+                  const n = Number(r.opp_count || 0);
+                  if (n === 0) return <Text type="secondary">0</Text>;
+                  const opps: any[] = r.opps || [];
+                  const content = (
+                    <List
+                      size="small"
+                      style={{ maxHeight: 360, overflow: 'auto', minWidth: 320 }}
+                      dataSource={opps}
+                      renderItem={(o: any) => {
+                        const sym = o.currency === 'CNY' ? '¥' : 'Rp';
+                        const meta = STATUS_LABEL[o.status] || { color: 'default', label: o.status };
+                        return (
+                          <List.Item style={{ padding: '4px 0' }}>
+                            <div style={{ flex: 1, overflow: 'hidden', marginRight: 8 }}>
+                              <a onClick={() => window.open(`/opportunities?oppId=${o.id}`, '_blank')}
+                                style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                                title={o.name}>
+                                {o.name}
+                              </a>
+                              <div style={{ fontSize: 11, color: '#999' }}>
+                                <Tag color={meta.color} style={{ fontSize: 11 }}>{meta.label}</Tag>
+                                · {o.owner || '-'} · {(o.created_at || '').slice(0, 10)}
+                              </div>
+                            </div>
+                            <span style={{ color: '#888', whiteSpace: 'nowrap', fontSize: 12 }}>{sym} {Number(o.total_amount || 0).toLocaleString()}</span>
+                          </List.Item>
+                        );
+                      }}
+                    />
+                  );
+                  return (
+                    <Popover content={content} title={`共 ${n} 个商机`} placement="left" trigger="hover">
+                      <a><Tag color="blue">{n}</Tag></a>
+                    </Popover>
+                  );
+                },
+              },
+              {
+                title: '创建时间', dataIndex: 'created_at', width: 110,
+                render: (v: string) => (v || '').slice(0, 10),
+              },
+            ]}
+          />
+        )}
+      </Drawer>
     </>
   );
 };

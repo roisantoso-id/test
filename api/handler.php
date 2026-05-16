@@ -889,6 +889,9 @@ try {
         case 'deleteChannel':
             handleDeleteChannel($pdo, $input);
             break;
+        case 'getChannelCustomers':
+            handleGetChannelCustomers($pdo);
+            break;
 
         // --- Delivery Tasks ---
         case 'getDeliveryTasks':
@@ -7093,6 +7096,43 @@ function handleDeleteChannel($pdo, $input) {
     $stmt = $pdo->prepare("DELETE FROM channels WHERE id = ?");
     $stmt->execute([$id]);
     jsonResponse(['success' => true]);
+}
+
+// 渠道下的所有客户 + 每个客户名下的商机数 + 商机列表
+function handleGetChannelCustomers($pdo) {
+    verifyToken();
+    $channelId = (int)($_GET['channel_id'] ?? 0);
+    if ($channelId <= 0) jsonResponse(['success' => false, 'errorMessage' => 'channel_id required'], 400);
+    // 客户列表 + 商机数
+    $sql = "SELECT c.id, c.name, c.short_name, c.group_name, c.contact_person, c.phone, c.created_at,
+                   (SELECT COUNT(*) FROM opportunities o WHERE o.customer_id = c.id) AS opp_count
+            FROM customers c
+            WHERE c.channel_id = ?
+            ORDER BY c.created_at DESC";
+    $st = $pdo->prepare($sql);
+    $st->execute([$channelId]);
+    $customers = $st->fetchAll();
+    // 一次性拉取所有商机，按 customer_id 分组
+    $opps = [];
+    if (!empty($customers)) {
+        $ids = array_values(array_unique(array_map(fn($r) => (int)$r['id'], $customers)));
+        $ph = implode(',', array_fill(0, count($ids), '?'));
+        $os = $pdo->prepare("SELECT id, customer_id, name, status, total_amount, currency, owner, created_at
+                             FROM opportunities WHERE customer_id IN ($ph) ORDER BY created_at DESC");
+        $os->execute($ids);
+        foreach ($os->fetchAll() as $o) {
+            $opps[(int)$o['customer_id']][] = [
+                'id' => (int)$o['id'], 'name' => (string)$o['name'], 'status' => (string)$o['status'],
+                'total_amount' => (float)$o['total_amount'], 'currency' => (string)$o['currency'],
+                'owner' => (string)$o['owner'], 'created_at' => (string)$o['created_at'],
+            ];
+        }
+        foreach ($customers as &$c) {
+            $c['opps'] = $opps[(int)$c['id']] ?? [];
+        }
+        unset($c);
+    }
+    jsonResponse(['success' => true, 'data' => $customers]);
 }
 
 // ==================== OPPORTUNITY DOCUMENTS ====================
