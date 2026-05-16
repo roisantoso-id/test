@@ -7395,17 +7395,23 @@ function translateKbliTitleToZh($pdo, string $title): string {
 // 写一条记录到 kbli_cache（若已存在则更新）
 // upsertKbliCache 已移到 includes/kbli_helpers.php（与 sync_kbli.php / import_kbli_pdf.php 共用）
 
-// 给一条 KBLI row 补 risk_detail（按需抓 OSS 详情页：按经营规模分的风险等级+许可）。
+// 给一条 KBLI row 补 risk_detail + oss_detail_id（按需抓 OSS 详情页）。
 // risk_level 同步成「默认规模」(Usaha Besar) 的值。返回补好的 row。
+// 两个字段任一为空都会触发抓取，确保历史数据能渐进补全。
 function ensureKbliRiskDetail($pdo, array $row): array {
-    if (!empty($row['risk_detail'])) return $row;
+    if (!empty($row['risk_detail']) && !empty($row['oss_detail_id'])) return $row;
     $code = (string)($row['code'] ?? '');
     if (!preg_match('/^\d{5}$/', $code)) return $row;
-    $scales = fetchKbliRiskFromOSS($code);
-    if (empty($scales)) return $row;
-    $row['risk_detail'] = json_encode($scales, JSON_UNESCAPED_UNICODE);
-    $def = kbliPickDefaultScale($scales);
-    if ($def && !empty($def['risk'])) $row['risk_level'] = $def['risk'];
+    $result = fetchKbliRiskFromOSS($code);
+    if (empty($result)) return $row;
+    $scales = $result['scales'] ?? [];
+    $ossId = (string)($result['oss_id'] ?? '');
+    if (!empty($scales)) {
+        $row['risk_detail'] = json_encode($scales, JSON_UNESCAPED_UNICODE);
+        $def = kbliPickDefaultScale($scales);
+        if ($def && !empty($def['risk'])) $row['risk_level'] = $def['risk'];
+    }
+    if ($ossId !== '') $row['oss_detail_id'] = $ossId;
     upsertKbliCache($pdo, $row);
     return $row;
 }

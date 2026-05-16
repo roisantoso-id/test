@@ -38,14 +38,17 @@ function kbliHttpGet(string $url, int $timeout = 12): ?string {
 }
 
 /**
- * 从 OSS 详情页抓某个 KBLI 的「按经营规模分的风险等级 + 许可类型」。
+ * 从 OSS 详情页抓某个 KBLI 的「按经营规模分的风险等级 + 许可类型」+ 详情页 UUID。
  * 链路：搜索接口拿 _id → 抓 oss.go.id/en/kbli/detail/{_id} 页面 → 解析内嵌的 KbliResikos。
  * OSS 公开 API 不直接给 risk_level，只有详情页 HTML（Next.js SSR payload）里有。
  *
- * @return array 形如 [
- *   ['scale_code'=>'04','scale_name'=>'Usaha Besar','risk_raw'=>'Menengah Tinggi',
- *    'risk'=>'menengah_tinggi','licenses'=>['Sertifikat Standar']], ... 4 个规模
- * ]，失败返回 []
+ * @return array 成功返回 [
+ *   'oss_id' => 'd2d3221f-c568-4f3e-83be-76b345e0d013',
+ *   'scales' => [
+ *     ['scale_code'=>'04','scale_name'=>'Usaha Besar','risk_raw'=>'Menengah Tinggi',
+ *      'risk'=>'menengah_tinggi','licenses'=>['Sertifikat Standar']], ... 4 个规模
+ *   ],
+ * ]；失败返回 []
  */
 function fetchKbliRiskFromOSS(string $code): array {
     if (!preg_match('/^\d{5}$/', $code)) return [];
@@ -112,10 +115,10 @@ function fetchKbliRiskFromOSS(string $code): array {
         ];
     }
     usort($out, fn($a, $b) => strcmp($a['scale_code'], $b['scale_code']));
-    return $out;
+    return ['oss_id' => $id, 'scales' => $out];
 }
 
-// 从 fetchKbliRiskFromOSS 的结果里取「默认规模」（Usaha Besar / kode 04）那条；没有则取最后一条
+// 从 fetchKbliRiskFromOSS 返回的 scales 里取「默认规模」（Usaha Besar / kode 04）那条；没有则取最后一条
 function kbliPickDefaultScale(array $scales): ?array {
     foreach ($scales as $s) {
         if (($s['scale_code'] ?? '') === '04') return $s;
@@ -125,20 +128,21 @@ function kbliPickDefaultScale(array $scales): ?array {
 
 /**
  * 写一条记录到 kbli_cache（已存在则更新）。
- * title_zh / risk_level / risk_detail 只在新值非空时覆盖 —— 很多 upsert
- * 路径（相邻码、JSON 兜底、PDF 导入）不带这些字段，不能把已抓到的好数据冲掉。
+ * title_zh / risk_level / risk_detail / oss_detail_id 只在新值非空时覆盖 —— 很多
+ * upsert 路径（相邻码、JSON 兜底、PDF 导入）不带这些字段，不能把已抓到的好数据冲掉。
  */
 function upsertKbliCache($pdo, array $row): void {
     if (empty($row['code']) || empty($row['title'])) return;
     try {
-        $pdo->prepare("INSERT INTO kbli_cache (code, title, title_zh, description, risk_level, risk_detail, min_capital, source, fetched_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))
+        $pdo->prepare("INSERT INTO kbli_cache (code, title, title_zh, description, risk_level, risk_detail, oss_detail_id, min_capital, source, fetched_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))
                        ON CONFLICT(code) DO UPDATE SET
                            title=excluded.title,
                            title_zh=CASE WHEN excluded.title_zh != '' THEN excluded.title_zh ELSE kbli_cache.title_zh END,
                            description=excluded.description,
                            risk_level=CASE WHEN excluded.risk_level != '' THEN excluded.risk_level ELSE kbli_cache.risk_level END,
                            risk_detail=CASE WHEN excluded.risk_detail != '' THEN excluded.risk_detail ELSE kbli_cache.risk_detail END,
+                           oss_detail_id=CASE WHEN excluded.oss_detail_id != '' THEN excluded.oss_detail_id ELSE kbli_cache.oss_detail_id END,
                            min_capital=excluded.min_capital,
                            source=excluded.source,
                            fetched_at=(datetime('now','+7 hours'))")
@@ -149,6 +153,7 @@ function upsertKbliCache($pdo, array $row): void {
                 $row['description'] ?? '',
                 $row['risk_level'] ?? '',
                 $row['risk_detail'] ?? '',
+                $row['oss_detail_id'] ?? '',
                 (int)($row['min_capital'] ?? 0),
                 $row['source'] ?? '',
             ]);

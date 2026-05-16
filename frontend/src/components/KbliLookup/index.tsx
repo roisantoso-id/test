@@ -18,6 +18,7 @@ interface KbliRow {
   description?: string;
   risk_level?: string;
   risk_detail?: string; // JSON of RiskScale[]
+  oss_detail_id?: string; // OSS 详情页 UUID，拼 https://oss.go.id/en/kbli/detail/{id}
   min_capital?: number;
   source?: string;
 }
@@ -235,7 +236,13 @@ const KbliLookup: React.FC = () => {
             </Descriptions>
 
             <div style={{ marginTop: 14 }}>
-              <a href="https://oss.go.id/informasi/kbli-berbasis-risiko" target="_blank" rel="noreferrer">
+              <a
+                href={selected.oss_detail_id
+                  ? `https://oss.go.id/en/kbli/detail/${selected.oss_detail_id}`
+                  : 'https://oss.go.id/informasi/kbli-berbasis-risiko'}
+                target="_blank"
+                rel="noreferrer"
+              >
                 {tt(T.ossLink)} →
               </a>
             </div>

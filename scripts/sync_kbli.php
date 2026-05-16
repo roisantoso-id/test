@@ -82,25 +82,38 @@ if ($RETRANSLATE) {
     exit(0);
 }
 
-// --fetch-risk：遍历 kbli_cache，抓 OSS 详情页填 risk_detail（按经营规模分的风险+许可）
-// + risk_level（取 Usaha Besar）。fetchKbliRiskFromOSS 在 includes/kbli_helpers.php。
+// --fetch-risk：遍历 kbli_cache，抓 OSS 详情页填 risk_detail（按规模分风险+许可）
+// + risk_level（取 Usaha Besar） + oss_detail_id（详情页 UUID，前端拼"在 OSS 查看"链接）
 if ($FETCH_RISK) {
-    $where = $REFRESH ? "length(code) = 5" : "length(code) = 5 AND (risk_detail IS NULL OR risk_detail = '')";
+    // 缺 risk_detail 或缺 oss_detail_id 都重抓（一次请求顺带把两个都填了）
+    $where = $REFRESH
+        ? "length(code) = 5"
+        : "length(code) = 5 AND (risk_detail IS NULL OR risk_detail = '' OR oss_detail_id IS NULL OR oss_detail_id = '')";
     $codes = $pdo->query("SELECT code FROM kbli_cache WHERE $where ORDER BY code")->fetchAll(PDO::FETCH_COLUMN);
     $total = count($codes);
-    echo "[抓风险] 待处理: {$total} 个码" . ($REFRESH ? "（--refresh：全部重抓）" : "（跳过已有 risk_detail）") . "\n\n";
+    echo "[抓风险] 待处理: {$total} 个码" . ($REFRESH ? "（--refresh：全部重抓）" : "（跳过已有 risk_detail + oss_detail_id）") . "\n\n";
     if ($total === 0) { echo "没有待处理的码\n"; exit(0); }
 
     $done = 0; $failed = 0; $i = 0;
     foreach ($codes as $code) {
         $i++;
         if ($i % 25 === 0) echo "  进度 {$i}/{$total} · 成功 {$done} · 失败 {$failed}\n";
-        $scales = fetchKbliRiskFromOSS((string)$code);
-        if (empty($scales)) { $failed++; usleep(300000); continue; }
+        $result = fetchKbliRiskFromOSS((string)$code);
+        if (empty($result)) { $failed++; usleep(300000); continue; }
+        $scales = $result['scales'] ?? [];
+        $ossId = (string)($result['oss_id'] ?? '');
         $def = kbliPickDefaultScale($scales);
         $riskLevel = (string)($def['risk'] ?? '');
-        $pdo->prepare("UPDATE kbli_cache SET risk_detail = ?, risk_level = CASE WHEN ? = '' THEN risk_level ELSE ? END WHERE code = ?")
-            ->execute([json_encode($scales, JSON_UNESCAPED_UNICODE), $riskLevel, $riskLevel, $code]);
+
+        // 只更新非空字段，避免把已抓到的好数据冲成空
+        $sets = []; $args = [];
+        if (!empty($scales))  { $sets[] = 'risk_detail = ?';   $args[] = json_encode($scales, JSON_UNESCAPED_UNICODE); }
+        if ($riskLevel !== '') { $sets[] = 'risk_level = ?';    $args[] = $riskLevel; }
+        if ($ossId !== '')     { $sets[] = 'oss_detail_id = ?'; $args[] = $ossId; }
+        if (!empty($sets)) {
+            $args[] = $code;
+            $pdo->prepare("UPDATE kbli_cache SET " . implode(', ', $sets) . " WHERE code = ?")->execute($args);
+        }
         $done++;
         usleep(400000); // 每个码 2 个请求（搜索+详情页），节流慢一点别被 OSS 拦
     }
