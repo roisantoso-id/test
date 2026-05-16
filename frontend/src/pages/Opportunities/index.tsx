@@ -2741,19 +2741,20 @@ const Opportunities: React.FC = () => {
                       const sameProductCount = quotationItems.filter((q) => q.product_id === product.id).length;
                       // 按 quotation_item 精确过滤；只有同产品出现 ≥2 次时才严格匹配 quotation_item_id
                       // 否则放宽（覆盖"删过报价行重建导致 quotation_item_id 漂移"的历史数据）
+                      // PDO/SQLite 把整数列返回成字符串，比对前统一 Number()
                       const productDocs = oppDocuments.filter((d) => {
-                        if (d.product_id !== product.id) return false;
+                        if (Number((d as any).product_id || 0) !== Number(product.id)) return false;
                         if (sameProductCount <= 1) return true;
-                        const dQi = (d as any).quotation_item_id || 0;
-                        return dQi === 0 || dQi === item.id;
+                        const dQi = Number((d as any).quotation_item_id || 0);
+                        return dQi === 0 || dQi === Number(item.id);
                       });
                       // 数量>1：一律拆 N 份子区块（签证=每个申请人一份；其它=每套一份）
                       const qty = Math.max(1, Number((item as any).quantity || 1));
                       const units: string[] = qty > 1 ? Array.from({ length: qty }, (_, i) => String(i + 1)) : [''];
                       const matchQi = (d: any) => {
                         if (sameProductCount <= 1) return true;
-                        const dQi = (d.quotation_item_id || 0);
-                        return dQi === 0 || dQi === item.id;
+                        const dQi = Number(d.quotation_item_id || 0);
+                        return dQi === 0 || dQi === Number(item.id);
                       };
                       const findExistingDoc = (docName: string, unitKey: string) => {
                         // 1) 严格按 unit_key 命中
@@ -3118,7 +3119,7 @@ const Opportunities: React.FC = () => {
                       const product = products.find((p) => p.id === it.product_id);
                       if (!product) return;
                       const reqs = parseDocs(product.required_documents || '');
-                      const productDocs = oppDocuments.filter((d) => d.product_id === product.id);
+                      const productDocs = oppDocuments.filter((d) => Number((d as any).product_id || 0) === Number(product.id));
                       totalReq += reqs.length;
                       reqs.forEach((r) => {
                         const found = productDocs.find((d) => d.doc_name === r.name && d.status === 'submitted');
