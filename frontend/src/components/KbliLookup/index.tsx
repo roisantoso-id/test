@@ -214,12 +214,14 @@ const KbliLookup: React.FC = () => {
           <Card>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 4 }}>
               <span style={{ fontSize: 24, fontWeight: 700, color: '#0052D9' }}>{selected.code}</span>
+              {riskTag(selected.risk_level)}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 17, fontWeight: 600 }}>{selected.title_zh || selected.title}</span>
               <Tooltip title={tt(T.copyCode)}>
                 <Button type="text" size="small" icon={<CopyOutlined />} onClick={() => handleCopyCode(selected.code)} />
               </Tooltip>
-              {riskTag(selected.risk_level)}
             </div>
-            <div style={{ fontSize: 17, fontWeight: 600 }}>{selected.title_zh || selected.title}</div>
             {selected.title_zh && selected.title ? (
               <div style={{ color: '#888', fontSize: 13, marginTop: 2 }}>{selected.title}</div>
             ) : null}
@@ -330,23 +332,22 @@ const KbliLookup: React.FC = () => {
               <List.Item
                 style={{ cursor: 'pointer' }}
                 onClick={() => openDetail(row)}
-                actions={[
-                  <Tooltip key="copy" title={tt(T.copyCode)}>
-                    <Button
-                      type="text"
-                      size="small"
-                      icon={<CopyOutlined />}
-                      onClick={(e) => { e.stopPropagation(); handleCopyCode(row.code); }}
-                    />
-                  </Tooltip>,
-                  riskTag(row.risk_level),
-                ]}
+                actions={[riskTag(row.risk_level)]}
               >
                 <List.Item.Meta
                   title={
                     <span>
                       <Tag color="blue">{row.code}</Tag>
                       {row.title_zh || row.title}
+                      <Tooltip title={tt(T.copyCode)}>
+                        <Button
+                          type="text"
+                          size="small"
+                          icon={<CopyOutlined />}
+                          style={{ marginLeft: 4 }}
+                          onClick={(e) => { e.stopPropagation(); handleCopyCode(row.code); }}
+                        />
+                      </Tooltip>
                     </span>
                   }
                   description={row.title_zh && row.title ? row.title : undefined}
