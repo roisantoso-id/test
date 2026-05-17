@@ -84,6 +84,12 @@ const handleCopyCode = async (code: string) => {
   else message.error(tt(T.copyFailed));
 };
 
+// 根据 source 字段渲染版本标签：bps_2025 = 2025 标准，其它 = 2020 / 未知
+const versionTag = (source?: string) => {
+  if (source === 'bps_2025') return <Tag color="green" style={{ marginLeft: 6 }}>KBLI 2025</Tag>;
+  return <Tag style={{ marginLeft: 6 }}>KBLI 2020</Tag>;
+};
+
 // OSS 经营规模 → 中文
 const SCALE_ZH: Record<string, string> = {
   'Usaha Mikro': '微型企业',
@@ -218,6 +224,7 @@ const KbliLookup: React.FC = () => {
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 17, fontWeight: 600 }}>{selected.title_zh || selected.title}</span>
+              {versionTag(selected.source)}
               <Tooltip title={tt(T.copyCode)}>
                 <Button type="text" size="small" icon={<CopyOutlined />} onClick={() => handleCopyCode(selected.code)} />
               </Tooltip>
@@ -339,6 +346,7 @@ const KbliLookup: React.FC = () => {
                     <span>
                       <Tag color="blue">{row.code}</Tag>
                       {row.title_zh || row.title}
+                      {versionTag(row.source)}
                       <Tooltip title={tt(T.copyCode)}>
                         <Button
                           type="text"
