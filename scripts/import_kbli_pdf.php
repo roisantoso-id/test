@@ -101,13 +101,27 @@ if (!function_exists('kbliTranslateViaOpenAI')) {
                 $failed += count($chunk);
                 continue;
             }
-            foreach ($chunk as $t) {
-                $zh = $map[$t] ?? '';
-                if ($zh === '') { $failed++; continue; }
-                execSqlWithRetry($pdo, "UPDATE kbli_cache SET title_zh = ? WHERE title = ?", [$zh, $t]);
-                execSqlWithRetry($pdo, "INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, (datetime('now','+7 hours')))", [$t, $zh]);
-                $done++;
+            // 整批 UPDATE 包成一个事务：只抢一次写锁，生产 API 等几十毫秒就过
+            $batchDone = 0; $batchFailed = 0;
+            $pdo->beginTransaction();
+            try {
+                foreach ($chunk as $t) {
+                    $zh = $map[$t] ?? '';
+                    if ($zh === '') { $batchFailed++; continue; }
+                    execSqlWithRetry($pdo, "UPDATE kbli_cache SET title_zh = ? WHERE title = ?", [$zh, $t]);
+                    execSqlWithRetry($pdo, "INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, (datetime('now','+7 hours')))", [$t, $zh]);
+                    $batchDone++;
+                }
+                $pdo->commit();
+                $done += $batchDone;
+                $failed += $batchFailed;
+            } catch (Exception $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                echo "  这批回滚（锁冲突或其他错）: " . $e->getMessage() . "\n";
+                $failed += count($chunk); // 整批算失败，重跑会从 title_zh='' 的码继续
             }
+            // PASSIVE checkpoint：保持 WAL 文件小，避免触发慢的自动 checkpoint
+            @$pdo->exec("PRAGMA wal_checkpoint(PASSIVE)");
             usleep(200000);
         }
         echo "  完成：成功 {$done}，失败/跳过 {$failed}\n";
@@ -139,12 +153,26 @@ foreach (array_chunk($descs, 20) as $i => $chunk) {
         $dfailed += count($chunk);
         continue;
     }
-    foreach ($chunk as $d) {
-        $zh = $map[$d] ?? '';
-        if ($zh === '') { $dfailed++; continue; }
-        execSqlWithRetry($pdo, "UPDATE kbli_cache SET description_zh = ? WHERE description = ?", [$zh, $d]);
-        $ddone++;
+    // 整批 UPDATE 包成一个事务：只抢一次写锁，生产 API 等几十毫秒就过
+    $batchDone = 0; $batchFailed = 0;
+    $pdo->beginTransaction();
+    try {
+        foreach ($chunk as $d) {
+            $zh = $map[$d] ?? '';
+            if ($zh === '') { $batchFailed++; continue; }
+            execSqlWithRetry($pdo, "UPDATE kbli_cache SET description_zh = ? WHERE description = ?", [$zh, $d]);
+            $batchDone++;
+        }
+        $pdo->commit();
+        $ddone += $batchDone;
+        $dfailed += $batchFailed;
+    } catch (Exception $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        echo "  这批回滚（锁冲突或其他错）: " . $e->getMessage() . "\n";
+        $dfailed += count($chunk); // 整批算失败，重跑会从 description_zh='' 的码继续
     }
+    // PASSIVE checkpoint：保持 WAL 文件小，避免触发慢的自动 checkpoint
+    @$pdo->exec("PRAGMA wal_checkpoint(PASSIVE)");
     usleep(300000);
 }
 echo "\n[3/3] 完成：成功 {$ddone}，失败/跳过 {$dfailed}\n";
