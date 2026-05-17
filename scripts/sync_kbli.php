@@ -89,20 +89,24 @@ if ($FETCH_RISK) {
     // 缺 risk_detail 或缺 oss_detail_id 都重抓（一次请求顺带把两个都填了）
     $where = $REFRESH
         ? "length(code) = 5"
-        : "length(code) = 5 AND (risk_detail IS NULL OR risk_detail = '' OR oss_detail_id IS NULL OR oss_detail_id = '')";
-    $codes = $pdo->query("SELECT code FROM kbli_cache WHERE $where ORDER BY code")->fetchAll(PDO::FETCH_COLUMN);
-    $total = count($codes);
-    echo "[抓风险] 待处理: {$total} 个码" . ($REFRESH ? "（--refresh：全部重抓）" : "（跳过已有 risk_detail + oss_detail_id）") . "\n\n";
+        : "length(code) = 5 AND (risk_detail IS NULL OR risk_detail = '' OR oss_detail_id IS NULL OR oss_detail_id = '' OR description IS NULL OR description = '')";
+    // 拉 code + 现有 description（决定是否需要写描述：不覆盖 PDF 已有的）
+    $rows = $pdo->query("SELECT code, description FROM kbli_cache WHERE $where ORDER BY code")->fetchAll(PDO::FETCH_ASSOC);
+    $total = count($rows);
+    echo "[抓风险] 待处理: {$total} 个码" . ($REFRESH ? "（--refresh：全部重抓）" : "（缺 risk_detail/oss_detail_id/description 任一项的）") . "\n\n";
     if ($total === 0) { echo "没有待处理的码\n"; exit(0); }
 
     $done = 0; $failed = 0; $i = 0;
-    foreach ($codes as $code) {
+    foreach ($rows as $r) {
+        $code = (string)$r['code'];
+        $hadDesc = trim((string)($r['description'] ?? '')) !== '';
         $i++;
         if ($i % 25 === 0) echo "  进度 {$i}/{$total} · 成功 {$done} · 失败 {$failed}\n";
-        $result = fetchKbliRiskFromOSS((string)$code);
+        $result = fetchKbliRiskFromOSS($code);
         if (empty($result)) { $failed++; usleep(300000); continue; }
         $scales = $result['scales'] ?? [];
         $ossId = (string)($result['oss_id'] ?? '');
+        $ossDesc = (string)($result['description'] ?? '');
         $def = kbliPickDefaultScale($scales);
         $riskLevel = (string)($def['risk'] ?? '');
 
@@ -111,6 +115,8 @@ if ($FETCH_RISK) {
         if (!empty($scales))  { $sets[] = 'risk_detail = ?';   $args[] = json_encode($scales, JSON_UNESCAPED_UNICODE); }
         if ($riskLevel !== '') { $sets[] = 'risk_level = ?';    $args[] = $riskLevel; }
         if ($ossId !== '')     { $sets[] = 'oss_detail_id = ?'; $args[] = $ossId; }
+        // 描述只在原本为空 + OSS 返回了非空描述时填，避免覆盖 2025 PDF 已写入的描述
+        if (!$hadDesc && $ossDesc !== '') { $sets[] = 'description = ?'; $args[] = $ossDesc; }
         if (!empty($sets)) {
             $args[] = $code;
             execSqlWithRetry($pdo, "UPDATE kbli_cache SET " . implode(', ', $sets) . " WHERE code = ?", $args);

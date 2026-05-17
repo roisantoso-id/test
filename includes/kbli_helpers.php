@@ -60,12 +60,13 @@ function kbliHttpGet(string $url, int $timeout = 12): ?string {
 }
 
 /**
- * 从 OSS 详情页抓某个 KBLI 的「按经营规模分的风险等级 + 许可类型」+ 详情页 UUID。
- * 链路：搜索接口拿 _id → 抓 oss.go.id/en/kbli/detail/{_id} 页面 → 解析内嵌的 KbliResikos。
+ * 从 OSS 详情页抓某个 KBLI 的「按经营规模分的风险等级 + 许可类型」+ 详情页 UUID + 印尼文描述。
+ * 链路：搜索接口拿 _id 和 uraian（描述）→ 抓 oss.go.id/en/kbli/detail/{_id} 页面 → 解析内嵌的 KbliResikos。
  * OSS 公开 API 不直接给 risk_level，只有详情页 HTML（Next.js SSR payload）里有。
  *
  * @return array 成功返回 [
  *   'oss_id' => 'd2d3221f-c568-4f3e-83be-76b345e0d013',
+ *   'description' => '本组印尼文描述...',  // 来自搜索 endpoint 的 _source.localization.id.uraian
  *   'scales' => [
  *     ['scale_code'=>'04','scale_name'=>'Usaha Besar','risk_raw'=>'Menengah Tinggi',
  *      'risk'=>'menengah_tinggi','licenses'=>['Sertifikat Standar']], ... 4 个规模
@@ -75,7 +76,7 @@ function kbliHttpGet(string $url, int $timeout = 12): ?string {
 function fetchKbliRiskFromOSS(string $code): array {
     if (!preg_match('/^\d{5}$/', $code)) return [];
 
-    // 1) 搜索接口拿 _id（_source.kode 精确命中目标码的那条）
+    // 1) 搜索接口拿 _id（_source.kode 精确命中目标码的那条），顺手抠 uraian 作为描述
     $searchUrl = 'https://gw.oss.go.id/v2/portal/kbli?' . http_build_query([
         'search' => $code, 'lang' => 'id', 'localization' => 'id',
     ]);
@@ -84,9 +85,14 @@ function fetchKbliRiskFromOSS(string $code): array {
     $json = json_decode($body, true);
     $results = $json['data']['result'] ?? null;
     if (!is_array($results)) return [];
-    $id = '';
+    $id = ''; $desc = '';
     foreach ($results as $r) {
-        if ((string)($r['_source']['kode'] ?? '') === $code) { $id = (string)($r['_id'] ?? ''); break; }
+        if ((string)($r['_source']['kode'] ?? '') === $code) {
+            $id = (string)($r['_id'] ?? '');
+            $loc = $r['_source']['localization'] ?? [];
+            $desc = (string)($loc['id']['uraian'] ?? $loc['en']['uraian'] ?? '');
+            break;
+        }
     }
     if ($id === '') return [];
 
@@ -137,7 +143,7 @@ function fetchKbliRiskFromOSS(string $code): array {
         ];
     }
     usort($out, fn($a, $b) => strcmp($a['scale_code'], $b['scale_code']));
-    return ['oss_id' => $id, 'scales' => $out];
+    return ['oss_id' => $id, 'description' => $desc, 'scales' => $out];
 }
 
 // 从 fetchKbliRiskFromOSS 返回的 scales 里取「默认规模」（Usaha Besar / kode 04）那条；没有则取最后一条

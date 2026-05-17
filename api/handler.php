@@ -7399,19 +7399,24 @@ function translateKbliTitleToZh($pdo, string $title): string {
 // risk_level 同步成「默认规模」(Usaha Besar) 的值。返回补好的 row。
 // 两个字段任一为空都会触发抓取，确保历史数据能渐进补全。
 function ensureKbliRiskDetail($pdo, array $row): array {
-    if (!empty($row['risk_detail']) && !empty($row['oss_detail_id'])) return $row;
+    // 三项任一为空都触发抓取：risk_detail / oss_detail_id / description（OSS-only 老码常常缺描述）
+    $needDesc = empty($row['description']);
+    if (!empty($row['risk_detail']) && !empty($row['oss_detail_id']) && !$needDesc) return $row;
     $code = (string)($row['code'] ?? '');
     if (!preg_match('/^\d{5}$/', $code)) return $row;
     $result = fetchKbliRiskFromOSS($code);
     if (empty($result)) return $row;
     $scales = $result['scales'] ?? [];
     $ossId = (string)($result['oss_id'] ?? '');
+    $ossDesc = (string)($result['description'] ?? '');
     if (!empty($scales)) {
         $row['risk_detail'] = json_encode($scales, JSON_UNESCAPED_UNICODE);
         $def = kbliPickDefaultScale($scales);
         if ($def && !empty($def['risk'])) $row['risk_level'] = $def['risk'];
     }
     if ($ossId !== '') $row['oss_detail_id'] = $ossId;
+    // 描述只在原本为空时填，避免覆盖 2025 PDF 已写入的描述
+    if ($needDesc && $ossDesc !== '') $row['description'] = $ossDesc;
     upsertKbliCache($pdo, $row);
     return $row;
 }
