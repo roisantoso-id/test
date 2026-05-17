@@ -7599,6 +7599,14 @@ function handleSearchKbli($pdo, $input) {
         unset($h);
     }
 
+    // ④ 排序：KBLI 2020 优先（OSS 实际注册仍按 2020 校验），2025 排在后面
+    // 同版本内保持原有相关性顺序（PHP 8 的 usort 稳定排序）
+    usort($hits, function ($a, $b) {
+        $a2025 = (($a['source'] ?? '') === 'bps_2025') ? 1 : 0;
+        $b2025 = (($b['source'] ?? '') === 'bps_2025') ? 1 : 0;
+        return $a2025 - $b2025;
+    });
+
     jsonResponse(['success' => true, 'data' => $hits]);
 }
 
