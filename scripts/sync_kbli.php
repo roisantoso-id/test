@@ -73,9 +73,8 @@ if ($RETRANSLATE) {
         foreach ($chunk as $t) {
             $zh = $map[$t] ?? '';
             if ($zh === '') { $failed++; continue; }
-            $pdo->prepare("UPDATE kbli_cache SET title_zh=? WHERE title=?")->execute([$zh, $t]);
-            $pdo->prepare("INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, (datetime('now','+7 hours')))")
-                ->execute([$t, $zh]);
+            execSqlWithRetry($pdo, "UPDATE kbli_cache SET title_zh=? WHERE title=?", [$zh, $t]);
+            execSqlWithRetry($pdo, "INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, (datetime('now','+7 hours')))", [$t, $zh]);
             $done++;
         }
         usleep(200000);
@@ -114,7 +113,7 @@ if ($FETCH_RISK) {
         if ($ossId !== '')     { $sets[] = 'oss_detail_id = ?'; $args[] = $ossId; }
         if (!empty($sets)) {
             $args[] = $code;
-            $pdo->prepare("UPDATE kbli_cache SET " . implode(', ', $sets) . " WHERE code = ?")->execute($args);
+            execSqlWithRetry($pdo, "UPDATE kbli_cache SET " . implode(', ', $sets) . " WHERE code = ?", $args);
         }
         $done++;
         usleep(400000); // 每个码 2 个请求（搜索+详情页），节流慢一点别被 OSS 拦
@@ -234,9 +233,8 @@ function translateAndUpdate($pdo, array $codes): int {
     foreach ($todo as $r) {
         $zh = $map[(string)$r['title']] ?? '';
         if ($zh === '') continue;
-        $pdo->prepare("UPDATE kbli_cache SET title_zh=? WHERE code=?")->execute([$zh, $r['code']]);
-        $pdo->prepare("INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, (datetime('now','+7 hours')))")
-            ->execute([(string)$r['title'], $zh]);
+        execSqlWithRetry($pdo, "UPDATE kbli_cache SET title_zh=? WHERE code=?", [$zh, $r['code']]);
+        execSqlWithRetry($pdo, "INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, (datetime('now','+7 hours')))", [(string)$r['title'], $zh]);
         $translated++;
     }
     return $translated;
@@ -292,15 +290,17 @@ foreach ($prefixes as $prefix) {
         $existRow = $exists->fetch();
         if ($existRow && !$REFRESH) { $totalSkipped++; continue; }
         try {
-            $pdo->prepare("INSERT INTO kbli_cache (code, title, title_zh, description, risk_level, source, fetched_at)
-                           VALUES (?, ?, '', ?, ?, ?, (datetime('now','+7 hours')))
-                           ON CONFLICT(code) DO UPDATE SET
-                               title=excluded.title,
-                               description=excluded.description,
-                               risk_level=excluded.risk_level,
-                               source=excluded.source,
-                               fetched_at=(datetime('now','+7 hours'))")
-                ->execute([$row['code'], $row['title'], $row['description'], $row['risk_level'], $row['source']]);
+            execSqlWithRetry($pdo,
+                "INSERT INTO kbli_cache (code, title, title_zh, description, risk_level, source, fetched_at)
+                 VALUES (?, ?, '', ?, ?, ?, (datetime('now','+7 hours')))
+                 ON CONFLICT(code) DO UPDATE SET
+                     title=excluded.title,
+                     description=excluded.description,
+                     risk_level=excluded.risk_level,
+                     source=excluded.source,
+                     fetched_at=(datetime('now','+7 hours'))",
+                [$row['code'], $row['title'], $row['description'], $row['risk_level'], $row['source']]
+            );
             $totalNew++;
         } catch (PDOException $e) {
             $totalErrors++;

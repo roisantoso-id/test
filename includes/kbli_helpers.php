@@ -4,6 +4,28 @@
  * 单独成文件，避免两边各定义一份导致 require 时 Cannot redeclare 致命错误。
  */
 
+/**
+ * 执行 SQL，撞上 SQLite "database is locked" 时指数退避重试。
+ * 长跑脚本（KBLI 同步/翻译）用这个包所有 UPDATE/INSERT，扛得住生产 API 并发写入。
+ * 即便 PRAGMA busy_timeout 设了 30s，遇到长事务/checkpoint 还是可能超时，再加一层重试更稳。
+ */
+function execSqlWithRetry(PDO $pdo, string $sql, array $args, int $maxRetries = 10): void {
+    $delay = 500000; // 500ms 起步
+    for ($i = 0; $i <= $maxRetries; $i++) {
+        try {
+            $pdo->prepare($sql)->execute($args);
+            return;
+        } catch (PDOException $e) {
+            if ($i < $maxRetries && stripos($e->getMessage(), 'locked') !== false) {
+                usleep($delay);
+                $delay = min($delay * 2, 5000000); // 翻倍，上限 5s
+                continue;
+            }
+            throw $e;
+        }
+    }
+}
+
 // 把 OSS / 各种来源的风险等级原始字符串归一成 rendah / menengah / menengah_tinggi / tinggi
 function normalizeRiskLevel(string $raw): string {
     $s = mb_strtolower(trim($raw));
@@ -134,20 +156,21 @@ function kbliPickDefaultScale(array $scales): ?array {
 function upsertKbliCache($pdo, array $row): void {
     if (empty($row['code']) || empty($row['title'])) return;
     try {
-        $pdo->prepare("INSERT INTO kbli_cache (code, title, title_zh, description, description_zh, risk_level, risk_detail, oss_detail_id, min_capital, source, fetched_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))
-                       ON CONFLICT(code) DO UPDATE SET
-                           title=excluded.title,
-                           title_zh=CASE WHEN excluded.title_zh != '' THEN excluded.title_zh ELSE kbli_cache.title_zh END,
-                           description=excluded.description,
-                           description_zh=CASE WHEN excluded.description_zh != '' THEN excluded.description_zh ELSE kbli_cache.description_zh END,
-                           risk_level=CASE WHEN excluded.risk_level != '' THEN excluded.risk_level ELSE kbli_cache.risk_level END,
-                           risk_detail=CASE WHEN excluded.risk_detail != '' THEN excluded.risk_detail ELSE kbli_cache.risk_detail END,
-                           oss_detail_id=CASE WHEN excluded.oss_detail_id != '' THEN excluded.oss_detail_id ELSE kbli_cache.oss_detail_id END,
-                           min_capital=excluded.min_capital,
-                           source=excluded.source,
-                           fetched_at=(datetime('now','+7 hours'))")
-            ->execute([
+        execSqlWithRetry($pdo,
+            "INSERT INTO kbli_cache (code, title, title_zh, description, description_zh, risk_level, risk_detail, oss_detail_id, min_capital, source, fetched_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))
+             ON CONFLICT(code) DO UPDATE SET
+                 title=excluded.title,
+                 title_zh=CASE WHEN excluded.title_zh != '' THEN excluded.title_zh ELSE kbli_cache.title_zh END,
+                 description=excluded.description,
+                 description_zh=CASE WHEN excluded.description_zh != '' THEN excluded.description_zh ELSE kbli_cache.description_zh END,
+                 risk_level=CASE WHEN excluded.risk_level != '' THEN excluded.risk_level ELSE kbli_cache.risk_level END,
+                 risk_detail=CASE WHEN excluded.risk_detail != '' THEN excluded.risk_detail ELSE kbli_cache.risk_detail END,
+                 oss_detail_id=CASE WHEN excluded.oss_detail_id != '' THEN excluded.oss_detail_id ELSE kbli_cache.oss_detail_id END,
+                 min_capital=excluded.min_capital,
+                 source=excluded.source,
+                 fetched_at=(datetime('now','+7 hours'))",
+            [
                 $row['code'],
                 $row['title'],
                 $row['title_zh'] ?? '',
@@ -158,6 +181,7 @@ function upsertKbliCache($pdo, array $row): void {
                 $row['oss_detail_id'] ?? '',
                 (int)($row['min_capital'] ?? 0),
                 $row['source'] ?? '',
-            ]);
+            ]
+        );
     } catch (PDOException $e) { error_log('upsertKbliCache failed: ' . $e->getMessage()); }
 }

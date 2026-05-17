@@ -104,9 +104,8 @@ if (!function_exists('kbliTranslateViaOpenAI')) {
             foreach ($chunk as $t) {
                 $zh = $map[$t] ?? '';
                 if ($zh === '') { $failed++; continue; }
-                $pdo->prepare("UPDATE kbli_cache SET title_zh = ? WHERE title = ?")->execute([$zh, $t]);
-                $pdo->prepare("INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, (datetime('now','+7 hours')))")
-                    ->execute([$t, $zh]);
+                execSqlWithRetry($pdo, "UPDATE kbli_cache SET title_zh = ? WHERE title = ?", [$zh, $t]);
+                execSqlWithRetry($pdo, "INSERT OR REPLACE INTO translations (source_text, target_lang, translated, updated_at) VALUES (?, 'zh', ?, (datetime('now','+7 hours')))", [$t, $zh]);
                 $done++;
             }
             usleep(200000);
@@ -143,7 +142,7 @@ foreach (array_chunk($descs, 20) as $i => $chunk) {
     foreach ($chunk as $d) {
         $zh = $map[$d] ?? '';
         if ($zh === '') { $dfailed++; continue; }
-        $pdo->prepare("UPDATE kbli_cache SET description_zh = ? WHERE description = ?")->execute([$zh, $d]);
+        execSqlWithRetry($pdo, "UPDATE kbli_cache SET description_zh = ? WHERE description = ?", [$zh, $d]);
         $ddone++;
     }
     usleep(300000);
