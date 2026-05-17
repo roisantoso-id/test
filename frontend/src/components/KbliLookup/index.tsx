@@ -345,7 +345,7 @@ const KbliLookup: React.FC = () => {
                           size="small"
                           icon={<CopyOutlined />}
                           style={{ marginLeft: 4 }}
-                          onClick={() => handleCopyCode(row.code)}
+                          onClick={(e) => { e.stopPropagation(); handleCopyCode(row.code); }}
                         />
                       </Tooltip>
                     </span>
