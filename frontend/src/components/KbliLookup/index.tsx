@@ -350,7 +350,28 @@ const KbliLookup: React.FC = () => {
                       </Tooltip>
                     </span>
                   }
-                  description={row.title_zh && row.title ? row.title : undefined}
+                  description={
+                    <>
+                      {row.title_zh && row.title ? (
+                        <div style={{ color: '#888' }}>{row.title}</div>
+                      ) : null}
+                      {row.description_zh ? (
+                        <div
+                          style={{
+                            color: '#555',
+                            fontSize: 12,
+                            marginTop: 2,
+                            display: '-webkit-box',
+                            WebkitLineClamp: 2,
+                            WebkitBoxOrient: 'vertical',
+                            overflow: 'hidden',
+                          }}
+                        >
+                          {row.description_zh}
+                        </div>
+                      ) : null}
+                    </>
+                  }
                 />
               </List.Item>
             )}
