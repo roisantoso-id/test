@@ -4,7 +4,7 @@ import KbliLookup from '@/components/KbliLookup';
 
 export default () => (
   <PageContainer>
-    <div style={{ maxWidth: 760 }}>
+    <div style={{ maxWidth: 1200 }}>
       <KbliLookup />
     </div>
   </PageContainer>
