@@ -38,6 +38,8 @@ if (!is_array($data)) {
 }
 
 $pdo = Database::getInstance()->getConnection();
+// 长跑脚本要等住 SQLite 文件锁，否则生产 API 一写就被 "database is locked" 干掉
+$pdo->exec("PRAGMA busy_timeout = 30000");
 
 echo "=== 导入 KBLI 2025 ===\n";
 echo "源: {$jsonPath}（" . count($data) . " 条）\n\n";
