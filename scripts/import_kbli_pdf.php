@@ -120,8 +120,8 @@ if (!function_exists('kbliTranslateViaOpenAI')) {
                 echo "  这批回滚（锁冲突或其他错）: " . $e->getMessage() . "\n";
                 $failed += count($chunk); // 整批算失败，重跑会从 title_zh='' 的码继续
             }
-            // PASSIVE checkpoint：保持 WAL 文件小，避免触发慢的自动 checkpoint
-            @$pdo->exec("PRAGMA wal_checkpoint(PASSIVE)");
+            // PASSIVE checkpoint：保持 WAL 文件小（优化项，失败就跳过）
+            try { $pdo->exec("PRAGMA wal_checkpoint(PASSIVE)"); } catch (Throwable $e) { /* ignore */ }
             usleep(200000);
         }
         echo "  完成：成功 {$done}，失败/跳过 {$failed}\n";
@@ -171,8 +171,8 @@ foreach (array_chunk($descs, 20) as $i => $chunk) {
         echo "  这批回滚（锁冲突或其他错）: " . $e->getMessage() . "\n";
         $dfailed += count($chunk); // 整批算失败，重跑会从 description_zh='' 的码继续
     }
-    // PASSIVE checkpoint：保持 WAL 文件小，避免触发慢的自动 checkpoint
-    @$pdo->exec("PRAGMA wal_checkpoint(PASSIVE)");
+    // PASSIVE checkpoint：保持 WAL 文件小（优化项，失败就跳过）
+    try { $pdo->exec("PRAGMA wal_checkpoint(PASSIVE)"); } catch (Throwable $e) { /* ignore */ }
     usleep(300000);
 }
 echo "\n[3/3] 完成：成功 {$ddone}，失败/跳过 {$dfailed}\n";
