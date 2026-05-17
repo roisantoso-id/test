@@ -7524,8 +7524,8 @@ function handleSearchKbli($pdo, $input) {
         // 文本搜索（中/印尼/英文）
         $needle = '%' . $q . '%';
         try {
-            $s = $pdo->prepare("SELECT * FROM kbli_cache WHERE title LIKE ? OR title_zh LIKE ? OR description LIKE ? LIMIT 30");
-            $s->execute([$needle, $needle, $needle]);
+            $s = $pdo->prepare("SELECT * FROM kbli_cache WHERE title LIKE ? OR title_zh LIKE ? OR description LIKE ? OR description_zh LIKE ? LIMIT 30");
+            $s->execute([$needle, $needle, $needle, $needle]);
             foreach ($s->fetchAll() as $r) {
                 if (!findInList($hits, $r['code'])) $hits[] = $r;
             }
