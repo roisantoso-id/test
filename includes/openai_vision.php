@@ -157,15 +157,27 @@ function logPassportOcr($pdo, array $context, array $result): void {
  */
 function pdfFirstPageToJpeg(string $pdfBin): ?string {
     if (!function_exists('exec')) return null;
-    // 探测 pdftoppm 是否可用
-    @exec('command -v pdftoppm 2>/dev/null', $whichOut, $whichCode);
-    if ($whichCode !== 0 || empty($whichOut)) return null;
+    // 直接查常见绝对路径，避开 PHP-FPM 的 PATH 限制 / 子壳 builtin 差异
+    $candidates = ['/usr/bin/pdftoppm', '/usr/local/bin/pdftoppm', '/opt/homebrew/bin/pdftoppm', '/bin/pdftoppm'];
+    $pdftoppm = null;
+    foreach ($candidates as $p) {
+        if (is_executable($p)) { $pdftoppm = $p; break; }
+    }
+    // 兜底：试 which / command -v（万一装在非标准路径）
+    if ($pdftoppm === null) {
+        @exec('which pdftoppm 2>/dev/null', $whichOut);
+        if (!empty($whichOut) && is_executable(trim($whichOut[0]))) $pdftoppm = trim($whichOut[0]);
+    }
+    if ($pdftoppm === null) {
+        error_log('pdfFirstPageToJpeg: pdftoppm not found at any known path');
+        return null;
+    }
 
     $tmpPdf = tempnam(sys_get_temp_dir(), 'kbliocr_') . '.pdf';
     if (file_put_contents($tmpPdf, $pdfBin) === false) { @unlink($tmpPdf); return null; }
     $outPrefix = $tmpPdf . '_p';
     // -r 200: 200 DPI；-f 1 -l 1: 只第 1 页；-jpeg: JPEG 输出
-    $cmd = 'pdftoppm -jpeg -r 200 -f 1 -l 1 '
+    $cmd = escapeshellarg($pdftoppm) . ' -jpeg -r 200 -f 1 -l 1 '
         . escapeshellarg($tmpPdf) . ' ' . escapeshellarg($outPrefix) . ' 2>&1';
     @exec($cmd, $output, $code);
     @unlink($tmpPdf);
@@ -173,7 +185,7 @@ function pdfFirstPageToJpeg(string $pdfBin): ?string {
     $jpgPath = $outPrefix . '-1.jpg';
     if ($code !== 0 || !file_exists($jpgPath)) {
         @unlink($jpgPath);
-        error_log('pdfFirstPageToJpeg failed: code=' . $code . ' out=' . implode(' ', (array)$output));
+        error_log('pdfFirstPageToJpeg failed: code=' . $code . ' cmd=' . $cmd . ' out=' . implode(' ', (array)$output));
         return null;
     }
     $jpg = @file_get_contents($jpgPath);
