@@ -132,27 +132,26 @@ function validatePassportRecognition(array $fields): array {
         }
     }
 
-    // MRZ 交叉校验（拿到 MRZ 第二行才能做）
+    // MRZ 交叉校验：必须拿到完整 MRZ 第二行（44 字符），否则直接拒
     $mrz2 = strtoupper(preg_replace('/\s/', '', (string)($fields['mrz_line2'] ?? '')));
-    if (strlen($mrz2) >= 44) {
-        // TD3 第 2 行：前 9 位是护照号字段（含 < 填充），第 10 位（索引 9）是该字段校验位
-        $mrzField = substr($mrz2, 0, 9);
-        $mrzCheck = $mrz2[9];
-        $calcCheck = mrzCheckDigit($mrzField);
-        if ($calcCheck === -1) {
-            return ['ok' => false, 'error' => "MRZ 第二行含非法字符: '{$mrzField}'，识别可能错位，请人工核对"];
-        }
-        if ((string)$calcCheck !== $mrzCheck) {
-            return ['ok' => false, 'error' => "MRZ 校验位不匹配（字段 '{$mrzField}' 算出 {$calcCheck} ≠ 读到 '{$mrzCheck}'），护照号识别有误，请人工核对原件"];
-        }
-        // MRZ 校验位通过 → 提取护照号（去 < 填充）与印刷号对比
-        $mrzNumber = str_replace('<', '', $mrzField);
-        if ($printed !== $mrzNumber) {
-            return ['ok' => false, 'error' => "护照号识别冲突：印刷号 '{$printed}' ≠ MRZ 推出的 '{$mrzNumber}'，请人工核对原件"];
-        }
-    } else {
-        // MRZ 没读到 → 单凭印刷号 + 长度校验通过，记日志但放行
-        error_log("validatePassportRecognition: 未拿到完整 MRZ（长度 " . strlen($mrz2) . "），单凭印刷号 {$printed} 通过");
+    if (strlen($mrz2) < 44) {
+        return ['ok' => false, 'error' => "未读到完整 MRZ（机读区第二行只读到 " . strlen($mrz2) . " 字符，应为 44）。"
+            . "请上传包含护照底部两行机读区的清晰照片：拍照时镜头与护照平行、光线充足、MRZ 区域完整无遮挡。"];
+    }
+    // TD3 第 2 行：前 9 位是护照号字段（含 < 填充），第 10 位（索引 9）是该字段校验位
+    $mrzField = substr($mrz2, 0, 9);
+    $mrzCheck = $mrz2[9];
+    $calcCheck = mrzCheckDigit($mrzField);
+    if ($calcCheck === -1) {
+        return ['ok' => false, 'error' => "MRZ 第二行含非法字符: '{$mrzField}'，识别可能错位，请人工核对"];
+    }
+    if ((string)$calcCheck !== $mrzCheck) {
+        return ['ok' => false, 'error' => "MRZ 校验位不匹配（字段 '{$mrzField}' 算出 {$calcCheck} ≠ 读到 '{$mrzCheck}'），护照号识别有误，请人工核对原件"];
+    }
+    // MRZ 校验位通过 → 提取护照号（去 < 填充）与印刷号对比
+    $mrzNumber = str_replace('<', '', $mrzField);
+    if ($printed !== $mrzNumber) {
+        return ['ok' => false, 'error' => "护照号识别冲突：印刷号 '{$printed}' ≠ MRZ 推出的 '{$mrzNumber}'，请人工核对原件"];
     }
 
     return ['ok' => true, 'error' => null];
