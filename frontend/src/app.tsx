@@ -315,7 +315,9 @@ export const layout: RunTimeLayoutConfig = ({ initialState, setInitialState }) =
         <Watermark
           content={[`斑兔企服`, name]}
           font={{ color: 'rgba(0,0,0,0.10)', fontSize: 14 }}
-          gap={[120, 120]}
+          width={180}
+          height={80}
+          gap={[60, 60]}
           rotate={-22}
           zIndex={9}
         >
