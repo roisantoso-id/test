@@ -8170,7 +8170,8 @@ function handleCreateOpportunityPayment($pdo, $input) {
     if (!$opportunityId) {
         jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id is required'], 400);
     }
-    enforceOpportunityEditable($pdo, (int)$opportunityId);
+    // allowExecutors=true：sales/sales_manager 也可在交付阶段新增付款（跟 update 行为一致）
+    enforceOpportunityEditable($pdo, (int)$opportunityId, false, true);
 
     $paymentMethod = (string)($input['payment_method'] ?? '');
     $billingCompany = trim((string)($input['billing_company'] ?? ''));
