@@ -303,11 +303,11 @@ const BankLedger: React.FC = () => {
       ),
     },
     { title: '对方', dataIndex: 'counterparty', ellipsis: true, width: 180 },
-    { title: '摘要 / 备注', dataIndex: 'reference', ellipsis: true },
+    { title: '摘要 / 备注', dataIndex: 'reference', ellipsis: true, width: 200 },
     {
       title: '银行流水号',
       dataIndex: 'bank_ref',
-      width: 160,
+      width: 280,
       render: (v: string) => v ? <Text code style={{ fontSize: 12 }}>{v}</Text> : <span style={{ color: '#ccc' }}>-</span>,
     },
     {
