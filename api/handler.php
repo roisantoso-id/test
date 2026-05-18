@@ -12968,6 +12968,67 @@ function getWecomExternalPayToken($pdo, string $corpid, string $secret): string 
     return $token;
 }
 
+// 查企微外部联系人（客户）名称，带缓存表，避免重复调 API
+// 返回 [external_userid => name]
+function resolveWecomExternalContactNames(PDO $pdo, array $userids, string $token): array {
+    $userids = array_values(array_unique(array_filter($userids)));
+    if (empty($userids)) return [];
+
+    $result = [];
+    // 先查缓存
+    $place = implode(',', array_fill(0, count($userids), '?'));
+    try {
+        $st = $pdo->prepare("SELECT external_userid, name FROM wecom_contact_cache WHERE external_userid IN ($place)");
+        $st->execute($userids);
+        foreach ($st->fetchAll() as $r) {
+            if (!empty($r['name'])) $result[$r['external_userid']] = $r['name'];
+        }
+    } catch (PDOException $e) {}
+
+    // 找出未命中的，调 API
+    $miss = array_diff($userids, array_keys($result));
+    foreach ($miss as $eid) {
+        $url = 'https://qyapi.weixin.qq.com/cgi-bin/externalcontact/get?access_token=' . urlencode($token) . '&external_userid=' . urlencode($eid);
+        $resp = wecomHttpGet($url);
+        if (!$resp || ($resp['errcode'] ?? -1) !== 0) {
+            // 没权限 / 不是客户 → 缓存空名，避免重复请求
+            try {
+                $pdo->prepare("INSERT OR REPLACE INTO wecom_contact_cache (external_userid, name, fetched_at) VALUES (?, '', (datetime('now','+7 hours')))")
+                    ->execute([$eid]);
+            } catch (PDOException $e) {}
+            continue;
+        }
+        $ec = $resp['external_contact'] ?? [];
+        $name = (string)($ec['name'] ?? '');
+        $corp = (string)($ec['corp_name'] ?? '');
+        $avatar = (string)($ec['avatar'] ?? '');
+        $type = (int)($ec['type'] ?? 0);
+        try {
+            $pdo->prepare("INSERT OR REPLACE INTO wecom_contact_cache (external_userid, name, corp_name, avatar, type, fetched_at)
+                           VALUES (?, ?, ?, ?, ?, (datetime('now','+7 hours')))")
+                ->execute([$eid, $name, $corp, $avatar, $type]);
+        } catch (PDOException $e) {}
+        if ($name !== '') $result[$eid] = $name;
+    }
+    return $result;
+}
+
+// 把企微员工 userid（如 LiAnPeng）映射到系统内部员工姓名（通过 users.wecom_userid 关联）
+function resolveWecomMemberNames(PDO $pdo, array $userids): array {
+    $userids = array_values(array_unique(array_filter($userids)));
+    if (empty($userids)) return [];
+    $place = implode(',', array_fill(0, count($userids), '?'));
+    $result = [];
+    try {
+        $st = $pdo->prepare("SELECT wecom_userid, name FROM users WHERE wecom_userid IN ($place)");
+        $st->execute($userids);
+        foreach ($st->fetchAll() as $r) {
+            if (!empty($r['name'])) $result[$r['wecom_userid']] = $r['name'];
+        }
+    } catch (PDOException $e) {}
+    return $result;
+}
+
 // 拉一段时间范围内的所有 bill，自动分页，返回 ['inserted' => N, 'skipped' => N, 'fetched' => N, 'error' => '']
 function syncWecomExternalPayBills(PDO $pdo, int $beginTs, int $endTs, int $importedBy = 0, string $importedByName = 'cron'): array {
     $settings = getSystemSettingsMap($pdo);
@@ -12987,8 +13048,10 @@ function syncWecomExternalPayBills(PDO $pdo, int $beginTs, int $endTs, int $impo
     $token = getWecomExternalPayToken($pdo, $corpid, $secret);
 
     $fetched = 0; $inserted = 0; $skipped = 0;
-    $skipReasons = []; // ['not_success' => N, 'no_date' => N, 'zero_amount' => N, 'duplicate' => N]
-    $sampleBill = null; // 第一条原始 bill，调试用
+    $skipReasons = [];
+    $sampleBill = null;
+    // 先收集所有 bills，最后批量解析名字（外部联系人 + 内部员工）
+    $allBills = [];
     $cursor = '';
     $url = 'https://qyapi.weixin.qq.com/cgi-bin/externalpay/get_bill_list?access_token=' . urlencode($token);
     $loop = 0;
@@ -13001,9 +13064,26 @@ function syncWecomExternalPayBills(PDO $pdo, int $beginTs, int $endTs, int $impo
             return ['fetched' => $fetched, 'inserted' => $inserted, 'skipped' => $skipped, 'error' => '企微 API 错误：' . ($resp['errmsg'] ?? 'unknown') . ' (errcode=' . ($resp['errcode'] ?? '?') . ')'];
         }
         $bills = $resp['bill_list'] ?? [];
-        foreach ($bills as $b) {
-            $fetched++;
-            if ($sampleBill === null) $sampleBill = $b;
+        foreach ($bills as $b) $allBills[] = $b;
+        $cursor = (string)($resp['next_cursor'] ?? '');
+        if ($cursor === '') break;
+    }
+
+    // 批量收集 external_userid 和 payee_userid 解析名字（一次性，减少 API 调用）
+    $extIds = []; $payeeIds = [];
+    foreach ($allBills as $b) {
+        if (!empty($b['external_userid'])) $extIds[] = $b['external_userid'];
+        if (!empty($b['payee_userid'])) $payeeIds[] = $b['payee_userid'];
+    }
+    $extNames = [];
+    try { $extNames = resolveWecomExternalContactNames($pdo, $extIds, $token); } catch (Throwable $e) {}
+    $payeeNames = resolveWecomMemberNames($pdo, $payeeIds);
+
+    foreach ($allBills as $b) {
+        $fetched++;
+        if ($sampleBill === null) $sampleBill = $b;
+        // 下面是原逻辑（处理单条 bill）：
+        {
             // 状态：企微对外收款返回的是整数（1=成功、2=部分退款、3=全额退款、4=已撤销...）
             // 兼容旧版字符串 "SUCCESS"/"PAID" 和整数 1
             $stateRaw = $b['trade_state'] ?? $b['status'] ?? '';
@@ -13027,8 +13107,16 @@ function syncWecomExternalPayBills(PDO $pdo, int $beginTs, int $endTs, int $impo
             elseif (isset($b['total_fee'])) $totalCents = (int)$b['total_fee'];
             elseif (isset($b['amount']) && is_numeric($b['amount'])) $totalCents = (int)$b['amount'];
             $currency = (string)($b['amount']['currency'] ?? $b['fee_type'] ?? 'CNY');
-            // 对方
-            $cp = (string)($b['payer_name'] ?? $b['external_userid'] ?? $b['ppayer_userid'] ?? '');
+            // 对方：优先用企微解析出来的微信昵称，回退到 external_userid
+            $extId = (string)($b['external_userid'] ?? '');
+            $cp = (string)($b['payer_name'] ?? '');
+            if ($cp === '' && $extId !== '' && isset($extNames[$extId])) {
+                $cp = $extNames[$extId];
+            }
+            if ($cp === '') $cp = $extId ?: (string)($b['ppayer_userid'] ?? '');
+            // 收款员工：把 payee_userid 也带上（追加到 reference 末尾）
+            $payeeId = (string)($b['payee_userid'] ?? '');
+            $payeeName = $payeeId !== '' ? ($payeeNames[$payeeId] ?? $payeeId) : '';
             // 备注 / 商品
             $ref = (string)($b['remark'] ?? '');
             if ($ref === '' && !empty($b['commodity_list']) && is_array($b['commodity_list'])) {
@@ -13039,6 +13127,10 @@ function syncWecomExternalPayBills(PDO $pdo, int $beginTs, int $endTs, int $impo
                 $ref = implode(' / ', $names);
             }
             if ($ref === '' && !empty($b['commodity'])) $ref = (string)$b['commodity'];
+            // 把收款员工拼到备注末尾，方便对账："手机解锁 · 收款员工：李按朋"
+            if ($payeeName !== '') {
+                $ref = ($ref !== '' ? $ref . ' · ' : '') . '收款员工：' . $payeeName;
+            }
 
             $row = [
                 'txn_date' => $payTime ? date('Y-m-d H:i:s', $payTime) : '',
@@ -13067,8 +13159,6 @@ function syncWecomExternalPayBills(PDO $pdo, int $beginTs, int $endTs, int $impo
                 return ['fetched' => $fetched, 'inserted' => $inserted, 'skipped' => $skipped, 'error' => '落库失败：' . $e->getMessage()];
             }
         }
-        $cursor = (string)($resp['next_cursor'] ?? '');
-        if ($cursor === '') break;
     }
 
     setSystemSetting($pdo, 'wecom_externalpay_last_sync_at', date('Y-m-d H:i:s'));

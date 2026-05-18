@@ -528,6 +528,17 @@ class Database {
         )");
         try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_bank_txn_account_date ON bank_transactions(account_id, txn_date DESC)"); } catch (PDOException $e) {}
 
+        // 企微外部联系人（客户）名称缓存：external_userid → name/微信昵称
+        // 调企微 externalcontact/get 拿到的，避免每次同步都重复调（费 API 配额）
+        $pdo->exec("CREATE TABLE IF NOT EXISTS wecom_contact_cache (
+            external_userid TEXT PRIMARY KEY,
+            name TEXT DEFAULT '',          -- 微信昵称 / 备注名
+            corp_name TEXT DEFAULT '',     -- 客户所在企业名（非企业用户为空）
+            avatar TEXT DEFAULT '',
+            type INTEGER DEFAULT 0,        -- 1=微信用户 2=企业微信用户
+            fetched_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+
         // Opportunity files (contracts, payment proofs)
         $pdo->exec("CREATE TABLE IF NOT EXISTS opportunity_files (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
