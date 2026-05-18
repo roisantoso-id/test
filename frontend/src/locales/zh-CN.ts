@@ -22,7 +22,7 @@ export default {
   'menu.settings': '系统设置',
   'menu.finance': '财务管理',
   'menu.finance.paymentConfirm': '客户收款确认',
-  'menu.finance.bankLedger': '银行明细',
+  'menu.finance.bankLedger': '银行明细查询',
   'menu.finance.tailPayment': '尾款追踪',
   'menu.finance.refunds': '退款处理',
   'menu.finance.invoices': '发票申请',

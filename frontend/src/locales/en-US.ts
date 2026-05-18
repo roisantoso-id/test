@@ -21,7 +21,7 @@ export default {
   'menu.deliveryExec': 'My Delivery',
   'menu.finance': 'Finance',
   'menu.finance.paymentConfirm': 'Payment Confirmation',
-  'menu.finance.bankLedger': 'Bank Ledger',
+  'menu.finance.bankLedger': 'Bank Ledger Query',
   'menu.finance.tailPayment': 'Tail Payment',
   'menu.finance.invoices': 'Invoices',
   'menu.finance.settlements': 'Vendor Settlements',
