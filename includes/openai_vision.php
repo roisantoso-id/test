@@ -165,12 +165,38 @@ function openaiRecognizePassport($pdo, string $imageBinary, array $logContext = 
         return $r;
     }
 
-    // 简单嗅探 mime（默认 jpeg）
-    $mime = 'image/jpeg';
-    $head = substr($imageBinary, 0, 8);
-    if (strncmp($head, "\x89PNG\r\n\x1a\n", 8) === 0) $mime = 'image/png';
-    elseif (strncmp($head, "GIF8", 4) === 0) $mime = 'image/gif';
-    elseif (strncmp($head, "RIFF", 4) === 0 && substr($imageBinary, 8, 4) === 'WEBP') $mime = 'image/webp';
+    // 严格嗅探 mime —— OpenAI Vision 只接受 PNG/JPEG/GIF/WebP。
+    // 其它格式（HEIC/PDF/TIFF/BMP 等）提前返回清楚错误，不浪费 API 调用 + 不给用户神秘 400
+    $head = substr($imageBinary, 0, 16);
+    $mime = '';
+    if (strncmp($head, "\x89PNG\r\n\x1a\n", 8) === 0) {
+        $mime = 'image/png';
+    } elseif (strncmp($head, "\xFF\xD8\xFF", 3) === 0) {
+        $mime = 'image/jpeg';
+    } elseif (strncmp($head, "GIF8", 4) === 0) {
+        $mime = 'image/gif';
+    } elseif (strncmp($head, "RIFF", 4) === 0 && substr($head, 8, 4) === 'WEBP') {
+        $mime = 'image/webp';
+    } else {
+        // 识别常见不支持格式给针对性提示
+        $brand = substr($head, 8, 4);
+        $hexHead = bin2hex(substr($head, 0, 8));
+        if (substr($head, 4, 4) === 'ftyp' && in_array($brand, ['heic','heix','hevc','hevx','mif1','msf1'], true)) {
+            $err = 'OCR 失败：这张是 HEIC 格式（iPhone 默认拍照格式），OpenAI 不支持。'
+                . '解决：iPhone 设置 → 相机 → 格式 → 选「最兼容」改成 JPEG；或先在电脑上转成 JPG 再上传。';
+        } elseif (strncmp($head, "%PDF", 4) === 0) {
+            $err = 'OCR 失败：上传的是 PDF，护照 OCR 只认图片。请把护照照片单独存成 JPG/PNG 后再上传。';
+        } elseif (strncmp($head, "II\x2A\x00", 4) === 0 || strncmp($head, "MM\x00\x2A", 4) === 0) {
+            $err = 'OCR 失败：TIFF 格式不被 OpenAI 支持，请转成 JPG/PNG 后再上传。';
+        } elseif (strncmp($head, "BM", 2) === 0) {
+            $err = 'OCR 失败：BMP 格式不被 OpenAI 支持，请转成 JPG/PNG 后再上传。';
+        } else {
+            $err = "OCR 失败：不识别的图片格式（前 8 字节: $hexHead）。请确认是 JPG / PNG / WebP / GIF。";
+        }
+        $r = ['ok' => false, 'error' => $err, 'mode' => 'openai'];
+        if (!empty($logContext)) logPassportOcr($pdo, $logContext, $r);
+        return $r;
+    }
 
     $base64 = base64_encode($imageBinary);
     $dataUrl = 'data:' . $mime . ';base64,' . $base64;
