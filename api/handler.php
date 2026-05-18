@@ -8393,8 +8393,7 @@ function handleGetDocumentChangeLogs($pdo): void {
 }
 
 // ==================== 商机中途终止 + 部分退款 ====================
-// 上限：退款不超过已收款的 80%
-const TERMINATION_REFUND_CAP_PCT = 0.8;
+// 上限：退款不超过已收款的 80%（直接内联使用 0.8，避免 OPcache 缓存旧字节码导致 "Undefined constant" 报错）
 
 // 已 confirmed 净收款总额（退款行以负数 amount 写入，SUM 自动抵扣）
 function getConfirmedReceiptsTotal(PDO $pdo, int $oppId): float {
@@ -8426,7 +8425,7 @@ function handleRequestTermination($pdo, $input): void {
     if ($existing->fetchColumn()) jsonResponse(['success' => false, 'errorMessage' => '该商机已有进行中的终止申请'], 400);
 
     $netConfirmed = getConfirmedReceiptsTotal($pdo, $oppId);
-    $cap = $netConfirmed * TERMINATION_REFUND_CAP_PCT;
+    $cap = $netConfirmed * 0.8;
     if ($reqRefund < 0 || $reqRefund > $cap + 0.001) {
         jsonResponse(['success' => false, 'errorMessage' => sprintf('期望退款超过上限：当前已收款 %s，最多可退 80%% = %s', number_format($netConfirmed), number_format($cap))], 400);
     }
@@ -8612,7 +8611,7 @@ function handleConfirmRefund($pdo, $input): void {
 
     $oppId = (int)$row['opportunity_id'];
     $netConfirmed = getConfirmedReceiptsTotal($pdo, $oppId);
-    $cap = $netConfirmed * TERMINATION_REFUND_CAP_PCT;
+    $cap = $netConfirmed * 0.8;
     if ($actual > $cap + 0.001) {
         jsonResponse(['success' => false, 'errorMessage' => sprintf('实际退款超过 80%% 上限：最多可退 %s', number_format($cap))], 400);
     }
@@ -8718,9 +8717,10 @@ function handleGetTerminations($pdo): void {
     $status = (string)($_GET['status'] ?? '');
     $where = '1=1'; $args = [];
     if ($status !== '' && $status !== 'all') { $where .= ' AND t.status=?'; $args[] = $status; }
-    // 财务看 approved/refunded；经理看 pending（审批）+ 自己批的；销售看自己发起的；admin 全部
+    // 财务可看全部（pending 只读知晓即将到来的工作；approved/refunded 才能动作）；
+    // 经理看全部（销售经理通常需要审批 + 查历史）；销售看自己发起的；admin 全部
     if ($role === 'finance_team') {
-        $where .= " AND t.status IN ('approved','refunded')";
+        // 不再限制 status，让财务能看到 pending 单（前端按钮已按角色控制）
     } elseif ($role === 'sales_manager') {
         // 看全部（销售经理通常需要审批 + 查历史）
     } elseif ($role === 'sales') {
