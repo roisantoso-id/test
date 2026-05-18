@@ -2,7 +2,7 @@ import { getTailPayments, remindTailPayment, getCustomers } from '@/services/api
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
-import { Tag, Tabs, Tooltip, Typography, Modal, message, Progress, Select } from 'antd';
+import { Tag, Tabs, Tooltip, Typography, Modal, message, Progress, Select, Space } from 'antd';
 import {
   ClockCircleOutlined,
   ExclamationCircleOutlined,
@@ -45,6 +45,12 @@ const TailPayment: React.FC = () => {
   const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
   const actionRef = useRef<ActionType>();
   const [status, setStatus] = useState<'pending' | 'overdue' | 'settled' | 'all'>('pending');
+  // 列表顶部统计：当前过滤后的笔数 + 按币种分别合计应收/已收/未收
+  const [summary, setSummary] = useState<{
+    count: number;
+    cny: { total: number; paid: number; remaining: number };
+    idr: { total: number; paid: number; remaining: number };
+  }>({ count: 0, cny: { total: 0, paid: 0, remaining: 0 }, idr: { total: 0, paid: 0, remaining: 0 } });
 
   const [manageRow, setManageRow] = useState<TailPaymentRow | null>(null);
   const [customerOptions, setCustomerOptions] = useState<{ label: string; value: number }[]>([]);
@@ -296,9 +302,28 @@ const TailPayment: React.FC = () => {
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
-        search={{ labelWidth: 80 }}
+        search={{ labelWidth: 80, defaultCollapsed: false }}
         scroll={{ x: 1800 }}
         params={{ status }}
+        toolBarRender={() => [
+          <Space key="summary" size={16} style={{ fontSize: 13 }}>
+            <span>笔数：<Text strong>{summary.count}</Text></span>
+            {(summary.cny.total > 0 || summary.cny.remaining > 0) ? (
+              <span>
+                ¥ 应收 <Text strong>{summary.cny.total.toLocaleString()}</Text>
+                {' · '}已收 <Text strong style={{ color: '#52c41a' }}>{summary.cny.paid.toLocaleString()}</Text>
+                {' · '}未收 <Text strong style={{ color: '#fa541c' }}>{summary.cny.remaining.toLocaleString()}</Text>
+              </span>
+            ) : null}
+            {(summary.idr.total > 0 || summary.idr.remaining > 0) ? (
+              <span>
+                Rp 应收 <Text strong>{summary.idr.total.toLocaleString()}</Text>
+                {' · '}已收 <Text strong style={{ color: '#52c41a' }}>{summary.idr.paid.toLocaleString()}</Text>
+                {' · '}未收 <Text strong style={{ color: '#fa541c' }}>{summary.idr.remaining.toLocaleString()}</Text>
+              </span>
+            ) : null}
+          </Space>,
+        ]}
         request={async (params) => {
           const res: any = await getTailPayments({ status });
           let data: TailPaymentRow[] = res.data || [];
@@ -311,6 +336,16 @@ const TailPayment: React.FC = () => {
             const cid = Number(p.customer_id);
             data = data.filter((x) => Number(x.customer_id) === cid);
           }
+          // 汇总：按币种分别加总（CNY/RMB 算一档，IDR 算一档）
+          const cny = { total: 0, paid: 0, remaining: 0 };
+          const idr = { total: 0, paid: 0, remaining: 0 };
+          for (const r of data) {
+            const bucket = (r.currency === 'IDR') ? idr : cny;
+            bucket.total += Number(r.total_amount || 0);
+            bucket.paid += Number(r.paid_confirmed || 0);
+            bucket.remaining += Number(r.remaining || 0);
+          }
+          setSummary({ count: data.length, cny, idr });
           return { data, total: data.length, success: true };
         }}
         pagination={{ pageSize: 20 }}
