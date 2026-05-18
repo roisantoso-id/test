@@ -15,6 +15,14 @@ function notif_templates(): array {
             'id' => ['title' => 'Permintaan pembatalan: {{oppName}}',
                      'content' => '{{uname}} mengajukan pembatalan, refund yang diharapkan {{amount}}. Proses di "Dispatch → Pembatalan".'],
         ],
+        'termination_requested_finance' => [
+            'zh' => ['title' => '终止退款待处理：{{oppName}}',
+                     'content' => '{{uname}} 申请终止商机 {{oppName}}，期望退款 {{amount}}。请先与销售经理 {{managerName}} 口头确认后，在「财务管理 → 退款处理 → 待审批」批准并录入实际退款金额与凭证。'],
+            'en' => ['title' => 'Termination refund pending: {{oppName}}',
+                     'content' => '{{uname}} requested termination of {{oppName}}, expected refund {{amount}}. Please verbally confirm with sales manager {{managerName}} first, then approve and enter actual refund amount + proof in "Finance → Refunds → Pending".'],
+            'id' => ['title' => 'Refund pembatalan menunggu: {{oppName}}',
+                     'content' => '{{uname}} mengajukan pembatalan {{oppName}}, refund yang diharapkan {{amount}}. Konfirmasi lisan dengan sales manager {{managerName}} dulu, lalu setujui dan masukkan jumlah refund + bukti di "Keuangan → Refund → Menunggu".'],
+        ],
         'termination_requested_executor' => [
             'zh' => ['title' => '客户申请终止商机：{{oppName}}',
                      'content' => '{{uname}} 发起终止申请，等待销售经理审批。若批准，你负责的交付任务会被自动取消，建议先暂缓推进。'],

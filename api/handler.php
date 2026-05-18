@@ -8426,13 +8426,28 @@ function handleRequestTermination($pdo, $input): void {
     $ins->execute([$oppId, $reason, $reqRefund, $oppRow['currency'] ?? 'IDR', $userId, $uname]);
     $tid = (int)$pdo->lastInsertId();
 
-    // 通知销售经理 + admin
+    // 通知财务 + admin（不再走销售经理审批，让财务跟销售经理口头确认后直接处理退款）
     try {
-        $tplParams = ['oppName' => $oppRow['name'], 'uname' => $uname, 'amount' => number_format($reqRefund)];
-        notifyByRoles($pdo, ['sales_manager', 'admin'], 'termination_requested',
-            '', '', '/dispatch?tab=terminations&id=' . $tid,
+        // 查商机 owner 所属团队的销售经理姓名，作为"请口头确认"的对象
+        $managerName = '—';
+        try {
+            $mgrStmt = $pdo->prepare("SELECT m.name FROM users s
+                                      LEFT JOIN sales_teams t ON s.team_id = t.id
+                                      LEFT JOIN users m ON t.manager_id = m.id
+                                      WHERE s.id = ? LIMIT 1");
+            $mgrStmt->execute([(int)($oppRow['owner'] ?? 0)]);
+            $managerName = (string)($mgrStmt->fetchColumn() ?: '—');
+        } catch (Throwable $e) {}
+        $tplParams = [
+            'oppName'     => $oppRow['name'],
+            'uname'       => $uname,
+            'amount'      => number_format($reqRefund),
+            'managerName' => $managerName,
+        ];
+        notifyByRoles($pdo, ['finance_team', 'admin'], 'termination_requested',
+            '', '', '/finance/refunds?id=' . $tid,
             'opportunity', $oppId, 0,
-            'termination_requested_managers', $tplParams);
+            'termination_requested_finance', $tplParams);
     } catch (Throwable $e) {}
 
     // 通知该商机所有未完成交付任务的执行人（审批通过后他们的任务会被自动取消，提前知会）
@@ -8462,12 +8477,12 @@ function getActiveDeliveryAssignees(PDO $pdo, int $oppId): array {
     }
 }
 
-// 销售经理 / admin 审批通过
+// 财务 / 销售经理 / admin 审批通过（财务跟销售经理口头确认后操作）
 function handleApproveTermination($pdo, $input): void {
     $userId = verifyToken();
     $role = getUserRole($pdo, $userId);
-    if (!in_array($role, ['admin', 'sales_manager'], true)) {
-        jsonResponse(['success' => false, 'errorMessage' => '仅管理员 / 销售经理可审批'], 403);
+    if (!in_array($role, ['admin', 'finance_team', 'sales_manager'], true)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员 / 财务 / 销售经理可审批'], 403);
     }
     $tid = (int)($input['id'] ?? 0);
     if ($tid <= 0) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
@@ -8527,12 +8542,12 @@ function handleApproveTermination($pdo, $input): void {
     jsonResponse(['success' => true]);
 }
 
-// 销售经理 / admin 驳回
+// 财务 / 销售经理 / admin 驳回
 function handleRejectTermination($pdo, $input): void {
     $userId = verifyToken();
     $role = getUserRole($pdo, $userId);
-    if (!in_array($role, ['admin', 'sales_manager'], true)) {
-        jsonResponse(['success' => false, 'errorMessage' => '仅管理员 / 销售经理可审批'], 403);
+    if (!in_array($role, ['admin', 'finance_team', 'sales_manager'], true)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅管理员 / 财务 / 销售经理可审批'], 403);
     }
     $tid = (int)($input['id'] ?? 0);
     $reason = trim((string)($input['reason'] ?? ''));
