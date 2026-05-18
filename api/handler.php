@@ -13004,9 +13004,16 @@ function syncWecomExternalPayBills(PDO $pdo, int $beginTs, int $endTs, int $impo
         foreach ($bills as $b) {
             $fetched++;
             if ($sampleBill === null) $sampleBill = $b;
-            // 状态：兼容多种字段名（trade_state / status）和大小写
-            $state = strtoupper((string)($b['trade_state'] ?? $b['status'] ?? ''));
-            if ($state !== '' && $state !== 'SUCCESS' && $state !== 'PAID' && $state !== 'OK') {
+            // 状态：企微对外收款返回的是整数（1=成功、2=部分退款、3=全额退款、4=已撤销...）
+            // 兼容旧版字符串 "SUCCESS"/"PAID" 和整数 1
+            $stateRaw = $b['trade_state'] ?? $b['status'] ?? '';
+            $isSuccess = ($stateRaw === 1 || $stateRaw === '1'
+                || strtoupper((string)$stateRaw) === 'SUCCESS'
+                || strtoupper((string)$stateRaw) === 'PAID'
+                || strtoupper((string)$stateRaw) === 'OK');
+            // 部分退款（state=2）仍按原始收款入账，退款单独追加另一行（后续可扩展）
+            // 全额退款（state=3）、已撤销（state=4）等跳过
+            if (!$isSuccess && $stateRaw !== 2 && $stateRaw !== '2') {
                 $skipped++;
                 $skipReasons['not_success'] = ($skipReasons['not_success'] ?? 0) + 1;
                 continue;
