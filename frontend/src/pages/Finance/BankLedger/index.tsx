@@ -580,13 +580,33 @@ const BankLedger: React.FC = () => {
           message="把企微对外收款记录定时同步到本账户"
           description={
             <span style={{ fontSize: 12 }}>
-              企微管理后台 → 应用管理 → 自建应用（需开启「对外收款」权限）→ 复制 CorpID 和 Secret 填入。点同步按钮拉最近 7 天的成功收款，按 transaction_id 自动去重。
+              <b>关键：</b>填的是「对外收款」绑定的那个企微自建应用（不是企业本身）的 CorpID + 应用 Secret。
               <br />
-              <b>定时同步：</b>设置 cron_secret 后，宝塔/crontab 配置 <Text code>{`curl 'https://os.bantuqifu.com/api/handler.php?action=cronSyncWecomBills&cron_key=YOUR_SECRET&days=2'`}</Text> 每小时跑一次即可。
+              ① 如果对外收款绑的是<b>你现在通知用的同一个应用</b>（比如"斑兔小助手"），CorpID + Secret 跟系统设置→站内信里的<b>完全一致</b>，直接复制过来填，系统会自动复用 token 不会重复调用。
+              <br />
+              ② 如果是<b>另一个应用</b>，去企微管理后台 → 应用管理 → 那个应用页面，复制它自己的 Secret。
+              <br />
+              <b>定时同步：</b>设置 cron_secret 后，宝塔/crontab 配 <Text code>{`curl 'https://os.bantuqifu.com/api/handler.php?action=cronSyncWecomBills&cron_key=YOUR_SECRET&days=2'`}</Text> 每小时跑一次即可。
             </span>
           }
           style={{ marginBottom: 16 }}
         />
+        <Space style={{ marginBottom: 12 }}>
+          <Button size="small" onClick={async () => {
+            try {
+              const res: any = await getSystemSettings();
+              if (res?.success) {
+                const map: Record<string, string> = {};
+                (res.data || []).forEach((s: any) => { map[s.setting_key] = s.setting_value; });
+                wecomConfigForm.setFieldsValue({
+                  wecom_externalpay_corpid: map['wecom_corpid'] || '',
+                  wecom_externalpay_secret: map['wecom_secret'] || '',
+                });
+                message.success('已沿用通知用的 CorpID + Secret');
+              }
+            } catch {}
+          }}>沿用通知用的应用配置</Button>
+        </Space>
         <Form form={wecomConfigForm} layout="vertical">
           <Form.Item label="CorpID（企业微信企业 ID）" name="wecom_externalpay_corpid" rules={[{ required: true }]} extra="可以和通知用的同一个 CorpID">
             <Input placeholder="ww1234567890abcdef" />

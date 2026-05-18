@@ -12935,9 +12935,24 @@ function wecomHttpPost($url, $payload) {
 
 // ==================== 企微对外收款 同步 ====================
 
-// 单独缓存 externalpay 的 access_token（用的是单独的应用 secret，不能跟通知用 token 混）
+// 获取 externalpay 用的 access_token。如果对外收款绑定的应用 = 通知用的同一个应用
+// （斑兔小助手等场景），secret 完全相同，复用通知缓存的 token，避免重复 gettoken 调用
+// 触发企微频率限制。否则单独缓存。
 function getWecomExternalPayToken($pdo, string $corpid, string $secret): string {
     $settings = getSystemSettingsMap($pdo);
+    $notifyCorpid = trim((string)($settings['wecom_corpid'] ?? ''));
+    $notifySecret = trim((string)($settings['wecom_secret'] ?? ''));
+    $sameApp = ($corpid === $notifyCorpid) && ($secret === $notifySecret) && $secret !== '';
+
+    if ($sameApp) {
+        // 复用通知用的 token（缓存 key: wecom_access_token）
+        $token = $settings['wecom_access_token'] ?? '';
+        $expireAt = (int)($settings['wecom_access_token_expire'] ?? 0);
+        if ($token && $expireAt > time() + 60) return $token;
+        return getWecomAccessToken($pdo, $corpid, $secret); // 已存在，自带缓存
+    }
+
+    // 不同应用：单独缓存
     $token = $settings['wecom_externalpay_access_token'] ?? '';
     $expireAt = (int)($settings['wecom_externalpay_token_expire'] ?? 0);
     if ($token && $expireAt > time() + 60) return $token;
