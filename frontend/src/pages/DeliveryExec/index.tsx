@@ -724,10 +724,16 @@ const DeliveryExec: React.FC = () => {
                     }
                     // 去掉显示名里的"【服务周期...】"前缀（独立 Tag 已经展示了）
                     const cleanName = display.replace(/^【服务周期\s*[\d\-~\s]+】\s*/, '');
+                    const isTerminated = t.opportunity_status === 'terminated';
                     return (
                       <Tooltip title={display} placement="topLeft">
                         <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.3 }}>
-                          <span style={{ fontWeight: 500 }}>{cleanName}</span>
+                          <span style={{ fontWeight: 500 }}>
+                            {isTerminated ? (
+                              <Tag color="red" style={{ marginRight: 4, fontSize: 11 }}>商机已终止</Tag>
+                            ) : null}
+                            {cleanName}
+                          </span>
                           {periodLabel ? (
                             <Tag color="cyan" style={{ marginRight: 0, marginTop: 2, fontSize: 11, alignSelf: 'flex-start' }}>
                               📅 {periodLabel}
