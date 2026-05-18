@@ -12987,6 +12987,8 @@ function syncWecomExternalPayBills(PDO $pdo, int $beginTs, int $endTs, int $impo
     $token = getWecomExternalPayToken($pdo, $corpid, $secret);
 
     $fetched = 0; $inserted = 0; $skipped = 0;
+    $skipReasons = []; // ['not_success' => N, 'no_date' => N, 'zero_amount' => N, 'duplicate' => N]
+    $sampleBill = null; // 第一条原始 bill，调试用
     $cursor = '';
     $url = 'https://qyapi.weixin.qq.com/cgi-bin/externalpay/get_bill_list?access_token=' . urlencode($token);
     $loop = 0;
@@ -13001,16 +13003,36 @@ function syncWecomExternalPayBills(PDO $pdo, int $beginTs, int $endTs, int $impo
         $bills = $resp['bill_list'] ?? [];
         foreach ($bills as $b) {
             $fetched++;
-            // 只导成功的（SUCCESS）
-            if (($b['trade_state'] ?? '') !== 'SUCCESS') { $skipped++; continue; }
-            $txId = (string)($b['transaction_id'] ?? '');
-            $payTime = (int)($b['pay_time'] ?? 0);
-            $amountObj = $b['amount'] ?? [];
-            $totalCents = (int)($amountObj['total'] ?? 0);
-            $currency = (string)($amountObj['currency'] ?? 'CNY');
-            // 对方信息：external_userid 是企微客户 ID，payer_name 不一定有，commodity 是商品名
-            $cp = (string)($b['payer_name'] ?? $b['external_userid'] ?? '');
-            $ref = (string)($b['remark'] ?? $b['commodity'] ?? '');
+            if ($sampleBill === null) $sampleBill = $b;
+            // 状态：兼容多种字段名（trade_state / status）和大小写
+            $state = strtoupper((string)($b['trade_state'] ?? $b['status'] ?? ''));
+            if ($state !== '' && $state !== 'SUCCESS' && $state !== 'PAID' && $state !== 'OK') {
+                $skipped++;
+                $skipReasons['not_success'] = ($skipReasons['not_success'] ?? 0) + 1;
+                continue;
+            }
+            $txId = (string)($b['transaction_id'] ?? $b['trans_id'] ?? $b['out_trade_no'] ?? '');
+            // 时间：pay_time / paid_time / create_time，秒级时间戳
+            $payTime = (int)($b['pay_time'] ?? $b['paid_time'] ?? $b['create_time'] ?? 0);
+            // 金额：兼容 amount.total（v2 风格）/ total_fee（v3 风格），单位均为分
+            $totalCents = 0;
+            if (isset($b['amount']['total'])) $totalCents = (int)$b['amount']['total'];
+            elseif (isset($b['total_fee'])) $totalCents = (int)$b['total_fee'];
+            elseif (isset($b['amount']) && is_numeric($b['amount'])) $totalCents = (int)$b['amount'];
+            $currency = (string)($b['amount']['currency'] ?? $b['fee_type'] ?? 'CNY');
+            // 对方
+            $cp = (string)($b['payer_name'] ?? $b['external_userid'] ?? $b['ppayer_userid'] ?? '');
+            // 备注 / 商品
+            $ref = (string)($b['remark'] ?? '');
+            if ($ref === '' && !empty($b['commodity_list']) && is_array($b['commodity_list'])) {
+                $names = [];
+                foreach ($b['commodity_list'] as $c) {
+                    if (is_array($c) && !empty($c['description'])) $names[] = $c['description'];
+                }
+                $ref = implode(' / ', $names);
+            }
+            if ($ref === '' && !empty($b['commodity'])) $ref = (string)$b['commodity'];
+
             $row = [
                 'txn_date' => $payTime ? date('Y-m-d H:i:s', $payTime) : '',
                 'amount' => $totalCents / 100.0,
@@ -13019,7 +13041,8 @@ function syncWecomExternalPayBills(PDO $pdo, int $beginTs, int $endTs, int $impo
                 'reference' => $ref,
                 'bank_ref' => $txId,
             ];
-            if ($row['txn_date'] === '' || abs($row['amount']) < 0.001) { $skipped++; continue; }
+            if ($row['txn_date'] === '') { $skipped++; $skipReasons['no_date'] = ($skipReasons['no_date'] ?? 0) + 1; continue; }
+            if (abs($row['amount']) < 0.001) { $skipped++; $skipReasons['zero_amount'] = ($skipReasons['zero_amount'] ?? 0) + 1; continue; }
             $hash = bankTxnDedupHash($accountId, $row);
             try {
                 $st = $pdo->prepare("INSERT INTO bank_transactions
@@ -13033,7 +13056,7 @@ function syncWecomExternalPayBills(PDO $pdo, int $beginTs, int $endTs, int $impo
                 ]);
                 $inserted++;
             } catch (PDOException $e) {
-                if (strpos($e->getMessage(), 'UNIQUE') !== false) { $skipped++; continue; }
+                if (strpos($e->getMessage(), 'UNIQUE') !== false) { $skipped++; $skipReasons['duplicate'] = ($skipReasons['duplicate'] ?? 0) + 1; continue; }
                 return ['fetched' => $fetched, 'inserted' => $inserted, 'skipped' => $skipped, 'error' => '落库失败：' . $e->getMessage()];
             }
         }
@@ -13041,9 +13064,15 @@ function syncWecomExternalPayBills(PDO $pdo, int $beginTs, int $endTs, int $impo
         if ($cursor === '') break;
     }
 
-    // 记录上次同步时间，便于增量
     setSystemSetting($pdo, 'wecom_externalpay_last_sync_at', date('Y-m-d H:i:s'));
-    return ['fetched' => $fetched, 'inserted' => $inserted, 'skipped' => $skipped, 'error' => ''];
+    return [
+        'fetched' => $fetched,
+        'inserted' => $inserted,
+        'skipped' => $skipped,
+        'skip_reasons' => $skipReasons,
+        'sample_bill' => $sampleBill, // 取一条原始 bill 给前端展示，方便调试字段映射
+        'error' => '',
+    ];
 }
 
 // 手动触发：财务点击「同步企微收款」按钮
