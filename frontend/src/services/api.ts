@@ -261,6 +261,9 @@ export async function deleteBankTransaction(id: number) {
 export async function confirmBankImport(data: { account_id: number; bank_code: string; rows: any[] }) {
   return request('', { method: 'POST', params: { action: 'confirmBankImport' }, data });
 }
+export async function syncWecomBills(days: number = 7) {
+  return request('', { method: 'POST', params: { action: 'syncWecomBills' }, data: { days } });
+}
 
 // Opportunity Files
 export async function getOpportunityFiles(opportunity_id: number, file_type?: string) {

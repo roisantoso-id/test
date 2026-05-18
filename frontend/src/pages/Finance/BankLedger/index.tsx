@@ -10,9 +10,12 @@ import { useIntl } from '@umijs/max';
 import dayjs from 'dayjs';
 import {
   getPaymentAccounts, getBankTransactions, createBankTransaction,
-  deleteBankTransaction, confirmBankImport,
+  deleteBankTransaction, confirmBankImport, syncWecomBills,
 } from '@/services/api';
+import { WechatOutlined } from '@ant-design/icons';
 import { API_BASE_URL } from '@/services/config';
+import { getSystemSettings, saveSystemSettings } from '@/services/api';
+import { SettingOutlined } from '@ant-design/icons';
 
 const { Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -132,6 +135,42 @@ const BankLedger: React.FC = () => {
       } else {
         message.error(res.errorMessage || '保存失败');
       }
+    } catch (e: any) {
+      if (e?.errorFields) return;
+      message.error(e?.message || '保存失败');
+    }
+  };
+
+  // 企微同步配置 Modal
+  const [wecomConfigOpen, setWecomConfigOpen] = useState(false);
+  const [wecomConfigForm] = Form.useForm();
+  const openWecomConfig = async () => {
+    try {
+      const res: any = await getSystemSettings();
+      if (res?.success) {
+        const map: Record<string, string> = {};
+        (res.data || []).forEach((s: any) => { map[s.setting_key] = s.setting_value; });
+        wecomConfigForm.setFieldsValue({
+          wecom_externalpay_corpid: map['wecom_externalpay_corpid'] || map['wecom_corpid'] || '',
+          wecom_externalpay_secret: map['wecom_externalpay_secret'] || '',
+          wecom_externalpay_account_id: Number(map['wecom_externalpay_account_id'] || activeAccountId) || activeAccountId,
+          cron_secret: map['cron_secret'] || '',
+        });
+      }
+    } catch {}
+    setWecomConfigOpen(true);
+  };
+  const saveWecomConfig = async () => {
+    try {
+      const v = await wecomConfigForm.validateFields();
+      await saveSystemSettings([
+        { setting_key: 'wecom_externalpay_corpid', setting_value: String(v.wecom_externalpay_corpid || '').trim() },
+        { setting_key: 'wecom_externalpay_secret', setting_value: String(v.wecom_externalpay_secret || '').trim() },
+        { setting_key: 'wecom_externalpay_account_id', setting_value: String(v.wecom_externalpay_account_id || 0) },
+        { setting_key: 'cron_secret', setting_value: String(v.cron_secret || '').trim() },
+      ]);
+      message.success('配置已保存');
+      setWecomConfigOpen(false);
     } catch (e: any) {
       if (e?.errorFields) return;
       message.error(e?.message || '保存失败');
@@ -327,6 +366,31 @@ const BankLedger: React.FC = () => {
                 addForm.setFieldsValue({ currency, txn_date: dayjs() });
                 setAddOpen(true);
               }}>手动新增</Button>
+              {activeAccount?.type === 'rmb_public_qr' ? (
+                <Button icon={<SettingOutlined />} onClick={openWecomConfig}>配置企微同步</Button>
+              ) : null}
+              {activeAccount?.type === 'rmb_public_qr' ? (
+                <Button icon={<WechatOutlined />} style={{ color: '#07c160', borderColor: '#07c160' }}
+                  onClick={async () => {
+                    Modal.confirm({
+                      title: '同步企微对外收款',
+                      content: '将拉取最近 7 天的成功收款记录，按 transaction_id 自动去重',
+                      okText: '同步',
+                      onOk: async () => {
+                        try {
+                          const r: any = await syncWecomBills(7);
+                          if (r.success) {
+                            const d = r.data || {};
+                            message.success(`同步完成：抓取 ${d.fetched} 条，新增 ${d.inserted}，跳过重复 ${d.skipped}`);
+                            loadTxns();
+                          } else {
+                            message.error(r.errorMessage || '同步失败');
+                          }
+                        } catch (e: any) { message.error(e?.message || '同步失败'); }
+                      },
+                    });
+                  }}>同步企微收款</Button>
+              ) : null}
               <Button type="primary" icon={<RobotOutlined />} onClick={openImport}>
                 AI 识别对账单
               </Button>
@@ -497,6 +561,46 @@ const BankLedger: React.FC = () => {
             ]}
           />
         )}
+      </Modal>
+
+      {/* 企微同步配置 Modal */}
+      <Modal
+        title="企业微信对外收款 同步配置"
+        open={wecomConfigOpen}
+        onCancel={() => setWecomConfigOpen(false)}
+        onOk={saveWecomConfig}
+        okText="保存"
+        zIndex={9999}
+        destroyOnClose
+        width={620}
+      >
+        <Alert
+          showIcon
+          type="info"
+          message="把企微对外收款记录定时同步到本账户"
+          description={
+            <span style={{ fontSize: 12 }}>
+              企微管理后台 → 应用管理 → 自建应用（需开启「对外收款」权限）→ 复制 CorpID 和 Secret 填入。点同步按钮拉最近 7 天的成功收款，按 transaction_id 自动去重。
+              <br />
+              <b>定时同步：</b>设置 cron_secret 后，宝塔/crontab 配置 <Text code>{`curl 'https://os.bantuqifu.com/api/handler.php?action=cronSyncWecomBills&cron_key=YOUR_SECRET&days=2'`}</Text> 每小时跑一次即可。
+            </span>
+          }
+          style={{ marginBottom: 16 }}
+        />
+        <Form form={wecomConfigForm} layout="vertical">
+          <Form.Item label="CorpID（企业微信企业 ID）" name="wecom_externalpay_corpid" rules={[{ required: true }]} extra="可以和通知用的同一个 CorpID">
+            <Input placeholder="ww1234567890abcdef" />
+          </Form.Item>
+          <Form.Item label="Secret（应用 Secret，需有「对外收款」权限的应用）" name="wecom_externalpay_secret" rules={[{ required: true }]}>
+            <Input.Password placeholder="请填" autoComplete="new-password" />
+          </Form.Item>
+          <Form.Item label="关联收款账户" name="wecom_externalpay_account_id" rules={[{ required: true }]} extra="企微收来的钱会以该账户名义入账到本系统的银行明细">
+            <Select options={accounts.map((a) => ({ label: accountLabel(a), value: a.id }))} />
+          </Form.Item>
+          <Form.Item label="Cron 密钥（可选，配置定时任务用）" name="cron_secret" extra="留空则不启用定时同步；填一个长随机串，定时任务 URL 里用 cron_key 传">
+            <Input placeholder="例如：随机生成 32 位字符" />
+          </Form.Item>
+        </Form>
       </Modal>
     </Card>
   );

@@ -523,7 +523,7 @@ function getUserRole($pdo, $userId) {
 // ==================== AUTH CHECK ====================
 
 // Public endpoints
-$publicActions = ['login', 'serveFile', 'portalInfo', 'portalUpload', 'portalSubmitText', 'vendorPortalInfo', 'vendorPortalUpload', 'getDocSchema', 'portalGetFormData', 'portalSaveFormData', 'getKbliEntry', 'searchKbli'];
+$publicActions = ['login', 'serveFile', 'portalInfo', 'portalUpload', 'portalSubmitText', 'vendorPortalInfo', 'vendorPortalUpload', 'getDocSchema', 'portalGetFormData', 'portalSaveFormData', 'getKbliEntry', 'searchKbli', 'cronSyncWecomBills'];
 
 if (!in_array($action, $publicActions)) {
     $userId = verifyToken();
@@ -940,6 +940,12 @@ try {
             break;
         case 'confirmBankImport':
             handleConfirmBankImport($pdo, $input);
+            break;
+        case 'syncWecomBills':
+            handleSyncWecomBills($pdo, $input);
+            break;
+        case 'cronSyncWecomBills':
+            handleCronSyncWecomBills($pdo);
             break;
 
         // --- Contracts ---
@@ -12925,6 +12931,124 @@ function wecomHttpPost($url, $payload) {
     curl_close($ch);
     if (!$body) return null;
     return json_decode($body, true);
+}
+
+// ==================== 企微对外收款 同步 ====================
+
+// 单独缓存 externalpay 的 access_token（用的是单独的应用 secret，不能跟通知用 token 混）
+function getWecomExternalPayToken($pdo, string $corpid, string $secret): string {
+    $settings = getSystemSettingsMap($pdo);
+    $token = $settings['wecom_externalpay_access_token'] ?? '';
+    $expireAt = (int)($settings['wecom_externalpay_token_expire'] ?? 0);
+    if ($token && $expireAt > time() + 60) return $token;
+    $url = 'https://qyapi.weixin.qq.com/cgi-bin/gettoken?corpid=' . urlencode($corpid) . '&corpsecret=' . urlencode($secret);
+    $resp = wecomHttpGet($url);
+    if (!$resp || ($resp['errcode'] ?? -1) !== 0) {
+        throw new Exception('获取企微对外收款 access_token 失败: ' . ($resp['errmsg'] ?? 'unknown'));
+    }
+    $token = (string)$resp['access_token'];
+    $expiresIn = (int)($resp['expires_in'] ?? 7200);
+    setSystemSetting($pdo, 'wecom_externalpay_access_token', $token);
+    setSystemSetting($pdo, 'wecom_externalpay_token_expire', (string)(time() + $expiresIn));
+    return $token;
+}
+
+// 拉一段时间范围内的所有 bill，自动分页，返回 ['inserted' => N, 'skipped' => N, 'fetched' => N, 'error' => '']
+function syncWecomExternalPayBills(PDO $pdo, int $beginTs, int $endTs, int $importedBy = 0, string $importedByName = 'cron'): array {
+    $settings = getSystemSettingsMap($pdo);
+    $corpid = trim((string)($settings['wecom_externalpay_corpid'] ?? '')) ?: trim((string)($settings['wecom_corpid'] ?? ''));
+    $secret = trim((string)($settings['wecom_externalpay_secret'] ?? ''));
+    $accountId = (int)($settings['wecom_externalpay_account_id'] ?? 0);
+    if (!$corpid || !$secret || !$accountId) {
+        return ['fetched' => 0, 'inserted' => 0, 'skipped' => 0, 'error' => '企微对外收款未配置：需在系统设置填写 corpid（可继承通知用的）+ externalpay secret + 关联收款账户'];
+    }
+
+    require_once __DIR__ . '/../includes/openai_bank.php';
+    $token = getWecomExternalPayToken($pdo, $corpid, $secret);
+
+    $fetched = 0; $inserted = 0; $skipped = 0;
+    $cursor = '';
+    $url = 'https://qyapi.weixin.qq.com/cgi-bin/externalpay/get_bill_list?access_token=' . urlencode($token);
+    $loop = 0;
+    while ($loop++ < 50) {
+        $body = ['begin_time' => $beginTs, 'end_time' => $endTs, 'limit' => 100];
+        if ($cursor !== '') $body['cursor'] = $cursor;
+        $resp = wecomHttpPost($url, $body);
+        if (!$resp) return ['fetched' => $fetched, 'inserted' => $inserted, 'skipped' => $skipped, 'error' => '企微 API 无响应'];
+        if (($resp['errcode'] ?? -1) !== 0) {
+            return ['fetched' => $fetched, 'inserted' => $inserted, 'skipped' => $skipped, 'error' => '企微 API 错误：' . ($resp['errmsg'] ?? 'unknown') . ' (errcode=' . ($resp['errcode'] ?? '?') . ')'];
+        }
+        $bills = $resp['bill_list'] ?? [];
+        foreach ($bills as $b) {
+            $fetched++;
+            // 只导成功的（SUCCESS）
+            if (($b['trade_state'] ?? '') !== 'SUCCESS') { $skipped++; continue; }
+            $txId = (string)($b['transaction_id'] ?? '');
+            $payTime = (int)($b['pay_time'] ?? 0);
+            $amountObj = $b['amount'] ?? [];
+            $totalCents = (int)($amountObj['total'] ?? 0);
+            $currency = (string)($amountObj['currency'] ?? 'CNY');
+            // 对方信息：external_userid 是企微客户 ID，payer_name 不一定有，commodity 是商品名
+            $cp = (string)($b['payer_name'] ?? $b['external_userid'] ?? '');
+            $ref = (string)($b['remark'] ?? $b['commodity'] ?? '');
+            $row = [
+                'txn_date' => $payTime ? date('Y-m-d H:i:s', $payTime) : '',
+                'amount' => $totalCents / 100.0,
+                'currency' => $currency,
+                'counterparty' => $cp,
+                'reference' => $ref,
+                'bank_ref' => $txId,
+            ];
+            if ($row['txn_date'] === '' || abs($row['amount']) < 0.001) { $skipped++; continue; }
+            $hash = bankTxnDedupHash($accountId, $row);
+            try {
+                $st = $pdo->prepare("INSERT INTO bank_transactions
+                    (account_id, txn_date, amount, currency, counterparty, reference, bank_ref, dedup_hash,
+                     source, raw_json, imported_by, imported_by_name)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'wecom_api', ?, ?, ?)");
+                $st->execute([
+                    $accountId, $row['txn_date'], $row['amount'], $row['currency'],
+                    $row['counterparty'], $row['reference'], $row['bank_ref'], $hash,
+                    json_encode($b, JSON_UNESCAPED_UNICODE), $importedBy, $importedByName,
+                ]);
+                $inserted++;
+            } catch (PDOException $e) {
+                if (strpos($e->getMessage(), 'UNIQUE') !== false) { $skipped++; continue; }
+                return ['fetched' => $fetched, 'inserted' => $inserted, 'skipped' => $skipped, 'error' => '落库失败：' . $e->getMessage()];
+            }
+        }
+        $cursor = (string)($resp['next_cursor'] ?? '');
+        if ($cursor === '') break;
+    }
+
+    // 记录上次同步时间，便于增量
+    setSystemSetting($pdo, 'wecom_externalpay_last_sync_at', date('Y-m-d H:i:s'));
+    return ['fetched' => $fetched, 'inserted' => $inserted, 'skipped' => $skipped, 'error' => ''];
+}
+
+// 手动触发：财务点击「同步企微收款」按钮
+function handleSyncWecomBills($pdo, $input) {
+    $uid = ensureFinanceRole($pdo);
+    $days = max(1, min(90, (int)($input['days'] ?? 7)));
+    $endTs = time();
+    $beginTs = $endTs - $days * 86400;
+    $uname = getCurrentUserName($pdo);
+    $result = syncWecomExternalPayBills($pdo, $beginTs, $endTs, $uid, $uname);
+    if ($result['error']) jsonResponse(['success' => false, 'errorMessage' => $result['error'], 'data' => $result], 500);
+    jsonResponse(['success' => true, 'data' => $result]);
+}
+
+// 定时任务触发：宝塔/crontab 调用，免登录但需 ?cron_key= 校验
+function handleCronSyncWecomBills($pdo) {
+    $key = $_GET['cron_key'] ?? '';
+    $settings = getSystemSettingsMap($pdo);
+    $expect = trim((string)($settings['cron_secret'] ?? ''));
+    if ($expect === '' || $key !== $expect) jsonResponse(['success' => false, 'errorMessage' => '无效 cron_key'], 403);
+    $days = max(1, min(90, (int)($_GET['days'] ?? 2)));
+    $endTs = time();
+    $beginTs = $endTs - $days * 86400;
+    $result = syncWecomExternalPayBills($pdo, $beginTs, $endTs, 0, 'cron');
+    jsonResponse(['success' => true, 'data' => $result, 'error' => $result['error'] ?: null]);
 }
 
 // 发送企业微信消息（textcard）。返回 true 表示已发送或无需发送；false 表示失败。
