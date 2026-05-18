@@ -13083,15 +13083,51 @@ function syncWecomExternalPayBills(PDO $pdo, int $beginTs, int $endTs, int $impo
 }
 
 // 手动触发：财务点击「同步企微收款」按钮
+// 支持两种入参方式：
+//   ① days：拉最近 N 天（默认 7）
+//   ② begin / end：明确起止日期 YYYY-MM-DD（优先级高于 days）
+// 注意企微 API 限制 begin_time 与 end_time 跨度不能超过 1 个月，跨大于 31 天时会自动按 30 天分段循环拉
 function handleSyncWecomBills($pdo, $input) {
     $uid = ensureFinanceRole($pdo);
-    $days = max(1, min(90, (int)($input['days'] ?? 7)));
-    $endTs = time();
-    $beginTs = $endTs - $days * 86400;
     $uname = getCurrentUserName($pdo);
-    $result = syncWecomExternalPayBills($pdo, $beginTs, $endTs, $uid, $uname);
-    if ($result['error']) jsonResponse(['success' => false, 'errorMessage' => $result['error'], 'data' => $result], 500);
-    jsonResponse(['success' => true, 'data' => $result]);
+    $begin = trim((string)($input['begin'] ?? ''));
+    $end = trim((string)($input['end'] ?? ''));
+    if ($begin !== '' && $end !== '') {
+        $beginTs = strtotime($begin . ' 00:00:00');
+        $endTs = strtotime($end . ' 23:59:59');
+        if (!$beginTs || !$endTs || $beginTs >= $endTs) jsonResponse(['success' => false, 'errorMessage' => '日期范围无效'], 400);
+    } else {
+        $days = max(1, min(365, (int)($input['days'] ?? 7)));
+        $endTs = time();
+        $beginTs = $endTs - $days * 86400;
+    }
+    // 按 30 天分段循环（企微限制 ≤ 1 个月）
+    $totalFetched = 0; $totalInserted = 0; $totalSkipped = 0; $allSkipReasons = [];
+    $segStart = $beginTs;
+    $sample = null;
+    while ($segStart < $endTs) {
+        $segEnd = min($segStart + 30 * 86400, $endTs);
+        $r = syncWecomExternalPayBills($pdo, $segStart, $segEnd, $uid, $uname);
+        if ($r['error']) jsonResponse(['success' => false, 'errorMessage' => $r['error'], 'data' => [
+            'fetched' => $totalFetched + $r['fetched'],
+            'inserted' => $totalInserted + $r['inserted'],
+            'skipped' => $totalSkipped + $r['skipped'],
+        ]], 500);
+        $totalFetched += $r['fetched'];
+        $totalInserted += $r['inserted'];
+        $totalSkipped += $r['skipped'];
+        foreach (($r['skip_reasons'] ?? []) as $k => $v) $allSkipReasons[$k] = ($allSkipReasons[$k] ?? 0) + $v;
+        if ($sample === null && !empty($r['sample_bill'])) $sample = $r['sample_bill'];
+        $segStart = $segEnd + 1;
+    }
+    jsonResponse(['success' => true, 'data' => [
+        'fetched' => $totalFetched,
+        'inserted' => $totalInserted,
+        'skipped' => $totalSkipped,
+        'skip_reasons' => $allSkipReasons,
+        'sample_bill' => $sample,
+        'range' => date('Y-m-d', $beginTs) . ' ~ ' . date('Y-m-d', $endTs),
+    ]]);
 }
 
 // 定时任务触发：宝塔/crontab 调用，免登录但需 ?cron_key= 校验

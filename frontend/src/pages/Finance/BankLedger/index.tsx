@@ -141,6 +141,31 @@ const BankLedger: React.FC = () => {
     }
   };
 
+  // 企微同步时间范围 Modal
+  const [syncRangeOpen, setSyncRangeOpen] = useState(false);
+  const [syncRange, setSyncRange] = useState<[any, any] | null>([dayjs().subtract(30, 'day'), dayjs()]);
+  const [syncing, setSyncing] = useState(false);
+  const runWecomSync = async () => {
+    if (!syncRange || !syncRange[0] || !syncRange[1]) { message.warning('请选时间范围'); return; }
+    setSyncing(true);
+    try {
+      const r: any = await syncWecomBills({
+        begin: dayjs(syncRange[0]).format('YYYY-MM-DD'),
+        end: dayjs(syncRange[1]).format('YYYY-MM-DD'),
+      });
+      if (r.success) {
+        const d = r.data || {};
+        const reasons = d.skip_reasons ? Object.entries(d.skip_reasons).map(([k, v]) => `${k}:${v}`).join(' ') : '';
+        message.success(`同步完成（${d.range}）：抓取 ${d.fetched}，新增 ${d.inserted}，跳过 ${d.skipped}${reasons ? '（' + reasons + '）' : ''}`);
+        setSyncRangeOpen(false);
+        loadTxns();
+      } else {
+        message.error(r.errorMessage || '同步失败');
+      }
+    } catch (e: any) { message.error(e?.message || '同步失败'); }
+    setSyncing(false);
+  };
+
   // 企微同步配置 Modal
   const [wecomConfigOpen, setWecomConfigOpen] = useState(false);
   const [wecomConfigForm] = Form.useForm();
@@ -371,25 +396,7 @@ const BankLedger: React.FC = () => {
               ) : null}
               {activeAccount?.type === 'rmb_public_qr' ? (
                 <Button icon={<WechatOutlined />} style={{ color: '#07c160', borderColor: '#07c160' }}
-                  onClick={async () => {
-                    Modal.confirm({
-                      title: '同步企微对外收款',
-                      content: '将拉取最近 7 天的成功收款记录，按 transaction_id 自动去重',
-                      okText: '同步',
-                      onOk: async () => {
-                        try {
-                          const r: any = await syncWecomBills(7);
-                          if (r.success) {
-                            const d = r.data || {};
-                            message.success(`同步完成：抓取 ${d.fetched} 条，新增 ${d.inserted}，跳过重复 ${d.skipped}`);
-                            loadTxns();
-                          } else {
-                            message.error(r.errorMessage || '同步失败');
-                          }
-                        } catch (e: any) { message.error(e?.message || '同步失败'); }
-                      },
-                    });
-                  }}>同步企微收款</Button>
+                  onClick={() => setSyncRangeOpen(true)}>同步企微收款</Button>
               ) : null}
               <Button type="primary" icon={<RobotOutlined />} onClick={openImport}>
                 AI 识别对账单
@@ -561,6 +568,47 @@ const BankLedger: React.FC = () => {
             ]}
           />
         )}
+      </Modal>
+
+      {/* 企微同步时间范围 Modal */}
+      <Modal
+        title="同步企微对外收款"
+        open={syncRangeOpen}
+        onCancel={() => setSyncRangeOpen(false)}
+        onOk={runWecomSync}
+        okText="开始同步"
+        confirmLoading={syncing}
+        zIndex={9999}
+        destroyOnClose
+      >
+        <Alert
+          showIcon
+          type="info"
+          message="选择拉取的时间范围"
+          description={
+            <span style={{ fontSize: 12 }}>
+              按 transaction_id 自动去重，重复同步不会出错。跨度超过 1 个月会自动分段（企微 API 限制 ≤30 天）。
+              <br />
+              如果只想增量更新，定时任务用最近 2~3 天即可。
+            </span>
+          }
+          style={{ marginBottom: 16 }}
+        />
+        <Space direction="vertical" size={12} style={{ width: '100%' }}>
+          <RangePicker
+            value={syncRange as any}
+            onChange={(v) => setSyncRange(v as any)}
+            style={{ width: '100%' }}
+            allowClear={false}
+          />
+          <Space wrap>
+            <Button size="small" onClick={() => setSyncRange([dayjs().subtract(7, 'day'), dayjs()])}>最近 7 天</Button>
+            <Button size="small" onClick={() => setSyncRange([dayjs().subtract(30, 'day'), dayjs()])}>最近 30 天</Button>
+            <Button size="small" onClick={() => setSyncRange([dayjs().subtract(90, 'day'), dayjs()])}>最近 90 天</Button>
+            <Button size="small" onClick={() => setSyncRange([dayjs().subtract(180, 'day'), dayjs()])}>最近半年</Button>
+            <Button size="small" onClick={() => setSyncRange([dayjs().subtract(365, 'day'), dayjs()])}>最近一年</Button>
+          </Space>
+        </Space>
       </Modal>
 
       {/* 企微同步配置 Modal */}
