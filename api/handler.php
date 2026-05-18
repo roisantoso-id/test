@@ -12462,6 +12462,11 @@ function handleGetMyDeliveryTasks($pdo) {
         }
     }
     if ($status) { $sql .= " AND dt.status = ?"; $params[] = $status; }
+    // 非 admin/dispatcher：隐藏已终止商机下的所有任务（含已完成、已取消），减少执行端干扰；
+    // admin/dispatcher 仍能看全部，便于审计
+    if (!$isPrivileged) {
+        $sql .= " AND (o.status IS NULL OR o.status != 'terminated')";
+    }
     $applicantKw = trim((string)($_GET['applicant_search'] ?? ''));
     if ($applicantKw !== '') {
         $sql .= " AND dt.applicants LIKE ?";
