@@ -69,7 +69,9 @@ const DeliveringPopover: React.FC<{ oppId: number; children: React.ReactNode }> 
     setLoading(true);
     try {
       const res: any = await getDeliveryTasks({ opportunity_id: oppId });
-      setTasks(res?.data || []);
+      // 隐藏已取消的任务（商机终止审批后自动 cancel 的那些，不再列出来）
+      const list = (res?.data || []).filter((t: any) => t.status !== 'cancelled');
+      setTasks(list);
     } catch { setTasks([]); }
     finally { setLoading(false); }
   };
