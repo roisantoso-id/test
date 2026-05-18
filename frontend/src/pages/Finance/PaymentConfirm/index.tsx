@@ -175,6 +175,15 @@ const PaymentConfirm: React.FC = () => {
         transform: (value: any) => ({ submitted_range: value }),
       },
     },
+    {
+      title: t('pages.paymentConfirm.col.confirmedAt'),
+      dataIndex: 'confirmed_range',
+      valueType: 'dateRange',
+      hideInTable: true,
+      search: {
+        transform: (value: any) => ({ confirmed_range: value }),
+      },
+    },
     { title: t('pages.paymentConfirm.col.opportunity'), dataIndex: 'opportunity_name', ellipsis: true, width: 200 },
     {
       title: t('pages.paymentConfirm.col.customer'),
@@ -414,22 +423,26 @@ const PaymentConfirm: React.FC = () => {
             const cid = Number(p.opp_customer_id);
             data = data.filter((x: any) => Number(x.opp_customer_id) === cid);
           }
-          // 提交时间区间（按 created_at 锚点）
-          const range = p.submitted_range;
-          if (Array.isArray(range) && range.length === 2 && range[0] && range[1]) {
+          // 时间区间过滤（提交时间 / 确认时间 两个锚点都支持，分别取 created_at / confirmed_at）
+          const filterByRange = (field: string, range: any) => {
+            if (!Array.isArray(range) || range.length !== 2 || !range[0] || !range[1]) return;
             const start = dayjs(range[0]).startOf('day');
             const end = dayjs(range[1]).endOf('day');
             data = data.filter((x: any) => {
-              if (!x.created_at) return false;
-              const t = dayjs(x.created_at);
+              const v = x[field];
+              if (!v) return false;
+              const t = dayjs(v);
               return t.isValid() && t.isAfter(start.subtract(1, 'ms')) && t.isBefore(end.add(1, 'ms'));
             });
-          }
-          // 统计：按币种汇总 amount（IDR/CNY 分开，避免混在一起没意义）
+          };
+          filterByRange('created_at', p.submitted_range);
+          filterByRange('confirmed_at', p.confirmed_range);
+          // 统计：按币种汇总（已确认 → actual_amount 实际到账；待确认 → amount 应收；all → 用 actual_amount 兜底 amount）
           let cny = 0;
           let idr = 0;
           for (const r of data) {
-            const amt = Number(r.amount || 0);
+            const useActual = r.status === 'confirmed';
+            const amt = Number((useActual ? r.actual_amount : r.amount) || r.amount || 0);
             if (String(r.payment_method || '').startsWith('idr')) idr += amt;
             else cny += amt;
           }
