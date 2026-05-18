@@ -8706,9 +8706,10 @@ function handleGetTerminations($pdo): void {
     $status = (string)($_GET['status'] ?? '');
     $where = '1=1'; $args = [];
     if ($status !== '' && $status !== 'all') { $where .= ' AND t.status=?'; $args[] = $status; }
-    // 财务看 approved/refunded；经理看 pending（审批）+ 自己批的；销售看自己发起的；admin 全部
+    // 财务可看全部（pending 只读知晓即将到来的工作；approved/refunded 才能动作）；
+    // 经理看全部（销售经理通常需要审批 + 查历史）；销售看自己发起的；admin 全部
     if ($role === 'finance_team') {
-        $where .= " AND t.status IN ('approved','refunded')";
+        // 不再限制 status，让财务能看到 pending 单（前端按钮已按角色控制）
     } elseif ($role === 'sales_manager') {
         // 看全部（销售经理通常需要审批 + 查历史）
     } elseif ($role === 'sales') {
