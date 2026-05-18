@@ -6973,8 +6973,26 @@ function handleDeleteOpportunityFile($pdo, $input) {
     }
 
     // 仅 contract / payment_proof 受交付锁；其他类型（schema 用的 portal 上传等）不在此守卫范围
-    if (in_array((string)($file['file_type'] ?? ''), ['contract', 'payment_proof'], true)) {
-        enforceOpportunityEditable($pdo, (int)$file['opportunity_id']);
+    $fileType = (string)($file['file_type'] ?? '');
+    if (in_array($fileType, ['contract', 'payment_proof'], true)) {
+        // payment_proof 财务也能改（错传凭证后要更正，是正常工作流）
+        if ($fileType === 'payment_proof') {
+            $oppId2 = (int)$file['opportunity_id'];
+            $statusChk = $pdo->prepare("SELECT status FROM opportunities WHERE id=? LIMIT 1");
+            $statusChk->execute([$oppId2]);
+            $oppStatus = (string)($statusChk->fetchColumn() ?: '');
+            if ($oppStatus !== '' && $oppStatus !== 'developing') {
+                $uid = verifyToken();
+                $rs = $pdo->prepare("SELECT role FROM users WHERE id=? LIMIT 1");
+                $rs->execute([$uid]);
+                $role = (string)($rs->fetchColumn() ?: '');
+                if (!in_array($role, ['admin', 'dispatcher', 'finance_team'], true)) {
+                    jsonResponse(['success' => false, 'errorMessage' => '商机已进入交付阶段，仅管理员/中台/财务可修改付款凭证'], 403);
+                }
+            }
+        } else {
+            enforceOpportunityEditable($pdo, (int)$file['opportunity_id']);
+        }
     }
 
     // Delete the actual file
