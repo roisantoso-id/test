@@ -23,6 +23,10 @@ class Database {
         $this->pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
         $this->pdo->exec('PRAGMA journal_mode=WAL');
         $this->pdo->exec('PRAGMA foreign_keys=ON');
+        // 撞 SQLite 写锁时最多等 10 秒（10000 毫秒）再放弃，而不是立刻报 "database is locked"。
+        // 大多数并发写冲突在几十毫秒内就过去了，这一行让 API 请求对短暂锁竞争透明。
+        // 长跑脚本（sync_kbli.php / import_kbli_pdf.php）会再单独覆盖成 30 秒。
+        $this->pdo->exec('PRAGMA busy_timeout = 10000');
     }
 
     public static function getInstance() {
