@@ -1380,6 +1380,15 @@ function handleCurrentUser($pdo) {
         } catch (PDOException $e) {
             $user['modules'] = ['dashboard', 'analytics', 'customers', 'opportunities', 'dispatch', 'delivery_exec', 'mailbox', 'delivery', 'pricing', 'channels', 'finance', 'vendors', 'settings'];
         }
+        // 顺便带回系统水印开关（前端用于决定是否渲染水印），默认开
+        try {
+            $ws = $pdo->prepare("SELECT setting_value FROM system_settings WHERE setting_key='system_watermark_enabled' LIMIT 1");
+            $ws->execute();
+            $v = $ws->fetchColumn();
+            $user['watermark_enabled'] = ($v === false || $v === null || $v === '') ? 1 : ((string)$v === '0' ? 0 : 1);
+        } catch (Throwable $e) {
+            $user['watermark_enabled'] = 1;
+        }
         jsonResponse(['success' => true, 'data' => $user]);
     } else {
         jsonResponse(['success' => false, 'errorMessage' => 'User not found'], 404);

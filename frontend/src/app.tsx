@@ -1,6 +1,6 @@
 import { history, getLocale, setLocale } from '@umijs/max';
 import type { RequestConfig, RunTimeLayoutConfig } from '@umijs/max';
-import { message, Dropdown, Avatar, Modal, Form, Input, Tag } from 'antd';
+import { message, Dropdown, Avatar, Modal, Form, Input, Tag, Watermark } from 'antd';
 import {
   GlobalOutlined,
   LogoutOutlined,
@@ -306,6 +306,23 @@ export const layout: RunTimeLayoutConfig = ({ initialState, setInitialState }) =
       />,
     ],
     avatarProps: false as any,
+    childrenRender: (children: any) => {
+      const u: any = initialState?.currentUser;
+      const enabled = u && (u.watermark_enabled === undefined ? 1 : u.watermark_enabled) !== 0;
+      if (!enabled || !u) return children;
+      const name = u.name || u.username || '';
+      return (
+        <Watermark
+          content={[`斑兔企服`, name]}
+          font={{ color: 'rgba(0,0,0,0.10)', fontSize: 14 }}
+          gap={[120, 120]}
+          rotate={-22}
+          zIndex={9}
+        >
+          {children}
+        </Watermark>
+      );
+    },
     onPageChange: () => {
       const { location } = history;
       if (!initialState?.currentUser && location.pathname !== '/user/login' && !location.pathname.startsWith('/customer-portal') && !location.pathname.startsWith('/supplier-portal')) {

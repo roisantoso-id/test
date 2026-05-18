@@ -9,6 +9,7 @@ declare namespace API {
     modules?: string[]; // accessible module keys
     team_id?: number;
     team_name?: string;
+    watermark_enabled?: number; // 1=开，0=关；系统设置控制
   }
 
   interface LoginParams {

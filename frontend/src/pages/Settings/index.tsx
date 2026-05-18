@@ -883,6 +883,7 @@ const RolePermissionTab: React.FC = () => {
 
   return (
     <div>
+      <WatermarkSwitch />
       <div style={{ marginBottom: 16, padding: '12px 16px', background: '#f6f8fa', borderRadius: 8, border: '1px solid #e8e8e8' }}>
         <SafetyOutlined style={{ marginRight: 8, color: '#1890ff' }} />
         <span style={{ color: '#666' }}>{t('pages.settings.roles.intro')}</span>
@@ -896,6 +897,51 @@ const RolePermissionTab: React.FC = () => {
         loading={saving !== null}
         scroll={{ x: 'max-content' }}
       />
+    </div>
+  );
+};
+
+// 系统水印开关：写 system_settings.system_watermark_enabled（1=开，0=关）。
+// 改完需要用户刷新页面才能看到水印变化（initialState 在 layout 启动时拉取）。
+const WatermarkSwitch: React.FC = () => {
+  const [enabled, setEnabled] = useState<boolean>(true);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    (async () => {
+      try {
+        const res: any = await getSystemSettings();
+        if (res?.success) {
+          const map: Record<string, string> = {};
+          (res.data || []).forEach((s: any) => { map[s.setting_key] = s.setting_value; });
+          setEnabled(map['system_watermark_enabled'] !== '0');
+        }
+      } catch {}
+      setLoading(false);
+    })();
+  }, []);
+  const handleChange = async (v: boolean) => {
+    setSaving(true);
+    const prev = enabled;
+    setEnabled(v);
+    try {
+      await saveSystemSettings([{ setting_key: 'system_watermark_enabled', setting_value: v ? '1' : '0' }]);
+      message.success(v ? '已开启系统水印（刷新页面生效）' : '已关闭系统水印（刷新页面生效）');
+    } catch (e: any) {
+      setEnabled(prev);
+      message.error(e?.message || '保存失败');
+    }
+    setSaving(false);
+  };
+  if (loading) return null;
+  return (
+    <div style={{ marginBottom: 16, padding: '12px 16px', background: '#fffbe6', borderRadius: 8, border: '1px solid #ffe58f', display: 'flex', alignItems: 'center', gap: 12 }}>
+      <SafetyOutlined style={{ color: '#fa8c16', fontSize: 16 }} />
+      <div style={{ flex: 1 }}>
+        <div style={{ fontWeight: 600 }}>系统水印（防截图泄露）</div>
+        <Text type="secondary" style={{ fontSize: 12 }}>开启后，所有内部页面会铺满半透明斜向水印「斑兔企服 + 当前用户姓名」。截图也会带上水印，泄露后可追溯到具体账号。</Text>
+      </div>
+      <Switch checked={enabled} onChange={handleChange} loading={saving} />
     </div>
   );
 };
