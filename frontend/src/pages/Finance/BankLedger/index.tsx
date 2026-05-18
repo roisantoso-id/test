@@ -656,11 +656,11 @@ const BankLedger: React.FC = () => {
           }}>沿用通知用的应用配置</Button>
         </Space>
         <Form form={wecomConfigForm} layout="vertical">
-          <Form.Item label="CorpID（企业微信企业 ID）" name="wecom_externalpay_corpid" rules={[{ required: true }]} extra="可以和通知用的同一个 CorpID">
-            <Input placeholder="ww1234567890abcdef" />
+          <Form.Item label="CorpID（企业微信企业 ID）" name="wecom_externalpay_corpid" extra="留空则自动用通知用的 CorpID（绑定同一应用如斑兔小助手时直接留空）">
+            <Input placeholder="留空 = 用通知设置里的 wecom_corpid" />
           </Form.Item>
-          <Form.Item label="Secret（应用 Secret，需有「对外收款」权限的应用）" name="wecom_externalpay_secret" rules={[{ required: true }]}>
-            <Input.Password placeholder="请填" autoComplete="new-password" />
+          <Form.Item label="Secret（应用 Secret，需有「对外收款」权限的应用）" name="wecom_externalpay_secret" extra="留空则自动用通知用的 Secret（同应用时留空）">
+            <Input.Password placeholder="留空 = 用通知设置里的 wecom_secret" autoComplete="new-password" />
           </Form.Item>
           <Form.Item label="关联收款账户" name="wecom_externalpay_account_id" rules={[{ required: true }]} extra="企微收来的钱会以该账户名义入账到本系统的银行明细">
             <Select options={accounts.map((a) => ({ label: accountLabel(a), value: a.id }))} />
