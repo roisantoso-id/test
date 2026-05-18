@@ -394,7 +394,7 @@ const PaymentConfirm: React.FC = () => {
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
-        search={{ labelWidth: 80 }}
+        search={{ labelWidth: 80, defaultCollapsed: false }}
         scroll={{ x: 1600 }}
         params={{ status }}
         toolBarRender={() => [
