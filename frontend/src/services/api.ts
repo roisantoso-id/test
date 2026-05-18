@@ -248,6 +248,20 @@ export async function deletePaymentAccount(id: number) {
   return request('', { method: 'POST', params: { action: 'deletePaymentAccount' }, data: { id } });
 }
 
+// Bank Transactions（银行明细）
+export async function getBankTransactions(params: { account_id: number; start?: string; end?: string }) {
+  return request('', { params: { action: 'getBankTransactions', ...params } });
+}
+export async function createBankTransaction(data: any) {
+  return request('', { method: 'POST', params: { action: 'createBankTransaction' }, data });
+}
+export async function deleteBankTransaction(id: number) {
+  return request('', { method: 'POST', params: { action: 'deleteBankTransaction' }, data: { id } });
+}
+export async function confirmBankImport(data: { account_id: number; bank_code: string; rows: any[] }) {
+  return request('', { method: 'POST', params: { action: 'confirmBankImport' }, data });
+}
+
 // Opportunity Files
 export async function getOpportunityFiles(opportunity_id: number, file_type?: string) {
   return request('', { params: { action: 'getOpportunityFiles', opportunity_id, file_type } });

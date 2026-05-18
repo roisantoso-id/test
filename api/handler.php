@@ -147,6 +147,10 @@ function getActionLogMap() {
         'createPaymentAccount' => ['新建收款账户', 'payment_account'],
         'updatePaymentAccount' => ['编辑收款账户', 'payment_account'],
         'deletePaymentAccount' => ['删除收款账户', 'payment_account'],
+        'createBankTransaction' => ['新增银行流水', 'bank_transaction'],
+        'deleteBankTransaction' => ['删除银行流水', 'bank_transaction'],
+        'importBankStatement' => ['AI 解析银行对账单', 'bank_transaction'],
+        'confirmBankImport' => ['确认导入银行对账单', 'bank_transaction'],
         'createContract' => ['新建合同', 'contract'],
         'updateContract' => ['编辑合同', 'contract'],
         'createProduct' => ['新建产品', 'product'],
@@ -220,7 +224,7 @@ function getOperationLogSkipActions() {
         'getProducts', 'getChannels', 'getSalesTeams', 'getSalesUsers',
         'getCustomerSources', 'getRolePermissions', 'getSystemSettings',
         'getOperationLogs', 'getLoginLogs', 'getNotificationLogs', 'getQuotationPriceLogs', 'getDashboard', 'getDashboardStats',
-        'getPaymentAccounts', 'getOpportunityFiles', 'getOpportunityPayments',
+        'getPaymentAccounts', 'getBankTransactions', 'getOpportunityFiles', 'getOpportunityPayments',
         'getOpportunityDocuments', 'getOpportunityFollowups', 'getFollowups',
         'getDeliveryTasks', 'getDispatchTasks', 'getMyDeliveryTasks',
         'getDeliveryTaskDetail', 'getTeamMembers', 'getQuotationItems',
@@ -919,6 +923,23 @@ try {
             break;
         case 'deletePaymentAccount':
             handleDeletePaymentAccount($pdo, $input);
+            break;
+
+        // --- Bank Transactions (银行明细) ---
+        case 'getBankTransactions':
+            handleGetBankTransactions($pdo);
+            break;
+        case 'createBankTransaction':
+            handleCreateBankTransaction($pdo, $input);
+            break;
+        case 'deleteBankTransaction':
+            handleDeleteBankTransaction($pdo, $input);
+            break;
+        case 'importBankStatement':
+            handleImportBankStatement($pdo);
+            break;
+        case 'confirmBankImport':
+            handleConfirmBankImport($pdo, $input);
             break;
 
         // --- Contracts ---
@@ -11349,6 +11370,146 @@ function handleDeletePaymentAccount($pdo, $input) {
     $stmt->execute([$id]);
 
     jsonResponse(['success' => true]);
+}
+
+// ==================== BANK TRANSACTIONS（银行明细） ====================
+
+function handleGetBankTransactions($pdo) {
+    ensureFinanceRole($pdo);
+    $accountId = (int)($_GET['account_id'] ?? 0);
+    $start = (string)($_GET['start'] ?? '');
+    $end = (string)($_GET['end'] ?? '');
+    $sql = "SELECT bt.*, u.name as imported_user_name
+            FROM bank_transactions bt LEFT JOIN users u ON bt.imported_by=u.id
+            WHERE 1=1";
+    $args = [];
+    if ($accountId > 0) { $sql .= ' AND bt.account_id=?'; $args[] = $accountId; }
+    if ($start !== '') { $sql .= ' AND bt.txn_date >= ?'; $args[] = $start; }
+    if ($end !== '') { $sql .= ' AND bt.txn_date <= ?'; $args[] = $end . ' 23:59:59'; }
+    $sql .= ' ORDER BY bt.txn_date DESC, bt.id DESC LIMIT 1000';
+    $st = $pdo->prepare($sql);
+    $st->execute($args);
+    jsonResponse(['success' => true, 'data' => $st->fetchAll()]);
+}
+
+function handleCreateBankTransaction($pdo, $input) {
+    $uid = ensureFinanceRole($pdo);
+    require_once __DIR__ . '/../includes/openai_bank.php';
+    $accountId = (int)($input['account_id'] ?? 0);
+    if (!$accountId) jsonResponse(['success' => false, 'errorMessage' => 'account_id 必填'], 400);
+    $row = [
+        'txn_date' => trim((string)($input['txn_date'] ?? '')),
+        'amount' => (float)($input['amount'] ?? 0),
+        'currency' => trim((string)($input['currency'] ?? 'CNY')),
+        'counterparty' => trim((string)($input['counterparty'] ?? '')),
+        'reference' => trim((string)($input['reference'] ?? '')),
+        'bank_ref' => trim((string)($input['bank_ref'] ?? '')),
+        'notes' => trim((string)($input['notes'] ?? '')),
+    ];
+    if ($row['txn_date'] === '') jsonResponse(['success' => false, 'errorMessage' => 'txn_date 必填'], 400);
+    if (abs($row['amount']) < 0.001) jsonResponse(['success' => false, 'errorMessage' => '金额不能为 0'], 400);
+
+    $hash = bankTxnDedupHash($accountId, $row);
+    $uname = getCurrentUserName($pdo);
+    try {
+        $st = $pdo->prepare("INSERT INTO bank_transactions
+            (account_id, txn_date, amount, currency, counterparty, reference, bank_ref, dedup_hash,
+             source, notes, imported_by, imported_by_name)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?, ?)");
+        $st->execute([
+            $accountId, $row['txn_date'], $row['amount'], $row['currency'],
+            $row['counterparty'], $row['reference'], $row['bank_ref'], $hash,
+            $row['notes'], $uid, $uname,
+        ]);
+        jsonResponse(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
+    } catch (PDOException $e) {
+        if (strpos($e->getMessage(), 'UNIQUE') !== false) {
+            jsonResponse(['success' => false, 'errorMessage' => '重复流水（已存在金额、日期、对方、流水号完全相同的记录）'], 409);
+        }
+        jsonResponse(['success' => false, 'errorMessage' => '保存失败：' . $e->getMessage()], 500);
+    }
+}
+
+function handleDeleteBankTransaction($pdo, $input) {
+    ensureFinanceRole($pdo);
+    $id = (int)($input['id'] ?? 0);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id 必填'], 400);
+    $pdo->prepare("DELETE FROM bank_transactions WHERE id=?")->execute([$id]);
+    jsonResponse(['success' => true]);
+}
+
+// 上传银行对账单 → OpenAI 解析 → 返回 preview 行（不直接落库，由 confirmBankImport 落库）
+function handleImportBankStatement($pdo) {
+    ensureFinanceRole($pdo);
+    require_once __DIR__ . '/../includes/openai_bank.php';
+    $accountId = (int)($_POST['account_id'] ?? 0);
+    $bankCode = trim((string)($_POST['bank_code'] ?? '')); // bca / icbc / cmb
+    if (!$accountId || $bankCode === '') jsonResponse(['success' => false, 'errorMessage' => 'account_id + bank_code 必填'], 400);
+    if (empty($_FILES['file'])) jsonResponse(['success' => false, 'errorMessage' => '未收到文件'], 400);
+    $file = $_FILES['file'];
+    if ($file['error'] !== UPLOAD_ERR_OK) jsonResponse(['success' => false, 'errorMessage' => '上传错误'], 400);
+    if ($file['size'] > 20 * 1024 * 1024) jsonResponse(['success' => false, 'errorMessage' => '文件超过 20MB'], 400);
+
+    $bin = file_get_contents($file['tmp_name']);
+    if ($bin === false) jsonResponse(['success' => false, 'errorMessage' => '读取文件失败'], 500);
+
+    $result = openaiParseBankStatement($pdo, $bankCode, $bin, $file['name']);
+    if (!$result['ok']) jsonResponse(['success' => false, 'errorMessage' => $result['error']], 500);
+
+    // 给每行标注一下是否与现有流水冲突（前端可灰显或不勾选）
+    $rows = $result['rows'];
+    foreach ($rows as &$r) {
+        $r['dedup_hash'] = bankTxnDedupHash($accountId, $r);
+        $chk = $pdo->prepare("SELECT id FROM bank_transactions WHERE account_id=? AND dedup_hash=? LIMIT 1");
+        $chk->execute([$accountId, $r['dedup_hash']]);
+        $r['duplicate'] = $chk->fetchColumn() ? true : false;
+    }
+    unset($r);
+    jsonResponse(['success' => true, 'data' => $rows]);
+}
+
+// 把 preview 行批量落库（按 dedup_hash 去重；冲突的跳过不报错）
+function handleConfirmBankImport($pdo, $input) {
+    $uid = ensureFinanceRole($pdo);
+    $accountId = (int)($input['account_id'] ?? 0);
+    $bankCode = trim((string)($input['bank_code'] ?? ''));
+    $rows = $input['rows'] ?? [];
+    if (!$accountId || !is_array($rows) || empty($rows)) jsonResponse(['success' => false, 'errorMessage' => '参数错误'], 400);
+    $uname = getCurrentUserName($pdo);
+    $source = 'import_' . preg_replace('/[^a-z]/', '', strtolower($bankCode));
+    $inserted = 0;
+    $skipped = 0;
+    foreach ($rows as $r) {
+        if (!is_array($r)) continue;
+        $clean = [
+            'txn_date' => trim((string)($r['txn_date'] ?? '')),
+            'amount' => (float)($r['amount'] ?? 0),
+            'currency' => trim((string)($r['currency'] ?? '')),
+            'counterparty' => trim((string)($r['counterparty'] ?? '')),
+            'reference' => trim((string)($r['reference'] ?? '')),
+            'bank_ref' => trim((string)($r['bank_ref'] ?? '')),
+        ];
+        if ($clean['txn_date'] === '' || abs($clean['amount']) < 0.001) { $skipped++; continue; }
+        require_once __DIR__ . '/../includes/openai_bank.php';
+        $hash = bankTxnDedupHash($accountId, $clean);
+        try {
+            $st = $pdo->prepare("INSERT INTO bank_transactions
+                (account_id, txn_date, amount, currency, counterparty, reference, bank_ref, dedup_hash,
+                 source, raw_json, imported_by, imported_by_name)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $st->execute([
+                $accountId, $clean['txn_date'], $clean['amount'], $clean['currency'],
+                $clean['counterparty'], $clean['reference'], $clean['bank_ref'], $hash,
+                $source, json_encode($clean, JSON_UNESCAPED_UNICODE), $uid, $uname,
+            ]);
+            $inserted++;
+        } catch (PDOException $e) {
+            if (strpos($e->getMessage(), 'UNIQUE') !== false) { $skipped++; continue; }
+            // 其它错误抛出
+            jsonResponse(['success' => false, 'errorMessage' => '保存失败：' . $e->getMessage(), 'inserted' => $inserted, 'skipped' => $skipped], 500);
+        }
+    }
+    jsonResponse(['success' => true, 'inserted' => $inserted, 'skipped' => $skipped]);
 }
 
 // ==================== USERS ====================

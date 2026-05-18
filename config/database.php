@@ -505,6 +505,29 @@ class Database {
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )");
 
+        // 银行明细：每个收款账户的逐笔流水（手动录入 / AI 识别对账单 / 企微 API）
+        // dedup_hash 防重，account_id+dedup_hash UNIQUE
+        $pdo->exec("CREATE TABLE IF NOT EXISTS bank_transactions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            account_id INTEGER NOT NULL,
+            txn_date TEXT NOT NULL,           -- 'YYYY-MM-DD HH:MM:SS' 或 'YYYY-MM-DD'
+            amount REAL NOT NULL,             -- 正=入账，负=出账
+            currency TEXT NOT NULL,           -- CNY / IDR
+            counterparty TEXT DEFAULT '',     -- 对方户名 / 摘要主体
+            reference TEXT DEFAULT '',        -- 摘要 / 备注 / 用途
+            bank_ref TEXT DEFAULT '',         -- 银行流水号（若有，去重首选）
+            dedup_hash TEXT NOT NULL,         -- md5(account_id|txn_date|amount|counterparty|bank_ref)
+            source TEXT DEFAULT 'manual',     -- manual / import_bca / import_icbc / import_cmb / wecom_api / ai_parse
+            raw_json TEXT DEFAULT '',         -- AI 解析的原始片段，便于追溯
+            notes TEXT DEFAULT '',
+            matched_payment_id INTEGER DEFAULT 0,  -- 对账到的 opportunity_payments.id
+            imported_by INTEGER DEFAULT 0,
+            imported_by_name TEXT DEFAULT '',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(account_id, dedup_hash)
+        )");
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_bank_txn_account_date ON bank_transactions(account_id, txn_date DESC)"); } catch (PDOException $e) {}
+
         // Opportunity files (contracts, payment proofs)
         $pdo->exec("CREATE TABLE IF NOT EXISTS opportunity_files (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

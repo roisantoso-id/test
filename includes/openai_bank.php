@@ -1,0 +1,126 @@
+<?php
+// 银行对账单 AI 解析：调用 OpenAI Vision/Chat，按银行 prompt 抽出交易列表
+// 返回：['ok'=>bool, 'rows'=>[{txn_date, amount, currency, counterparty, reference, bank_ref}, ...], 'error'=>string]
+
+require_once __DIR__ . '/openai_vision.php'; // 复用 openaiOcrConfig + pdfFirstPageToJpeg
+
+const BANK_PROMPTS = [
+    'bca' => [
+        'currency' => 'IDR',
+        'name' => 'BCA（Bank Central Asia，印尼）',
+        'extra' => '印尼盾对账单。BCA 日期格式通常 DD/MM/YYYY 或 DD-MM。CR = 入账（正数），DB = 出账（负数）。Beneficiary / Mutasi Kredit 是对方信息。Description / Keterangan 是备注。',
+    ],
+    'icbc' => [
+        'currency' => 'CNY',
+        'name' => '工商银行（ICBC，对公人民币）',
+        'extra' => '中国人民币对公对账单。交易日期常见 YYYY-MM-DD 或 YYYYMMDD。借方=出账（负），贷方=入账（正）。对方户名、对方账号、摘要、用途、流水号是主要字段。',
+    ],
+    'cmb' => [
+        'currency' => 'CNY',
+        'name' => '招商银行（CMB，对公人民币）',
+        'extra' => '中国人民币对公对账单。和 ICBC 类似但栏目名略不同：交易金额、收入/支出方向、对方账号名称、附言。',
+    ],
+];
+
+function openaiParseBankStatement(PDO $pdo, string $bankCode, string $fileBinary, string $origName): array {
+    if (!isset(BANK_PROMPTS[$bankCode])) {
+        return ['ok' => false, 'error' => '不支持的银行：' . $bankCode];
+    }
+    $cfg = openaiOcrConfig($pdo);
+    if (!$cfg) {
+        return ['ok' => false, 'error' => 'OpenAI 未配置：系统设置 → OCR 里填 API Key'];
+    }
+
+    // PDF → 第一页转 JPG（多页 PDF 暂时只处理第一页，复杂场景由用户拆分上传）
+    if (strncmp(substr($fileBinary, 0, 4), "%PDF", 4) === 0) {
+        $jpg = pdfFirstPageToJpeg($fileBinary);
+        if ($jpg === null) {
+            return ['ok' => false, 'error' => 'PDF 转图片失败（需要服务器装 poppler-utils 的 pdftoppm）'];
+        }
+        $fileBinary = $jpg;
+        $mime = 'image/jpeg';
+    } else {
+        $head = substr($fileBinary, 0, 16);
+        if (strncmp($head, "\x89PNG\r\n\x1a\n", 8) === 0) $mime = 'image/png';
+        elseif (strncmp($head, "\xFF\xD8\xFF", 3) === 0) $mime = 'image/jpeg';
+        elseif (strncmp($head, "RIFF", 4) === 0 && substr($head, 8, 4) === 'WEBP') $mime = 'image/webp';
+        else return ['ok' => false, 'error' => '只支持 PDF / JPG / PNG / WebP（CSV/Excel 暂未做直接解析，可先截图或导出 PDF）'];
+    }
+
+    $b = BANK_PROMPTS[$bankCode];
+    $systemPrompt = "你是银行对账单 OCR + 结构化抽取工具。看图后必须只输出一个 JSON 对象，结构严格如下：\n"
+        . "{\"rows\":[{\"txn_date\":\"YYYY-MM-DD HH:MM:SS 或 YYYY-MM-DD\",\"amount\":<数字>,\"currency\":\"" . $b['currency'] . "\","
+        . "\"counterparty\":\"<对方户名/付款方/收款方>\",\"reference\":\"<摘要/备注/用途>\","
+        . "\"bank_ref\":\"<银行流水号，如有>\"}]}\n"
+        . "银行：" . $b['name'] . "。" . $b['extra'] . "\n"
+        . "规则：\n"
+        . "1) amount **正数=入账**（这个账户收到钱），**负数=出账**（这个账户付出去）。方向判断错了金额可能会被对账系统错配商机。\n"
+        . "2) 金额不要带千分位逗号，不要带货币符号，纯数字（可带小数）。\n"
+        . "3) txn_date 必须 YYYY-MM-DD 格式，能读到具体时分秒就带上。\n"
+        . "4) bank_ref 是银行自己的流水号 / Reference No / Trace No，是去重的关键。读不到留空字符串，**不要瞎编**。\n"
+        . "5) counterparty / reference 尽量原样抄录，不要意译；中英文/印尼语保持原文。\n"
+        . "6) 表头、汇总行、期初/期末余额行**不要**作为交易行输出。\n"
+        . "7) 如果图片不是对账单或完全识别不了，返回 {\"rows\":[]}。\n"
+        . "只输出 JSON，不要 markdown 包裹，不要解释。";
+
+    $dataUrl = 'data:' . $mime . ';base64,' . base64_encode($fileBinary);
+    $body = json_encode([
+        'model' => $cfg['model'],
+        'messages' => [
+            ['role' => 'system', 'content' => $systemPrompt],
+            ['role' => 'user', 'content' => [
+                ['type' => 'text', 'text' => '请识别这张' . $b['name'] . '对账单（文件：' . $origName . '）。'],
+                ['type' => 'image_url', 'image_url' => ['url' => $dataUrl]],
+            ]],
+        ],
+        'response_format' => ['type' => 'json_object'],
+        'temperature' => 0,
+    ], JSON_UNESCAPED_UNICODE);
+
+    $ch = curl_init($cfg['endpoint']);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $body,
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Authorization: Bearer ' . $cfg['api_key']],
+        CURLOPT_TIMEOUT => 90,
+        CURLOPT_CONNECTTIMEOUT => 15,
+    ]);
+    $resp = curl_exec($ch);
+    $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $curlErr = curl_error($ch);
+    curl_close($ch);
+
+    if ($resp === false) return ['ok' => false, 'error' => 'OpenAI 网络错误: ' . $curlErr];
+    if ($httpCode >= 400) return ['ok' => false, 'error' => 'OpenAI HTTP ' . $httpCode . ': ' . substr($resp, 0, 500)];
+
+    $payload = json_decode($resp, true);
+    $content = $payload['choices'][0]['message']['content'] ?? '';
+    if ($content === '') return ['ok' => false, 'error' => 'OpenAI 返回为空'];
+
+    $parsed = json_decode($content, true);
+    $rows = $parsed['rows'] ?? [];
+    if (!is_array($rows)) $rows = [];
+
+    // 清洗 + 强制 currency
+    $clean = [];
+    foreach ($rows as $r) {
+        if (!is_array($r)) continue;
+        $clean[] = [
+            'txn_date' => trim((string)($r['txn_date'] ?? '')),
+            'amount' => (float)($r['amount'] ?? 0),
+            'currency' => $b['currency'],
+            'counterparty' => trim((string)($r['counterparty'] ?? '')),
+            'reference' => trim((string)($r['reference'] ?? '')),
+            'bank_ref' => trim((string)($r['bank_ref'] ?? '')),
+        ];
+    }
+    return ['ok' => true, 'rows' => $clean];
+}
+
+// 计算去重 hash：account_id + txn_date + amount + counterparty + bank_ref
+function bankTxnDedupHash(int $accountId, array $row): string {
+    $key = $accountId . '|' . ($row['txn_date'] ?? '') . '|' . number_format((float)($row['amount'] ?? 0), 2, '.', '')
+         . '|' . ($row['counterparty'] ?? '') . '|' . ($row['bank_ref'] ?? '');
+    return md5($key);
+}

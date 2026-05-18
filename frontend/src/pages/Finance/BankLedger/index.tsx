@@ -1,0 +1,505 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Card, Tabs, Tag, Table, Button, Space, message, Modal, Form, Input, InputNumber,
+  DatePicker, Upload, Select, Popconfirm, Typography, Tooltip, Checkbox, Empty, Alert,
+} from 'antd';
+import {
+  PlusOutlined, UploadOutlined, ReloadOutlined, DeleteOutlined, BankOutlined, RobotOutlined,
+} from '@ant-design/icons';
+import { useIntl } from '@umijs/max';
+import dayjs from 'dayjs';
+import {
+  getPaymentAccounts, getBankTransactions, createBankTransaction,
+  deleteBankTransaction, confirmBankImport,
+} from '@/services/api';
+import { API_BASE_URL } from '@/services/config';
+
+const { Text } = Typography;
+const { RangePicker } = DatePicker;
+
+interface Account {
+  id: number;
+  type: string;
+  company_name: string;
+  bank_name: string;
+  account_number: string;
+  account_name: string;
+}
+
+interface Txn {
+  id: number;
+  account_id: number;
+  txn_date: string;
+  amount: number;
+  currency: string;
+  counterparty: string;
+  reference: string;
+  bank_ref: string;
+  source: string;
+  notes: string;
+  imported_by_name: string;
+  created_at: string;
+}
+
+// type → 银行代码（用于 AI 解析 prompt 选择）。其余类型先不做 AI 解析。
+const typeBankCode: Record<string, { code: string; label: string; currency: 'CNY' | 'IDR' }> = {
+  rmb_public: { code: 'icbc', label: '工商银行 / 招商银行（人民币对公）', currency: 'CNY' },
+  idr_public: { code: 'bca', label: 'BCA（印尼盾对公）', currency: 'IDR' },
+};
+
+const currencySym = (c: string) => (c === 'CNY' ? '¥' : c === 'IDR' ? 'Rp' : c);
+
+const sourceLabel = (s: string) => {
+  const m: Record<string, { label: string; color: string }> = {
+    manual: { label: '手动', color: 'default' },
+    import_bca: { label: 'BCA 导入', color: 'orange' },
+    import_icbc: { label: '工行导入', color: 'red' },
+    import_cmb: { label: '招行导入', color: 'red' },
+    wecom_api: { label: '企微同步', color: 'green' },
+    ai_parse: { label: 'AI 识别', color: 'blue' },
+  };
+  return m[s] || { label: s, color: 'default' };
+};
+
+const BankLedger: React.FC = () => {
+  const intl = useIntl();
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [activeAccountId, setActiveAccountId] = useState<number>(0);
+  const [txns, setTxns] = useState<Txn[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [dateRange, setDateRange] = useState<[any, any] | null>(null);
+
+  const activeAccount = useMemo(
+    () => accounts.find((a) => a.id === activeAccountId),
+    [accounts, activeAccountId],
+  );
+
+  // 加载收款账户作为 tabs
+  const loadAccounts = async () => {
+    try {
+      const res: any = await getPaymentAccounts({ status: 'active' });
+      const list: Account[] = res.data || [];
+      setAccounts(list);
+      if (list.length > 0 && !activeAccountId) {
+        setActiveAccountId(list[0].id);
+      }
+    } catch (e: any) {
+      message.error('加载收款账户失败：' + (e?.message || ''));
+    }
+  };
+
+  const loadTxns = async () => {
+    if (!activeAccountId) return;
+    setLoading(true);
+    try {
+      const params: any = { account_id: activeAccountId };
+      if (dateRange && dateRange[0] && dateRange[1]) {
+        params.start = dayjs(dateRange[0]).format('YYYY-MM-DD');
+        params.end = dayjs(dateRange[1]).format('YYYY-MM-DD');
+      }
+      const res: any = await getBankTransactions(params);
+      setTxns(res.data || []);
+    } catch (e: any) {
+      message.error('加载流水失败：' + (e?.message || ''));
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => { loadAccounts(); }, []);
+  useEffect(() => { loadTxns(); /* eslint-disable-next-line */ }, [activeAccountId, dateRange]);
+
+  // 手动新增
+  const [addOpen, setAddOpen] = useState(false);
+  const [addForm] = Form.useForm();
+  const handleAdd = async () => {
+    try {
+      const v = await addForm.validateFields();
+      const res: any = await createBankTransaction({
+        account_id: activeAccountId,
+        txn_date: dayjs(v.txn_date).format('YYYY-MM-DD HH:mm:ss'),
+        amount: Number(v.amount),
+        currency: v.currency,
+        counterparty: v.counterparty || '',
+        reference: v.reference || '',
+        bank_ref: v.bank_ref || '',
+        notes: v.notes || '',
+      });
+      if (res.success) {
+        message.success('已添加');
+        setAddOpen(false);
+        addForm.resetFields();
+        loadTxns();
+      } else {
+        message.error(res.errorMessage || '保存失败');
+      }
+    } catch (e: any) {
+      if (e?.errorFields) return;
+      message.error(e?.message || '保存失败');
+    }
+  };
+
+  // AI 导入对账单
+  const [importOpen, setImportOpen] = useState(false);
+  const [parseLoading, setParseLoading] = useState(false);
+  const [previewRows, setPreviewRows] = useState<any[]>([]);
+  const [selectedIdx, setSelectedIdx] = useState<number[]>([]);
+  const [importBankCode, setImportBankCode] = useState<string>('');
+
+  const openImport = () => {
+    setPreviewRows([]);
+    setSelectedIdx([]);
+    const bc = activeAccount ? (typeBankCode[activeAccount.type]?.code || '') : '';
+    setImportBankCode(bc);
+    setImportOpen(true);
+  };
+
+  const handleParseUpload = async (file: File) => {
+    if (!activeAccountId || !importBankCode) {
+      message.warning('请先选择银行类型');
+      return false;
+    }
+    setParseLoading(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('account_id', String(activeAccountId));
+      fd.append('bank_code', importBankCode);
+      const res = await fetch(`${API_BASE_URL}?action=importBankStatement`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` },
+        body: fd,
+      });
+      const data: any = await res.json();
+      if (data.success) {
+        const rows: any[] = data.data || [];
+        setPreviewRows(rows);
+        // 默认勾选所有非重复的
+        setSelectedIdx(rows.map((r, i) => (r.duplicate ? -1 : i)).filter((i) => i >= 0));
+        message.success(`AI 识别完成，共 ${rows.length} 条（${rows.filter((r) => r.duplicate).length} 条已存在）`);
+      } else {
+        message.error(data.errorMessage || '识别失败');
+      }
+    } catch (e: any) {
+      message.error(e?.message || '识别失败');
+    }
+    setParseLoading(false);
+    return false;
+  };
+
+  const handleConfirmImport = async () => {
+    const rows = selectedIdx.map((i) => previewRows[i]).filter(Boolean);
+    if (rows.length === 0) { message.warning('请至少选一行'); return; }
+    try {
+      const res: any = await confirmBankImport({
+        account_id: activeAccountId,
+        bank_code: importBankCode,
+        rows,
+      });
+      if (res.success) {
+        message.success(`导入完成：新增 ${res.inserted} 条，跳过重复 ${res.skipped} 条`);
+        setImportOpen(false);
+        loadTxns();
+      } else {
+        message.error(res.errorMessage || '导入失败');
+      }
+    } catch (e: any) {
+      message.error(e?.message || '导入失败');
+    }
+  };
+
+  // 汇总
+  const summary = useMemo(() => {
+    let count = txns.length, income = 0, outcome = 0;
+    for (const t of txns) {
+      const a = Number(t.amount || 0);
+      if (a > 0) income += a;
+      else outcome += a;
+    }
+    return { count, income, outcome, net: income + outcome };
+  }, [txns]);
+
+  const columns = [
+    { title: '交易时间', dataIndex: 'txn_date', width: 160, render: (v: string) => v?.slice(0, 19) || '-' },
+    {
+      title: '方向',
+      dataIndex: 'amount',
+      width: 70,
+      align: 'center' as const,
+      render: (v: number) => v >= 0 ? <Tag color="green">入账</Tag> : <Tag color="red">出账</Tag>,
+    },
+    {
+      title: '金额',
+      dataIndex: 'amount',
+      width: 140,
+      align: 'right' as const,
+      render: (v: number, r: Txn) => (
+        <Text strong style={{ color: v >= 0 ? '#52c41a' : '#fa541c' }}>
+          {currencySym(r.currency)} {Number(v).toLocaleString()}
+        </Text>
+      ),
+    },
+    { title: '对方', dataIndex: 'counterparty', ellipsis: true, width: 180 },
+    { title: '摘要 / 备注', dataIndex: 'reference', ellipsis: true },
+    {
+      title: '银行流水号',
+      dataIndex: 'bank_ref',
+      width: 160,
+      render: (v: string) => v ? <Text code style={{ fontSize: 12 }}>{v}</Text> : <span style={{ color: '#ccc' }}>-</span>,
+    },
+    {
+      title: '来源',
+      dataIndex: 'source',
+      width: 100,
+      render: (s: string) => {
+        const o = sourceLabel(s);
+        return <Tag color={o.color}>{o.label}</Tag>;
+      },
+    },
+    { title: '录入人', dataIndex: 'imported_by_name', width: 90, render: (v: string) => v || '-' },
+    {
+      title: '操作',
+      width: 80,
+      render: (_: any, r: Txn) => (
+        <Popconfirm title="删除该条流水？" onConfirm={async () => {
+          await deleteBankTransaction(r.id);
+          message.success('已删除');
+          loadTxns();
+        }}>
+          <a style={{ color: '#ff4d4f' }}><DeleteOutlined /> 删除</a>
+        </Popconfirm>
+      ),
+    },
+  ];
+
+  const accountLabel = (a: Account) =>
+    `${a.bank_name} - ${a.account_name || a.company_name}（${a.account_number.slice(-4) || '****'}）`;
+
+  return (
+    <Card>
+      <Alert
+        showIcon
+        type="info"
+        message="银行明细 / Bank Ledger"
+        description={
+          <span>
+            按收款账户分 tab 维护流水。手动录入或上传对账单（PDF/图片）由 AI 自动识别后批量导入。重复流水按 (账户+日期+金额+对方+流水号) 自动去重。
+            <br />
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              tab 同步自「系统设置 → 收款账户」。「人民币对公二维码」类型的企业微信收款 API 同步功能将在企微 API 文档确认后接入。
+            </Text>
+          </span>
+        }
+        style={{ marginBottom: 12 }}
+      />
+
+      <Tabs
+        activeKey={String(activeAccountId)}
+        onChange={(k) => setActiveAccountId(Number(k))}
+        items={accounts.map((a) => ({
+          key: String(a.id),
+          label: (
+            <span>
+              <BankOutlined /> {accountLabel(a)}
+            </span>
+          ),
+        }))}
+      />
+
+      {!activeAccountId ? (
+        <Empty description="没有收款账户，请先到「系统设置 → 收款账户」添加" />
+      ) : (
+        <>
+          <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+            <Space wrap>
+              <RangePicker value={dateRange as any} onChange={(v) => setDateRange(v as any)} />
+              <Button onClick={loadTxns} icon={<ReloadOutlined />}>刷新</Button>
+            </Space>
+            <Space>
+              <span style={{ fontSize: 13 }}>
+                笔数 <Text strong>{summary.count}</Text>
+                {summary.income > 0 ? <> · 入账 <Text strong style={{ color: '#52c41a' }}>{summary.income.toLocaleString()}</Text></> : null}
+                {summary.outcome < 0 ? <> · 出账 <Text strong style={{ color: '#fa541c' }}>{summary.outcome.toLocaleString()}</Text></> : null}
+                {' · '}净额 <Text strong>{summary.net.toLocaleString()}</Text>
+              </span>
+              <Button icon={<PlusOutlined />} onClick={() => {
+                addForm.resetFields();
+                const currency = activeAccount ? (typeBankCode[activeAccount.type]?.currency || (activeAccount.type.startsWith('idr') ? 'IDR' : 'CNY')) : 'CNY';
+                addForm.setFieldsValue({ currency, txn_date: dayjs() });
+                setAddOpen(true);
+              }}>手动新增</Button>
+              <Button type="primary" icon={<RobotOutlined />} onClick={openImport}>
+                AI 识别对账单
+              </Button>
+            </Space>
+          </div>
+
+          <Table
+            rowKey="id"
+            loading={loading}
+            dataSource={txns}
+            columns={columns as any}
+            pagination={{ pageSize: 50, showSizeChanger: true }}
+            scroll={{ x: 1200 }}
+            size="small"
+          />
+        </>
+      )}
+
+      {/* 手动新增 Modal */}
+      <Modal
+        title="手动新增银行流水"
+        open={addOpen}
+        onCancel={() => setAddOpen(false)}
+        onOk={handleAdd}
+        okText="保存"
+        destroyOnClose
+        zIndex={9999}
+      >
+        <Form form={addForm} layout="vertical">
+          <Form.Item label="交易时间" name="txn_date" rules={[{ required: true }]}>
+            <DatePicker showTime style={{ width: '100%' }} format="YYYY-MM-DD HH:mm:ss" />
+          </Form.Item>
+          <Space style={{ width: '100%' }} align="start">
+            <Form.Item label="金额（正=入账，负=出账）" name="amount" rules={[{ required: true }]} style={{ flex: 1 }}>
+              <InputNumber style={{ width: '100%' }} placeholder="例：5000 / -200" />
+            </Form.Item>
+            <Form.Item label="币种" name="currency" rules={[{ required: true }]}>
+              <Select style={{ width: 110 }} options={[
+                { label: 'CNY ¥', value: 'CNY' },
+                { label: 'IDR Rp', value: 'IDR' },
+              ]} />
+            </Form.Item>
+          </Space>
+          <Form.Item label="对方" name="counterparty">
+            <Input placeholder="对方户名 / 付款方 / 收款方" />
+          </Form.Item>
+          <Form.Item label="摘要 / 备注" name="reference">
+            <Input placeholder="附言 / 用途" />
+          </Form.Item>
+          <Form.Item label="银行流水号" name="bank_ref">
+            <Input placeholder="Reference No / Trace No（用于去重，没有可空）" />
+          </Form.Item>
+          <Form.Item label="内部备注" name="notes">
+            <Input.TextArea rows={2} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* AI 导入 Modal */}
+      <Modal
+        title="AI 识别银行对账单"
+        open={importOpen}
+        onCancel={() => setImportOpen(false)}
+        width={1000}
+        zIndex={9999}
+        destroyOnClose
+        footer={previewRows.length > 0 ? [
+          <Button key="cancel" onClick={() => setImportOpen(false)}>取消</Button>,
+          <Button key="ok" type="primary" onClick={handleConfirmImport}>
+            确认导入选中 {selectedIdx.length} 条
+          </Button>,
+        ] : null}
+      >
+        <div style={{ marginBottom: 12 }}>
+          <Space>
+            <span>银行类型：</span>
+            <Select
+              style={{ width: 280 }}
+              value={importBankCode}
+              onChange={setImportBankCode}
+              options={[
+                { label: '工商银行 / ICBC（人民币对公）', value: 'icbc' },
+                { label: '招商银行 / CMB（人民币对公）', value: 'cmb' },
+                { label: 'BCA（印尼盾对公）', value: 'bca' },
+              ]}
+            />
+            <Upload
+              showUploadList={false}
+              accept=".pdf,.jpg,.jpeg,.png,.webp"
+              beforeUpload={(file) => handleParseUpload(file as File)}
+              disabled={!importBankCode || parseLoading}
+            >
+              <Button icon={<UploadOutlined />} loading={parseLoading} type="primary" disabled={!importBankCode}>
+                上传对账单（PDF / JPG / PNG）
+              </Button>
+            </Upload>
+          </Space>
+        </div>
+
+        {previewRows.length === 0 ? (
+          <Alert
+            type="info"
+            showIcon
+            message="使用说明"
+            description={
+              <ol style={{ marginBottom: 0, paddingLeft: 20 }}>
+                <li>选银行类型 → 上传对账单文件（截图 / PDF / 单张图片均可，单张 20MB 以内）</li>
+                <li>OpenAI Vision 识别每一行流水（约 10~30 秒）</li>
+                <li>识别后预览所有行，自动检测重复行（重复的不会勾选），你勾选要导入的</li>
+                <li>点「确认导入」即批量入库，UNIQUE 约束二次去重</li>
+              </ol>
+            }
+          />
+        ) : (
+          <Table
+            rowKey={(_, idx) => String(idx)}
+            dataSource={previewRows}
+            size="small"
+            pagination={false}
+            scroll={{ y: 420 }}
+            columns={[
+              {
+                title: <Checkbox
+                  indeterminate={selectedIdx.length > 0 && selectedIdx.length < previewRows.filter((r) => !r.duplicate).length}
+                  checked={selectedIdx.length === previewRows.filter((r) => !r.duplicate).length && selectedIdx.length > 0}
+                  onChange={(e) => {
+                    if (e.target.checked) {
+                      setSelectedIdx(previewRows.map((r, i) => (r.duplicate ? -1 : i)).filter((i) => i >= 0));
+                    } else {
+                      setSelectedIdx([]);
+                    }
+                  }}
+                />,
+                width: 40,
+                render: (_: any, r: any, idx: number) => (
+                  <Checkbox
+                    disabled={r.duplicate}
+                    checked={selectedIdx.includes(idx)}
+                    onChange={(e) => {
+                      if (e.target.checked) setSelectedIdx([...selectedIdx, idx]);
+                      else setSelectedIdx(selectedIdx.filter((x) => x !== idx));
+                    }}
+                  />
+                ),
+              },
+              { title: '交易时间', dataIndex: 'txn_date', width: 140 },
+              {
+                title: '金额',
+                dataIndex: 'amount',
+                width: 130,
+                align: 'right' as const,
+                render: (v: number, r: any) => (
+                  <Text strong style={{ color: v >= 0 ? '#52c41a' : '#fa541c' }}>
+                    {currencySym(r.currency)} {Number(v).toLocaleString()}
+                  </Text>
+                ),
+              },
+              { title: '对方', dataIndex: 'counterparty', ellipsis: true, width: 180 },
+              { title: '摘要', dataIndex: 'reference', ellipsis: true },
+              { title: '流水号', dataIndex: 'bank_ref', width: 140, render: (v: string) => v || '-' },
+              {
+                title: '状态',
+                width: 90,
+                render: (_: any, r: any) =>
+                  r.duplicate ? <Tooltip title="已存在相同流水"><Tag color="default">已存在</Tag></Tooltip>
+                              : <Tag color="green">可导入</Tag>,
+              },
+            ]}
+          />
+        )}
+      </Modal>
+    </Card>
+  );
+};
+
+export default BankLedger;
