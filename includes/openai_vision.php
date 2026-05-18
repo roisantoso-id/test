@@ -152,8 +152,38 @@ function logPassportOcr($pdo, array $context, array $result): void {
 }
 
 /**
+ * 把 PDF 第 1 页转成 JPG（200 DPI），用于喂 OpenAI Vision。
+ * 依赖系统的 pdftoppm（poppler-utils）；没装就返回 null，让上层降级到错误提示。
+ */
+function pdfFirstPageToJpeg(string $pdfBin): ?string {
+    if (!function_exists('exec')) return null;
+    // 探测 pdftoppm 是否可用
+    @exec('command -v pdftoppm 2>/dev/null', $whichOut, $whichCode);
+    if ($whichCode !== 0 || empty($whichOut)) return null;
+
+    $tmpPdf = tempnam(sys_get_temp_dir(), 'kbliocr_') . '.pdf';
+    if (file_put_contents($tmpPdf, $pdfBin) === false) { @unlink($tmpPdf); return null; }
+    $outPrefix = $tmpPdf . '_p';
+    // -r 200: 200 DPI；-f 1 -l 1: 只第 1 页；-jpeg: JPEG 输出
+    $cmd = 'pdftoppm -jpeg -r 200 -f 1 -l 1 '
+        . escapeshellarg($tmpPdf) . ' ' . escapeshellarg($outPrefix) . ' 2>&1';
+    @exec($cmd, $output, $code);
+    @unlink($tmpPdf);
+    // pdftoppm 输出文件名固定为 {prefix}-1.jpg
+    $jpgPath = $outPrefix . '-1.jpg';
+    if ($code !== 0 || !file_exists($jpgPath)) {
+        @unlink($jpgPath);
+        error_log('pdfFirstPageToJpeg failed: code=' . $code . ' out=' . implode(' ', (array)$output));
+        return null;
+    }
+    $jpg = @file_get_contents($jpgPath);
+    @unlink($jpgPath);
+    return $jpg !== false ? $jpg : null;
+}
+
+/**
  * 用 OpenAI Vision 识别护照
- * @param string $imageBinary 图片二进制（≤ 10MB；OpenAI 接受 PNG/JPEG/WebP/GIF）
+ * @param string $imageBinary 图片二进制（≤ 10MB；OpenAI 接受 PNG/JPEG/WebP/GIF；PDF 会自动转 JPG）
  * @param array  $logContext  日志上下文：doc_id / task_id / opp_id / doc_name / file_path / trigger
  * @return array  ['ok' => bool, 'data' => [normalized fields], 'raw' => array, 'error' => string|null]
  */
@@ -165,8 +195,23 @@ function openaiRecognizePassport($pdo, string $imageBinary, array $logContext = 
         return $r;
     }
 
+    // PDF：尝试用 pdftoppm 转第 1 页为 JPG（需要 poppler-utils）。装了就自动透明处理；
+    // 没装就降级到清晰错误提示。
+    if (strncmp(substr($imageBinary, 0, 4), "%PDF", 4) === 0) {
+        $jpg = pdfFirstPageToJpeg($imageBinary);
+        if ($jpg !== null) {
+            $imageBinary = $jpg;
+        } else {
+            $r = ['ok' => false, 'mode' => 'openai',
+                'error' => 'OCR 失败：上传的是 PDF。服务器未装 poppler-utils（pdftoppm），无法自动转图片。'
+                . '请把护照截图为 JPG/PNG 上传；或联系管理员 apt install poppler-utils 后即可自动支持 PDF。'];
+            if (!empty($logContext)) logPassportOcr($pdo, $logContext, $r);
+            return $r;
+        }
+    }
+
     // 严格嗅探 mime —— OpenAI Vision 只接受 PNG/JPEG/GIF/WebP。
-    // 其它格式（HEIC/PDF/TIFF/BMP 等）提前返回清楚错误，不浪费 API 调用 + 不给用户神秘 400
+    // 其它格式（HEIC/TIFF/BMP 等）提前返回清楚错误，不浪费 API 调用 + 不给用户神秘 400
     $head = substr($imageBinary, 0, 16);
     $mime = '';
     if (strncmp($head, "\x89PNG\r\n\x1a\n", 8) === 0) {
@@ -184,8 +229,6 @@ function openaiRecognizePassport($pdo, string $imageBinary, array $logContext = 
         if (substr($head, 4, 4) === 'ftyp' && in_array($brand, ['heic','heix','hevc','hevx','mif1','msf1'], true)) {
             $err = 'OCR 失败：这张是 HEIC 格式（iPhone 默认拍照格式），OpenAI 不支持。'
                 . '解决：iPhone 设置 → 相机 → 格式 → 选「最兼容」改成 JPEG；或先在电脑上转成 JPG 再上传。';
-        } elseif (strncmp($head, "%PDF", 4) === 0) {
-            $err = 'OCR 失败：上传的是 PDF，护照 OCR 只认图片。请把护照照片单独存成 JPG/PNG 后再上传。';
         } elseif (strncmp($head, "II\x2A\x00", 4) === 0 || strncmp($head, "MM\x00\x2A", 4) === 0) {
             $err = 'OCR 失败：TIFF 格式不被 OpenAI 支持，请转成 JPG/PNG 后再上传。';
         } elseif (strncmp($head, "BM", 2) === 0) {
