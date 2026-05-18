@@ -207,16 +207,27 @@ function openaiRecognizePassport($pdo, string $imageBinary, array $logContext = 
         return $r;
     }
 
-    // PDF：尝试用 pdftoppm 转第 1 页为 JPG（需要 poppler-utils）。装了就自动透明处理；
-    // 没装就降级到清晰错误提示。
+    // PDF：尝试用 pdftoppm 转第 1 页为 JPG。失败时给精确诊断（区分 exec 禁用 / 未装 / 转失败）
     if (strncmp(substr($imageBinary, 0, 4), "%PDF", 4) === 0) {
         $jpg = pdfFirstPageToJpeg($imageBinary);
         if ($jpg !== null) {
             $imageBinary = $jpg;
         } else {
-            $r = ['ok' => false, 'mode' => 'openai',
-                'error' => 'OCR 失败：上传的是 PDF。服务器未装 poppler-utils（pdftoppm），无法自动转图片。'
-                . '请把护照截图为 JPG/PNG 上传；或联系管理员 apt install poppler-utils 后即可自动支持 PDF。'];
+            // 精确诊断到底卡在哪里
+            if (!function_exists('exec')) {
+                $err = 'OCR 失败：PHP 的 exec 函数被 php.ini 禁用，无法调用 pdftoppm 转 PDF。'
+                    . '解决：宝塔面板 → 软件商店 → 已安装 → PHP-X.X → 设置 → 「禁用函数」里删掉 exec'
+                    . '（建议同时删掉 shell_exec），保存后重启 PHP-FPM。';
+            } elseif (!is_executable('/usr/bin/pdftoppm')
+                      && !is_executable('/usr/local/bin/pdftoppm')
+                      && !is_executable('/bin/pdftoppm')) {
+                $err = 'OCR 失败：服务器未装 poppler-utils（pdftoppm）。'
+                    . '阿里云 Linux 跑 dnf install -y poppler-utils 即可；Debian/Ubuntu 跑 apt install -y poppler-utils。';
+            } else {
+                $err = 'OCR 失败：pdftoppm 已装但转换失败（可能 PDF 损坏 / 加密 / 在非标准路径）。'
+                    . '看 PHP error log（搜 pdfFirstPageToJpeg）能看到完整命令和 pdftoppm 的输出。';
+            }
+            $r = ['ok' => false, 'mode' => 'openai', 'error' => $err];
             if (!empty($logContext)) logPassportOcr($pdo, $logContext, $r);
             return $r;
         }
