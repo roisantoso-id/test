@@ -6703,9 +6703,21 @@ function handleUploadFile($pdo, $input) {
         jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id is required'], 400);
     }
 
-    // 仅 contract / payment_proof 走交付锁；schema 文件 / 其他业务文件不在此守卫范围
-    if (in_array((string)$fileType, ['contract', 'payment_proof'], true)) {
+    // 合同：交付后锁，仅 admin / dispatcher 可改（防销售改合同导致版本混乱）
+    if ($fileType === 'contract') {
         enforceOpportunityEditable($pdo, (int)$opportunityId);
+    }
+    // 付款凭证：交付后业务上仍需补传（尾款门户下线后改为内部上传），
+    // 财务 / 销售 / admin / dispatcher 都允许；其它角色拒
+    elseif ($fileType === 'payment_proof') {
+        $payUid = verifyToken();
+        if (!$payUid) jsonResponse(['success' => false, 'errorMessage' => 'Unauthorized'], 401);
+        $rs = $pdo->prepare("SELECT role FROM users WHERE id = ? LIMIT 1");
+        $rs->execute([$payUid]);
+        $payRole = (string)($rs->fetchColumn() ?: '');
+        if (!in_array($payRole, ['admin', 'dispatcher', 'finance_team', 'sales', 'sales_manager'], true)) {
+            jsonResponse(['success' => false, 'errorMessage' => '仅财务 / 销售 / 管理员 / 中台可上传付款凭证'], 403);
+        }
     }
 
     $file = $_FILES['file'];
