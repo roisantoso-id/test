@@ -12971,11 +12971,16 @@ function getWecomExternalPayToken($pdo, string $corpid, string $secret): string 
 // 拉一段时间范围内的所有 bill，自动分页，返回 ['inserted' => N, 'skipped' => N, 'fetched' => N, 'error' => '']
 function syncWecomExternalPayBills(PDO $pdo, int $beginTs, int $endTs, int $importedBy = 0, string $importedByName = 'cron'): array {
     $settings = getSystemSettingsMap($pdo);
+    // corpid + secret 都自动回退到通知用的（绑定同一应用如斑兔小助手时，免配置直接用）
     $corpid = trim((string)($settings['wecom_externalpay_corpid'] ?? '')) ?: trim((string)($settings['wecom_corpid'] ?? ''));
-    $secret = trim((string)($settings['wecom_externalpay_secret'] ?? ''));
+    $secret = trim((string)($settings['wecom_externalpay_secret'] ?? '')) ?: trim((string)($settings['wecom_secret'] ?? ''));
     $accountId = (int)($settings['wecom_externalpay_account_id'] ?? 0);
-    if (!$corpid || !$secret || !$accountId) {
-        return ['fetched' => 0, 'inserted' => 0, 'skipped' => 0, 'error' => '企微对外收款未配置：需在系统设置填写 corpid（可继承通知用的）+ externalpay secret + 关联收款账户'];
+    $missing = [];
+    if (!$corpid) $missing[] = 'CorpID（通知设置里也是空的）';
+    if (!$secret) $missing[] = 'Secret（通知设置里也是空的）';
+    if (!$accountId) $missing[] = '关联收款账户';
+    if (!empty($missing)) {
+        return ['fetched' => 0, 'inserted' => 0, 'skipped' => 0, 'error' => '企微对外收款未配置：' . implode('、', $missing)];
     }
 
     require_once __DIR__ . '/../includes/openai_bank.php';
