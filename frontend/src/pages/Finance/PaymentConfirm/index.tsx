@@ -34,6 +34,7 @@ import {
 } from '@ant-design/icons';
 import { deleteOpportunityFile } from '@/services/api';
 import React, { useEffect, useRef, useState } from 'react';
+import dayjs from 'dayjs';
 
 const { Text } = Typography;
 
@@ -58,6 +59,8 @@ const PaymentConfirm: React.FC = () => {
 
   const actionRef = useRef<ActionType>();
   const [status, setStatus] = useState<'pending' | 'confirmed' | 'all'>('pending');
+  // 列表右上角统计：当前过滤后的笔数 + 按币种汇总金额
+  const [summary, setSummary] = useState<{ count: number; cny: number; idr: number }>({ count: 0, cny: 0, idr: 0 });
 
   // 客户联想搜索 options（label 已把 [群编号] 显示名 + 别名拼好）
   const [customerOptions, setCustomerOptions] = useState<{ label: string; value: number }[]>([]);
@@ -162,6 +165,15 @@ const PaymentConfirm: React.FC = () => {
         ) : (
           <Tag color="orange">{t('pages.paymentConfirm.status.pending')}</Tag>
         ),
+    },
+    {
+      title: t('pages.paymentConfirm.col.submittedAt'),
+      dataIndex: 'submitted_range',
+      valueType: 'dateRange',
+      hideInTable: true,
+      search: {
+        transform: (value: any) => ({ submitted_range: value }),
+      },
     },
     { title: t('pages.paymentConfirm.col.opportunity'), dataIndex: 'opportunity_name', ellipsis: true, width: 200 },
     {
@@ -376,6 +388,17 @@ const PaymentConfirm: React.FC = () => {
         search={{ labelWidth: 80 }}
         scroll={{ x: 1600 }}
         params={{ status }}
+        toolBarRender={() => [
+          <Space key="summary" size={16} style={{ fontSize: 13 }}>
+            <span>笔数：<Text strong>{summary.count}</Text></span>
+            {summary.cny > 0 ? (
+              <span>合计 ¥：<Text strong style={{ color: '#1677ff' }}>{summary.cny.toLocaleString()}</Text></span>
+            ) : null}
+            {summary.idr > 0 ? (
+              <span>合计 Rp：<Text strong style={{ color: '#fa8c16' }}>{summary.idr.toLocaleString()}</Text></span>
+            ) : null}
+          </Space>,
+        ]}
         request={async (params) => {
           const res: any = await getPendingPaymentsForFinance({ status });
           let data = res.data || [];
@@ -391,6 +414,26 @@ const PaymentConfirm: React.FC = () => {
             const cid = Number(p.opp_customer_id);
             data = data.filter((x: any) => Number(x.opp_customer_id) === cid);
           }
+          // 提交时间区间（按 created_at 锚点）
+          const range = p.submitted_range;
+          if (Array.isArray(range) && range.length === 2 && range[0] && range[1]) {
+            const start = dayjs(range[0]).startOf('day');
+            const end = dayjs(range[1]).endOf('day');
+            data = data.filter((x: any) => {
+              if (!x.created_at) return false;
+              const t = dayjs(x.created_at);
+              return t.isValid() && t.isAfter(start.subtract(1, 'ms')) && t.isBefore(end.add(1, 'ms'));
+            });
+          }
+          // 统计：按币种汇总 amount（IDR/CNY 分开，避免混在一起没意义）
+          let cny = 0;
+          let idr = 0;
+          for (const r of data) {
+            const amt = Number(r.amount || 0);
+            if (String(r.payment_method || '').startsWith('idr')) idr += amt;
+            else cny += amt;
+          }
+          setSummary({ count: data.length, cny, idr });
           return { data, total: data.length, success: true };
         }}
         pagination={{ pageSize: 20 }}
