@@ -1804,14 +1804,14 @@ function handleGetDashboard($pdo) {
         LEFT JOIN customers c ON o.customer_id = c.id
         LEFT JOIN products p ON dt.product_id = p.id
         WHERE dt.due_date != '' AND dt.due_date < ?
-          AND dt.status NOT IN ('completed', 'awaiting_assignment', 'suspended', 'pending')
+          AND dt.status NOT IN ('completed', 'cancelled', 'awaiting_assignment', 'suspended', 'pending')
           AND o.status = 'delivering'
           AND (p.code IS NULL OR p.code NOT IN $overdueExcludeCodes)
         ORDER BY dt.due_date ASC LIMIT 500
     ");
     $overdueStmt->execute([$today]);
     $overdueTasks = $overdueStmt->fetchAll();
-    $overdueCountStmt = $pdo->prepare("SELECT COUNT(*) FROM delivery_tasks dt INNER JOIN opportunities o ON dt.opportunity_id=o.id LEFT JOIN products p ON dt.product_id=p.id WHERE dt.due_date != '' AND dt.due_date < ? AND dt.status NOT IN ('completed', 'awaiting_assignment', 'suspended', 'pending') AND o.status = 'delivering' AND (p.code IS NULL OR p.code NOT IN $overdueExcludeCodes)");
+    $overdueCountStmt = $pdo->prepare("SELECT COUNT(*) FROM delivery_tasks dt INNER JOIN opportunities o ON dt.opportunity_id=o.id LEFT JOIN products p ON dt.product_id=p.id WHERE dt.due_date != '' AND dt.due_date < ? AND dt.status NOT IN ('completed', 'cancelled', 'awaiting_assignment', 'suspended', 'pending') AND o.status = 'delivering' AND (p.code IS NULL OR p.code NOT IN $overdueExcludeCodes)");
     $overdueCountStmt->execute([$today]);
     $overdueCount = (int)$overdueCountStmt->fetchColumn();
 
