@@ -81,7 +81,81 @@ function flattenPassportFields(array $raw): array {
         'issue_date'      => $get(['IssueDate', 'DateOfIssue', 'issue_date', 'date_of_issue', 'issueDate']),
         'gender'          => $get(['Sex', 'Gender', 'sex', 'gender']),
         'birth_place'     => $get(['BirthPlace', 'PlaceOfBirth', 'birth_place', 'place_of_birth', 'birthPlace']),
+        'mrz_line1'       => $get(['MrzLine1', 'mrzLine1', 'mrz_line1', 'MRZLine1']),
+        'mrz_line2'       => $get(['MrzLine2', 'mrzLine2', 'mrz_line2', 'MRZLine2']),
     ];
+}
+
+/**
+ * ICAO 9303 MRZ 校验位算法：A=10..Z=35，'<'=0，0-9 取原值，
+ * 加权 [7,3,1] 循环求和后 mod 10。
+ */
+function mrzCheckDigit(string $field): int {
+    $weights = [7, 3, 1];
+    $sum = 0;
+    $len = strlen($field);
+    for ($i = 0; $i < $len; $i++) {
+        $c = $field[$i];
+        if ($c >= '0' && $c <= '9') $v = ord($c) - ord('0');
+        elseif ($c >= 'A' && $c <= 'Z') $v = ord($c) - ord('A') + 10;
+        elseif ($c === '<') $v = 0;
+        else return -1; // 出现非法字符（MRZ 应该只有 A-Z 0-9 <）
+        $sum += $v * $weights[$i % 3];
+    }
+    return $sum % 10;
+}
+
+/**
+ * 严格校验 OpenAI 返回的护照号：
+ * 1) 长度 / 国籍格式合理（中国 9 位、其它 6-10 位）
+ * 2) 若返回了 MRZ，用 ICAO 9303 校验位算法验证 MRZ 准确性
+ * 3) MRZ 推出的护照号与印刷号交叉对比，必须一致
+ *
+ * 任何一项不通过就直接拒，让用户人工核对原件 —— 不让 OpenAI 在合规文件上蒙混过关。
+ * @return array ['ok' => bool, 'error' => string|null]
+ */
+function validatePassportRecognition(array $fields): array {
+    $printed = strtoupper(preg_replace('/\s/', '', (string)($fields['passport_number'] ?? '')));
+    if ($printed === '') return ['ok' => false, 'error' => '未识别到护照号'];
+
+    // 通用长度校验：6-10 位（覆盖主流国家护照号）
+    $printedLen = strlen($printed);
+    if ($printedLen < 6 || $printedLen > 10) {
+        return ['ok' => false, 'error' => "护照号 '{$printed}' 长度 {$printedLen} 位异常（应为 6-10 位），请人工核对原件"];
+    }
+
+    // 中国护照专项：必须 9 位、1-2 字母 + 数字
+    $nat = strtoupper(substr((string)($fields['nationality'] ?? ''), 0, 3));
+    if ($nat === 'CHN') {
+        if ($printedLen !== 9 || !preg_match('/^[A-Z]{1,2}\d{7,8}$/', $printed)) {
+            return ['ok' => false, 'error' => "中国护照号必须 9 位且开头 1-2 个字母，识别到 '{$printed}'（{$printedLen} 位），请人工核对原件"];
+        }
+    }
+
+    // MRZ 交叉校验（拿到 MRZ 第二行才能做）
+    $mrz2 = strtoupper(preg_replace('/\s/', '', (string)($fields['mrz_line2'] ?? '')));
+    if (strlen($mrz2) >= 44) {
+        // TD3 第 2 行：前 9 位是护照号字段（含 < 填充），第 10 位（索引 9）是该字段校验位
+        $mrzField = substr($mrz2, 0, 9);
+        $mrzCheck = $mrz2[9];
+        $calcCheck = mrzCheckDigit($mrzField);
+        if ($calcCheck === -1) {
+            return ['ok' => false, 'error' => "MRZ 第二行含非法字符: '{$mrzField}'，识别可能错位，请人工核对"];
+        }
+        if ((string)$calcCheck !== $mrzCheck) {
+            return ['ok' => false, 'error' => "MRZ 校验位不匹配（字段 '{$mrzField}' 算出 {$calcCheck} ≠ 读到 '{$mrzCheck}'），护照号识别有误，请人工核对原件"];
+        }
+        // MRZ 校验位通过 → 提取护照号（去 < 填充）与印刷号对比
+        $mrzNumber = str_replace('<', '', $mrzField);
+        if ($printed !== $mrzNumber) {
+            return ['ok' => false, 'error' => "护照号识别冲突：印刷号 '{$printed}' ≠ MRZ 推出的 '{$mrzNumber}'，请人工核对原件"];
+        }
+    } else {
+        // MRZ 没读到 → 单凭印刷号 + 长度校验通过，记日志但放行
+        error_log("validatePassportRecognition: 未拿到完整 MRZ（长度 " . strlen($mrz2) . "），单凭印刷号 {$printed} 通过");
+    }
+
+    return ['ok' => true, 'error' => null];
 }
 
 function readFileBinaryByPath($pdo, string $filePath): ?string {
@@ -277,8 +351,12 @@ function openaiRecognizePassport($pdo, string $imageBinary, array $logContext = 
         . "\"validDate\":\"<护照到期日期 YYYY-MM-DD>\","
         . "\"issueDate\":\"<护照签发日期 YYYY-MM-DD>\","
         . "\"sex\":\"<M 或 F>\","
-        . "\"birthPlace\":\"<出生地，可读取则填，否则空>\""
+        . "\"birthPlace\":\"<出生地，可读取则填，否则空>\","
+        . "\"mrzLine1\":\"<MRZ 第一行 44 个字符原文，逐字符抄录，包括 < 填充符；读不到填空字符串>\","
+        . "\"mrzLine2\":\"<MRZ 第二行 44 个字符原文，逐字符抄录，包括 < 填充符；读不到填空字符串>\""
         . "}}\n"
+        . "**MRZ 必须逐字符原样抄录**：底部两行机读区是后端校验护照号准确性的关键，"
+        . "不允许"美化"、不允许省略 < 填充符、不允许把 0 写成 O 或反过来。如果某行确实模糊不清，留空字符串，不要瞎猜。\n"
         . "**护照号识别规则（重要）**：\n"
         . "1) 中国护照号**总共 9 个字符**，有两种格式，都要支持：\n"
         . "   a. 老版：1 个大写字母 + 8 位数字，例：E12345678 / G98765432\n"
@@ -358,6 +436,17 @@ function openaiRecognizePassport($pdo, string $imageBinary, array $logContext = 
     $fields = flattenPassportFields($parsed);
     if (empty($fields['passport_number'])) {
         $r = ['ok' => false, 'error' => '识别成功但未抽出护照号', 'mode' => 'openai', 'raw' => $parsed, 'data' => $fields, 'http_code' => $httpCode];
+        logPassportOcr($pdo, $logContext, $r);
+        return $r;
+    }
+
+    // 严格校验护照号：长度/格式 + MRZ 校验位 + MRZ vs 印刷号交叉对比
+    // 任何疑似错误直接拒，让用户人工核对原件
+    $validation = validatePassportRecognition($fields);
+    if (!$validation['ok']) {
+        $r = ['ok' => false, 'mode' => 'openai',
+            'error' => '护照号识别质量校验未通过：' . $validation['error'],
+            'data' => $fields, 'raw' => $parsed, 'http_code' => $httpCode];
         logPassportOcr($pdo, $logContext, $r);
         return $r;
     }
