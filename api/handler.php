@@ -9422,12 +9422,27 @@ function handleUploadInvoiceFile($pdo, $input) {
     ensureFinanceRole($pdo);
     if (empty($_FILES['file'])) jsonResponse(['success' => false, 'errorMessage' => 'No file uploaded'], 400);
     $paymentId = (int)($_POST['payment_id'] ?? $input['payment_id'] ?? 0);
-    if (!$paymentId) jsonResponse(['success' => false, 'errorMessage' => 'payment_id required'], 400);
-
-    $row = $pdo->prepare("SELECT opportunity_id FROM opportunity_payments WHERE id=?");
-    $row->execute([$paymentId]);
-    $oppId = (int)($row->fetchColumn() ?: 0);
-    if (!$oppId) jsonResponse(['success' => false, 'errorMessage' => '付款记录不存在'], 404);
+    $terminationId = (int)($_POST['termination_id'] ?? $input['termination_id'] ?? 0);
+    // 退款凭证场景：还没有 payment 行（退款 confirmRefund 才生成负向 payment），所以 payment_id 允许为 0；
+    // 此时按 termination_id 关联到商机，文件入 refunds/ 目录
+    $oppId = 0;
+    $folder = 'invoices';
+    if ($paymentId > 0) {
+        $row = $pdo->prepare("SELECT opportunity_id FROM opportunity_payments WHERE id=?");
+        $row->execute([$paymentId]);
+        $oppId = (int)($row->fetchColumn() ?: 0);
+        if (!$oppId) jsonResponse(['success' => false, 'errorMessage' => '付款记录不存在'], 404);
+    } elseif ($terminationId > 0) {
+        $row = $pdo->prepare("SELECT opportunity_id FROM opportunity_terminations WHERE id=?");
+        $row->execute([$terminationId]);
+        $oppId = (int)($row->fetchColumn() ?: 0);
+        if (!$oppId) jsonResponse(['success' => false, 'errorMessage' => '终止单不存在'], 404);
+        $folder = 'refunds';
+    } else {
+        // 都没传：退款凭证临时场景（Modal 里还没拿到 termination_id 也允许，按 user 目录隔离）
+        $folder = 'refunds/tmp';
+        $oppId = (int)verifyToken();
+    }
 
     $file = $_FILES['file'];
     if ($file['error'] !== UPLOAD_ERR_OK) jsonResponse(['success' => false, 'errorMessage' => 'File upload error: ' . $file['error']], 400);
@@ -9435,7 +9450,7 @@ function handleUploadInvoiceFile($pdo, $input) {
     require_once __DIR__ . '/../includes/oss.php';
     $originalName = basename($file['name']);
     try {
-        $up = uploadAttachment($pdo, $file['tmp_name'], $originalName, 'invoices', (string)$oppId);
+        $up = uploadAttachment($pdo, $file['tmp_name'], $originalName, $folder, (string)$oppId);
         $relativePath = $up['path'];
     } catch (Exception $e) {
         jsonResponse(['success' => false, 'errorMessage' => 'Failed to save file: ' . $e->getMessage()], 500);

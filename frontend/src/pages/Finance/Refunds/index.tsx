@@ -262,7 +262,7 @@ const Refunds: React.FC = () => {
                   name="file"
                   action={`${API_BASE_URL}?action=uploadInvoiceFile`}
                   headers={{ Authorization: `Bearer ${localStorage.getItem('token') || ''}` }}
-                  data={{ payment_id: 0 }}
+                  data={{ termination_id: refundRow?.id || 0 }}
                   showUploadList={false}
                   onChange={(info: any) => {
                     if (info.file.status === 'done') {
