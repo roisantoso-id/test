@@ -2781,10 +2781,10 @@ const Opportunities: React.FC = () => {
                           return matchQi(d);
                         });
                         if (exact) return exact;
-                        // 2) 第一份子单位 / 单 unit 场景：unit_key 不匹配时兜底取任意同名 doc，
-                        //    覆盖：拆单前后 unit_key 错位、客户端口 collection_mode 切换、qty 变更等历史数据
-                        const isFirstUnit = unitKey === '' || unitKey === '1';
-                        if (isFirstUnit) {
+                        // 2) 兜底匹配——仅在单 unit 模式（qty=1，unitKey=''）下启用，
+                        //    覆盖历史上传 unit_key='1'/'' 错位的场景。
+                        //    qty>1 的 per_unit 多申请人模式必须严格匹配，避免 #1/#2 互相串文件
+                        if (qty <= 1 && unitKey === '') {
                           return productDocs.find((d) => {
                             if (normName(d.doc_name) !== target) return false;
                             return matchQi(d);
