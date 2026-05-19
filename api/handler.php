@@ -6303,10 +6303,13 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
     $taskUnitKey = (string)($row['unit_key'] ?? '');
     $isSplitMode = $taskUnitKey !== '';
 
-    // 找该商机+产品下的报价项（用于精确匹配 opportunity_documents）
-    $qiStmt = $pdo->prepare("SELECT id FROM quotation_items WHERE opportunity_id = ? AND product_id = ? LIMIT 1");
+    // 找该商机+产品下的报价项。同产品有多个报价行时才需要严格按 qi 区分；
+    // 只有一个时，qi mismatch 多半是历史数据漂移（删过/重建过报价行），放宽匹配。
+    $qiStmt = $pdo->prepare("SELECT id FROM quotation_items WHERE opportunity_id = ? AND product_id = ? ORDER BY id");
     $qiStmt->execute([(int)$row['opportunity_id'], (int)$row['product_id']]);
-    $quotationItemId = (int)($qiStmt->fetchColumn() ?: 0);
+    $qiAll = $qiStmt->fetchAll(PDO::FETCH_COLUMN) ?: [];
+    $quotationItemId = (int)($qiAll[0] ?? 0);
+    $sameProductQiCount = count($qiAll);
 
     // 找已提交的客户资料（doc_name 含 "护照" 或 "passport" 或 "itas"/"itap"）
     $docStmt = $pdo->prepare("SELECT id, doc_name, file_path, unit_key, quotation_item_id
@@ -6351,9 +6354,10 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
         if (!$isPassportName($docName)) continue;
         $stats['passport_docs']++;
 
-        // 报价项不一致跳过（兼容老数据 quotation_item_id=0）
+        // 报价项不一致跳过（兼容老数据 quotation_item_id=0）；
+        // 只在同产品有≥2 个报价行时严格区分 qi，单一报价行时放宽（兼容历史 qi 漂移）
         $dQi = (int)($d['quotation_item_id'] ?? 0);
-        if ($dQi !== 0 && $quotationItemId > 0 && $dQi !== $quotationItemId) {
+        if ($sameProductQiCount > 1 && $dQi !== 0 && $quotationItemId > 0 && $dQi !== $quotationItemId) {
             $stats['qi_mismatch']++;
             continue;
         }
@@ -6462,7 +6466,7 @@ function handleSyncApplicantsFromPassports($pdo, $input) {
             $n = (string)($d['doc_name'] ?? '');
             if (!$isPassportName($n)) continue;
             $dQi = (int)($d['quotation_item_id'] ?? 0);
-            if ($dQi !== 0 && $quotationItemId > 0 && $dQi !== $quotationItemId) continue;
+            if ($sameProductQiCount > 1 && $dQi !== 0 && $quotationItemId > 0 && $dQi !== $quotationItemId) continue;
             $allPassports[] = $d;
         }
         usort($allPassports, fn($a, $b) => (int)$a['id'] - (int)$b['id']);
