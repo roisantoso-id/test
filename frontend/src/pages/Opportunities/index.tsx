@@ -2781,12 +2781,17 @@ const Opportunities: React.FC = () => {
                           return matchQi(d);
                         });
                         if (exact) return exact;
-                        // 2) 兜底匹配——仅在单 unit 模式（qty=1，unitKey=''）下启用，
-                        //    覆盖历史上传 unit_key='1'/'' 错位的场景。
-                        //    qty>1 的 per_unit 多申请人模式必须严格匹配，避免 #1/#2 互相串文件
+                        // 2) 兜底匹配
+                        //   - qty=1 单 unit 场景（unitKey=''）：任意同名 doc 都返回（覆盖历史 unit_key='1'/'' 错位）
+                        //   - qty>1 per_unit 第一个单位（unitKey='1'）：只兜底 unit_key='' 的老数据（拆单前的遗留），
+                        //     不会串到 #2/#3 的 unit_keyed 数据
                         if (qty <= 1 && unitKey === '') {
+                          return productDocs.find((d) => normName(d.doc_name) === target && matchQi(d));
+                        }
+                        if (qty > 1 && unitKey === '1') {
                           return productDocs.find((d) => {
                             if (normName(d.doc_name) !== target) return false;
+                            if (((d as any).unit_key || '') !== '') return false; // 仅 unit_key='' 的老数据
                             return matchQi(d);
                           });
                         }
