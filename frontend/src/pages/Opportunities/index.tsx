@@ -2770,32 +2770,16 @@ const Opportunities: React.FC = () => {
                         const dQi = Number(d.quotation_item_id || 0);
                         return dQi === 0 || dQi === Number(item.id);
                       };
-                      // 剥掉可能的 "1." / "2. " 等编号前缀，兼容产品 required_documents 改名后历史上传 doc_name 不一致
+                      // 严格按 (doc_name, unit_key, qi) 匹配。历史上各种漂移/错位已由
+                      // scripts/normalize_opportunity_documents.sql 一次性归一化；read 侧不再兜底
                       const normName = (s: string) => String(s || '').replace(/^\d+\s*[.、]\s*/, '').trim();
                       const findExistingDoc = (docName: string, unitKey: string) => {
                         const target = normName(docName);
-                        // 1) 严格按 unit_key 命中
-                        const exact = productDocs.find((d) => {
+                        return productDocs.find((d) => {
                           if (normName(d.doc_name) !== target) return false;
-                          if (((d as any).unit_key || '') !== unitKey) return false;
+                          if (((d as any).unit_key || '') !== (unitKey || '')) return false;
                           return matchQi(d);
                         });
-                        if (exact) return exact;
-                        // 2) 兜底匹配
-                        //   - qty=1 单 unit 场景（unitKey=''）：任意同名 doc 都返回（覆盖历史 unit_key='1'/'' 错位）
-                        //   - qty>1 per_unit 第一个单位（unitKey='1'）：只兜底 unit_key='' 的老数据（拆单前的遗留），
-                        //     不会串到 #2/#3 的 unit_keyed 数据
-                        if (qty <= 1 && unitKey === '') {
-                          return productDocs.find((d) => normName(d.doc_name) === target && matchQi(d));
-                        }
-                        if (qty > 1 && unitKey === '1') {
-                          return productDocs.find((d) => {
-                            if (normName(d.doc_name) !== target) return false;
-                            if (((d as any).unit_key || '') !== '') return false; // 仅 unit_key='' 的老数据
-                            return matchQi(d);
-                          });
-                        }
-                        return undefined;
                       };
 
                       return (
