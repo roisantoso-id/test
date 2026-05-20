@@ -31,6 +31,8 @@ interface TailPaymentRow {
   days_since_delivery: number | null;
   is_overdue: boolean;
   is_settled: boolean;
+  delivered?: boolean;
+  stage_label?: string;
 }
 
 const currencySymbol = (c?: string) => {
@@ -118,6 +120,15 @@ const TailPayment: React.FC = () => {
         if (r.is_overdue) return <Tag color="red">{t('pages.tailPayment.status.overdue')}</Tag>;
         return <Tag color="orange">{t('pages.tailPayment.status.pending')}</Tag>;
       },
+    },
+    {
+      title: '阶段',
+      dataIndex: 'stage_label',
+      width: 110,
+      search: false,
+      render: (_, r: any) => r.delivered
+        ? <Tag color="blue">待尾款</Tag>
+        : <Tag color="gold">交付中欠款</Tag>,
     },
     { title: t('pages.tailPayment.col.opportunity'), dataIndex: 'name', ellipsis: true, width: 220 },
     {

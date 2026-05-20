@@ -518,6 +518,21 @@ const PaymentConfirm: React.FC = () => {
               placeholder={t('pages.paymentConfirm.form.actualAmountPlaceholder')}
             />
           </Form.Item>
+          <Form.Item shouldUpdate noStyle>
+            {() => {
+              const actual = Number(confirmForm.getFieldValue('actual_amount') || 0);
+              const receivable = Number(current?.amount || 0);
+              if (!current || actual <= 0 || actual >= receivable - 0.001) return null;
+              const cs = current.payment_method?.startsWith('idr') ? 'Rp' : '¥';
+              const shortfall = receivable - actual;
+              return (
+                <div style={{ marginBottom: 12, padding: 10, background: '#fff1f0', border: '1px solid #ffa39e', borderRadius: 4, fontSize: 13, color: '#cf1322' }}>
+                  ⚠️ 实收 <b>{cs} {actual.toLocaleString()}</b> 少于应收 <b>{cs} {receivable.toLocaleString()}</b>，
+                  差额 <b>{cs} {shortfall.toLocaleString()}</b> 将记为尾款，进入「尾款追踪」可催收。
+                </div>
+              );
+            }}
+          </Form.Item>
           <Form.Item label={t('pages.paymentConfirm.form.notes')} name="confirmation_notes">
             <Input.TextArea
               rows={3}

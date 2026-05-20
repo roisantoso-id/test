@@ -9565,12 +9565,26 @@ function computeTailPaymentRow(array $o) {
         $ts = strtotime($o['delivery_completed_at']);
         if ($ts) $daysSinceDelivery = (int)floor((time() - $ts) / 86400);
     }
+    // 是否还在交付中（未交付完成但已少收）：用签约时间作为"欠款天数"锚点
+    $delivered = !empty($o['delivery_completed_at']);
+    $daysSinceSigned = null;
+    if (!$delivered && !empty($o['signed_at'])) {
+        $ts2 = strtotime($o['signed_at']);
+        if ($ts2) $daysSinceSigned = (int)floor((time() - $ts2) / 86400);
+    }
     return [
         'total_amount' => $total,
         'paid_confirmed' => $paid,
         'remaining' => $remaining,
+        'delivered' => $delivered,                       // true=交付完成待尾款，false=交付中已少收
+        'stage_label' => $delivered ? '待尾款' : '交付中欠款',
         'days_since_delivery' => $daysSinceDelivery,
-        'is_overdue' => ($remaining > 0.001 && $daysSinceDelivery !== null && $daysSinceDelivery >= 30),
+        'days_since_signed' => $daysSinceSigned,
+        // 逾期：交付完成≥30天 未结清；或交付中欠款已签约≥30天未结清
+        'is_overdue' => ($remaining > 0.001 && (
+            ($daysSinceDelivery !== null && $daysSinceDelivery >= 30) ||
+            ($daysSinceSigned !== null && $daysSinceSigned >= 30)
+        )),
         'is_settled' => ($total > 0 && $remaining < 0.001),
     ];
 }
@@ -9580,8 +9594,9 @@ function handleGetTailPayments($pdo) {
     ensureFinanceRole($pdo);
     $status = $_GET['status'] ?? 'pending'; // pending | overdue | settled | all
 
-    $sql = "SELECT o.id, o.name, o.owner, o.currency, o.total_amount,
-                   o.delivery_completed_at, o.tail_payment_last_notified_at,
+    // 纳入两类：① 交付完成待尾款（pending_payment/completed）② 交付中已少收（delivering，paid<total）
+    $sql = "SELECT o.id, o.name, o.owner, o.currency, o.total_amount, o.status,
+                   o.delivery_completed_at, o.signed_at, o.tail_payment_last_notified_at,
                    o.customer_id,
                    c.name as customer_name,
                    c.short_name as customer_short_name,
@@ -9590,9 +9605,11 @@ function handleGetTailPayments($pdo) {
                              WHERE opportunity_id=o.id AND status='confirmed'), 0) as paid_confirmed
             FROM opportunities o
             LEFT JOIN customers c ON o.customer_id = c.id
-            WHERE o.delivery_completed_at IS NOT NULL
-              AND o.status IN ('pending_payment', 'completed')
-            ORDER BY o.delivery_completed_at DESC
+            WHERE (
+                    (o.delivery_completed_at IS NOT NULL AND o.status IN ('pending_payment', 'completed'))
+                    OR o.status = 'delivering'
+                  )
+            ORDER BY COALESCE(o.delivery_completed_at, o.signed_at) DESC
             LIMIT 1000";
     $rows = $pdo->query($sql)->fetchAll();
 
@@ -9600,6 +9617,8 @@ function handleGetTailPayments($pdo) {
     foreach ($rows as $r) {
         $agg = computeTailPaymentRow($r);
         $row = array_merge($r, $agg);
+        // 交付中（未交付完成）的，只有真的少收（remaining>0）才纳入，避免把正常进行中的商机刷进来
+        if (!$row['delivered'] && $row['remaining'] < 0.001) continue;
         if ($status === 'pending' && ($row['is_settled'] || $row['remaining'] < 0.001)) continue;
         if ($status === 'overdue' && !$row['is_overdue']) continue;
         if ($status === 'settled' && !$row['is_settled']) continue;
@@ -9619,7 +9638,7 @@ function handleRemindTailPayment($pdo, $input) {
     $row->execute([$oppId]);
     $o = $row->fetch();
     if (!$o) jsonResponse(['success' => false, 'errorMessage' => '商机不存在'], 404);
-    if (empty($o['delivery_completed_at'])) jsonResponse(['success' => false, 'errorMessage' => '该商机尚未交付完成'], 400);
+    // 交付完成的（待尾款）和交付中已少收的，都允许催；只要还有欠款即可
     $agg = computeTailPaymentRow($o);
     if ($agg['remaining'] < 0.001) jsonResponse(['success' => false, 'errorMessage' => '该商机已结清'], 400);
 
