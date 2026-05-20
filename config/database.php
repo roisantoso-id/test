@@ -125,6 +125,9 @@ class Database {
             $pdo->exec("CREATE INDEX IF NOT EXISTS idx_doc_log_opp ON document_change_logs (opportunity_id)");
             $pdo->exec("CREATE INDEX IF NOT EXISTS idx_doc_log_task ON document_change_logs (delivery_task_id)");
         } catch (PDOException $e) {}
+        // 资料变更日志加 服务名 + unit_key（资料名前展示「服务内容 #序号」）
+        try { $pdo->exec("ALTER TABLE document_change_logs ADD COLUMN service_name TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE document_change_logs ADD COLUMN unit_key TEXT DEFAULT ''"); } catch (PDOException $e) {}
 
         // KBLI 缓存：从 OSS / 第三方源拉取后落库，7 天过期重新取
         $pdo->exec("CREATE TABLE IF NOT EXISTS kbli_cache (

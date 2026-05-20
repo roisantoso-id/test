@@ -4061,13 +4061,50 @@ function logLoginAttempt($pdo, $userId, $username, $status, $detail = '') {
 // uploadApplicantFile / deleteApplicantFile / 交付件上传/删除 / 客户portal 各自调用
 function logDocChange($pdo, array $row): void {
     try {
+        // 解析服务名 + 单位号，用于日志「资料名」前展示「服务内容 #序号」
+        // 优先级：显式 service_name > quotation_item_id > delivery_task_id > (opp + product_id)
+        $serviceName = (string)($row['service_name'] ?? '');
+        $unitKey = (string)($row['unit_key'] ?? '');
+        $oppId = (int)($row['opportunity_id'] ?? 0);
+        $taskId = (int)($row['delivery_task_id'] ?? 0);
+        $qiId = (int)($row['quotation_item_id'] ?? 0);
+        $productId = (int)($row['product_id'] ?? 0);
+        $applicantIdx = (int)($row['applicant_idx'] ?? 0);
+        if ($serviceName === '') {
+            try {
+                if ($qiId > 0) {
+                    $q = $pdo->prepare("SELECT service_name FROM quotation_items WHERE id=?");
+                    $q->execute([$qiId]);
+                    $serviceName = (string)($q->fetchColumn() ?: '');
+                }
+                if ($serviceName === '' && $taskId > 0) {
+                    $q = $pdo->prepare("SELECT service_name, unit_key FROM delivery_tasks WHERE id=?");
+                    $q->execute([$taskId]);
+                    $tr = $q->fetch();
+                    if ($tr) {
+                        $serviceName = (string)($tr['service_name'] ?? '');
+                        if ($unitKey === '') $unitKey = (string)($tr['unit_key'] ?? '');
+                    }
+                }
+                if ($serviceName === '' && $productId > 0 && $oppId > 0) {
+                    $q = $pdo->prepare("SELECT service_name FROM quotation_items WHERE opportunity_id=? AND product_id=? LIMIT 1");
+                    $q->execute([$oppId, $productId]);
+                    $serviceName = (string)($q->fetchColumn() ?: '');
+                }
+            } catch (Throwable $e) {}
+        }
+        // 单位号：unit_key 优先，没有就用 applicant_idx
+        if ($unitKey === '' && $applicantIdx > 0) $unitKey = (string)$applicantIdx;
+        // 服务名里可能已自带 " · 姓名#N" 后缀（交付任务的 service_name），去掉避免重复
+        $serviceName = preg_replace('/\s*·.*$/u', '', $serviceName);
+
         $stmt = $pdo->prepare("INSERT INTO document_change_logs
-            (opportunity_id, delivery_task_id, applicant_idx, scope, doc_name, action, file_name, file_path, user_id, user_name, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))");
+            (opportunity_id, delivery_task_id, applicant_idx, scope, doc_name, action, file_name, file_path, user_id, user_name, service_name, unit_key, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (datetime('now','+7 hours')))");
         $stmt->execute([
-            (int)($row['opportunity_id'] ?? 0),
-            (int)($row['delivery_task_id'] ?? 0),
-            (int)($row['applicant_idx'] ?? 0),
+            $oppId,
+            $taskId,
+            $applicantIdx,
             (string)($row['scope'] ?? ''),
             (string)($row['doc_name'] ?? ''),
             (string)($row['action'] ?? ''),
@@ -4075,6 +4112,8 @@ function logDocChange($pdo, array $row): void {
             (string)($row['file_path'] ?? ''),
             (int)($row['user_id'] ?? 0),
             (string)($row['user_name'] ?? ''),
+            $serviceName,
+            $unitKey,
         ]);
     } catch (PDOException $e) { /* 日志失败不阻断主流程 */ }
 }
@@ -5673,6 +5712,9 @@ function handlePortalUpload($pdo) {
     try {
         logDocChange($pdo, [
             'opportunity_id' => (int)$opp['id'],
+            'product_id' => $productId,
+            'quotation_item_id' => $quotationItemId,
+            'unit_key' => $unitKey,
             'scope' => 'opportunity_doc',
             'doc_name' => $docName,
             'action' => $isNew ? 'upload' : 'replace',
@@ -8050,12 +8092,15 @@ function handleSaveOpportunityDocument($pdo, $input) {
         if ((string)($input['doc_type'] ?? 'file') === 'file' && !empty($input['file_path'])) {
             // 重传判断：UPDATE 路径或 upsert 命中 = replace；INSERT 新增 = upload
             $isReplace = !empty($input['id']) || !empty($GLOBALS['__doc_upsert_hit']);
-            // 取 doc 行的 oppId/docName，避免依赖 input
-            $row = $pdo->prepare("SELECT opportunity_id, doc_name FROM opportunity_documents WHERE id=? LIMIT 1");
+            // 取 doc 行的 oppId/docName/product/qi/unit，避免依赖 input
+            $row = $pdo->prepare("SELECT opportunity_id, doc_name, product_id, quotation_item_id, unit_key FROM opportunity_documents WHERE id=? LIMIT 1");
             $row->execute([$id]);
             $r = $row->fetch();
             logDocChange($pdo, [
                 'opportunity_id' => (int)($r['opportunity_id'] ?? $guardOppId),
+                'product_id' => (int)($r['product_id'] ?? 0),
+                'quotation_item_id' => (int)($r['quotation_item_id'] ?? 0),
+                'unit_key' => (string)($r['unit_key'] ?? ''),
                 'scope' => 'opportunity_doc',
                 'doc_name' => (string)($r['doc_name'] ?? ($input['doc_name'] ?? '')),
                 'action' => $isReplace ? 'replace' : 'upload',
@@ -8123,7 +8168,7 @@ function handleDeleteOpportunityDocument($pdo, $input) {
     if (!$id) {
         jsonResponse(['success' => false, 'errorMessage' => 'id is required'], 400);
     }
-    $s = $pdo->prepare("SELECT opportunity_id, doc_name, file_name, file_path FROM opportunity_documents WHERE id=? LIMIT 1");
+    $s = $pdo->prepare("SELECT opportunity_id, doc_name, file_name, file_path, product_id, quotation_item_id, unit_key FROM opportunity_documents WHERE id=? LIMIT 1");
     $s->execute([$id]);
     $r = $s->fetch();
     $guardOppId = (int)($r['opportunity_id'] ?? 0);
@@ -8134,6 +8179,9 @@ function handleDeleteOpportunityDocument($pdo, $input) {
         try {
             logDocChange($pdo, [
                 'opportunity_id' => $guardOppId,
+                'product_id' => (int)($r['product_id'] ?? 0),
+                'quotation_item_id' => (int)($r['quotation_item_id'] ?? 0),
+                'unit_key' => (string)($r['unit_key'] ?? ''),
                 'scope' => 'opportunity_doc',
                 'doc_name' => (string)($r['doc_name'] ?? ''),
                 'action' => 'delete',
