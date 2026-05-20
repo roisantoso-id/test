@@ -56,7 +56,7 @@ try {
 
     // 两档提醒：剩 7 天、剩 5 天各推一次（留足续签时间）。已推里程碑记录在 expiry_reminded_milestones
     $MILESTONES = [7, 5];
-    $sql = "SELECT a.id, a.file_path, a.stay_expiry, a.permit_number, a.visa_index, a.applicant_name,
+    $sql = "SELECT a.id, a.file_path, a.stay_expiry, a.permit_number, a.visa_index, a.applicant_name, a.passport_number,
                    a.matched_applicant_idx, a.expiry_reminded_milestones,
                    c.group_name as cust_group, c.name as cust_name, c.short_name as cust_short,
                    o.name as opp_name, dt.service_name as task_service, dt.applicants as task_applicants
@@ -100,9 +100,11 @@ try {
         if ($visaType === '' && !empty($row['task_service']) && preg_match('/\b([B-E]\d{1,3}[A-Z]?)\b/', (string)$row['task_service'], $mm)) $visaType = $mm[1];
         if ($visaType === '') $visaType = (string)($row['permit_number'] ?? '-');
         $fileUrl = 'https://os.bantuqifu.com/api/handler.php?action=serveFile&path=' . urlencode((string)$row['file_path']);
+        $passportNo = (string)($row['passport_number'] ?? '');
         $content = "🔔 **ITK/ITAS 到期提醒（剩 {$daysLeft0} 天）**\n"
             . "> 客户群：{$custGroup}\n"
             . "> 申请人：" . ($applicantName ?: '-') . "\n"
+            . "> 护照号：" . ($passportNo ?: '-') . "\n"
             . "> 签证类型：{$visaType}\n"
             . "> 到期日：<font color=\"warning\">{$expiry0}</font>\n"
             . "> [查看 ITK/ITAS 文件]({$fileUrl})";
