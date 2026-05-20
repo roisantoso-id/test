@@ -13,6 +13,9 @@ export interface ItkFields {
   passportNumber: string | null;
   passportExpiry: Date | null;
   name: string | null;
+  // eVISA / eVOA：签证类型 index（如 B1 / C1 / C2 / D2 / E31A / B211A），右上角大字
+  visaIndex: string | null;
+  visaNo: string | null;       // Visa No. / Nomor Visa
   rawText: string;
 }
 
@@ -72,8 +75,31 @@ export function parseItkText(raw: string): ItkFields {
     passportNumber: null,
     passportExpiry: null,
     name: null,
+    visaIndex: null,
+    visaNo: null,
     rawText: text,
   };
+
+  // ===== eVISA / eVOA 签证类型 index =====
+  // 文档右上角大字（B1 / C1 / C2 / D1 / D2 / C7 / C18 / E23 / E28 / E31A / B211A ...）
+  // 印尼签证 index 规律：1 个字母(B/C/D/E) + 1~3 位数字 + 可选 1 个字母
+  const isEvisa = /EVOA|Electronic\s*Visa|Tipe\s*Visa|Nomor\s*Visa|Visa\s*No\.?/i.test(text);
+  if (isEvisa) {
+    // Visa No. / Nomor Visa : Z1A9708916
+    const vno = text.match(/(?:Visa\s*No\.?|Nomor\s*Visa)[\s\S]{0,40}?[:：]\s*([A-Z0-9]{6,14})/i);
+    if (vno) result.visaNo = vno[1].toUpperCase();
+    // index：扫描独立成行的 token，取第一个形如签证 index 的（排除明显不是的）
+    const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+    for (const ln of lines) {
+      const m = ln.match(/^([B-E]\d{1,3}[A-Z]?)$/);
+      if (m) { result.visaIndex = m[1]; break; }
+    }
+    // 兜底：行内紧跟 EVOA / Electronic Visa 前后的 index
+    if (!result.visaIndex) {
+      const m2 = text.match(/\b([B-E]\d{1,3}[A-Z]?)\b\s*(?:\n|\r)?\s*(?:EVOA|Electronic\s*Visa)/i);
+      if (m2) result.visaIndex = m2[1];
+    }
+  }
 
   // STAY PERMIT EXPIRY : 17/06/2026
   const expiryMatch = text.match(/STAY\s*PERMIT\s*EXPIRY\s*[:：]?\s*([0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{4})/i);

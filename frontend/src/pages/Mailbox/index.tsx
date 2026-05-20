@@ -56,6 +56,8 @@ interface Att {
   matched_applicant_idx?: number;
   matched_applicant_name?: string;
   matched_task_service?: string;
+  visa_index?: string;
+  visa_no?: string;
   status: 'pending' | 'recognized' | 'linked' | 'ignored';
   customer_name?: string;
   customer_group?: string;
@@ -161,6 +163,8 @@ const Mailbox: React.FC = () => {
           ? verdict.fields.stayExpiry.toISOString().slice(0, 10)
           : '',
         kind: verdict.fields.stayExpiry ? 'itk' : (att.kind || ''),
+        visa_index: (verdict.fields as any).visaIndex || '',
+        visa_no: (verdict.fields as any).visaNo || '',
       };
       const r: any = await updateMailboxAttachment(payload);
       const matchedApplicant = !!(r?.matched_task_id && r?.matched_applicant_idx);
@@ -465,6 +469,7 @@ const Mailbox: React.FC = () => {
                         <Space wrap>
                           <Text>{a.filename}</Text>
                           {kindTag(a.kind || m.kind)}
+                          {a.visa_index ? <Tag color="volcano">签证类型 {a.visa_index}</Tag> : null}
                           {statusTag(a.status)}
                         </Space>
                       }

@@ -3124,6 +3124,13 @@ function handleUpdateMailboxAttachment($pdo, $input) {
     $permit = trim((string)($input['permit_number'] ?? ''));
     $expiry = trim((string)($input['stay_expiry'] ?? ''));
     $kind = trim((string)($input['kind'] ?? ''));
+    $visaIndex = trim((string)($input['visa_index'] ?? ''));
+    $visaNo = trim((string)($input['visa_no'] ?? ''));
+    // 单独更新 visa_index / visa_no（旧库无列时静默忽略）
+    try {
+        $pdo->prepare("UPDATE mailbox_attachments SET visa_index=?, visa_no=? WHERE id=?")
+            ->execute([$visaIndex, $visaNo, $id]);
+    } catch (PDOException $e) {}
 
     // 按护照号匹配 delivery_tasks.applicants（per_unit 任务里的某个申请人）
     // 多次续签场景：同一 passport 可能命中多个 task（首签 + N 次续签），优先级：

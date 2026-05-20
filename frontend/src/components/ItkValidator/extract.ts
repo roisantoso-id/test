@@ -86,7 +86,7 @@ export async function validateItkFile(file: File): Promise<ItkVerdict> {
     const isImage = file.type.startsWith('image/');
     if (!isPdf && !isImage) {
       return {
-        fields: { permitNumber: null, permitIndex: null, stayExpiry: null, passportNumber: null, passportExpiry: null, name: null, rawText: '' },
+        fields: { permitNumber: null, permitIndex: null, stayExpiry: null, passportNumber: null, passportExpiry: null, name: null, visaIndex: null, visaNo: null, rawText: '' },
         daysUntilStayExpiry: null,
         level: 'unknown',
         summary: '非 PDF/图片文件，跳过识别',
@@ -98,7 +98,7 @@ export async function validateItkFile(file: File): Promise<ItkVerdict> {
     return evaluateItk(fields);
   } catch (e: any) {
     return {
-      fields: { permitNumber: null, permitIndex: null, stayExpiry: null, passportNumber: null, passportExpiry: null, name: null, rawText: '' },
+      fields: { permitNumber: null, permitIndex: null, stayExpiry: null, passportNumber: null, passportExpiry: null, name: null, visaIndex: null, visaNo: null, rawText: '' },
       daysUntilStayExpiry: null,
       level: 'unknown',
       summary: '识别过程出错',
