@@ -46,3 +46,67 @@ if (!$r['ok']) {
     exit(1);
 }
 echo date('c'), " sync done: fetched={$r['fetched']} new={$r['new']} attachments={$r['attachments']}\n";
+
+// ============ ITK/ITAS 到期前 7 天推送企微群（自包含，不依赖 handler.php）============
+try {
+    $whRow = $pdo->prepare("SELECT setting_value FROM system_settings WHERE setting_key='itk_expiry_webhook_url'");
+    $whRow->execute();
+    $webhook = trim((string)($whRow->fetchColumn() ?:
+        'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=cf110d6f-6a4b-4bb3-8583-1acf824f5c9c'));
+
+    $sql = "SELECT a.id, a.file_path, a.stay_expiry, a.permit_number, a.visa_index, a.applicant_name,
+                   a.matched_applicant_idx,
+                   c.group_name as cust_group, c.name as cust_name, c.short_name as cust_short,
+                   o.name as opp_name, dt.service_name as task_service, dt.applicants as task_applicants
+            FROM mailbox_attachments a
+            LEFT JOIN opportunities o ON a.matched_opportunity_id = o.id
+            LEFT JOIN customers c ON o.customer_id = c.id
+            LEFT JOIN delivery_tasks dt ON a.matched_task_id = dt.id
+            WHERE a.stay_expiry IS NOT NULL AND a.stay_expiry != ''
+              AND date(a.stay_expiry) >= date('now','+7 hours')
+              AND date(a.stay_expiry) <= date('now','+7 hours','+7 days')
+              AND a.expiry_reminded_at IS NULL
+              AND a.status != 'ignored'
+            LIMIT 200";
+    $rows = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+    $sent = 0;
+    foreach ($rows as $row) {
+        $applicantName = (string)($row['applicant_name'] ?? '');
+        if ($applicantName === '' && !empty($row['matched_applicant_idx']) && !empty($row['task_applicants'])) {
+            $aps = json_decode((string)$row['task_applicants'], true);
+            if (is_array($aps)) foreach ($aps as $ap) {
+                if ((int)($ap['idx'] ?? 0) === (int)$row['matched_applicant_idx']) {
+                    $applicantName = (string)($ap['name'] ?? ($ap['name_zh'] ?? $ap['name_pinyin'] ?? ''));
+                    break;
+                }
+            }
+        }
+        $custGroup = (string)($row['cust_group'] ?: $row['cust_short'] ?: $row['cust_name'] ?: ($row['opp_name'] ?? '未关联客户'));
+        $visaType = (string)($row['visa_index'] ?? '');
+        if ($visaType === '' && !empty($row['task_service']) && preg_match('/\b([B-E]\d{1,3}[A-Z]?)\b/', (string)$row['task_service'], $mm)) $visaType = $mm[1];
+        if ($visaType === '') $visaType = (string)($row['permit_number'] ?? '-');
+        $expiry = substr((string)$row['stay_expiry'], 0, 10);
+        $daysLeft = (int)floor((strtotime($expiry) - strtotime(date('Y-m-d'))) / 86400);
+        $fileUrl = 'https://os.bantuqifu.com/api/handler.php?action=serveFile&path=' . urlencode((string)$row['file_path']);
+        $content = "🔔 **ITK/ITAS 到期提醒（剩 {$daysLeft} 天）**\n"
+            . "> 客户群：{$custGroup}\n"
+            . "> 申请人：" . ($applicantName ?: '-') . "\n"
+            . "> 签证类型：{$visaType}\n"
+            . "> 到期日：<font color=\"warning\">{$expiry}</font>\n"
+            . "> [查看 ITK/ITAS 文件]({$fileUrl})";
+        $payload = json_encode(['msgtype' => 'markdown', 'markdown' => ['content' => $content]], JSON_UNESCAPED_UNICODE);
+        $ch = curl_init($webhook);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => $payload,
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json'], CURLOPT_TIMEOUT => 8]);
+        $resp = curl_exec($ch);
+        curl_close($ch);
+        $j = json_decode((string)$resp, true);
+        if (is_array($j) && ($j['errcode'] ?? -1) === 0) {
+            $pdo->prepare("UPDATE mailbox_attachments SET expiry_reminded_at=(datetime('now','+7 hours')) WHERE id=?")->execute([(int)$row['id']]);
+            $sent++;
+        }
+    }
+    echo date('c'), " itk expiry reminders sent: {$sent}\n";
+} catch (Exception $e) {
+    fwrite(STDERR, "itk expiry scan failed: " . $e->getMessage() . "\n");
+}
