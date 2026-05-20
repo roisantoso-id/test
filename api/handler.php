@@ -3133,10 +3133,11 @@ function handleUpdateMailboxAttachment($pdo, $input) {
     $kind = trim((string)($input['kind'] ?? ''));
     $visaIndex = trim((string)($input['visa_index'] ?? ''));
     $visaNo = trim((string)($input['visa_no'] ?? ''));
-    // 单独更新 visa_index / visa_no（旧库无列时静默忽略）
+    $applicantName = trim((string)($input['applicant_name'] ?? ''));
+    // 单独更新 visa_index / visa_no / applicant_name（旧库无列时静默忽略）
     try {
-        $pdo->prepare("UPDATE mailbox_attachments SET visa_index=?, visa_no=? WHERE id=?")
-            ->execute([$visaIndex, $visaNo, $id]);
+        $pdo->prepare("UPDATE mailbox_attachments SET visa_index=?, visa_no=?, applicant_name=? WHERE id=?")
+            ->execute([$visaIndex, $visaNo, $applicantName, $id]);
     } catch (PDOException $e) {}
 
     // 按护照号匹配 delivery_tasks.applicants（per_unit 任务里的某个申请人）
@@ -9798,8 +9799,9 @@ function autoScanItkExpiryReminders($pdo) {
             'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=cf110d6f-6a4b-4bb3-8583-1acf824f5c9c')));
         if ($webhook === '') return;
 
-        // 已匹配的 ITK 附件，居留到期日落在 [今天, 今天+7]，且本"到期日"还没推送过
-        $sql = "SELECT a.id, a.file_path, a.stay_expiry, a.permit_number, a.visa_index,
+        // 收件箱里所有 ITK 附件，居留到期日落在 [今天, 今天+7]，且本"到期日"还没推送过
+        // 不强制要求匹配到商机——姓名/签证类型可从附件解析结果直接取
+        $sql = "SELECT a.id, a.file_path, a.stay_expiry, a.permit_number, a.visa_index, a.applicant_name,
                        a.matched_task_id, a.matched_applicant_idx,
                        a.matched_opportunity_id, a.matched_customer_id,
                        o.name as opp_name,
@@ -9813,13 +9815,13 @@ function autoScanItkExpiryReminders($pdo) {
                   AND date(a.stay_expiry) >= date('now','+7 hours')
                   AND date(a.stay_expiry) <= date('now','+7 hours','+7 days')
                   AND a.expiry_reminded_at IS NULL
-                  AND a.status IN ('recognized','linked')
+                  AND a.status != 'ignored'
                 LIMIT 200";
         $rows = $pdo->query($sql)->fetchAll();
         foreach ($rows as $r) {
-            // 申请人姓名：从任务 applicants[idx] 取
-            $applicantName = '';
-            if (!empty($r['matched_applicant_idx']) && !empty($r['task_applicants'])) {
+            // 申请人姓名：优先附件自身识别出的，其次从匹配到的任务 applicants[idx] 取
+            $applicantName = (string)($r['applicant_name'] ?? '');
+            if ($applicantName === '' && !empty($r['matched_applicant_idx']) && !empty($r['task_applicants'])) {
                 $aps = json_decode((string)$r['task_applicants'], true);
                 if (is_array($aps)) {
                     foreach ($aps as $ap) {
@@ -9830,8 +9832,8 @@ function autoScanItkExpiryReminders($pdo) {
                     }
                 }
             }
-            // 客户群名
-            $custGroup = (string)($r['cust_group'] ?: $r['cust_short'] ?: $r['cust_name'] ?: ($r['opp_name'] ?? '-'));
+            // 客户群名（没匹配到商机就显示「未关联客户」）
+            $custGroup = (string)($r['cust_group'] ?: $r['cust_short'] ?: $r['cust_name'] ?: ($r['opp_name'] ?? '未关联客户'));
             // 签证类型：优先 visa_index，其次从任务服务名抠 index，再不行用 permit_number
             $visaType = (string)($r['visa_index'] ?? '');
             if ($visaType === '' && !empty($r['task_service'])) {

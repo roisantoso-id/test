@@ -178,8 +178,10 @@ const Mailbox: React.FC = () => {
           ? verdict.fields.stayExpiry.toISOString().slice(0, 10)
           : '',
         kind: verdict.fields.stayExpiry ? 'itk' : (att.kind || ''),
-        visa_index: (verdict.fields as any).visaIndex || '',
+        // 签证类型 index：eVISA 用 visaIndex，ITK 用 permitIndex（如 C22B14），统一存 visa_index
+        visa_index: (verdict.fields as any).visaIndex || (verdict.fields as any).permitIndex || '',
         visa_no: (verdict.fields as any).visaNo || '',
+        applicant_name: (verdict.fields as any).name || '',
       };
       const r: any = await updateMailboxAttachment(payload);
       const matchedApplicant = !!(r?.matched_task_id && r?.matched_applicant_idx);
