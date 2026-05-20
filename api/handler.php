@@ -8496,7 +8496,42 @@ function handleGetDocumentChangeLogs($pdo): void {
     if ($taskId) { $where .= ' AND delivery_task_id = ?'; $args[] = $taskId; }
     $stmt = $pdo->prepare("SELECT * FROM document_change_logs WHERE $where ORDER BY id DESC LIMIT 500");
     $stmt->execute($args);
-    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+    $rows = $stmt->fetchAll();
+    // 历史日志没存 service_name 的，读时尽量回填：
+    //   - delivery_task_id > 0 → 查 delivery_tasks.service_name + unit_key
+    //   - opportunity_doc → 按 (opportunity_id, doc_name) 反查 opportunity_documents 取 qi/product → 报价行服务名
+    $taskNameCache = [];
+    foreach ($rows as &$r) {
+        if (!empty($r['service_name'])) continue;
+        $tid = (int)($r['delivery_task_id'] ?? 0);
+        if ($tid > 0) {
+            if (!isset($taskNameCache[$tid])) {
+                try {
+                    $q = $pdo->prepare("SELECT service_name, unit_key FROM delivery_tasks WHERE id=?");
+                    $q->execute([$tid]);
+                    $taskNameCache[$tid] = $q->fetch() ?: ['service_name' => '', 'unit_key' => ''];
+                } catch (Throwable $e) { $taskNameCache[$tid] = ['service_name' => '', 'unit_key' => '']; }
+            }
+            $svc = preg_replace('/\s*·.*$/u', '', (string)($taskNameCache[$tid]['service_name'] ?? ''));
+            $r['service_name'] = $svc;
+            if (empty($r['unit_key'])) $r['unit_key'] = (string)($taskNameCache[$tid]['unit_key'] ?? '');
+        } elseif (($r['scope'] ?? '') === 'opportunity_doc' && !empty($r['doc_name'])) {
+            try {
+                $q = $pdo->prepare("SELECT od.unit_key, qi.service_name
+                                    FROM opportunity_documents od
+                                    LEFT JOIN quotation_items qi ON qi.id = od.quotation_item_id
+                                    WHERE od.opportunity_id=? AND od.doc_name=? LIMIT 1");
+                $q->execute([(int)$r['opportunity_id'], (string)$r['doc_name']]);
+                $hit = $q->fetch();
+                if ($hit) {
+                    $r['service_name'] = (string)($hit['service_name'] ?? '');
+                    if (empty($r['unit_key'])) $r['unit_key'] = (string)($hit['unit_key'] ?? '');
+                }
+            } catch (Throwable $e) {}
+        }
+    }
+    unset($r);
+    jsonResponse(['success' => true, 'data' => $rows]);
 }
 
 // ==================== 商机中途终止 + 部分退款 ====================

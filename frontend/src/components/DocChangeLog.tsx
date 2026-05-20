@@ -56,20 +56,17 @@ const DocChangeLog: React.FC<Props> = ({ opportunityId, deliveryTaskId }) => {
             : <Text style={{ fontSize: 12 }}>{v || '-'}</Text>,
         },
         { title: '动作', dataIndex: 'action', width: 70, render: (v: string) => { const m = ACTION_LABEL[v] || { text: v, color: 'default' }; return <Tag color={m.color}>{m.text}</Tag>; } },
-        { title: '类型', dataIndex: 'scope', width: 100, render: (v: string) => <Text style={{ fontSize: 12, color: '#888' }}>{SCOPE_LABEL[v] || v}</Text> },
+        { title: '类型', dataIndex: 'scope', width: 90, render: (v: string) => <Text style={{ fontSize: 12, color: '#888' }}>{SCOPE_LABEL[v] || v}</Text> },
         {
-          title: '资料名', dataIndex: 'doc_name', ellipsis: true,
+          title: '服务内容', dataIndex: 'service_name', width: 200, ellipsis: true,
           render: (v: string, r: any) => {
-            const svc = (r.service_name || '').trim();
+            const svc = (v || '').trim();
             const unit = (r.unit_key || '').trim();
-            return (
-              <span style={{ fontSize: 12 }}>
-                {svc ? <Tag color="geekblue" style={{ marginRight: 4 }}>{svc}{unit ? ` #${unit}` : ''}</Tag> : null}
-                <Text style={{ fontSize: 12 }}>{v || '-'}</Text>
-              </span>
-            );
+            if (!svc) return <Text type="secondary" style={{ fontSize: 12 }}>-</Text>;
+            return <Tag color="geekblue" style={{ fontSize: 12 }}>{svc}{unit ? ` #${unit}` : ''}</Tag>;
           },
         },
+        { title: '资料名', dataIndex: 'doc_name', ellipsis: true, render: (v: string) => <Text style={{ fontSize: 12 }}>{v || '-'}</Text> },
         { title: '文件名', dataIndex: 'file_name', ellipsis: true, render: (v: string) => <Text type="secondary" style={{ fontSize: 12 }}>{v || '-'}</Text> },
         { title: '申请人', dataIndex: 'applicant_idx', width: 70, render: (v: number) => v > 0 ? <Tag>#{v}</Tag> : '-' },
       ]}
