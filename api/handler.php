@@ -343,6 +343,10 @@ function finalizeOperationLog($response) {
                 if (function_exists('autoScanDocsReminders')) {
                     autoScanDocsReminders($db);
                 }
+                // ITK/ITAS 到期前 7 天推送企微群
+                if (function_exists('autoScanItkExpiryReminders')) {
+                    autoScanItkExpiryReminders($db);
+                }
             }
         } catch (Exception $e) { /* 忽略清理失败 */ }
     } catch (Exception $e) {
@@ -523,7 +527,7 @@ function getUserRole($pdo, $userId) {
 // ==================== AUTH CHECK ====================
 
 // Public endpoints
-$publicActions = ['login', 'serveFile', 'portalInfo', 'portalUpload', 'portalSubmitText', 'vendorPortalInfo', 'vendorPortalUpload', 'getDocSchema', 'portalGetFormData', 'portalSaveFormData', 'getKbliEntry', 'searchKbli', 'cronSyncWecomBills'];
+$publicActions = ['login', 'serveFile', 'portalInfo', 'portalUpload', 'portalSubmitText', 'vendorPortalInfo', 'vendorPortalUpload', 'getDocSchema', 'portalGetFormData', 'portalSaveFormData', 'getKbliEntry', 'searchKbli', 'cronSyncWecomBills', 'cronItkExpiryReminder'];
 
 if (!in_array($action, $publicActions)) {
     $userId = verifyToken();
@@ -946,6 +950,9 @@ try {
             break;
         case 'cronSyncWecomBills':
             handleCronSyncWecomBills($pdo);
+            break;
+        case 'cronItkExpiryReminder':
+            handleCronItkExpiryReminder($pdo);
             break;
 
         // --- Contracts ---
@@ -9782,6 +9789,106 @@ function autoScanPaymentProofReminders($pdo) {
 }
 
 // 每日 lazy 扫描：付款凭证已上传 & 办理资料未齐 & 尚未开始交付 → 每天提醒销售（仅站内信）
+// ITK/ITAS 到期前 7 天，推送提醒到企业微信群（webhook）
+// 包含：客户群名、申请人姓名、签证类型、到期日、ITK/ITAS 文件地址
+function autoScanItkExpiryReminders($pdo) {
+    try {
+        // webhook 地址：系统设置 itk_expiry_webhook_url，没配则用默认（用户提供的群机器人）
+        $webhook = trim((string)(getSystemSetting($pdo, 'itk_expiry_webhook_url',
+            'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=cf110d6f-6a4b-4bb3-8583-1acf824f5c9c')));
+        if ($webhook === '') return;
+
+        // 已匹配的 ITK 附件，居留到期日落在 [今天, 今天+7]，且本"到期日"还没推送过
+        $sql = "SELECT a.id, a.file_path, a.stay_expiry, a.permit_number, a.visa_index,
+                       a.matched_task_id, a.matched_applicant_idx,
+                       a.matched_opportunity_id, a.matched_customer_id,
+                       o.name as opp_name,
+                       c.group_name as cust_group, c.name as cust_name, c.short_name as cust_short,
+                       dt.service_name as task_service, dt.applicants as task_applicants
+                FROM mailbox_attachments a
+                LEFT JOIN opportunities o ON a.matched_opportunity_id = o.id
+                LEFT JOIN customers c ON o.customer_id = c.id
+                LEFT JOIN delivery_tasks dt ON a.matched_task_id = dt.id
+                WHERE a.stay_expiry IS NOT NULL AND a.stay_expiry != ''
+                  AND date(a.stay_expiry) >= date('now','+7 hours')
+                  AND date(a.stay_expiry) <= date('now','+7 hours','+7 days')
+                  AND a.expiry_reminded_at IS NULL
+                  AND a.status IN ('recognized','linked')
+                LIMIT 200";
+        $rows = $pdo->query($sql)->fetchAll();
+        foreach ($rows as $r) {
+            // 申请人姓名：从任务 applicants[idx] 取
+            $applicantName = '';
+            if (!empty($r['matched_applicant_idx']) && !empty($r['task_applicants'])) {
+                $aps = json_decode((string)$r['task_applicants'], true);
+                if (is_array($aps)) {
+                    foreach ($aps as $ap) {
+                        if ((int)($ap['idx'] ?? 0) === (int)$r['matched_applicant_idx']) {
+                            $applicantName = (string)($ap['name'] ?? ($ap['name_zh'] ?? $ap['name_pinyin'] ?? ''));
+                            break;
+                        }
+                    }
+                }
+            }
+            // 客户群名
+            $custGroup = (string)($r['cust_group'] ?: $r['cust_short'] ?: $r['cust_name'] ?: ($r['opp_name'] ?? '-'));
+            // 签证类型：优先 visa_index，其次从任务服务名抠 index，再不行用 permit_number
+            $visaType = (string)($r['visa_index'] ?? '');
+            if ($visaType === '' && !empty($r['task_service'])) {
+                if (preg_match('/\b([B-E]\d{1,3}[A-Z]?)\b/', (string)$r['task_service'], $mm)) $visaType = $mm[1];
+            }
+            if ($visaType === '') $visaType = (string)($r['permit_number'] ?? '-');
+            $expiry = substr((string)$r['stay_expiry'], 0, 10);
+            $daysLeft = (int)floor((strtotime($expiry) - strtotime(date('Y-m-d'))) / 86400);
+            $fileUrl = 'https://os.bantuqifu.com/api/handler.php?action=serveFile&path=' . urlencode((string)$r['file_path']);
+
+            $content = "🔔 **ITK/ITAS 到期提醒（剩 {$daysLeft} 天）**\n"
+                . "> 客户群：{$custGroup}\n"
+                . "> 申请人：" . ($applicantName ?: '-') . "\n"
+                . "> 签证类型：{$visaType}\n"
+                . "> 到期日：<font color=\"warning\">{$expiry}</font>\n"
+                . "> [查看 ITK/ITAS 文件]({$fileUrl})";
+            $ok = sendWecomWebhook($webhook, $content);
+            if ($ok) {
+                $pdo->prepare("UPDATE mailbox_attachments SET expiry_reminded_at=(datetime('now','+7 hours')) WHERE id=?")
+                    ->execute([(int)$r['id']]);
+            }
+        }
+    } catch (Exception $e) {
+        error_log('autoScanItkExpiryReminders failed: ' . $e->getMessage());
+    }
+}
+
+// 定时任务入口：宝塔/crontab 调用，cron_key 校验
+function handleCronItkExpiryReminder($pdo) {
+    $key = $_GET['cron_key'] ?? '';
+    $settings = getSystemSettingsMap($pdo);
+    $expect = trim((string)($settings['cron_secret'] ?? ''));
+    if ($expect === '' || $key !== $expect) jsonResponse(['success' => false, 'errorMessage' => '无效 cron_key'], 403);
+    autoScanItkExpiryReminders($pdo);
+    jsonResponse(['success' => true]);
+}
+
+// 发送企业微信群机器人 webhook（markdown）
+function sendWecomWebhook(string $url, string $markdown): bool {
+    try {
+        $payload = json_encode(['msgtype' => 'markdown', 'markdown' => ['content' => $markdown]], JSON_UNESCAPED_UNICODE);
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $payload,
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+            CURLOPT_TIMEOUT => 8,
+        ]);
+        $resp = curl_exec($ch);
+        curl_close($ch);
+        if ($resp === false) return false;
+        $j = json_decode($resp, true);
+        return is_array($j) && ($j['errcode'] ?? -1) === 0;
+    } catch (Exception $e) { return false; }
+}
+
 function autoScanDocsReminders($pdo) {
     try {
         $sql = "SELECT o.id, o.name, o.owner

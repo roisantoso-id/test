@@ -965,6 +965,8 @@ class Database {
         // eVISA 签证类型 index（B1/C1/C2/D2/E31A...）+ Visa No.
         try { $pdo->exec("ALTER TABLE mailbox_attachments ADD COLUMN visa_index TEXT DEFAULT ''"); } catch (PDOException $e) {}
         try { $pdo->exec("ALTER TABLE mailbox_attachments ADD COLUMN visa_no TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        // ITK/ITAS 到期提醒去重：记录上次推送企微群的时间
+        try { $pdo->exec("ALTER TABLE mailbox_attachments ADD COLUMN expiry_reminded_at DATETIME DEFAULT NULL"); } catch (PDOException $e) {}
 
         // 渠道应付佣金明细（一商机一条，商机完成/结清时生成）
         $pdo->exec("CREATE TABLE IF NOT EXISTS channel_commissions (
