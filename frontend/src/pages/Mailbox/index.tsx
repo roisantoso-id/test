@@ -92,6 +92,21 @@ const Mailbox: React.FC = () => {
     return <Tag>{k || t('pages.mailbox.kind.other')}</Tag>;
   };
 
+  // 从服务名里提取应办的签证 index（[新办]D2_1Y_EVISA → D2 / 夫妻E31_2Y → E31 / C2_单次商务 → C2）
+  const extractExpectedIndex = (serviceName?: string): string => {
+    if (!serviceName) return '';
+    // 取第一个签证 index 形态的 token：1 个字母 B-E + 1~3 位数字 + 可选字母
+    const m = serviceName.match(/\b([B-E]\d{1,3}[A-Z]?)\b/);
+    return m ? m[1].toUpperCase() : '';
+  };
+  // 核对结果：'' 无法核对 / 'ok' 一致 / 'mismatch' 不符
+  const checkVisaMatch = (a: any): { state: '' | 'ok' | 'mismatch'; expected: string } => {
+    const got = String(a.visa_index || '').toUpperCase();
+    const expected = extractExpectedIndex(a.matched_task_service);
+    if (!got || !expected) return { state: '', expected };
+    return { state: got === expected ? 'ok' : 'mismatch', expected };
+  };
+
   const statusTag = (s: string) => {
     if (s === 'linked') return <Tag color="green"><CheckCircleOutlined /> {t('pages.mailbox.status.linked')}</Tag>;
     if (s === 'recognized') return <Tag color="gold">{t('pages.mailbox.status.recognized')}</Tag>;
@@ -470,6 +485,12 @@ const Mailbox: React.FC = () => {
                           <Text>{a.filename}</Text>
                           {kindTag(a.kind || m.kind)}
                           {a.visa_index ? <Tag color="volcano">签证类型 {a.visa_index}</Tag> : null}
+                          {(() => {
+                            const chk = checkVisaMatch(a);
+                            if (chk.state === 'ok') return <Tag color="green">✓ 类型匹配</Tag>;
+                            if (chk.state === 'mismatch') return <Tag color="red">⚠ 类型不符！应办 {chk.expected}</Tag>;
+                            return null;
+                          })()}
                           {statusTag(a.status)}
                         </Space>
                       }
