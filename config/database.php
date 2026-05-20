@@ -967,6 +967,8 @@ class Database {
         try { $pdo->exec("ALTER TABLE mailbox_attachments ADD COLUMN visa_no TEXT DEFAULT ''"); } catch (PDOException $e) {}
         // ITK/ITAS 到期提醒去重：记录上次推送企微群的时间
         try { $pdo->exec("ALTER TABLE mailbox_attachments ADD COLUMN expiry_reminded_at DATETIME DEFAULT NULL"); } catch (PDOException $e) {}
+        // 已推送的到期里程碑（逗号分隔，如 "7" / "7,5"），实现 7 天 + 5 天两档提醒
+        try { $pdo->exec("ALTER TABLE mailbox_attachments ADD COLUMN expiry_reminded_milestones TEXT DEFAULT ''"); } catch (PDOException $e) {}
         // ITK/eVISA 文档里识别出的申请人姓名（即使没匹配到商机也能用于到期提醒）
         try { $pdo->exec("ALTER TABLE mailbox_attachments ADD COLUMN applicant_name TEXT DEFAULT ''"); } catch (PDOException $e) {}
 

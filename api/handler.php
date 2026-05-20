@@ -9799,10 +9799,10 @@ function autoScanItkExpiryReminders($pdo) {
             'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=cf110d6f-6a4b-4bb3-8583-1acf824f5c9c')));
         if ($webhook === '') return;
 
-        // 收件箱里所有 ITK 附件，居留到期日落在 [今天, 今天+7]，且本"到期日"还没推送过
-        // 不强制要求匹配到商机——姓名/签证类型可从附件解析结果直接取
+        // 两档提醒：剩 7 天、剩 5 天各推一次（留足续签时间）
+        $MILESTONES = [7, 5];
         $sql = "SELECT a.id, a.file_path, a.stay_expiry, a.permit_number, a.visa_index, a.applicant_name,
-                       a.matched_task_id, a.matched_applicant_idx,
+                       a.matched_task_id, a.matched_applicant_idx, a.expiry_reminded_milestones,
                        a.matched_opportunity_id, a.matched_customer_id,
                        o.name as opp_name,
                        c.group_name as cust_group, c.name as cust_name, c.short_name as cust_short,
@@ -9814,11 +9814,20 @@ function autoScanItkExpiryReminders($pdo) {
                 WHERE a.stay_expiry IS NOT NULL AND a.stay_expiry != ''
                   AND date(a.stay_expiry) >= date('now','+7 hours')
                   AND date(a.stay_expiry) <= date('now','+7 hours','+7 days')
-                  AND a.expiry_reminded_at IS NULL
                   AND a.status != 'ignored'
                 LIMIT 200";
         $rows = $pdo->query($sql)->fetchAll();
         foreach ($rows as $r) {
+            $expiry = substr((string)$r['stay_expiry'], 0, 10);
+            $daysLeft = (int)floor((strtotime($expiry) - strtotime(date('Y-m-d'))) / 86400);
+            $doneSet = array_filter(array_map('intval', explode(',', (string)($r['expiry_reminded_milestones'] ?? ''))));
+            $target = null;
+            foreach ([5, 7] as $m) {
+                if ($daysLeft <= $m && !in_array($m, $doneSet, true)) { $target = $m; break; }
+            }
+            if ($target === null) continue;
+            $newDone = $doneSet;
+            foreach ($MILESTONES as $m) if ($m >= $target && !in_array($m, $newDone, true)) $newDone[] = $m;
             // 申请人姓名：优先附件自身识别出的，其次从匹配到的任务 applicants[idx] 取
             $applicantName = (string)($r['applicant_name'] ?? '');
             if ($applicantName === '' && !empty($r['matched_applicant_idx']) && !empty($r['task_applicants'])) {
@@ -9840,8 +9849,6 @@ function autoScanItkExpiryReminders($pdo) {
                 if (preg_match('/\b([B-E]\d{1,3}[A-Z]?)\b/', (string)$r['task_service'], $mm)) $visaType = $mm[1];
             }
             if ($visaType === '') $visaType = (string)($r['permit_number'] ?? '-');
-            $expiry = substr((string)$r['stay_expiry'], 0, 10);
-            $daysLeft = (int)floor((strtotime($expiry) - strtotime(date('Y-m-d'))) / 86400);
             $fileUrl = 'https://os.bantuqifu.com/api/handler.php?action=serveFile&path=' . urlencode((string)$r['file_path']);
 
             $content = "🔔 **ITK/ITAS 到期提醒（剩 {$daysLeft} 天）**\n"
@@ -9852,8 +9859,9 @@ function autoScanItkExpiryReminders($pdo) {
                 . "> [查看 ITK/ITAS 文件]({$fileUrl})";
             $ok = sendWecomWebhook($webhook, $content);
             if ($ok) {
-                $pdo->prepare("UPDATE mailbox_attachments SET expiry_reminded_at=(datetime('now','+7 hours')) WHERE id=?")
-                    ->execute([(int)$r['id']]);
+                sort($newDone);
+                $pdo->prepare("UPDATE mailbox_attachments SET expiry_reminded_milestones=?, expiry_reminded_at=(datetime('now','+7 hours')) WHERE id=?")
+                    ->execute([implode(',', $newDone), (int)$r['id']]);
             }
         }
     } catch (Exception $e) {

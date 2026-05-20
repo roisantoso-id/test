@@ -54,8 +54,10 @@ try {
     $webhook = trim((string)($whRow->fetchColumn() ?:
         'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=cf110d6f-6a4b-4bb3-8583-1acf824f5c9c'));
 
+    // 两档提醒：剩 7 天、剩 5 天各推一次（留足续签时间）。已推里程碑记录在 expiry_reminded_milestones
+    $MILESTONES = [7, 5];
     $sql = "SELECT a.id, a.file_path, a.stay_expiry, a.permit_number, a.visa_index, a.applicant_name,
-                   a.matched_applicant_idx,
+                   a.matched_applicant_idx, a.expiry_reminded_milestones,
                    c.group_name as cust_group, c.name as cust_name, c.short_name as cust_short,
                    o.name as opp_name, dt.service_name as task_service, dt.applicants as task_applicants
             FROM mailbox_attachments a
@@ -65,12 +67,24 @@ try {
             WHERE a.stay_expiry IS NOT NULL AND a.stay_expiry != ''
               AND date(a.stay_expiry) >= date('now','+7 hours')
               AND date(a.stay_expiry) <= date('now','+7 hours','+7 days')
-              AND a.expiry_reminded_at IS NULL
               AND a.status != 'ignored'
             LIMIT 200";
     $rows = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
     $sent = 0;
     foreach ($rows as $row) {
+        $expiry0 = substr((string)$row['stay_expiry'], 0, 10);
+        $daysLeft0 = (int)floor((strtotime($expiry0) - strtotime(date('Y-m-d'))) / 86400);
+        $doneSet = array_filter(array_map('intval', explode(',', (string)($row['expiry_reminded_milestones'] ?? ''))));
+        // 选最紧迫的未推里程碑：先看 5 天，再看 7 天
+        $target = null;
+        foreach ([5, 7] as $m) {
+            if ($daysLeft0 <= $m && !in_array($m, $doneSet, true)) { $target = $m; break; }
+        }
+        if ($target === null) continue; // 该档已推过 / 还没到窗口
+        // 推 target 时，把所有 >= target 的里程碑都标记掉（避免补推过期的更早档位）
+        $newDone = $doneSet;
+        foreach ($MILESTONES as $m) if ($m >= $target && !in_array($m, $newDone, true)) $newDone[] = $m;
+
         $applicantName = (string)($row['applicant_name'] ?? '');
         if ($applicantName === '' && !empty($row['matched_applicant_idx']) && !empty($row['task_applicants'])) {
             $aps = json_decode((string)$row['task_applicants'], true);
@@ -85,14 +99,12 @@ try {
         $visaType = (string)($row['visa_index'] ?? '');
         if ($visaType === '' && !empty($row['task_service']) && preg_match('/\b([B-E]\d{1,3}[A-Z]?)\b/', (string)$row['task_service'], $mm)) $visaType = $mm[1];
         if ($visaType === '') $visaType = (string)($row['permit_number'] ?? '-');
-        $expiry = substr((string)$row['stay_expiry'], 0, 10);
-        $daysLeft = (int)floor((strtotime($expiry) - strtotime(date('Y-m-d'))) / 86400);
         $fileUrl = 'https://os.bantuqifu.com/api/handler.php?action=serveFile&path=' . urlencode((string)$row['file_path']);
-        $content = "🔔 **ITK/ITAS 到期提醒（剩 {$daysLeft} 天）**\n"
+        $content = "🔔 **ITK/ITAS 到期提醒（剩 {$daysLeft0} 天）**\n"
             . "> 客户群：{$custGroup}\n"
             . "> 申请人：" . ($applicantName ?: '-') . "\n"
             . "> 签证类型：{$visaType}\n"
-            . "> 到期日：<font color=\"warning\">{$expiry}</font>\n"
+            . "> 到期日：<font color=\"warning\">{$expiry0}</font>\n"
             . "> [查看 ITK/ITAS 文件]({$fileUrl})";
         $payload = json_encode(['msgtype' => 'markdown', 'markdown' => ['content' => $content]], JSON_UNESCAPED_UNICODE);
         $ch = curl_init($webhook);
@@ -102,7 +114,9 @@ try {
         curl_close($ch);
         $j = json_decode((string)$resp, true);
         if (is_array($j) && ($j['errcode'] ?? -1) === 0) {
-            $pdo->prepare("UPDATE mailbox_attachments SET expiry_reminded_at=(datetime('now','+7 hours')) WHERE id=?")->execute([(int)$row['id']]);
+            sort($newDone);
+            $pdo->prepare("UPDATE mailbox_attachments SET expiry_reminded_milestones=?, expiry_reminded_at=(datetime('now','+7 hours')) WHERE id=?")
+                ->execute([implode(',', $newDone), (int)$row['id']]);
             $sent++;
         }
     }
