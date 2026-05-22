@@ -26,6 +26,7 @@ import {
   Tabs,
   List,
   Spin,
+  Segmented,
 } from 'antd';
 import {
   SyncOutlined,
@@ -119,6 +120,7 @@ const Mailbox: React.FC = () => {
   const [tab, setTab] = useState<'pending' | 'done' | 'expiry'>('pending');
   const [expiryRows, setExpiryRows] = useState<any[]>([]);
   const [expiryLoading, setExpiryLoading] = useState(false);
+  const [expiryCat, setExpiryCat] = useState<'all' | 'work' | 'investment' | 'business' | 'voa'>('all');
   const loadExpiry = async () => {
     setExpiryLoading(true);
     try {
@@ -391,11 +393,27 @@ const Mailbox: React.FC = () => {
           { key: 'expiry', label: <span><ClockCircleOutlined /> ITK/ITAS 到期提醒</span> },
         ]}
       />
-      {tab === 'expiry' ? (
+      {tab === 'expiry' ? (() => {
+        const catCount = (c: string) => c === 'all' ? expiryRows.length : expiryRows.filter((r: any) => r.category === c).length;
+        const catRows = expiryCat === 'all' ? expiryRows : expiryRows.filter((r: any) => r.category === expiryCat);
+        return (
+        <>
+        <Segmented
+          style={{ marginBottom: 12 }}
+          value={expiryCat}
+          onChange={(v) => setExpiryCat(v as any)}
+          options={[
+            { label: `工作签 (${catCount('work')})`, value: 'work' },
+            { label: `投资签 (${catCount('investment')})`, value: 'investment' },
+            { label: `商务签 (${catCount('business')})`, value: 'business' },
+            { label: `落地签 (${catCount('voa')})`, value: 'voa' },
+            { label: `全部 (${catCount('all')})`, value: 'all' },
+          ]}
+        />
         <Table
           rowKey="id"
           loading={expiryLoading}
-          dataSource={expiryRows}
+          dataSource={catRows}
           size="small"
           pagination={{ pageSize: 50 }}
           locale={{ emptyText: '暂无待处理的 ITK/ITAS 到期项' }}
@@ -431,14 +449,16 @@ const Mailbox: React.FC = () => {
                     message.success('已标记处理');
                     loadExpiry();
                   }}>
-                    <a style={{ color: '#52c41a' }}><CheckCircleOutlined /> 已处理</a>
+                    <Button size="small" type="primary" ghost icon={<CheckCircleOutlined />}>已处理</Button>
                   </Popconfirm>
                 </Space>
               ),
             },
           ]}
         />
-      ) : (() => {
+        </>
+        );
+      })() : (() => {
         const kw = passportFilter.trim().toUpperCase();
         const filtered = !kw
           ? messages

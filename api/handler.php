@@ -9717,6 +9717,22 @@ function handleGetItkExpiryReminders($pdo) {
         $first = $code !== '' ? $code[0] : '';
         return $first === 'E' ? 60 : 10;
     };
+    // 签证类型归类（用于到期提醒的分类 Tab）。沿用历史前缀口径，落地签从 B 里拆出来：
+    //   work 工作签       E23 / C11 C12 C18 C22 C31
+    //   investment 投资签 E28 / E31（含家属-投资）
+    //   voa 落地签        B1 / B213（先判，避免被商务 B 吞掉）
+    //   business 商务签   其余 B / C1 / C2 / D
+    //   other            识别不到，只进「全部」
+    $itkCategory = function (string $visaIndex, string $permitNumber): string {
+        $code = strtoupper(trim($visaIndex !== '' ? $visaIndex : $permitNumber));
+        if ($code === '') return 'other';
+        if ($code === 'B1' || strpos($code, 'B213') === 0) return 'voa';
+        if (strpos($code, 'E23') === 0) return 'work';
+        if (preg_match('/^C(11|12|18|22|31)/', $code)) return 'work';
+        if (preg_match('/^E(28|31)/', $code)) return 'investment';
+        if (preg_match('/^(B|C1|C2|D)/', $code)) return 'business';
+        return 'other';
+    };
     $sql = "SELECT a.id, a.file_path, a.filename, a.stay_expiry, a.permit_number, a.visa_index,
                    a.applicant_name, a.passport_number, a.expiry_handled_at, a.expiry_handled_by,
                    a.matched_applicant_idx,
@@ -9759,6 +9775,7 @@ function handleGetItkExpiryReminders($pdo) {
             'applicant_name' => $applicantName ?: '-',
             'passport_number' => (string)($r['passport_number'] ?? ''),
             'visa_type' => $visaType,
+            'category' => $itkCategory((string)($r['visa_index'] ?? ''), (string)($r['permit_number'] ?? '')),
             'permit_number' => (string)($r['permit_number'] ?? ''),
             'stay_expiry' => $expiry,
             'days_left' => $daysLeft,
