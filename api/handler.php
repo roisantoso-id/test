@@ -9822,6 +9822,7 @@ function autoScanItkExpiryReminders($pdo) {
                   AND date(a.stay_expiry) >= date('now','+7 hours')
                   AND date(a.stay_expiry) <= date('now','+7 hours','+60 days')
                   AND a.status != 'ignored'
+                  AND a.kind != 'evisa'
                 LIMIT 200";
         $rows = $pdo->query($sql)->fetchAll();
         foreach ($rows as $r) {
