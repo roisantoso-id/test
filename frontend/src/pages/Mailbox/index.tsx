@@ -440,7 +440,7 @@ const Mailbox: React.FC = () => {
               render: (v: number) => <Text type="secondary" style={{ fontSize: 12 }}>提前 {v} 天</Text>,
             },
             {
-              title: '操作', width: 160, fixed: 'right' as const,
+              title: '操作', width: 210, fixed: 'right' as const,
               render: (_: any, r: any) => (
                 <Space>
                   <a href={`${API_BASE_URL.replace('/api/handler.php','')}${r.file_url}`} target="_blank" rel="noreferrer">
@@ -451,7 +451,7 @@ const Mailbox: React.FC = () => {
                     message.success('已标记处理');
                     loadExpiry();
                   }}>
-                    <Button size="small" type="primary" ghost icon={<CheckCircleOutlined />}>已处理</Button>
+                    <Button size="small" type="primary" ghost icon={<CheckCircleOutlined />}>标记为已处理</Button>
                   </Popconfirm>
                 </Space>
               ),
