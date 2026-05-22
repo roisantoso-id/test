@@ -9800,13 +9800,14 @@ function autoScanItkExpiryReminders($pdo) {
         if ($webhook === '') return;
 
         // 按签证类型分提前量：商务签 [15,7]；工作/投资签 [60,30]；识别不到默认按商务
-        $itkMilestones = function (string $visaIndex, string $serviceName): array {
-            $idx = strtoupper(trim($visaIndex));
+        // 分类码来源：优先 visa_index，没有就用 ITK/ITAS 上的 permit number 开头（如 C22B1400... → C22）
+        $itkMilestones = function (string $visaIndex, string $permitNumber, string $serviceName): array {
             if (preg_match('/工作|投资/u', $serviceName)) return [60, 30];
             if (preg_match('/商务/u', $serviceName)) return [15, 7];
-            if (preg_match('/^E(23|28|31)/', $idx)) return [60, 30];
-            if (preg_match('/^C(11|12|18|22|31)/', $idx)) return [60, 30];
-            if (preg_match('/^(B|C1|C2|D)/', $idx)) return [15, 7];
+            $code = strtoupper(trim($visaIndex !== '' ? $visaIndex : $permitNumber));
+            if (preg_match('/^E(23|28|31)/', $code)) return [60, 30];
+            if (preg_match('/^C(11|12|18|22|31)/', $code)) return [60, 30];
+            if (preg_match('/^(B|C1|C2|D)/', $code)) return [15, 7];
             return [15, 7];
         };
         // 窗口放宽到 60 天（最长提前量）
@@ -9830,7 +9831,7 @@ function autoScanItkExpiryReminders($pdo) {
             $expiry = substr((string)$r['stay_expiry'], 0, 10);
             $daysLeft = (int)floor((strtotime($expiry) - strtotime(date('Y-m-d'))) / 86400);
             $doneSet = array_filter(array_map('intval', explode(',', (string)($r['expiry_reminded_milestones'] ?? ''))));
-            $MILESTONES = $itkMilestones((string)($r['visa_index'] ?? ''), (string)($r['task_service'] ?? ''));
+            $MILESTONES = $itkMilestones((string)($r['visa_index'] ?? ''), (string)($r['permit_number'] ?? ''), (string)($r['task_service'] ?? ''));
             $asc = $MILESTONES; sort($asc);
             $target = null;
             foreach ($asc as $m) {

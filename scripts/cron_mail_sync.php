@@ -55,14 +55,15 @@ try {
         'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=cf110d6f-6a4b-4bb3-8583-1acf824f5c9c'));
 
     // 按签证类型分提前量：商务签 [15,7]；工作/投资签 [60,30]；识别不到默认按商务
-    $itkMilestones = function (string $visaIndex, string $serviceName): array {
-        $idx = strtoupper(trim($visaIndex));
+    // 分类码来源：优先 visa_index，没有就用 ITK/ITAS 上的 permit number 开头（如 C22B1400... → C22）
+    $itkMilestones = function (string $visaIndex, string $permitNumber, string $serviceName): array {
         if (preg_match('/工作|投资/u', $serviceName)) return [60, 30];
         if (preg_match('/商务/u', $serviceName)) return [15, 7];
-        // 工作/投资类 KITAS index：E23(工作) E28(投资) E31(家属-投资)；C系工作类 C11/C12/C18/C22/C31
-        if (preg_match('/^E(23|28|31)/', $idx)) return [60, 30];
-        if (preg_match('/^C(11|12|18|22|31)/', $idx)) return [60, 30];
-        if (preg_match('/^(B|C1|C2|D)/', $idx)) return [15, 7];
+        $code = strtoupper(trim($visaIndex !== '' ? $visaIndex : $permitNumber));
+        // 工作/投资类：E23(工作) E28(投资) E31(家属-投资)；C系工作类 C11/C12/C18/C22/C31（注意先于 C1/C2 判断）
+        if (preg_match('/^E(23|28|31)/', $code)) return [60, 30];
+        if (preg_match('/^C(11|12|18|22|31)/', $code)) return [60, 30];
+        if (preg_match('/^(B|C1|C2|D)/', $code)) return [15, 7];
         return [15, 7];
     };
     // 窗口放宽到 60 天（最长提前量），具体哪天推由每行的里程碑决定
@@ -86,7 +87,7 @@ try {
         $daysLeft0 = (int)floor((strtotime($expiry0) - strtotime(date('Y-m-d'))) / 86400);
         $doneSet = array_filter(array_map('intval', explode(',', (string)($row['expiry_reminded_milestones'] ?? ''))));
         // 本行的里程碑（按签证类型）
-        $MILESTONES = $itkMilestones((string)($row['visa_index'] ?? ''), (string)($row['task_service'] ?? ''));
+        $MILESTONES = $itkMilestones((string)($row['visa_index'] ?? ''), (string)($row['permit_number'] ?? ''), (string)($row['task_service'] ?? ''));
         $asc = $MILESTONES; sort($asc); // 升序，先看最紧迫
         $target = null;
         foreach ($asc as $m) {
