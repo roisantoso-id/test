@@ -9799,8 +9799,17 @@ function autoScanItkExpiryReminders($pdo) {
             'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=cf110d6f-6a4b-4bb3-8583-1acf824f5c9c')));
         if ($webhook === '') return;
 
-        // 两档提醒：剩 7 天、剩 5 天各推一次（留足续签时间）
-        $MILESTONES = [7, 5];
+        // 按签证类型分提前量：商务签 [15,7]；工作/投资签 [60,30]；识别不到默认按商务
+        $itkMilestones = function (string $visaIndex, string $serviceName): array {
+            $idx = strtoupper(trim($visaIndex));
+            if (preg_match('/工作|投资/u', $serviceName)) return [60, 30];
+            if (preg_match('/商务/u', $serviceName)) return [15, 7];
+            if (preg_match('/^E(23|28|31)/', $idx)) return [60, 30];
+            if (preg_match('/^C(11|12|18|22|31)/', $idx)) return [60, 30];
+            if (preg_match('/^(B|C1|C2|D)/', $idx)) return [15, 7];
+            return [15, 7];
+        };
+        // 窗口放宽到 60 天（最长提前量）
         $sql = "SELECT a.id, a.file_path, a.stay_expiry, a.permit_number, a.visa_index, a.applicant_name, a.passport_number,
                        a.matched_task_id, a.matched_applicant_idx, a.expiry_reminded_milestones,
                        a.matched_opportunity_id, a.matched_customer_id,
@@ -9813,7 +9822,7 @@ function autoScanItkExpiryReminders($pdo) {
                 LEFT JOIN delivery_tasks dt ON a.matched_task_id = dt.id
                 WHERE a.stay_expiry IS NOT NULL AND a.stay_expiry != ''
                   AND date(a.stay_expiry) >= date('now','+7 hours')
-                  AND date(a.stay_expiry) <= date('now','+7 hours','+7 days')
+                  AND date(a.stay_expiry) <= date('now','+7 hours','+60 days')
                   AND a.status != 'ignored'
                 LIMIT 200";
         $rows = $pdo->query($sql)->fetchAll();
@@ -9821,8 +9830,10 @@ function autoScanItkExpiryReminders($pdo) {
             $expiry = substr((string)$r['stay_expiry'], 0, 10);
             $daysLeft = (int)floor((strtotime($expiry) - strtotime(date('Y-m-d'))) / 86400);
             $doneSet = array_filter(array_map('intval', explode(',', (string)($r['expiry_reminded_milestones'] ?? ''))));
+            $MILESTONES = $itkMilestones((string)($r['visa_index'] ?? ''), (string)($r['task_service'] ?? ''));
+            $asc = $MILESTONES; sort($asc);
             $target = null;
-            foreach ([5, 7] as $m) {
+            foreach ($asc as $m) {
                 if ($daysLeft <= $m && !in_array($m, $doneSet, true)) { $target = $m; break; }
             }
             if ($target === null) continue;
