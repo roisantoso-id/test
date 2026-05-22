@@ -405,7 +405,7 @@ function mailsyncRun($pdo, int $maxMessages = 50): array {
         $senderFilter = trim($cfg['sender_filter'] ?? '');
         $senderList = $senderFilter ? array_map('trim', explode(',', $senderFilter)) : [];
 
-        $fetched = 0; $new = 0; $attCount = 0;
+        $fetched = 0; $new = 0; $attCount = 0; $parsed = 0;
         foreach ($uids as $uid) {
             $fetched++;
             // 已入库去重
@@ -440,11 +440,213 @@ function mailsyncRun($pdo, int $maxMessages = 50): array {
                 $saved = mailsyncSaveAttachment($pdo, $msgRowId, $a['filename'], $a['data']);
                 $pdo->prepare("INSERT INTO mailbox_attachments (message_id, filename, file_path, size, kind) VALUES (?, ?, ?, ?, ?)")
                     ->execute([$msgRowId, $saved['name'], $saved['path'], strlen($a['data']), $kind]);
+                $attId = (int)$pdo->lastInsertId();
                 $attCount++;
+                // 服务端自动解析 ITK/ITAS PDF（文本型）：抽到期日等字段直接入库，
+                // 省去用户手点「识别」，避免到期 Tab 漏掉未识别附件
+                if ($kind === 'itk') {
+                    $txt = itkExtractPdfText($a['data']);
+                    if ($txt !== '') {
+                        $f = itkParseFields($txt);
+                        $f['kind'] = 'itk';
+                        if ($f['stay_expiry'] !== '' || $f['passport_number'] !== '' || $f['permit_number'] !== '') {
+                            try { mailboxApplyParsedFields($pdo, $attId, $f); $parsed++; }
+                            catch (Throwable $e) { error_log('auto itk parse apply failed: ' . $e->getMessage()); }
+                        }
+                    }
+                }
             }
         }
-        return ['ok' => true, 'fetched' => $fetched, 'new' => $new, 'attachments' => $attCount];
+        return ['ok' => true, 'fetched' => $fetched, 'new' => $new, 'attachments' => $attCount, 'parsed' => $parsed];
     } finally {
         $c->close();
     }
+}
+
+// ===== 服务端 ITK/ITAS PDF 自动解析 =====
+// 这些 ITK/ITAS 是文本型 PDF（前端原本用 pdfjs 读文本层），服务端用
+// poppler 的 pdftotext 抽文本即可，无需 OCR。路径探测沿用 pdfFirstPageToJpeg 的写法。
+
+function itkExtractPdfText(string $pdfBin): string {
+    if (strncmp(substr($pdfBin, 0, 4), '%PDF', 4) !== 0) return '';
+    if (!function_exists('exec')) return '';
+    $candidates = ['/usr/bin/pdftotext', '/usr/local/bin/pdftotext', '/opt/homebrew/bin/pdftotext', '/bin/pdftotext'];
+    $bin = null;
+    foreach ($candidates as $p) { if (is_executable($p)) { $bin = $p; break; } }
+    if ($bin === null) {
+        @exec('which pdftotext 2>/dev/null', $w);
+        if (!empty($w) && is_executable(trim($w[0]))) $bin = trim($w[0]);
+    }
+    if ($bin === null) { error_log('itkExtractPdfText: pdftotext not found'); return ''; }
+
+    $tmp = tempnam(sys_get_temp_dir(), 'itktxt_') . '.pdf';
+    if (file_put_contents($tmp, $pdfBin) === false) { @unlink($tmp); return ''; }
+    $outTxt = $tmp . '.txt';
+    $cmd = escapeshellarg($bin) . ' -layout -enc UTF-8 -f 1 -l 3 '
+        . escapeshellarg($tmp) . ' ' . escapeshellarg($outTxt) . ' 2>&1';
+    @exec($cmd, $o, $code);
+    @unlink($tmp);
+    $txt = @file_get_contents($outTxt);
+    @unlink($outTxt);
+    if ($code !== 0 || !is_string($txt)) {
+        error_log('itkExtractPdfText failed: code=' . $code . ' out=' . implode(' ', (array)$o));
+        return '';
+    }
+    return $txt;
+}
+
+// "17/06/2026" / "2026-06-17" / "17 Jun 2026" → "Y-m-d"，解析不出返回 ''
+function itkParseFlexibleDate(string $s): string {
+    $s = trim($s);
+    if ($s === '') return '';
+    if (preg_match('#^(\d{1,2})[/\-](\d{1,2})[/\-](\d{4})$#', $s, $m)) {
+        $d = (int)$m[1]; $mo = (int)$m[2]; $y = (int)$m[3];
+        if (checkdate($mo, $d, $y)) return sprintf('%04d-%02d-%02d', $y, $mo, $d);
+    }
+    if (preg_match('#^(\d{4})[/\-](\d{1,2})[/\-](\d{1,2})$#', $s, $m)) {
+        $y = (int)$m[1]; $mo = (int)$m[2]; $d = (int)$m[3];
+        if (checkdate($mo, $d, $y)) return sprintf('%04d-%02d-%02d', $y, $mo, $d);
+    }
+    if (preg_match('#^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$#', $s, $m)) {
+        $months = ['jan'=>1,'feb'=>2,'mar'=>3,'apr'=>4,'may'=>5,'jun'=>6,'jul'=>7,'aug'=>8,'sep'=>9,'oct'=>10,'nov'=>11,'dec'=>12];
+        $key = strtolower(substr($m[2], 0, 3));
+        $mo = $months[$key] ?? 0;
+        $d = (int)$m[1]; $y = (int)$m[3];
+        if ($mo && checkdate($mo, $d, $y)) return sprintf('%04d-%02d-%02d', $y, $mo, $d);
+    }
+    return '';
+}
+
+// PHP 版 parseItkText（与前端 ItkValidator/parser.ts 的正则保持一致）
+function itkParseFields(string $raw): array {
+    $text = str_replace("\r", '', $raw);
+    $res = [
+        'permit_number'   => '',
+        'stay_expiry'     => '',
+        'passport_number' => '',
+        'visa_index'      => '',
+        'visa_no'         => '',
+        'applicant_name'  => '',
+    ];
+
+    // eVISA / eVOA：签证类型 index + Visa No.
+    if (preg_match('#EVOA|Electronic\s*Visa|Tipe\s*Visa|Nomor\s*Visa|Visa\s*No\.?#i', $text)) {
+        if (preg_match('#(?:Visa\s*No\.?|Nomor\s*Visa)[\s\S]{0,40}?[:：]\s*([A-Z0-9]{6,14})#i', $text, $m))
+            $res['visa_no'] = strtoupper($m[1]);
+        foreach (explode("\n", $text) as $ln) {
+            $ln = trim($ln);
+            if ($ln !== '' && preg_match('#^([B-E]\d{1,3}[A-Z]?)$#', $ln, $m)) { $res['visa_index'] = $m[1]; break; }
+        }
+        if ($res['visa_index'] === '' && preg_match('#\b([B-E]\d{1,3}[A-Z]?)\b\s*\n?\s*(?:EVOA|Electronic\s*Visa)#i', $text, $m))
+            $res['visa_index'] = $m[1];
+    }
+
+    if (preg_match('#STAY\s*PERMIT\s*EXPIRY\s*[:：]?\s*([0-9]{1,2}[/\-][0-9]{1,2}[/\-][0-9]{4})#i', $text, $m))
+        $res['stay_expiry'] = itkParseFlexibleDate($m[1]);
+
+    if (preg_match('#PERMIT\s*NUMBER\s*[:：]?\s*([A-Z0-9]{10,})#i', $text, $m))
+        $res['permit_number'] = $m[1];
+
+    $pn = '';
+    if (preg_match('#Passport\s*Number[\s\S]{0,60}?[:：]\s*([A-Z0-9]{6,12})#i', $text, $m)) $pn = $m[1];
+    elseif (preg_match('#Nomor\s*Paspor[\s\S]{0,60}?[:：]\s*([A-Z0-9]{6,12})#i', $text, $m)) $pn = $m[1];
+    elseif (preg_match('#\bPaspor\b[^\n]{0,80}?[:：]\s*([A-Z]{1,2}[0-9]{6,9})#i', $text, $m)) $pn = $m[1];
+    elseif (preg_match('#(?:Passport|Paspor|Nomor\s*Paspor)[\s\S]{0,80}?\b([A-Z]{1,2}\d{6,9})\b#i', $text, $m)) $pn = $m[1];
+    elseif (preg_match('#\n\s*([A-Z]{1,2}\d{7,8})\d[A-Z]{3}\d{7}#', $text, $m)) $pn = $m[1];
+    elseif (preg_match_all('#\b([A-Z]{1,2}\d{7,8})\b#', $text, $mm) && preg_match('#pasp|passport#i', $text)) $pn = $mm[1][0];
+    if ($pn !== '') $res['passport_number'] = strtoupper($pn);
+
+    if (preg_match('#^\s*([A-Z][A-Z\s]{2,40})\s*\n[\s\S]{0,50}PERMIT\s*NUMBER#', $text, $m))
+        $res['applicant_name'] = trim($m[1]);
+
+    return $res;
+}
+
+// 把解析出的字段（passport / permit / expiry / kind / visa_*）写回某条附件，
+// 并按护照号匹配 delivery_tasks.applicants。手动「识别」接口与服务端自动解析共用。
+// $f 形如 ['passport_number','permit_number','stay_expiry','kind','visa_index','visa_no','applicant_name']
+function mailboxApplyParsedFields($pdo, int $id, array $f): array {
+    $passport = trim((string)($f['passport_number'] ?? ''));
+    $permit = trim((string)($f['permit_number'] ?? ''));
+    $expiry = trim((string)($f['stay_expiry'] ?? ''));
+    $kind = trim((string)($f['kind'] ?? ''));
+    $visaIndex = trim((string)($f['visa_index'] ?? ''));
+    $visaNo = trim((string)($f['visa_no'] ?? ''));
+    $applicantName = trim((string)($f['applicant_name'] ?? ''));
+    // 单独更新 visa_index / visa_no / applicant_name（旧库无列时静默忽略）
+    try {
+        $pdo->prepare("UPDATE mailbox_attachments SET visa_index=?, visa_no=?, applicant_name=? WHERE id=?")
+            ->execute([$visaIndex, $visaNo, $applicantName, $id]);
+    } catch (PDOException $e) {}
+
+    // 按护照号匹配 delivery_tasks.applicants（per_unit 任务里的某个申请人）
+    // 多次续签场景：同一 passport 可能命中多个 task（首签 + N 次续签），优先级：
+    //   1) 状态为 in_progress / assigned 的活跃任务
+    //   2) 同等状态下取 id 最大（最新创建的续签任务）
+    $matchedTaskId = 0; $matchedApplicantIdx = 0; $matchedOpp = 0; $matchedCustomer = 0;
+    if ($passport) {
+        $statusRank = ['in_progress' => 1, 'assigned' => 2, 'awaiting_assignment' => 3, 'suspended' => 4, 'completed' => 5];
+        $candidates = $pdo->prepare("SELECT id, opportunity_id, applicants, status FROM delivery_tasks
+                                     WHERE applicants IS NOT NULL AND applicants LIKE ?
+                                     ORDER BY id DESC LIMIT 50");
+        $candidates->execute(['%' . $passport . '%']);
+        $hits = [];
+        foreach ($candidates->fetchAll() as $row) {
+            $apps = json_decode($row['applicants'] ?: '[]', true);
+            if (!is_array($apps)) continue;
+            foreach ($apps as $ap) {
+                if (strcasecmp((string)($ap['passport'] ?? ''), $passport) === 0) {
+                    $hits[] = [
+                        'taskId' => (int)$row['id'],
+                        'applicantIdx' => (int)($ap['idx'] ?? 0),
+                        'oppId' => (int)$row['opportunity_id'],
+                        'status' => (string)$row['status'],
+                    ];
+                    break;
+                }
+            }
+        }
+        if (!empty($hits)) {
+            usort($hits, function ($a, $b) use ($statusRank) {
+                $ra = $statusRank[$a['status']] ?? 9;
+                $rb = $statusRank[$b['status']] ?? 9;
+                if ($ra !== $rb) return $ra - $rb;
+                return $b['taskId'] - $a['taskId'];
+            });
+            $best = $hits[0];
+            $matchedTaskId = $best['taskId'];
+            $matchedApplicantIdx = $best['applicantIdx'];
+            $matchedOpp = $best['oppId'];
+        }
+        if ($matchedOpp) {
+            $c = $pdo->prepare("SELECT customer_id FROM opportunities WHERE id=?");
+            $c->execute([$matchedOpp]);
+            $matchedCustomer = (int)($c->fetchColumn() ?: 0);
+        }
+    }
+    $status = $matchedTaskId ? 'recognized' : 'pending';
+
+    try {
+        $pdo->prepare("UPDATE mailbox_attachments
+                       SET passport_number=?, permit_number=?, stay_expiry=?, kind=?,
+                           matched_customer_id=?, matched_opportunity_id=?,
+                           matched_task_id=?, matched_applicant_idx=?, status=?,
+                           updated_at=(datetime('now','+7 hours'))
+                       WHERE id=?")
+            ->execute([$passport, $permit, $expiry ?: null, $kind ?: '', $matchedCustomer, $matchedOpp, $matchedTaskId, $matchedApplicantIdx, $status, $id]);
+    } catch (PDOException $e) {
+        $pdo->prepare("UPDATE mailbox_attachments
+                       SET passport_number=?, permit_number=?, stay_expiry=?, kind=?,
+                           matched_customer_id=?, matched_opportunity_id=?, status=?,
+                           updated_at=(datetime('now','+7 hours'))
+                       WHERE id=?")
+            ->execute([$passport, $permit, $expiry ?: null, $kind ?: '', $matchedCustomer, $matchedOpp, $status, $id]);
+    }
+
+    return [
+        'matched_customer_id' => $matchedCustomer,
+        'matched_opportunity_id' => $matchedOpp,
+        'matched_task_id' => $matchedTaskId,
+        'matched_applicant_idx' => $matchedApplicantIdx,
+    ];
 }

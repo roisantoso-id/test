@@ -3128,91 +3128,9 @@ function handleUpdateMailboxAttachment($pdo, $input) {
     }
     $id = (int)($input['id'] ?? 0);
     if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
-    $passport = trim((string)($input['passport_number'] ?? ''));
-    $permit = trim((string)($input['permit_number'] ?? ''));
-    $expiry = trim((string)($input['stay_expiry'] ?? ''));
-    $kind = trim((string)($input['kind'] ?? ''));
-    $visaIndex = trim((string)($input['visa_index'] ?? ''));
-    $visaNo = trim((string)($input['visa_no'] ?? ''));
-    $applicantName = trim((string)($input['applicant_name'] ?? ''));
-    // 单独更新 visa_index / visa_no / applicant_name（旧库无列时静默忽略）
-    try {
-        $pdo->prepare("UPDATE mailbox_attachments SET visa_index=?, visa_no=?, applicant_name=? WHERE id=?")
-            ->execute([$visaIndex, $visaNo, $applicantName, $id]);
-    } catch (PDOException $e) {}
-
-    // 按护照号匹配 delivery_tasks.applicants（per_unit 任务里的某个申请人）
-    // 多次续签场景：同一 passport 可能命中多个 task（首签 + N 次续签），优先级：
-    //   1) 状态为 in_progress / assigned 的活跃任务
-    //   2) 同等状态下取 id 最大（最新创建的续签任务）
-    $matchedTaskId = 0; $matchedApplicantIdx = 0; $matchedOpp = 0; $matchedCustomer = 0;
-    if ($passport) {
-        $statusRank = ['in_progress' => 1, 'assigned' => 2, 'awaiting_assignment' => 3, 'suspended' => 4, 'completed' => 5];
-        $candidates = $pdo->prepare("SELECT id, opportunity_id, applicants, status FROM delivery_tasks
-                                     WHERE applicants IS NOT NULL AND applicants LIKE ?
-                                     ORDER BY id DESC LIMIT 50");
-        $candidates->execute(['%' . $passport . '%']);
-        $hits = []; // [{ taskId, applicantIdx, oppId, status, id }]
-        foreach ($candidates->fetchAll() as $row) {
-            $apps = json_decode($row['applicants'] ?: '[]', true);
-            if (!is_array($apps)) continue;
-            foreach ($apps as $ap) {
-                if (strcasecmp((string)($ap['passport'] ?? ''), $passport) === 0) {
-                    $hits[] = [
-                        'taskId' => (int)$row['id'],
-                        'applicantIdx' => (int)($ap['idx'] ?? 0),
-                        'oppId' => (int)$row['opportunity_id'],
-                        'status' => (string)$row['status'],
-                    ];
-                    break; // 同任务内同护照只取一条
-                }
-            }
-        }
-        if (!empty($hits)) {
-            usort($hits, function ($a, $b) use ($statusRank) {
-                $ra = $statusRank[$a['status']] ?? 9;
-                $rb = $statusRank[$b['status']] ?? 9;
-                if ($ra !== $rb) return $ra - $rb;
-                return $b['taskId'] - $a['taskId']; // 同状态取最新 task id
-            });
-            $best = $hits[0];
-            $matchedTaskId = $best['taskId'];
-            $matchedApplicantIdx = $best['applicantIdx'];
-            $matchedOpp = $best['oppId'];
-        }
-        if ($matchedOpp) {
-            $c = $pdo->prepare("SELECT customer_id FROM opportunities WHERE id=?");
-            $c->execute([$matchedOpp]);
-            $matchedCustomer = (int)($c->fetchColumn() ?: 0);
-        }
-    }
-    $status = $matchedTaskId ? 'recognized' : 'pending';
-
-    try {
-        $pdo->prepare("UPDATE mailbox_attachments
-                       SET passport_number=?, permit_number=?, stay_expiry=?, kind=?,
-                           matched_customer_id=?, matched_opportunity_id=?,
-                           matched_task_id=?, matched_applicant_idx=?, status=?,
-                           updated_at=(datetime('now','+7 hours'))
-                       WHERE id=?")
-            ->execute([$passport, $permit, $expiry ?: null, $kind ?: '', $matchedCustomer, $matchedOpp, $matchedTaskId, $matchedApplicantIdx, $status, $id]);
-    } catch (PDOException $e) {
-        // 兼容旧库无 matched_task_id 列
-        $pdo->prepare("UPDATE mailbox_attachments
-                       SET passport_number=?, permit_number=?, stay_expiry=?, kind=?,
-                           matched_customer_id=?, matched_opportunity_id=?, status=?,
-                           updated_at=(datetime('now','+7 hours'))
-                       WHERE id=?")
-            ->execute([$passport, $permit, $expiry ?: null, $kind ?: '', $matchedCustomer, $matchedOpp, $status, $id]);
-    }
-
-    jsonResponse([
-        'success' => true,
-        'matched_customer_id' => $matchedCustomer,
-        'matched_opportunity_id' => $matchedOpp,
-        'matched_task_id' => $matchedTaskId,
-        'matched_applicant_idx' => $matchedApplicantIdx,
-    ]);
+    require_once __DIR__ . '/../includes/mailsync.php';
+    $r = mailboxApplyParsedFields($pdo, $id, $input);
+    jsonResponse(['success' => true] + $r);
 }
 
 // 把附件归档：

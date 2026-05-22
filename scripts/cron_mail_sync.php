@@ -11,10 +11,9 @@
  * 行为：
  *   1. 拉取配置（system_settings.mail.*）；若未启用或配置不全静默退出
  *   2. 若 mail.auto_sync_enabled=1 才继续（否则跳过，保留手动触发）
- *   3. 调 mailsyncRun() 拉邮件 + 存附件，不做 PDF 解析
- *      PDF 内容识别仍需用户在界面点一次「识别所有待处理附件」—
- *      如需完全自动化还要加服务器端 PDF 文本提取（pdftotext 或 PHP 库），
- *      下一阶段再实现。
+ *   3. 调 mailsyncRun() 拉邮件 + 存附件，并对 ITK/ITAS 文本型 PDF 用
+ *      pdftotext 自动抽取到期日/护照号等字段直接入库（无需用户手点「识别」）。
+ *      pdftotext 不可用时静默降级为附件入库 pending，仍可手动识别。
  */
 
 // 必须在 CLI 运行
@@ -45,4 +44,4 @@ if (!$r['ok']) {
     fwrite(STDERR, "sync failed: " . ($r['msg'] ?? 'unknown') . "\n");
     exit(1);
 }
-echo date('c'), " sync done: fetched={$r['fetched']} new={$r['new']} attachments={$r['attachments']}\n";
+echo date('c'), " sync done: fetched={$r['fetched']} new={$r['new']} attachments={$r['attachments']} parsed=" . ($r['parsed'] ?? 0) . "\n";
