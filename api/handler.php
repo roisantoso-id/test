@@ -9720,6 +9720,7 @@ function handleGetItkExpiryReminders($pdo) {
     // 签证类型归类（用于到期提醒的分类 Tab），按 index/permit 开头字母：
     //   voa 落地签        B 开头
     //   business 商务签   C 开头
+    //   multi 多次往返签  D 开头
     //   work 工作签       E23
     //   investment 投资签 E28 / E31（含家属-投资）
     //   other            识别不到，只进「全部」
@@ -9729,6 +9730,7 @@ function handleGetItkExpiryReminders($pdo) {
         $first = $code[0];
         if ($first === 'B') return 'voa';
         if ($first === 'C') return 'business';
+        if ($first === 'D') return 'multi';
         if (strpos($code, 'E23') === 0) return 'work';
         if (preg_match('/^E(28|31)/', $code)) return 'investment';
         return 'other';

@@ -120,7 +120,7 @@ const Mailbox: React.FC = () => {
   const [tab, setTab] = useState<'pending' | 'done' | 'expiry'>('pending');
   const [expiryRows, setExpiryRows] = useState<any[]>([]);
   const [expiryLoading, setExpiryLoading] = useState(false);
-  const [expiryCat, setExpiryCat] = useState<'all' | 'work' | 'investment' | 'business' | 'voa' | 'other'>('all');
+  const [expiryCat, setExpiryCat] = useState<'all' | 'work' | 'investment' | 'business' | 'voa' | 'multi' | 'other'>('all');
   const loadExpiry = async () => {
     setExpiryLoading(true);
     try {
@@ -407,6 +407,7 @@ const Mailbox: React.FC = () => {
             { label: `投资签 (${catCount('investment')})`, value: 'investment' },
             { label: `商务签 (${catCount('business')})`, value: 'business' },
             { label: `落地签 (${catCount('voa')})`, value: 'voa' },
+            { label: `多次往返签 (${catCount('multi')})`, value: 'multi' },
             { label: `未识别 (${catCount('other')})`, value: 'other' },
             { label: `全部 (${catCount('all')})`, value: 'all' },
           ]}
