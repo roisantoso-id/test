@@ -5,8 +5,10 @@ import {
   linkMailboxAttachment,
   ignoreMailboxAttachment,
   getOpportunities,
+  getItkExpiryReminders,
+  markItkExpiryHandled,
 } from '@/services/api';
-import { Switch } from 'antd';
+import { Switch, Table, Popconfirm } from 'antd';
 import { API_BASE_URL } from '@/services/config';
 import { validateItkFile } from '@/components/ItkValidator';
 import {
@@ -114,7 +116,17 @@ const Mailbox: React.FC = () => {
     return <Tag color="default">{t('pages.mailbox.status.pending')}</Tag>;
   };
 
-  const [tab, setTab] = useState<'pending' | 'done'>('pending');
+  const [tab, setTab] = useState<'pending' | 'done' | 'expiry'>('pending');
+  const [expiryRows, setExpiryRows] = useState<any[]>([]);
+  const [expiryLoading, setExpiryLoading] = useState(false);
+  const loadExpiry = async () => {
+    setExpiryLoading(true);
+    try {
+      const res: any = await getItkExpiryReminders();
+      setExpiryRows(res?.data || []);
+    } catch { setExpiryRows([]); }
+    setExpiryLoading(false);
+  };
   const [messages, setMessages] = useState<Msg[]>([]);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -141,7 +153,7 @@ const Mailbox: React.FC = () => {
     }
   };
 
-  useEffect(() => { load(); }, [tab]);
+  useEffect(() => { if (tab === 'expiry') loadExpiry(); else load(); /* eslint-disable-next-line */ }, [tab]);
 
   const handleSync = async () => {
     setSyncing(true);
@@ -376,9 +388,57 @@ const Mailbox: React.FC = () => {
         items={[
           { key: 'pending', label: <span><ClockCircleOutlined /> {t('pages.mailbox.tab.pending')}</span> },
           { key: 'done', label: <span><CheckCircleOutlined /> {t('pages.mailbox.tab.done')}</span> },
+          { key: 'expiry', label: <span><ClockCircleOutlined /> ITK/ITAS 到期提醒</span> },
         ]}
       />
-      {(() => {
+      {tab === 'expiry' ? (
+        <Table
+          rowKey="id"
+          loading={expiryLoading}
+          dataSource={expiryRows}
+          size="small"
+          pagination={{ pageSize: 50 }}
+          locale={{ emptyText: '暂无待处理的 ITK/ITAS 到期项' }}
+          columns={[
+            {
+              title: '剩余', dataIndex: 'days_left', width: 90, fixed: 'left' as const,
+              sorter: (a: any, b: any) => a.days_left - b.days_left,
+              defaultSortOrder: 'ascend' as const,
+              render: (d: number, r: any) => {
+                if (r.expired) return <Tag color="red">已过期 {-d} 天</Tag>;
+                if (r.due) return <Tag color="orange">剩 {d} 天</Tag>;
+                return <Tag color="default">剩 {d} 天</Tag>;
+              },
+            },
+            { title: '客户群', dataIndex: 'customer_group', width: 180, ellipsis: true },
+            { title: '申请人', dataIndex: 'applicant_name', width: 110 },
+            { title: '护照号', dataIndex: 'passport_number', width: 130, render: (v: string) => v ? <Text code>{v}</Text> : '-' },
+            { title: '签证类型', dataIndex: 'visa_type', width: 120, render: (v: string) => <Tag color="volcano">{v}</Tag> },
+            { title: '到期日', dataIndex: 'stay_expiry', width: 110, render: (v: string) => <Text type="warning">{v}</Text> },
+            {
+              title: '提醒规则', dataIndex: 'lead_days', width: 100,
+              render: (v: number) => <Text type="secondary" style={{ fontSize: 12 }}>提前 {v} 天</Text>,
+            },
+            {
+              title: '操作', width: 160, fixed: 'right' as const,
+              render: (_: any, r: any) => (
+                <Space>
+                  <a href={`${API_BASE_URL.replace('/api/handler.php','')}${r.file_url}`} target="_blank" rel="noreferrer">
+                    <DownloadOutlined /> 文件
+                  </a>
+                  <Popconfirm title="标记为已处理？处理后不再出现在此列表" onConfirm={async () => {
+                    await markItkExpiryHandled(r.id, true);
+                    message.success('已标记处理');
+                    loadExpiry();
+                  }}>
+                    <a style={{ color: '#52c41a' }}><CheckCircleOutlined /> 已处理</a>
+                  </Popconfirm>
+                </Space>
+              ),
+            },
+          ]}
+        />
+      ) : (() => {
         const kw = passportFilter.trim().toUpperCase();
         const filtered = !kw
           ? messages

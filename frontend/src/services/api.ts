@@ -576,6 +576,16 @@ export async function ignoreMailboxAttachment(id: number) {
     data: { id },
   });
 }
+export async function getItkExpiryReminders() {
+  return request<{ success: boolean; data: any[] }>('', { params: { action: 'getItkExpiryReminders' } });
+}
+export async function markItkExpiryHandled(id: number, handled = true) {
+  return request<{ success: boolean }>('', {
+    method: 'POST',
+    params: { action: 'markItkExpiryHandled' },
+    data: { id, handled },
+  });
+}
 
 // 内部财务：发票申请
 export async function getInvoiceRequests(params?: { status?: 'pending' | 'issued' | 'all' }) {
