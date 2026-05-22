@@ -9799,16 +9799,13 @@ function autoScanItkExpiryReminders($pdo) {
             'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=cf110d6f-6a4b-4bb3-8583-1acf824f5c9c')));
         if ($webhook === '') return;
 
-        // 按签证类型分提前量：商务签 [15,7]；工作/投资签 [60,30]；识别不到默认按商务
-        // 分类码来源：优先 visa_index，没有就用 ITK/ITAS 上的 permit number 开头（如 C22B1400... → C22）
-        $itkMilestones = function (string $visaIndex, string $permitNumber, string $serviceName): array {
-            if (preg_match('/工作|投资/u', $serviceName)) return [60, 30];
-            if (preg_match('/商务/u', $serviceName)) return [15, 7];
+        // 按 permit number / index 的开头字母分提前量：
+        //   E 开头（工作/投资 KITAS）→ 60 天 + 50 天；B/C/D 开头 → 10 天 + 7 天
+        $itkMilestones = function (string $visaIndex, string $permitNumber): array {
             $code = strtoupper(trim($visaIndex !== '' ? $visaIndex : $permitNumber));
-            if (preg_match('/^E(23|28|31)/', $code)) return [60, 30];
-            if (preg_match('/^C(11|12|18|22|31)/', $code)) return [60, 30];
-            if (preg_match('/^(B|C1|C2|D)/', $code)) return [15, 7];
-            return [15, 7];
+            $first = $code !== '' ? $code[0] : '';
+            if ($first === 'E') return [60, 50];
+            return [10, 7];
         };
         // 窗口放宽到 60 天（最长提前量）
         $sql = "SELECT a.id, a.file_path, a.stay_expiry, a.permit_number, a.visa_index, a.applicant_name, a.passport_number,
@@ -9831,7 +9828,7 @@ function autoScanItkExpiryReminders($pdo) {
             $expiry = substr((string)$r['stay_expiry'], 0, 10);
             $daysLeft = (int)floor((strtotime($expiry) - strtotime(date('Y-m-d'))) / 86400);
             $doneSet = array_filter(array_map('intval', explode(',', (string)($r['expiry_reminded_milestones'] ?? ''))));
-            $MILESTONES = $itkMilestones((string)($r['visa_index'] ?? ''), (string)($r['permit_number'] ?? ''), (string)($r['task_service'] ?? ''));
+            $MILESTONES = $itkMilestones((string)($r['visa_index'] ?? ''), (string)($r['permit_number'] ?? ''));
             $asc = $MILESTONES; sort($asc);
             $target = null;
             foreach ($asc as $m) {
