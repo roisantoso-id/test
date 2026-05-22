@@ -9717,20 +9717,20 @@ function handleGetItkExpiryReminders($pdo) {
         $first = $code !== '' ? $code[0] : '';
         return $first === 'E' ? 60 : 10;
     };
-    // 签证类型归类（用于到期提醒的分类 Tab）。沿用历史前缀口径，落地签从 B 里拆出来：
-    //   work 工作签       E23 / C11 C12 C18 C22 C31
+    // 签证类型归类（用于到期提醒的分类 Tab），按 index/permit 开头字母：
+    //   voa 落地签        B 开头
+    //   business 商务签   C 开头
+    //   work 工作签       E23
     //   investment 投资签 E28 / E31（含家属-投资）
-    //   voa 落地签        B1 / B213（先判，避免被商务 B 吞掉）
-    //   business 商务签   其余 B / C1 / C2 / D
     //   other            识别不到，只进「全部」
     $itkCategory = function (string $visaIndex, string $permitNumber): string {
         $code = strtoupper(trim($visaIndex !== '' ? $visaIndex : $permitNumber));
         if ($code === '') return 'other';
-        if ($code === 'B1' || strpos($code, 'B213') === 0) return 'voa';
+        $first = $code[0];
+        if ($first === 'B') return 'voa';
+        if ($first === 'C') return 'business';
         if (strpos($code, 'E23') === 0) return 'work';
-        if (preg_match('/^C(11|12|18|22|31)/', $code)) return 'work';
         if (preg_match('/^E(28|31)/', $code)) return 'investment';
-        if (preg_match('/^(B|C1|C2|D)/', $code)) return 'business';
         return 'other';
     };
     $sql = "SELECT a.id, a.file_path, a.filename, a.stay_expiry, a.permit_number, a.visa_index,
