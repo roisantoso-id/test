@@ -26,7 +26,7 @@ import {
 import dayjs from 'dayjs';
 import quarterOfYear from 'dayjs/plugin/quarterOfYear';
 dayjs.extend(quarterOfYear);
-import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, DollarOutlined, FieldTimeOutlined, QuestionCircleOutlined } from '@ant-design/icons';
+import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, DollarOutlined, FieldTimeOutlined, QuestionCircleOutlined, PieChartOutlined } from '@ant-design/icons';
 import { PassportUploadButton, PassportExampleButton, isPassportDoc } from '@/components/PassportValidator';
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
 import SchemaSection from './SchemaSection';
@@ -1551,31 +1551,59 @@ const Opportunities: React.FC = () => {
             </Tag>,
           ] : []),
           (() => {
-            const statusMeta: Record<string, { label: string; color: string }> = {
-              developing:      { label: '开发中',   color: '#1677ff' },
-              signed:          { label: '已签约',   color: '#52c41a' },
-              delivering:      { label: '交付中',   color: '#13c2c2' },
-              pending_payment: { label: '待收尾款', color: '#fa8c16' },
-              completed:       { label: '已完结',   color: '#8c8c8c' },
-              terminated:      { label: '已终止',   color: '#fa541c' },
-              lost:            { label: '已流失',   color: '#eb2f96' },
-              cancelled:       { label: '已取消',   color: '#8c8c8c' },
+            const statusMeta: Record<string, { label: string; color: string; tag: string }> = {
+              developing:      { label: '开发中',   color: '#1677ff', tag: 'blue' },
+              signed:          { label: '已签约',   color: '#52c41a', tag: 'green' },
+              delivering:      { label: '交付中',   color: '#13c2c2', tag: 'cyan' },
+              pending_payment: { label: '待收尾款', color: '#fa8c16', tag: 'orange' },
+              completed:       { label: '已完结',   color: '#8c8c8c', tag: 'default' },
+              terminated:      { label: '已终止',   color: '#fa541c', tag: 'volcano' },
+              lost:            { label: '已流失',   color: '#eb2f96', tag: 'magenta' },
+              cancelled:       { label: '已取消',   color: '#8c8c8c', tag: 'default' },
             };
+            const rows = summary.byStatus.filter((b) => b.count > 0);
+            const card = (
+              <div style={{ minWidth: 360, padding: '4px 2px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10, paddingBottom: 8, borderBottom: '1px solid #f0f0f0' }}>
+                  <span style={{ color: '#666' }}>商机总数</span>
+                  <Text strong style={{ fontSize: 18 }}>{summary.count}</Text>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '90px 56px 1fr 1fr', rowGap: 8, columnGap: 12, fontSize: 13, alignItems: 'center' }}>
+                  <Text type="secondary" style={{ fontSize: 11 }}>状态</Text>
+                  <Text type="secondary" style={{ fontSize: 11, textAlign: 'right' }}>笔数</Text>
+                  <Text type="secondary" style={{ fontSize: 11, textAlign: 'right' }}>CNY</Text>
+                  <Text type="secondary" style={{ fontSize: 11, textAlign: 'right' }}>IDR</Text>
+                  {rows.length === 0 ? (
+                    <div style={{ gridColumn: '1 / -1', color: '#999', textAlign: 'center', padding: '8px 0' }}>暂无数据</div>
+                  ) : rows.map((b) => {
+                    const m = statusMeta[b.status] || { label: b.status, color: '#666', tag: 'default' };
+                    return (
+                      <React.Fragment key={b.status}>
+                        <span><Tag color={m.tag} style={{ marginRight: 0 }}>{m.label}</Tag></span>
+                        <span style={{ textAlign: 'right' }}><Text strong>{b.count}</Text></span>
+                        <span style={{ textAlign: 'right', color: b.cny > 0 ? undefined : '#ccc' }}>{b.cny > 0 ? `¥${fmtCnyShort(b.cny)}` : '-'}</span>
+                        <span style={{ textAlign: 'right', color: b.idr > 0 ? undefined : '#ccc' }}>{b.idr > 0 ? `Rp${fmtIdrJt(b.idr)}` : '-'}</span>
+                      </React.Fragment>
+                    );
+                  })}
+                  {rows.length > 0 ? (
+                    <>
+                      <span style={{ gridColumn: '1 / -1', borderTop: '1px dashed #eee', marginTop: 2 }} />
+                      <Text strong>合计</Text>
+                      <Text strong style={{ textAlign: 'right' }}>{summary.count}</Text>
+                      <Text strong style={{ textAlign: 'right' }}>{summary.cny > 0 ? `¥${fmtCnyShort(summary.cny)}` : '-'}</Text>
+                      <Text strong style={{ textAlign: 'right' }}>{summary.idr > 0 ? `Rp${fmtIdrJt(summary.idr)}` : '-'}</Text>
+                    </>
+                  ) : null}
+                </div>
+              </div>
+            );
             return (
-              <Space key="summary" size={[8, 2]} wrap style={{ fontSize: 12 }}>
-                <span>商机数：<Text strong>{summary.count}</Text></span>
-                {summary.byStatus.filter((b) => b.count > 0).map((b) => {
-                  const m = statusMeta[b.status] || { label: b.status, color: '#666' };
-                  return (
-                    <span key={b.status} style={{ whiteSpace: 'nowrap' }}>
-                      <span style={{ color: m.color, fontWeight: 600 }}>{m.label}</span>
-                      <Text strong style={{ marginLeft: 4 }}>{b.count}</Text>
-                      {b.cny > 0 ? <Text type="secondary"> ¥{fmtCnyShort(b.cny)}</Text> : null}
-                      {b.idr > 0 ? <Text type="secondary"> Rp{fmtIdrJt(b.idr)}</Text> : null}
-                    </span>
-                  );
-                })}
-              </Space>
+              <Popover key="summary" placement="bottomLeft" trigger={['hover', 'click']} content={card} mouseEnterDelay={0.05}>
+                <Button size="small" icon={<PieChartOutlined />}>
+                  商机统计 <Text type="secondary" style={{ fontSize: 12 }}>{summary.count}</Text>
+                </Button>
+              </Popover>
             );
           })(),
           <Button key="add" type="primary" icon={<PlusOutlined />}
