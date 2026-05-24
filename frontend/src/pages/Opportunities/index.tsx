@@ -1553,7 +1553,7 @@ const Opportunities: React.FC = () => {
             return (
               <Space key="summary" size={[10, 4]} wrap style={{ fontSize: 13 }}>
                 <span>商机数：<Text strong>{summary.count}</Text></span>
-                {summary.byStatus.filter((b) => b.count > 0 && b.status !== 'pending_payment' && b.status !== 'completed').map((b) => (
+                {summary.byStatus.filter((b) => b.count > 0).map((b) => (
                   <span key={b.status} style={{ whiteSpace: 'nowrap' }}>
                     <Tag style={{ marginRight: 4 }}>{statusLabel[b.status] || b.status}</Tag>
                     <Text strong>{b.count}</Text>
