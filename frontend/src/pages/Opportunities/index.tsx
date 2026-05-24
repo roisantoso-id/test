@@ -146,6 +146,8 @@ const Opportunities: React.FC = () => {
   const [poolTab, setPoolTab] = useState<string>('private');
   const [recycleDays, setRecycleDays] = useState<number>(7);
   const [recycleEnabled, setRecycleEnabled] = useState<boolean>(true);
+  // 顶部汇总：当前筛选下的商机总数 + 分币种总金额（不是当前页）
+  const [summary, setSummary] = useState<{ count: number; cny: number; idr: number }>({ count: 0, cny: 0, idr: 0 });
   const [salesUsers, setSalesUsers] = useState<{ id: number; name: string; role: string }[]>([]);
   // 商机新建/编辑客户下拉：mount 时一次性加载，label 包含 [群编号] 简称 全称 分组 全部别名供子串搜索
   const [customerOptions, setCustomerOptions] = useState<{ label: string; value: number }[]>([]);
@@ -1491,10 +1493,13 @@ const Opportunities: React.FC = () => {
           }
           return {};
         }}
+        search={{ defaultCollapsed: false, labelWidth: 'auto' }}
         request={async (params) => {
-          const res = await getOpportunities(params);
+          const res: any = await getOpportunities(params);
           if (res.recycle_days !== undefined) setRecycleDays(res.recycle_days);
           if (res.recycle_enabled !== undefined) setRecycleEnabled(res.recycle_enabled);
+          const s = res.summary || { cny: 0, idr: 0 };
+          setSummary({ count: Number(res.total || 0), cny: Number(s.cny || 0), idr: Number(s.idr || 0) });
           return { data: res.data, total: res.total, success: res.success };
         }}
         toolbar={{
@@ -1514,6 +1519,11 @@ const Opportunities: React.FC = () => {
               已按客户过滤 #{forcedCustomerId}
             </Tag>,
           ] : []),
+          <Space key="summary" size={12} style={{ fontSize: 13 }}>
+            <span>笔数：<Text strong>{summary.count}</Text></span>
+            {summary.cny > 0 ? <span>¥ <Text strong>{summary.cny.toLocaleString()}</Text></span> : null}
+            {summary.idr > 0 ? <span>Rp <Text strong>{summary.idr.toLocaleString()}</Text></span> : null}
+          </Space>,
           <Button key="add" type="primary" icon={<PlusOutlined />}
             onClick={() => { setCurrentRow(undefined); setModalOpen(true); }}>
             {t('pages.opportunities.action.add')}

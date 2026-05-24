@@ -4242,6 +4242,18 @@ function handleGetOpportunities($pdo) {
     $countStmt->execute($params);
     $total = (int)$countStmt->fetchColumn();
 
+    // 顶部汇总：按币种分桶汇总过滤后全部商机的总金额（不是当前页）
+    $sumStmt = $pdo->prepare("SELECT UPPER(COALESCE(o.currency,'IDR')) ccy, COALESCE(SUM(o.total_amount),0) amt
+                              FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id $where
+                              GROUP BY UPPER(COALESCE(o.currency,'IDR'))");
+    $sumStmt->execute($params);
+    $summary = ['cny' => 0.0, 'idr' => 0.0];
+    foreach ($sumStmt->fetchAll() as $r) {
+        $ccy = (string)$r['ccy'];
+        if ($ccy === 'CNY' || $ccy === 'RMB') $summary['cny'] += (float)$r['amt'];
+        else $summary['idr'] += (float)$r['amt'];
+    }
+
     // Fetch page
     $sql = "SELECT o.*, COALESCE(c.short_name, c.name) as customer_name, c.name as customer_full_name, c.group_name as customer_group_name,
                    (SELECT COUNT(*) FROM quotation_items WHERE opportunity_id = o.id) as quotation_item_count,
@@ -4257,7 +4269,7 @@ function handleGetOpportunities($pdo) {
     $recycleDays = intval(getSystemSetting($pdo, 'opp_auto_recycle_days', '7'));
     $recycleEnabled = getSystemSetting($pdo, 'opp_auto_recycle_enabled', '1') === '1';
 
-    jsonResponse(['success' => true, 'data' => $data, 'total' => $total, 'recycle_days' => $recycleDays, 'recycle_enabled' => $recycleEnabled]);
+    jsonResponse(['success' => true, 'data' => $data, 'total' => $total, 'summary' => $summary, 'recycle_days' => $recycleDays, 'recycle_enabled' => $recycleEnabled]);
 }
 
 /**
