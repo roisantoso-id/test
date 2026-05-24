@@ -1563,7 +1563,7 @@ const Opportunities: React.FC = () => {
             };
             const rows = summary.byStatus.filter((b) => b.count > 0);
             const card = (
-              <div style={{ minWidth: 360, padding: '4px 2px' }}>
+              <div style={{ minWidth: 420, padding: '4px 2px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10, paddingBottom: 8, borderBottom: '1px solid #f0f0f0' }}>
                   <span style={{ color: '#666' }}>商机总数</span>
                   <Text strong style={{ fontSize: 18 }}>{summary.count}</Text>
@@ -1581,8 +1581,8 @@ const Opportunities: React.FC = () => {
                       <React.Fragment key={b.status}>
                         <span><Tag color={m.tag} style={{ marginRight: 0 }}>{m.label}</Tag></span>
                         <span style={{ textAlign: 'right' }}><Text strong>{b.count}</Text></span>
-                        <span style={{ textAlign: 'right', color: b.cny > 0 ? undefined : '#ccc' }}>{b.cny > 0 ? `¥${fmtCnyShort(b.cny)}` : '-'}</span>
-                        <span style={{ textAlign: 'right', color: b.idr > 0 ? undefined : '#ccc' }}>{b.idr > 0 ? `Rp${fmtIdrJt(b.idr)}` : '-'}</span>
+                        <span style={{ textAlign: 'right', color: b.cny > 0 ? undefined : '#ccc' }}>{b.cny > 0 ? `¥${b.cny.toLocaleString()}` : '-'}</span>
+                        <span style={{ textAlign: 'right', color: b.idr > 0 ? undefined : '#ccc' }}>{b.idr > 0 ? `Rp${b.idr.toLocaleString()}` : '-'}</span>
                       </React.Fragment>
                     );
                   })}
@@ -1591,8 +1591,8 @@ const Opportunities: React.FC = () => {
                       <span style={{ gridColumn: '1 / -1', borderTop: '1px dashed #eee', marginTop: 2 }} />
                       <Text strong>合计</Text>
                       <Text strong style={{ textAlign: 'right' }}>{summary.count}</Text>
-                      <Text strong style={{ textAlign: 'right' }}>{summary.cny > 0 ? `¥${fmtCnyShort(summary.cny)}` : '-'}</Text>
-                      <Text strong style={{ textAlign: 'right' }}>{summary.idr > 0 ? `Rp${fmtIdrJt(summary.idr)}` : '-'}</Text>
+                      <Text strong style={{ textAlign: 'right' }}>{summary.cny > 0 ? `¥${summary.cny.toLocaleString()}` : '-'}</Text>
+                      <Text strong style={{ textAlign: 'right' }}>{summary.idr > 0 ? `Rp${summary.idr.toLocaleString()}` : '-'}</Text>
                     </>
                   ) : null}
                 </div>
