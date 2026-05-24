@@ -4242,17 +4242,32 @@ function handleGetOpportunities($pdo) {
     $countStmt->execute($params);
     $total = (int)$countStmt->fetchColumn();
 
-    // 顶部汇总：按币种分桶汇总过滤后全部商机的总金额（不是当前页）
-    $sumStmt = $pdo->prepare("SELECT UPPER(COALESCE(o.currency,'IDR')) ccy, COALESCE(SUM(o.total_amount),0) amt
-                              FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id $where
-                              GROUP BY UPPER(COALESCE(o.currency,'IDR'))");
+    // 顶部汇总：按币种分桶汇总过滤后全部商机的总金额（不是当前页），
+    // 并按状态进一步拆分（developing+signed_at 视为虚拟 'signed' 状态）
+    $sumStmt = $pdo->prepare("SELECT
+            CASE WHEN o.status='developing' AND o.signed_at IS NOT NULL AND o.signed_at!='' THEN 'signed' ELSE o.status END as st,
+            UPPER(COALESCE(o.currency,'IDR')) ccy,
+            COUNT(*) c,
+            COALESCE(SUM(o.total_amount),0) amt
+        FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id $where
+        GROUP BY st, ccy");
     $sumStmt->execute($params);
     $summary = ['cny' => 0.0, 'idr' => 0.0];
+    $byStatusMap = [];
     foreach ($sumStmt->fetchAll() as $r) {
-        $ccy = (string)$r['ccy'];
-        if ($ccy === 'CNY' || $ccy === 'RMB') $summary['cny'] += (float)$r['amt'];
-        else $summary['idr'] += (float)$r['amt'];
+        $st = (string)$r['st'];
+        $isCny = ($r['ccy'] === 'CNY' || $r['ccy'] === 'RMB');
+        if ($isCny) $summary['cny'] += (float)$r['amt']; else $summary['idr'] += (float)$r['amt'];
+        if (!isset($byStatusMap[$st])) $byStatusMap[$st] = ['status' => $st, 'count' => 0, 'cny' => 0.0, 'idr' => 0.0];
+        $byStatusMap[$st]['count'] += (int)$r['c'];
+        if ($isCny) $byStatusMap[$st]['cny'] += (float)$r['amt']; else $byStatusMap[$st]['idr'] += (float)$r['amt'];
     }
+    // 固定显示顺序，未列出的状态追加末尾
+    $stOrder = ['developing','signed','delivering','pending_payment','completed','terminated','lost','cancelled'];
+    $byStatus = [];
+    foreach ($stOrder as $s) if (isset($byStatusMap[$s])) { $byStatus[] = $byStatusMap[$s]; unset($byStatusMap[$s]); }
+    foreach ($byStatusMap as $row) $byStatus[] = $row;
+    $summary['by_status'] = $byStatus;
 
     // Fetch page
     $sql = "SELECT o.*, COALESCE(c.short_name, c.name) as customer_name, c.name as customer_full_name, c.group_name as customer_group_name,

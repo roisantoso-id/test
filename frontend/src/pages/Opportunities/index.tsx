@@ -146,8 +146,9 @@ const Opportunities: React.FC = () => {
   const [poolTab, setPoolTab] = useState<string>('private');
   const [recycleDays, setRecycleDays] = useState<number>(7);
   const [recycleEnabled, setRecycleEnabled] = useState<boolean>(true);
-  // 顶部汇总：当前筛选下的商机总数 + 分币种总金额（不是当前页）
-  const [summary, setSummary] = useState<{ count: number; cny: number; idr: number }>({ count: 0, cny: 0, idr: 0 });
+  // 顶部汇总：当前筛选下的商机总数 + 分币种总金额（不是当前页）+ 按状态拆分
+  type StatusBucket = { status: string; count: number; cny: number; idr: number };
+  const [summary, setSummary] = useState<{ count: number; cny: number; idr: number; byStatus: StatusBucket[] }>({ count: 0, cny: 0, idr: 0, byStatus: [] });
   const [salesUsers, setSalesUsers] = useState<{ id: number; name: string; role: string }[]>([]);
   // 商机新建/编辑客户下拉：mount 时一次性加载，label 包含 [群编号] 简称 全称 分组 全部别名供子串搜索
   const [customerOptions, setCustomerOptions] = useState<{ label: string; value: number }[]>([]);
@@ -1498,8 +1499,18 @@ const Opportunities: React.FC = () => {
           const res: any = await getOpportunities(params);
           if (res.recycle_days !== undefined) setRecycleDays(res.recycle_days);
           if (res.recycle_enabled !== undefined) setRecycleEnabled(res.recycle_enabled);
-          const s = res.summary || { cny: 0, idr: 0 };
-          setSummary({ count: Number(res.total || 0), cny: Number(s.cny || 0), idr: Number(s.idr || 0) });
+          const s = res.summary || { cny: 0, idr: 0, by_status: [] };
+          setSummary({
+            count: Number(res.total || 0),
+            cny: Number(s.cny || 0),
+            idr: Number(s.idr || 0),
+            byStatus: Array.isArray(s.by_status) ? s.by_status.map((b: any) => ({
+              status: String(b.status || ''),
+              count: Number(b.count || 0),
+              cny: Number(b.cny || 0),
+              idr: Number(b.idr || 0),
+            })) : [],
+          });
           return { data: res.data, total: res.total, success: res.success };
         }}
         toolbar={{
@@ -1519,11 +1530,31 @@ const Opportunities: React.FC = () => {
               已按客户过滤 #{forcedCustomerId}
             </Tag>,
           ] : []),
-          <Space key="summary" size={12} style={{ fontSize: 13 }}>
-            <span>笔数：<Text strong>{summary.count}</Text></span>
-            {summary.cny > 0 ? <span>¥ <Text strong>{summary.cny.toLocaleString()}</Text></span> : null}
-            {summary.idr > 0 ? <span>Rp <Text strong>{summary.idr.toLocaleString()}</Text></span> : null}
-          </Space>,
+          (() => {
+            const statusLabel: Record<string, string> = {
+              developing: '开发中',
+              signed: '已签约',
+              delivering: '交付中',
+              pending_payment: '待收尾款',
+              completed: '已完结',
+              terminated: '已终止',
+              lost: '已流失',
+              cancelled: '已取消',
+            };
+            return (
+              <Space key="summary" size={[10, 4]} wrap style={{ fontSize: 13 }}>
+                <span>总笔数：<Text strong>{summary.count}</Text></span>
+                {summary.byStatus.filter((b) => b.count > 0).map((b) => (
+                  <span key={b.status} style={{ whiteSpace: 'nowrap' }}>
+                    <Tag style={{ marginRight: 4 }}>{statusLabel[b.status] || b.status}</Tag>
+                    <Text strong>{b.count}</Text>
+                    {b.cny > 0 ? <Text type="secondary"> · ¥{b.cny.toLocaleString()}</Text> : null}
+                    {b.idr > 0 ? <Text type="secondary"> · Rp{b.idr.toLocaleString()}</Text> : null}
+                  </span>
+                ))}
+              </Space>
+            );
+          })(),
           <Button key="add" type="primary" icon={<PlusOutlined />}
             onClick={() => { setCurrentRow(undefined); setModalOpen(true); }}>
             {t('pages.opportunities.action.add')}
