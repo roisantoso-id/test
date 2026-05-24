@@ -2,7 +2,7 @@ import { getTailPayments, remindTailPayment, getCustomers } from '@/services/api
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
-import { Tag, Tabs, Tooltip, Typography, Modal, message, Progress, Select, Space } from 'antd';
+import { Tag, Tabs, Tooltip, Typography, Modal, message, Progress, Select, Space, Segmented } from 'antd';
 import {
   ClockCircleOutlined,
   ExclamationCircleOutlined,
@@ -47,6 +47,8 @@ const TailPayment: React.FC = () => {
   const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
   const actionRef = useRef<ActionType>();
   const [status, setStatus] = useState<'pending' | 'overdue' | 'settled' | 'all'>('pending');
+  // 「代收尾款」(pending) 下的子筛选：尾款（已交付）/ 交付中欠款 / 全部
+  const [pendingStage, setPendingStage] = useState<'tail' | 'in_delivery' | 'all'>('all');
   // 列表顶部统计：当前过滤后的笔数 + 按币种分别合计应收/已收/未收
   const [summary, setSummary] = useState<{
     count: number;
@@ -308,6 +310,22 @@ const TailPayment: React.FC = () => {
           { key: 'all', label: <span><AppstoreOutlined /> {t('pages.tailPayment.tab.all')}</span> },
         ]}
       />
+      {status === 'pending' ? (
+        <div style={{ marginBottom: 12 }}>
+          <Segmented
+            value={pendingStage}
+            onChange={(v) => {
+              setPendingStage(v as any);
+              setTimeout(() => actionRef.current?.reload(), 0);
+            }}
+            options={[
+              { label: '尾款', value: 'tail' },
+              { label: '交付中欠款', value: 'in_delivery' },
+              { label: '全部', value: 'all' },
+            ]}
+          />
+        </div>
+      ) : null}
       <ProTable<TailPaymentRow>
         headerTitle={t('pages.tailPayment.headerTitle')}
         actionRef={actionRef}
@@ -346,6 +364,12 @@ const TailPayment: React.FC = () => {
           if (p.customer_id) {
             const cid = Number(p.customer_id);
             data = data.filter((x) => Number(x.customer_id) === cid);
+          }
+          // 代收尾款下的子筛选：尾款(已交付完) / 交付中欠款(未交付完) / 全部
+          if (status === 'pending' && pendingStage !== 'all') {
+            data = pendingStage === 'tail'
+              ? data.filter((x) => x.delivered === true)
+              : data.filter((x) => x.delivered !== true);
           }
           // 汇总：按币种分别加总（CNY/RMB 算一档，IDR 算一档）
           const cny = { total: 0, paid: 0, remaining: 0 };
