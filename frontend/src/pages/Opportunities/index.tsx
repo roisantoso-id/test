@@ -36,9 +36,14 @@ import React, { useRef, useState, useCallback, useEffect } from 'react';
 const { Dragger } = Upload;
 const { Text } = Typography;
 
-// 印尼盾原值动辄 7~10 位太挤，统一按百万(juta)简写，取整 → "12jt"
-const fmtIdrJt = (n: number): string =>
-  `${Math.round(Number(n || 0) / 1_000_000).toLocaleString()}jt`;
+// 印尼盾原值动辄 7~10 位太挤，统一简写并取整：
+//   < 1000 juta → "12jt"
+//   ≥ 1000 juta → 用 miliar/M 表示 "1M"、"23M"
+const fmtIdrJt = (n: number): string => {
+  const jt = Number(n || 0) / 1_000_000;
+  if (jt >= 1000) return `${Math.round(jt / 1000).toLocaleString()}M`;
+  return `${Math.round(jt).toLocaleString()}jt`;
+};
 
 // Tax config per payment method (labels resolved in component via i18n)
 const taxConfigs: Record<string, { labelKey: string; rate: number; type: string; formula?: string }[]> = {
