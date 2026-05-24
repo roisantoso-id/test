@@ -1551,27 +1551,30 @@ const Opportunities: React.FC = () => {
             </Tag>,
           ] : []),
           (() => {
-            const statusLabel: Record<string, string> = {
-              developing: '开发中',
-              signed: '已签约',
-              delivering: '交付中',
-              pending_payment: '待收尾款',
-              completed: '已完结',
-              terminated: '已终止',
-              lost: '已流失',
-              cancelled: '已取消',
+            const statusMeta: Record<string, { label: string; color: string }> = {
+              developing:      { label: '开发中',   color: '#1677ff' },
+              signed:          { label: '已签约',   color: '#52c41a' },
+              delivering:      { label: '交付中',   color: '#13c2c2' },
+              pending_payment: { label: '待收尾款', color: '#fa8c16' },
+              completed:       { label: '已完结',   color: '#8c8c8c' },
+              terminated:      { label: '已终止',   color: '#fa541c' },
+              lost:            { label: '已流失',   color: '#eb2f96' },
+              cancelled:       { label: '已取消',   color: '#8c8c8c' },
             };
             return (
-              <Space key="summary" size={[10, 4]} wrap style={{ fontSize: 13 }}>
+              <Space key="summary" size={[8, 2]} wrap style={{ fontSize: 12 }}>
                 <span>商机数：<Text strong>{summary.count}</Text></span>
-                {summary.byStatus.filter((b) => b.count > 0).map((b) => (
-                  <span key={b.status} style={{ whiteSpace: 'nowrap' }}>
-                    <Tag style={{ marginRight: 4 }}>{statusLabel[b.status] || b.status}</Tag>
-                    <Text strong>{b.count}</Text>
-                    {b.cny > 0 ? <Text type="secondary"> · ¥{fmtCnyShort(b.cny)}</Text> : null}
-                    {b.idr > 0 ? <Text type="secondary"> · Rp{fmtIdrJt(b.idr)}</Text> : null}
-                  </span>
-                ))}
+                {summary.byStatus.filter((b) => b.count > 0).map((b) => {
+                  const m = statusMeta[b.status] || { label: b.status, color: '#666' };
+                  return (
+                    <span key={b.status} style={{ whiteSpace: 'nowrap' }}>
+                      <span style={{ color: m.color, fontWeight: 600 }}>{m.label}</span>
+                      <Text strong style={{ marginLeft: 4 }}>{b.count}</Text>
+                      {b.cny > 0 ? <Text type="secondary"> ¥{fmtCnyShort(b.cny)}</Text> : null}
+                      {b.idr > 0 ? <Text type="secondary"> Rp{fmtIdrJt(b.idr)}</Text> : null}
+                    </span>
+                  );
+                })}
               </Space>
             );
           })(),
