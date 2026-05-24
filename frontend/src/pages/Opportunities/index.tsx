@@ -45,6 +45,17 @@ const fmtIdrJt = (n: number): string => {
   return `${Math.round(jt).toLocaleString()}jt`;
 };
 
+// 人民币缩写：
+//   < 1 万 → 原值 "1,234"
+//   < 100 万 → "12万"
+//   ≥ 100 万 → "1百万"、"23百万"
+const fmtCnyShort = (n: number): string => {
+  const num = Number(n || 0);
+  if (num >= 1_000_000) return `${Math.round(num / 1_000_000).toLocaleString()}百万`;
+  if (num >= 10_000) return `${Math.round(num / 10_000).toLocaleString()}万`;
+  return num.toLocaleString();
+};
+
 // Tax config per payment method (labels resolved in component via i18n)
 const taxConfigs: Record<string, { labelKey: string; rate: number; type: string; formula?: string }[]> = {
   rmb_public: [{ labelKey: 'pages.opportunities.invoice.tax.rmb1pctCustomer', rate: 0.01, type: 'rmb_1pct', formula: 'customer_rmb' }],
@@ -1259,7 +1270,7 @@ const Opportunities: React.FC = () => {
             {isFreeOpp ? (
               <Tag color="gold" style={{ marginLeft: 6 }}>{t('pages.opportunities.freeOpp.tag')}</Tag>
             ) : (total > 0 ? (
-              <Tag color="blue" style={{ marginLeft: 6 }}>{sym} {ccy === 'IDR' ? fmtIdrJt(total) : total.toLocaleString()}</Tag>
+              <Tag color="blue" style={{ marginLeft: 6 }}>{sym} {ccy === 'IDR' ? fmtIdrJt(total) : (ccy === 'CNY' || ccy === 'RMB' ? fmtCnyShort(total) : total.toLocaleString())}</Tag>
             ) : null)}
             {itemCount > 0 ? (
               <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>
@@ -1557,7 +1568,7 @@ const Opportunities: React.FC = () => {
                   <span key={b.status} style={{ whiteSpace: 'nowrap' }}>
                     <Tag style={{ marginRight: 4 }}>{statusLabel[b.status] || b.status}</Tag>
                     <Text strong>{b.count}</Text>
-                    {b.cny > 0 ? <Text type="secondary"> · ¥{b.cny.toLocaleString()}</Text> : null}
+                    {b.cny > 0 ? <Text type="secondary"> · ¥{fmtCnyShort(b.cny)}</Text> : null}
                     {b.idr > 0 ? <Text type="secondary"> · Rp{fmtIdrJt(b.idr)}</Text> : null}
                   </span>
                 ))}
