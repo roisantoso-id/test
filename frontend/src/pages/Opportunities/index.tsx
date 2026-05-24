@@ -5,7 +5,7 @@ import {
   getPaymentAccounts, updateOpportunityStage,
   getOpportunityDocuments, saveOpportunityDocument, deleteOpportunityDocument,
   updateProductDocuments, createDeliveryTasks, confirmStartDelivery,
-  claimOpportunity, transferOpportunity, getSalesUsers, getTransferLogs,
+  claimOpportunity, transferOpportunity, getSalesUsers,
   generateCustomerPortal, getCustomerPortal,
   getOpportunityFollowups, addOpportunityFollowup, deleteOpportunityFollowup,
   translateBatch,
@@ -1434,34 +1434,6 @@ const Opportunities: React.FC = () => {
               setTransferModalOpen(true);
             }}><SwapOutlined /> {t('pages.opportunities.action.transfer')}</a>
           )}
-          <a onClick={async () => {
-            const res = await getTransferLogs(record.id);
-            const logs = res.data || [];
-            Modal.info({
-              title: t('pages.opportunities.transferLog.title'),
-              width: 600,
-              content: logs.length === 0 ? <div style={{ padding: 16, color: '#999' }}>{t('pages.opportunities.transferLog.empty')}</div> : (
-                <List
-                  size="small"
-                  dataSource={logs}
-                  style={{ marginTop: 16, maxHeight: 400, overflow: 'auto' }}
-                  renderItem={(log: any) => (
-                    <List.Item>
-                      <div>
-                        <Tag color={log.action === 'claim' ? 'green' : log.action === 'release' ? 'orange' : log.action === 'auto_recycle' ? 'red' : 'blue'}>
-                          {log.action === 'claim' ? t('pages.opportunities.transferLog.action.claim') : log.action === 'release' ? t('pages.opportunities.transferLog.action.release') : log.action === 'auto_recycle' ? t('pages.opportunities.transferLog.action.autoRecycle') : t('pages.opportunities.transferLog.action.transfer')}
-                        </Tag>
-                        <span>{log.notes}</span>
-                        <span style={{ color: '#999', marginLeft: 8, fontSize: 12 }}>
-                          {t('pages.opportunities.transferLog.operator')}: {log.operator} | {log.created_at}
-                        </span>
-                      </div>
-                    </List.Item>
-                  )}
-                />
-              ),
-            });
-          }}>{t('pages.opportunities.action.transferLog')}</a>
           <a onClick={() => { setCurrentRow(record); setModalOpen(true); }}>{t('pages.opportunities.action.edit')}</a>
           <a onClick={() => openDetail(record)}>{t('pages.opportunities.action.detail')}</a>
           {currentUser?.role === 'admin' && (
