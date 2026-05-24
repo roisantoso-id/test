@@ -36,6 +36,10 @@ import React, { useRef, useState, useCallback, useEffect } from 'react';
 const { Dragger } = Upload;
 const { Text } = Typography;
 
+// 印尼盾原值动辄 7~10 位太挤，统一按百万(juta)简写，保留两位小数 → "12.34jt"
+const fmtIdrJt = (n: number): string =>
+  `${(Number(n || 0) / 1_000_000).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}jt`;
+
 // Tax config per payment method (labels resolved in component via i18n)
 const taxConfigs: Record<string, { labelKey: string; rate: number; type: string; formula?: string }[]> = {
   rmb_public: [{ labelKey: 'pages.opportunities.invoice.tax.rmb1pctCustomer', rate: 0.01, type: 'rmb_1pct', formula: 'customer_rmb' }],
@@ -1250,7 +1254,7 @@ const Opportunities: React.FC = () => {
             {isFreeOpp ? (
               <Tag color="gold" style={{ marginLeft: 6 }}>{t('pages.opportunities.freeOpp.tag')}</Tag>
             ) : (total > 0 ? (
-              <Tag color="blue" style={{ marginLeft: 6 }}>{sym} {total.toLocaleString()}</Tag>
+              <Tag color="blue" style={{ marginLeft: 6 }}>{sym} {ccy === 'IDR' ? fmtIdrJt(total) : total.toLocaleString()}</Tag>
             ) : null)}
             {itemCount > 0 ? (
               <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>
@@ -1549,7 +1553,7 @@ const Opportunities: React.FC = () => {
                     <Tag style={{ marginRight: 4 }}>{statusLabel[b.status] || b.status}</Tag>
                     <Text strong>{b.count}</Text>
                     {b.cny > 0 ? <Text type="secondary"> · ¥{b.cny.toLocaleString()}</Text> : null}
-                    {b.idr > 0 ? <Text type="secondary"> · Rp{b.idr.toLocaleString()}</Text> : null}
+                    {b.idr > 0 ? <Text type="secondary"> · Rp{fmtIdrJt(b.idr)}</Text> : null}
                   </span>
                 ))}
               </Space>
