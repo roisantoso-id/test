@@ -166,9 +166,11 @@ const Opportunities: React.FC = () => {
   const [poolTab, setPoolTab] = useState<string>('private');
   const [recycleDays, setRecycleDays] = useState<number>(7);
   const [recycleEnabled, setRecycleEnabled] = useState<boolean>(true);
-  // 顶部汇总：当前筛选下的商机总数 + 分币种总金额（不是当前页）+ 按状态拆分
-  type StatusBucket = { status: string; count: number; cny: number; idr: number };
-  const [summary, setSummary] = useState<{ count: number; cny: number; idr: number; byStatus: StatusBucket[] }>({ count: 0, cny: 0, idr: 0, byStatus: [] });
+  // 顶部汇总：当前筛选下的商机总数 + 分币种总金额/已收款（不是当前页）+ 按状态拆分
+  type StatusBucket = { status: string; count: number; cny: number; idr: number; paidCny: number; paidIdr: number };
+  const [summary, setSummary] = useState<{
+    count: number; cny: number; idr: number; paidCny: number; paidIdr: number; byStatus: StatusBucket[]
+  }>({ count: 0, cny: 0, idr: 0, paidCny: 0, paidIdr: 0, byStatus: [] });
   const [salesUsers, setSalesUsers] = useState<{ id: number; name: string; role: string }[]>([]);
   // 商机新建/编辑客户下拉：mount 时一次性加载，label 包含 [群编号] 简称 全称 分组 全部别名供子串搜索
   const [customerOptions, setCustomerOptions] = useState<{ label: string; value: number }[]>([]);
@@ -1519,16 +1521,20 @@ const Opportunities: React.FC = () => {
           const res: any = await getOpportunities(params);
           if (res.recycle_days !== undefined) setRecycleDays(res.recycle_days);
           if (res.recycle_enabled !== undefined) setRecycleEnabled(res.recycle_enabled);
-          const s = res.summary || { cny: 0, idr: 0, by_status: [] };
+          const s = res.summary || { cny: 0, idr: 0, paid_cny: 0, paid_idr: 0, by_status: [] };
           setSummary({
             count: Number(res.total || 0),
             cny: Number(s.cny || 0),
             idr: Number(s.idr || 0),
+            paidCny: Number(s.paid_cny || 0),
+            paidIdr: Number(s.paid_idr || 0),
             byStatus: Array.isArray(s.by_status) ? s.by_status.map((b: any) => ({
               status: String(b.status || ''),
               count: Number(b.count || 0),
               cny: Number(b.cny || 0),
               idr: Number(b.idr || 0),
+              paidCny: Number(b.paid_cny || 0),
+              paidIdr: Number(b.paid_idr || 0),
             })) : [],
           });
           return { data: res.data, total: res.total, success: res.success };
@@ -1581,8 +1587,22 @@ const Opportunities: React.FC = () => {
                       <React.Fragment key={b.status}>
                         <span><Tag color={m.tag} style={{ marginRight: 0 }}>{m.label}</Tag></span>
                         <span style={{ textAlign: 'right' }}><Text strong>{b.count}</Text></span>
-                        <span style={{ textAlign: 'right', color: b.cny > 0 ? undefined : '#ccc' }}>{b.cny > 0 ? `¥${b.cny.toLocaleString()}` : '-'}</span>
-                        <span style={{ textAlign: 'right', color: b.idr > 0 ? undefined : '#ccc' }}>{b.idr > 0 ? `Rp${b.idr.toLocaleString()}` : '-'}</span>
+                        <span style={{ textAlign: 'right' }}>
+                          {b.cny > 0 ? (
+                            <>
+                              <div>¥{b.cny.toLocaleString()}</div>
+                              {b.paidCny > 0 ? <div style={{ fontSize: 11, color: '#52c41a' }}>已收 ¥{b.paidCny.toLocaleString()}</div> : null}
+                            </>
+                          ) : <span style={{ color: '#ccc' }}>-</span>}
+                        </span>
+                        <span style={{ textAlign: 'right' }}>
+                          {b.idr > 0 ? (
+                            <>
+                              <div>Rp{b.idr.toLocaleString()}</div>
+                              {b.paidIdr > 0 ? <div style={{ fontSize: 11, color: '#52c41a' }}>已收 Rp{b.paidIdr.toLocaleString()}</div> : null}
+                            </>
+                          ) : <span style={{ color: '#ccc' }}>-</span>}
+                        </span>
                       </React.Fragment>
                     );
                   })}
@@ -1591,8 +1611,14 @@ const Opportunities: React.FC = () => {
                       <span style={{ gridColumn: '1 / -1', borderTop: '1px dashed #eee', marginTop: 2 }} />
                       <Text strong>合计</Text>
                       <Text strong style={{ textAlign: 'right' }}>{summary.count}</Text>
-                      <Text strong style={{ textAlign: 'right' }}>{summary.cny > 0 ? `¥${summary.cny.toLocaleString()}` : '-'}</Text>
-                      <Text strong style={{ textAlign: 'right' }}>{summary.idr > 0 ? `Rp${summary.idr.toLocaleString()}` : '-'}</Text>
+                      <span style={{ textAlign: 'right' }}>
+                        <Text strong>{summary.cny > 0 ? `¥${summary.cny.toLocaleString()}` : '-'}</Text>
+                        {summary.paidCny > 0 ? <div style={{ fontSize: 11, color: '#52c41a' }}>已收 ¥{summary.paidCny.toLocaleString()}</div> : null}
+                      </span>
+                      <span style={{ textAlign: 'right' }}>
+                        <Text strong>{summary.idr > 0 ? `Rp${summary.idr.toLocaleString()}` : '-'}</Text>
+                        {summary.paidIdr > 0 ? <div style={{ fontSize: 11, color: '#52c41a' }}>已收 Rp{summary.paidIdr.toLocaleString()}</div> : null}
+                      </span>
                     </>
                   ) : null}
                 </div>

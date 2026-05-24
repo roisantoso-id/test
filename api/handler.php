@@ -4252,15 +4252,35 @@ function handleGetOpportunities($pdo) {
         FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id $where
         GROUP BY st, ccy");
     $sumStmt->execute($params);
-    $summary = ['cny' => 0.0, 'idr' => 0.0];
+    $summary = ['cny' => 0.0, 'idr' => 0.0, 'paid_cny' => 0.0, 'paid_idr' => 0.0];
     $byStatusMap = [];
     foreach ($sumStmt->fetchAll() as $r) {
         $st = (string)$r['st'];
         $isCny = ($r['ccy'] === 'CNY' || $r['ccy'] === 'RMB');
         if ($isCny) $summary['cny'] += (float)$r['amt']; else $summary['idr'] += (float)$r['amt'];
-        if (!isset($byStatusMap[$st])) $byStatusMap[$st] = ['status' => $st, 'count' => 0, 'cny' => 0.0, 'idr' => 0.0];
+        if (!isset($byStatusMap[$st])) $byStatusMap[$st] = ['status' => $st, 'count' => 0, 'cny' => 0.0, 'idr' => 0.0, 'paid_cny' => 0.0, 'paid_idr' => 0.0];
         $byStatusMap[$st]['count'] += (int)$r['c'];
         if ($isCny) $byStatusMap[$st]['cny'] += (float)$r['amt']; else $byStatusMap[$st]['idr'] += (float)$r['amt'];
+    }
+    // 已确认收款（按 payment_method 前缀分桶；idr_*/rmb_* 决定币种，回退 quotation_currency/currency）
+    $paidStmt = $pdo->prepare("SELECT
+            CASE WHEN o.status='developing' AND o.signed_at IS NOT NULL AND o.signed_at!='' THEN 'signed' ELSE o.status END as st,
+            CASE WHEN op.payment_method LIKE 'idr%' THEN 'IDR'
+                 WHEN op.payment_method LIKE 'rmb%' THEN 'CNY'
+                 ELSE UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR')) END as ccy,
+            COALESCE(SUM(op.actual_amount),0) as paid
+        FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id
+        INNER JOIN opportunity_payments op ON op.opportunity_id = o.id AND op.status='confirmed'
+        $where
+        GROUP BY st, ccy");
+    $paidStmt->execute($params);
+    foreach ($paidStmt->fetchAll() as $r) {
+        $st = (string)$r['st'];
+        $isCny = ($r['ccy'] === 'CNY' || $r['ccy'] === 'RMB');
+        if ($isCny) $summary['paid_cny'] += (float)$r['paid']; else $summary['paid_idr'] += (float)$r['paid'];
+        // 极小概率：有收款但该 status 没在总额聚合里出现（理论上不会），兜底创建一条
+        if (!isset($byStatusMap[$st])) $byStatusMap[$st] = ['status' => $st, 'count' => 0, 'cny' => 0.0, 'idr' => 0.0, 'paid_cny' => 0.0, 'paid_idr' => 0.0];
+        if ($isCny) $byStatusMap[$st]['paid_cny'] += (float)$r['paid']; else $byStatusMap[$st]['paid_idr'] += (float)$r['paid'];
     }
     // 固定显示顺序，未列出的状态追加末尾
     $stOrder = ['developing','signed','delivering','pending_payment','completed','terminated','lost','cancelled'];
