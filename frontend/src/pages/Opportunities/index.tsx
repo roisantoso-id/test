@@ -1244,17 +1244,21 @@ const Opportunities: React.FC = () => {
             <Tooltip title={r.name} placement="topLeft">
               <span style={{ display: 'inline-block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'middle' }}>{r.name}</span>
             </Tooltip>
-            {itemCount > 0 || total > 0 ? (
+            {isFreeOpp ? (
+              <Tag color="gold" style={{ marginLeft: 6 }}>{t('pages.opportunities.freeOpp.tag')}</Tag>
+            ) : (total > 0 ? (
+              <Tag color="blue" style={{ marginLeft: 6 }}>{sym} {total.toLocaleString()}</Tag>
+            ) : null)}
+            {itemCount > 0 ? (
               <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>
-                {itemCount > 0 ? (() => {
+                {(() => {
                   const qtyStr = String((r as any).quotation_item_quantities || '');
                   const qtys = qtyStr ? qtyStr.split(',').map((s) => Number(s) || 1) : [];
                   const label = qtys.length > 0
                     ? qtys.map((q) => `1项*${q}`).join('、')
                     : `${itemCount} 项`;
-                  return <Tag style={{ marginRight: 4 }}>{label}</Tag>;
-                })() : null}
-                {isFreeOpp ? <Tag color="gold">{t('pages.opportunities.freeOpp.tag')}</Tag> : (total > 0 ? <Tag color="blue">{sym} {total.toLocaleString()}</Tag> : null)}
+                  return <Tag>{label}</Tag>;
+                })()}
               </div>
             ) : null}
           </div>
