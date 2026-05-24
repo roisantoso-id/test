@@ -36,9 +36,9 @@ import React, { useRef, useState, useCallback, useEffect } from 'react';
 const { Dragger } = Upload;
 const { Text } = Typography;
 
-// 印尼盾原值动辄 7~10 位太挤，统一按百万(juta)简写，保留两位小数 → "12.34jt"
+// 印尼盾原值动辄 7~10 位太挤，统一按百万(juta)简写，取整 → "12jt"
 const fmtIdrJt = (n: number): string =>
-  `${(Number(n || 0) / 1_000_000).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}jt`;
+  `${Math.round(Number(n || 0) / 1_000_000).toLocaleString()}jt`;
 
 // Tax config per payment method (labels resolved in component via i18n)
 const taxConfigs: Record<string, { labelKey: string; rate: number; type: string; formula?: string }[]> = {
