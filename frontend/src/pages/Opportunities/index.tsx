@@ -2694,7 +2694,22 @@ const Opportunities: React.FC = () => {
                         <Form.Item
                           name="account_id"
                           label={t('pages.opportunities.invoice.account')}
-                          rules={[{ required: true, message: t('pages.opportunities.invoice.account.required') }]}
+                          rules={[
+                            { required: true, message: t('pages.opportunities.invoice.account.required') },
+                            // 币种一致校验：付款方式与所选账户必须同币种（rmb_* ↔ rmb_*，idr_* ↔ idr_*）
+                            {
+                              validator: async (_, value) => {
+                                if (!value || !selectedMethod) return;
+                                const acc = paymentAccounts.find((a) => a.id === value);
+                                if (!acc) return;
+                                const pm3 = String(selectedMethod).slice(0, 3).toLowerCase();
+                                const at3 = String(acc.type || '').slice(0, 3).toLowerCase();
+                                if ((pm3 === 'idr' || pm3 === 'rmb') && pm3 !== at3) {
+                                  throw new Error(`所选账户币种(${at3 === 'idr' ? '印尼盾' : '人民币'})与付款方式(${pm3 === 'idr' ? '印尼盾' : '人民币'})不一致，请重新选择`);
+                                }
+                              },
+                            },
+                          ]}
                           extra={
                             filteredAccounts.length === 0 ? (
                               <span style={{ color: '#ff4d4f' }}>

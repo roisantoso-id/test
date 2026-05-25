@@ -8257,6 +8257,26 @@ function handleUpdateProductDocuments($pdo, $input) {
 
 // ==================== OPPORTUNITY PAYMENTS ====================
 
+// 校验 payment_method 与 account 同币种（rmb_* vs idr_*），不匹配抛错。
+// 调用方：handleCreate/UpdateOpportunityPayment，防止 DB 出现脏数据
+// （列表显示的"账户"直接 LEFT JOIN payment_accounts，方法对不上账户就会出现牛头不对马嘴）。
+function assertPaymentAccountCurrencyMatch($pdo, string $paymentMethod, $accountId): void {
+    if ($paymentMethod === '' || empty($accountId)) return;
+    $pm3 = strtolower(substr($paymentMethod, 0, 3));
+    if ($pm3 !== 'idr' && $pm3 !== 'rmb') return; // 未知 prefix 不强校验
+    $aStmt = $pdo->prepare("SELECT type, company_name FROM payment_accounts WHERE id=?");
+    $aStmt->execute([(int)$accountId]);
+    $a = $aStmt->fetch();
+    if (!$a) jsonResponse(['success' => false, 'errorMessage' => '所选账户不存在'], 400);
+    $at3 = strtolower(substr((string)$a['type'], 0, 3));
+    if ($at3 !== $pm3) {
+        $pmLabel = $pm3 === 'idr' ? '印尼盾' : '人民币';
+        $acLabel = $at3 === 'idr' ? '印尼盾' : ($at3 === 'rmb' ? '人民币' : $a['type']);
+        jsonResponse(['success' => false, 'errorMessage' =>
+            "付款方式（{$pmLabel}）与所选收款账户（{$acLabel}：{$a['company_name']}）币种不一致，请重新选择账户"], 400);
+    }
+}
+
 function handleCreateOpportunityPayment($pdo, $input) {
     $opportunityId = $input['opportunity_id'] ?? 0;
     if (!$opportunityId) {
@@ -8266,6 +8286,7 @@ function handleCreateOpportunityPayment($pdo, $input) {
     enforceOpportunityEditable($pdo, (int)$opportunityId, false, true);
 
     $paymentMethod = (string)($input['payment_method'] ?? '');
+    assertPaymentAccountCurrencyMatch($pdo, $paymentMethod, $input['account_id'] ?? null);
     $billingCompany = trim((string)($input['billing_company'] ?? ''));
     // 对公人民币 + 填了发票抬头 → 自动置为发票申请 pending
     $invoiceStatus = ($paymentMethod === 'rmb_public' && $billingCompany !== '') ? 'pending' : '';
@@ -8428,6 +8449,10 @@ function handleUpdateOpportunityPayment($pdo, $input): void {
     if (($r['invoice_status'] ?? '') === 'issued') {
         jsonResponse(['success' => false, 'errorMessage' => '已开具发票的收据无法直接编辑，请先在「发票申请」作废发票'], 400);
     }
+    // 校验 payment_method ↔ account 币种一致（用入参，若未传则回退到 DB 现值）
+    $effMethod = isset($input['payment_method']) ? (string)$input['payment_method'] : (string)($r['payment_method'] ?? '');
+    $effAccountId = array_key_exists('account_id', $input) ? $input['account_id'] : ($r['account_id'] ?? null);
+    assertPaymentAccountCurrencyMatch($pdo, $effMethod, $effAccountId);
 
     $upd = $pdo->prepare("UPDATE opportunity_payments SET
         payment_method = COALESCE(?, payment_method),
