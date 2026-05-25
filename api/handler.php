@@ -4298,7 +4298,8 @@ function handleGetOpportunities($pdo) {
                    (SELECT COUNT(*) FROM quotation_items WHERE opportunity_id = o.id) as quotation_item_count,
                    (SELECT GROUP_CONCAT(COALESCE(quantity,1), ',') FROM quotation_items WHERE opportunity_id = o.id) as quotation_item_quantities,
                    (SELECT payment_ratio FROM opportunity_payments WHERE opportunity_id = o.id ORDER BY id ASC LIMIT 1) as first_payment_ratio,
-                   (SELECT COUNT(*) FROM opportunities o2 WHERE o2.customer_id = o.customer_id AND o2.status IN ('developing','delivering','pending_payment')) as customer_open_opp_count
+                   (SELECT COUNT(*) FROM opportunities o2 WHERE o2.customer_id = o.customer_id AND o2.status IN ('developing','delivering','pending_payment')) as customer_open_opp_count,
+                   (SELECT COUNT(*) FROM delivery_tasks WHERE opportunity_id = o.id AND status IN ('assigned','in_progress','completed')) as dispatched_task_count
             FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id $where ORDER BY o.created_at DESC LIMIT $pageSize OFFSET $offset";
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);

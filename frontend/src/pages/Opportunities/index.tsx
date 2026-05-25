@@ -1793,7 +1793,7 @@ const Opportunities: React.FC = () => {
         extra={
           detailOpp ? (
             <Space>
-              {detailOpp.status === 'delivering' ? (
+              {detailOpp.status === 'delivering' && Number((detailOpp as any).dispatched_task_count || 0) === 0 ? (
                 <Popconfirm
                   title="从交付撤回"
                   description={
