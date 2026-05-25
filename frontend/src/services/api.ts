@@ -723,6 +723,9 @@ export async function updateProductDeliverySteps(data: { id: number; delivery_st
 export async function confirmStartDelivery(opportunity_id: number) {
   return request('', { method: 'POST', params: { action: 'confirmStartDelivery' }, data: { opportunity_id } });
 }
+export async function revertOpportunityToDeveloping(id: number, reason?: string) {
+  return request('', { method: 'POST', params: { action: 'revertOpportunityToDeveloping' }, data: { id, reason } });
+}
 export async function getDispatchTasks(params?: any) {
   return request('', { params: { action: 'getDispatchTasks', ...params } });
 }

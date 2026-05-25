@@ -5,7 +5,7 @@ import {
   getPaymentAccounts, updateOpportunityStage,
   getOpportunityDocuments, saveOpportunityDocument, deleteOpportunityDocument,
   updateProductDocuments, createDeliveryTasks, confirmStartDelivery,
-  claimOpportunity, transferOpportunity, getSalesUsers,
+  claimOpportunity, transferOpportunity, getSalesUsers, revertOpportunityToDeveloping,
   generateCustomerPortal, getCustomerPortal,
   getOpportunityFollowups, addOpportunityFollowup, deleteOpportunityFollowup,
   translateBatch,
@@ -1465,6 +1465,40 @@ const Opportunities: React.FC = () => {
           )}
           <a onClick={() => { setCurrentRow(record); setModalOpen(true); }}>{t('pages.opportunities.action.edit')}</a>
           <a onClick={() => openDetail(record)}>{t('pages.opportunities.action.detail')}</a>
+          {record.status === 'delivering' && (
+            <Popconfirm
+              title="退回开发中"
+              description={
+                <div style={{ maxWidth: 320 }}>
+                  <div style={{ color: '#fa8c16', marginBottom: 8 }}>
+                    会取消所有还没开始执行的交付任务，商机回到「已签约」状态可重新修改。<br/>
+                    如果中台已分配执行，将无法退回。
+                  </div>
+                  <Input.TextArea
+                    rows={2}
+                    placeholder="退回原因（可选）"
+                    onChange={(e) => { (record as any).__revertReason = e.target.value; }}
+                  />
+                </div>
+              }
+              okText="确认退回"
+              onConfirm={async () => {
+                try {
+                  const res: any = await revertOpportunityToDeveloping(record.id, (record as any).__revertReason || '');
+                  if (res?.success) {
+                    message.success('已退回开发中');
+                    actionRef.current?.reload();
+                  } else {
+                    message.error(res?.errorMessage || '退回失败');
+                  }
+                } catch (e: any) {
+                  message.error(e?.response?.data?.errorMessage || e?.message || '退回失败');
+                }
+              }}
+            >
+              <a style={{ color: '#fa8c16' }}>退回开发中</a>
+            </Popconfirm>
+          )}
           {currentUser?.role === 'admin' && (
             <Popconfirm
               title={t('pages.opportunities.delete.title')}

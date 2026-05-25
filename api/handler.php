@@ -124,6 +124,7 @@ function getActionLogMap() {
         'updateOpportunityPayment' => ['编辑收款', 'opportunity'],
         'generateCustomerPortal' => ['生成客户门户链接', 'opportunity'],
         'confirmStartDelivery' => ['确认开始交付', 'opportunity'],
+        'revertOpportunityToDeveloping' => ['退回开发中', 'opportunity'],
         // 客户来源 / 渠道
         'saveCustomerSource' => ['保存客户来源', 'source'],
         'deleteCustomerSource' => ['删除客户来源', 'source'],
@@ -1060,6 +1061,9 @@ try {
             break;
         case 'confirmStartDelivery':
             handleConfirmStartDelivery($pdo, $input);
+            break;
+        case 'revertOpportunityToDeveloping':
+            handleRevertOpportunityToDeveloping($pdo, $input);
             break;
         case 'getDispatchTasks':
             handleGetDispatchTasks($pdo);
@@ -12471,6 +12475,72 @@ function handleConfirmStartDelivery($pdo, $input) {
 
     $r = executeStartDelivery($pdo, $oppId, $userId);
     jsonResponse(['success' => true, 'created' => $r['created'], 'suspended' => $r['suspended'], 'is_combo' => $r['is_combo']]);
+}
+
+/**
+ * 退回开发中：用于「商机有问题、中台还没分配执行」的场景，把 confirmStartDelivery 这步回滚。
+ * 前置条件：opp.status='delivering'，且尚未有任何交付任务进入 assigned/in_progress/completed。
+ * 行为：
+ *   - 取消所有未启动的 delivery_tasks（pending/awaiting_assignment/suspended → cancelled）
+ *   - opp.status='developing'，清 delivery_completed_at；保留 signed_at（页面仍显示「已签约」）
+ *   - opportunity_followups 记一条审计
+ * 权限：admin / dispatcher / 商机负责人
+ */
+function handleRevertOpportunityToDeveloping($pdo, $input) {
+    $userId = verifyToken();
+    $oppId = (int)($input['id'] ?? 0);
+    if (!$oppId) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+
+    $oppStmt = $pdo->prepare("SELECT id, status, owner FROM opportunities WHERE id=?");
+    $oppStmt->execute([$oppId]);
+    $opp = $oppStmt->fetch();
+    if (!$opp) jsonResponse(['success' => false, 'errorMessage' => '商机不存在'], 404);
+    if ($opp['status'] !== 'delivering') {
+        jsonResponse(['success' => false, 'errorMessage' => '仅交付中商机可退回开发中']);
+    }
+
+    // 权限：admin / dispatcher / 商机负责人
+    $uname = getCurrentUserName($pdo);
+    $rStmt = $pdo->prepare("SELECT role FROM users WHERE id=?");
+    $rStmt->execute([$userId]);
+    $myRole = (string)$rStmt->fetchColumn();
+    $isAdmin = ($myRole === 'admin');
+    $isDispatcher = ($myRole === 'dispatcher');
+    $isOwner = ($uname !== '' && $uname === (string)($opp['owner'] ?? ''));
+    if (!$isAdmin && !$isDispatcher && !$isOwner) {
+        jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    }
+
+    // 校验：任何任务已被中台分配或开始/完成，不允许退回
+    $chk = $pdo->prepare("SELECT COUNT(*) FROM delivery_tasks WHERE opportunity_id=? AND status IN ('assigned','in_progress','completed')");
+    $chk->execute([$oppId]);
+    if ((int)$chk->fetchColumn() > 0) {
+        jsonResponse(['success' => false, 'errorMessage' => '已有交付任务被分配或开始执行，无法退回。请先让中台撤回分配。']);
+    }
+
+    // 执行回滚
+    $pdo->prepare("UPDATE delivery_tasks SET status='cancelled', updated_at=(datetime('now','+7 hours'))
+                   WHERE opportunity_id=? AND status IN ('pending','awaiting_assignment','suspended')")
+        ->execute([$oppId]);
+    try {
+        $pdo->prepare("UPDATE opportunities SET status='developing', delivery_completed_at=NULL,
+                       status_changed_at=(datetime('now','+7 hours')), updated_at=(datetime('now','+7 hours'))
+                       WHERE id=?")
+            ->execute([$oppId]);
+    } catch (PDOException $e) {
+        // 老库可能无 status_changed_at
+        $pdo->prepare("UPDATE opportunities SET status='developing', delivery_completed_at=NULL, updated_at=(datetime('now','+7 hours')) WHERE id=?")
+            ->execute([$oppId]);
+    }
+    // 审计：写一条跟进
+    $reason = trim((string)($input['reason'] ?? ''));
+    $note = '退回开发中' . ($reason !== '' ? "：{$reason}" : '') . "（操作人：{$uname}）";
+    try {
+        $pdo->prepare("INSERT INTO opportunity_followups (opportunity_id, content, author_id, author_name, created_at) VALUES (?, ?, ?, ?, (datetime('now','+7 hours')))")
+            ->execute([$oppId, $note, $userId, $uname]);
+    } catch (PDOException $e) {}
+
+    jsonResponse(['success' => true]);
 }
 
 /**
