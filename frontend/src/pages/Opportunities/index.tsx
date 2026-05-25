@@ -1235,7 +1235,7 @@ const Opportunities: React.FC = () => {
     {
       title: t('pages.opportunities.col.id'),
       dataIndex: 'id',
-      width: 100,
+      width: 70,
       search: false,
       fixed: 'left',
       render: (_, r: any) => {
@@ -1508,7 +1508,7 @@ const Opportunities: React.FC = () => {
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
-        scroll={{ x: 1280, y: 'calc(100vh - 360px)' }}
+        scroll={{ x: 1250, y: 'calc(100vh - 360px)' }}
         params={{ pool: poolTab, ...(forcedCustomerId ? { customer_id: forcedCustomerId } : {}) }}
         onRow={(record: any) => {
           const r = String(record?.first_payment_ratio || '');
