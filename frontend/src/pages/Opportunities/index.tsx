@@ -1295,7 +1295,7 @@ const Opportunities: React.FC = () => {
     {
       title: t('pages.opportunities.col.customer'),
       dataIndex: 'customer_id', // 提交 customer_id 给后端做精确过滤
-      width: 150,
+      width: 130,
       ellipsis: { showTitle: true },
       // 顶部搜索框：用联想 Select，按群编号 / 简称 / 全称 / 分组任意子串筛
       renderFormItem: () => (
@@ -1330,7 +1330,7 @@ const Opportunities: React.FC = () => {
     {
       title: t('pages.opportunities.col.customerGroup'),
       dataIndex: 'customer_group_name',
-      width: 220,
+      width: 170,
       ellipsis: { showTitle: true },
       search: false,
       render: (_, r: any) => {
@@ -1395,7 +1395,7 @@ const Opportunities: React.FC = () => {
       title: t('pages.opportunities.col.createdAt'),
       dataIndex: 'created_at',
       valueType: 'dateTime',
-      width: 170,
+      width: 155,
       search: false,
     },
     {
@@ -1437,7 +1437,7 @@ const Opportunities: React.FC = () => {
     {
       title: t('pages.opportunities.col.actions'),
       valueType: 'option',
-      width: 280,
+      width: 180,
       fixed: 'right',
       render: (_, record) => {
         const isDeveloping = record.status === 'developing';
@@ -1508,7 +1508,7 @@ const Opportunities: React.FC = () => {
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
-        scroll={{ x: 1400, y: 'calc(100vh - 360px)' }}
+        scroll={{ x: 1280, y: 'calc(100vh - 360px)' }}
         params={{ pool: poolTab, ...(forcedCustomerId ? { customer_id: forcedCustomerId } : {}) }}
         onRow={(record: any) => {
           const r = String(record?.first_payment_ratio || '');
