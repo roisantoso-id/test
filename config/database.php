@@ -27,6 +27,15 @@ class Database {
         // 大多数并发写冲突在几十毫秒内就过去了，这一行让 API 请求对短暂锁竞争透明。
         // 长跑脚本（sync_kbli.php / import_kbli_pdf.php）会再单独覆盖成 30 秒。
         $this->pdo->exec('PRAGMA busy_timeout = 10000');
+        // 性能调优（WAL 下安全且收益高）：
+        // - synchronous=NORMAL：WAL 下 fsync 频率减半，写入延迟约下降 50%，崩溃恢复仍由 WAL 保证（默认 FULL 过于保守）
+        // - cache_size=-20000：page cache 设 ~20 MB（负值=KB），命中率显著提升
+        // - temp_store=MEMORY：临时表/排序走内存，加速 GROUP BY / ORDER BY
+        // - mmap_size=256 MB：读走 mmap，减少 read() syscall
+        $this->pdo->exec('PRAGMA synchronous = NORMAL');
+        $this->pdo->exec('PRAGMA cache_size = -20000');
+        $this->pdo->exec('PRAGMA temp_store = MEMORY');
+        $this->pdo->exec('PRAGMA mmap_size = 268435456');
     }
 
     public static function getInstance() {
@@ -1250,6 +1259,22 @@ class Database {
             // Column already exists, try to initialize any NULL values
             try { $pdo->exec("UPDATE opportunities SET status_changed_at = updated_at WHERE status_changed_at IS NULL OR status_changed_at = ''"); } catch (PDOException $e2) {}
         }
+
+        // ==================== 性能索引（按高频 WHERE / ORDER BY 加） ====================
+        // opportunities：列表过滤主键是 pool+status+ORDER BY created_at；其它常见过滤是 customer_id / owner；
+        // 自动流转扫描按 status_changed_at；virtual signed 用 signed_at
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_opp_pool_status_created ON opportunities(pool, status, created_at DESC)"); } catch (PDOException $e) {}
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_opp_customer ON opportunities(customer_id)"); } catch (PDOException $e) {}
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_opp_owner ON opportunities(owner)"); } catch (PDOException $e) {}
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_opp_status_changed ON opportunities(status_changed_at)"); } catch (PDOException $e) {}
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_opp_signed_at ON opportunities(signed_at)"); } catch (PDOException $e) {}
+        // opportunity_payments：商机列表 + 财务 + 尾款几乎都按 opportunity_id 取，confirmed 收款是聚合主键
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_payments_opp_status ON opportunity_payments(opportunity_id, status)"); } catch (PDOException $e) {}
+        // delivery_tasks：dispatch / mytasks / 商机详情统计全靠 (opp_id, status) 和 (assigned_to, status)
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_tasks_opp_status ON delivery_tasks(opportunity_id, status)"); } catch (PDOException $e) {}
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_tasks_assigned_status ON delivery_tasks(assigned_to, status)"); } catch (PDOException $e) {}
+        // quotation_items：商机列表 N+1 子查询全按 opportunity_id
+        try { $pdo->exec("CREATE INDEX IF NOT EXISTS idx_quot_items_opp ON quotation_items(opportunity_id)"); } catch (PDOException $e) {}
 
         // Check if data already seeded
         $count = $pdo->query("SELECT COUNT(*) FROM products")->fetchColumn();
