@@ -202,6 +202,8 @@ const Opportunities: React.FC = () => {
   const [termination, setTermination] = useState<any>(null);
   const [terminationModalOpen, setTerminationModalOpen] = useState(false);
   const [terminationForm] = Form.useForm();
+  // 从交付撤回（退回开发中）的可选原因输入
+  const [revertReason, setRevertReason] = useState('');
   const [detailOpp, setDetailOpp] = useState<API.Opportunity | undefined>();
   const [activeTab, setActiveTab] = useState('quotation');
 
@@ -1465,40 +1467,6 @@ const Opportunities: React.FC = () => {
           )}
           <a onClick={() => { setCurrentRow(record); setModalOpen(true); }}>{t('pages.opportunities.action.edit')}</a>
           <a onClick={() => openDetail(record)}>{t('pages.opportunities.action.detail')}</a>
-          {record.status === 'delivering' && (
-            <Popconfirm
-              title="退回开发中"
-              description={
-                <div style={{ maxWidth: 320 }}>
-                  <div style={{ color: '#fa8c16', marginBottom: 8 }}>
-                    会取消所有还没开始执行的交付任务，商机回到「已签约」状态可重新修改。<br/>
-                    如果中台已分配执行，将无法退回。
-                  </div>
-                  <Input.TextArea
-                    rows={2}
-                    placeholder="退回原因（可选）"
-                    onChange={(e) => { (record as any).__revertReason = e.target.value; }}
-                  />
-                </div>
-              }
-              okText="确认退回"
-              onConfirm={async () => {
-                try {
-                  const res: any = await revertOpportunityToDeveloping(record.id, (record as any).__revertReason || '');
-                  if (res?.success) {
-                    message.success('已退回开发中');
-                    actionRef.current?.reload();
-                  } else {
-                    message.error(res?.errorMessage || '退回失败');
-                  }
-                } catch (e: any) {
-                  message.error(e?.response?.data?.errorMessage || e?.message || '退回失败');
-                }
-              }}
-            >
-              <a style={{ color: '#fa8c16' }}>退回开发中</a>
-            </Popconfirm>
-          )}
           {currentUser?.role === 'admin' && (
             <Popconfirm
               title={t('pages.opportunities.delete.title')}
@@ -1823,23 +1791,65 @@ const Opportunities: React.FC = () => {
         destroyOnClose
         zIndex={1000}
         extra={
-          detailOpp && (detailOpp.status === 'delivering' || detailOpp.status === 'pending_payment')
-            && (!termination || termination.status === 'rejected')
-            ? (
-              <Button type="primary" danger onClick={async () => {
-                terminationForm.resetFields();
-                // 主动拉一次收款，避免没点过收款 tab 时 payments 为空导致"已确认到账"显示 0
-                if (detailOpp?.id) {
-                  try {
-                    const payRes: any = await getOpportunityPayments(detailOpp.id);
-                    setPayments(payRes?.data || []);
-                  } catch {}
-                }
-                setTerminationModalOpen(true);
-              }}>
-                申请终止商机
-              </Button>
-            ) : null
+          detailOpp ? (
+            <Space>
+              {detailOpp.status === 'delivering' ? (
+                <Popconfirm
+                  title="从交付撤回"
+                  description={
+                    <div style={{ maxWidth: 320 }}>
+                      <div style={{ color: '#fa8c16', marginBottom: 8 }}>
+                        会取消所有还没开始执行的交付任务，商机回到「已签约」状态可重新修改。<br/>
+                        如果中台已分配执行，将无法撤回。
+                      </div>
+                      <Input.TextArea
+                        rows={2}
+                        placeholder="撤回原因（可选）"
+                        value={revertReason}
+                        onChange={(e) => setRevertReason(e.target.value)}
+                      />
+                    </div>
+                  }
+                  okText="确认撤回"
+                  onCancel={() => setRevertReason('')}
+                  onConfirm={async () => {
+                    try {
+                      const res: any = await revertOpportunityToDeveloping(detailOpp.id, revertReason);
+                      if (res?.success) {
+                        message.success('已从交付撤回');
+                        setRevertReason('');
+                        setDetailOpen(false);
+                        setDetailOpp(undefined);
+                        actionRef.current?.reload();
+                      } else {
+                        message.error(res?.errorMessage || '撤回失败');
+                      }
+                    } catch (e: any) {
+                      message.error(e?.response?.data?.errorMessage || e?.message || '撤回失败');
+                    }
+                  }}
+                >
+                  <Button type="primary">从交付撤回</Button>
+                </Popconfirm>
+              ) : null}
+              {(detailOpp.status === 'delivering' || detailOpp.status === 'pending_payment')
+                && (!termination || termination.status === 'rejected') ? (
+                <Button type="primary" danger onClick={async () => {
+                  terminationForm.resetFields();
+                  // 主动拉一次收款，避免没点过收款 tab 时 payments 为空导致"已确认到账"显示 0
+                  if (detailOpp?.id) {
+                    try {
+                      const payRes: any = await getOpportunityPayments(detailOpp.id);
+                      setPayments(payRes?.data || []);
+                    } catch {}
+                  }
+                  setTerminationModalOpen(true);
+                }}>
+                  申请终止商机
+                </Button>
+              ) : null}
+            </Space>
+          ) : null
         }
       >
         {detailOpp && (() => {
