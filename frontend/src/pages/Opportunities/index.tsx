@@ -2482,7 +2482,7 @@ const Opportunities: React.FC = () => {
                               headers={{ Authorization: `Bearer ${localStorage.getItem('token') || ''}` }}
                               data={{ opportunity_id: detailOpp?.id, file_type: 'payment_proof', payment_id: p.id }}
                               showUploadList={false}
-                              disabled={!canEditOpp}
+                              disabled={!canCreateReceipt}
                               onChange={(info: any) => {
                                 if (info.file.status === 'done') {
                                   if (info.file.response?.success !== false) {
@@ -2496,7 +2496,7 @@ const Opportunities: React.FC = () => {
                                 }
                               }}
                             >
-                              <Button size="small" icon={<UploadOutlined />} disabled={!canEditOpp}>上传凭证</Button>
+                              <Button size="small" icon={<UploadOutlined />} disabled={!canCreateReceipt}>上传凭证</Button>
                             </Upload>
                           </div>
                           {((p as any).proofs || []).length === 0 ? (
