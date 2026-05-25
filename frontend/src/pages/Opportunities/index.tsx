@@ -1313,19 +1313,11 @@ const Opportunities: React.FC = () => {
           loading={customerOptions.length === 0}
         />
       ),
-      render: (_, r: any) => {
-        const openCnt = Number((r as any).customer_open_opp_count || 0);
-        return (
-          <Tooltip title={r.customer_name} placement="topLeft">
-            <span>{r.customer_name}</span>
-            {openCnt > 1 ? (
-              <Tooltip title={`该客户当前有 ${openCnt} 个进行中商机，注意是否重复`}>
-                <Tag color="red" style={{ marginLeft: 4 }}>重复? {openCnt}</Tag>
-              </Tooltip>
-            ) : null}
-          </Tooltip>
-        );
-      },
+      render: (_, r: any) => (
+        <Tooltip title={r.customer_name} placement="topLeft">
+          <span>{r.customer_name}</span>
+        </Tooltip>
+      ),
     },
     {
       title: t('pages.opportunities.col.customerGroup'),
