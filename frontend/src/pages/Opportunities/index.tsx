@@ -1775,10 +1775,12 @@ const Opportunities: React.FC = () => {
                   summary={() => data && catRows.length > 0 ? (
                     <Table.Summary fixed>
                       <Table.Summary.Row>
-                        <Table.Summary.Cell index={0}><Text strong>合计</Text></Table.Summary.Cell>
-                        <Table.Summary.Cell index={1} align="right"><Text strong>{data.count}</Text></Table.Summary.Cell>
-                        <Table.Summary.Cell index={2} align="right"><Text strong>{data.cny > 0 ? `¥${data.cny.toLocaleString()}` : '-'}</Text></Table.Summary.Cell>
-                        <Table.Summary.Cell index={3} align="right"><Text strong>{data.idr > 0 ? `Rp${data.idr.toLocaleString()}` : '-'}</Text></Table.Summary.Cell>
+                        {/* index=0 留给 expandable 的展开图标列，否则合计行整体左移一列 */}
+                        <Table.Summary.Cell index={0}>{null}</Table.Summary.Cell>
+                        <Table.Summary.Cell index={1}><Text strong>合计</Text></Table.Summary.Cell>
+                        <Table.Summary.Cell index={2} align="right"><Text strong>{data.count}</Text></Table.Summary.Cell>
+                        <Table.Summary.Cell index={3} align="right"><Text strong>{data.cny > 0 ? `¥${data.cny.toLocaleString()}` : '-'}</Text></Table.Summary.Cell>
+                        <Table.Summary.Cell index={4} align="right"><Text strong>{data.idr > 0 ? `Rp${data.idr.toLocaleString()}` : '-'}</Text></Table.Summary.Cell>
                       </Table.Summary.Row>
                     </Table.Summary>
                   ) : null}
