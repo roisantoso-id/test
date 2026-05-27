@@ -1734,7 +1734,25 @@ const Opportunities: React.FC = () => {
               </div>
             ) : null}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 12, paddingBottom: 8, borderBottom: '1px solid #f0f0f0' }}>
-              <span style={{ color: '#666' }}>商机总数{popoverOwnerEq ? `（${popoverOwnerEq}）` : ''}</span>
+              <span style={{ color: '#666' }}>
+                商机总数{popoverOwnerEq ? `（${popoverOwnerEq}）` : ''}
+                {data && popoverTab === 'category' && data.count > data.catTotal.count ? (
+                  <Tooltip
+                    placement="top"
+                    title={
+                      <div style={{ maxWidth: 260, fontSize: 12 }}>
+                        分类视图需要从报价项推断服务分类，因此<strong>无报价项</strong>的商机不计入；
+                        {excludeDeveloping ? '此外打开了「排除开发中」开关，真·开发中的也被剔除。' : ''}
+                        切换到「按状态」可看到全量。
+                      </div>
+                    }
+                  >
+                    <span style={{ marginLeft: 6, fontSize: 12, color: '#fa8c16', cursor: 'help' }}>
+                      （另有 {data.count - data.catTotal.count} 条未计入分类视图）
+                    </span>
+                  </Tooltip>
+                ) : null}
+              </span>
               <Text strong style={{ fontSize: 22 }}>
                 {data ? (popoverTab === 'category' ? data.catTotal.count : data.count) : '-'}
               </Text>
