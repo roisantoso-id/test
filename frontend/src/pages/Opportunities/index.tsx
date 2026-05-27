@@ -27,7 +27,7 @@ import {
 import dayjs from 'dayjs';
 import quarterOfYear from 'dayjs/plugin/quarterOfYear';
 dayjs.extend(quarterOfYear);
-import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, DollarOutlined, FieldTimeOutlined, QuestionCircleOutlined, PieChartOutlined } from '@ant-design/icons';
+import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, DollarOutlined, FieldTimeOutlined, QuestionCircleOutlined, PieChartOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import { PassportUploadButton, PassportExampleButton, isPassportDoc } from '@/components/PassportValidator';
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
 import SchemaSection from './SchemaSection';
@@ -1677,6 +1677,10 @@ const Opportunities: React.FC = () => {
             width={760}
             destroyOnClose
           >
+            <div style={{ marginBottom: 10, fontSize: 12, color: '#8c8c8c' }}>
+              <InfoCircleOutlined style={{ marginRight: 4 }} />
+              已默认排除「代付美金单」类商机（纯过路费，不计入业务统计）；代缴员工社保等仍计入。
+            </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 12 }}>
               <Segmented
                 value={popoverTab}
