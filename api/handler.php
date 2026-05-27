@@ -4377,8 +4377,40 @@ function handleGetOpportunitySummary($pdo): void {
     foreach ($catOrder as $c) if (isset($byCatMap[$c])) { $byCategory[] = $byCatMap[$c]; unset($byCatMap[$c]); }
     foreach ($byCatMap as $row) $byCategory[] = $row;
 
+    // 3) 同口径再下钻到具体产品（用于"按服务分类"展开行）
+    $prodStmt = $pdo->prepare("SELECT
+            COALESCE(NULLIF(TRIM(p.category), ''), '未分类') as cat,
+            COALESCE(p.id, 0) as pid,
+            COALESCE(NULLIF(TRIM(p.name_zh), ''), NULLIF(TRIM(qi.service_name), ''), '未关联产品') as product_name,
+            UPPER(COALESCE(o.currency,'IDR')) ccy,
+            COUNT(DISTINCT o.id) c,
+            COALESCE(SUM(qi.amount),0) amt
+        FROM opportunities o
+        LEFT JOIN customers c ON o.customer_id = c.id
+        INNER JOIN quotation_items qi ON qi.opportunity_id = o.id
+        LEFT JOIN products p ON qi.product_id = p.id
+        $where
+        GROUP BY cat, pid, product_name, ccy");
+    $prodStmt->execute($params);
+    $prodMap = [];
+    foreach ($prodStmt->fetchAll() as $r) {
+        $cat = (string)$r['cat'];
+        $key = $cat . '|' . (int)$r['pid'] . '|' . (string)$r['product_name'];
+        $isCny = ($r['ccy'] === 'CNY' || $r['ccy'] === 'RMB');
+        if (!isset($prodMap[$key])) $prodMap[$key] = [
+            'category' => $cat,
+            'product_id' => (int)$r['pid'],
+            'product_name' => (string)$r['product_name'],
+            'count' => 0, 'cny' => 0.0, 'idr' => 0.0,
+        ];
+        $prodMap[$key]['count'] += (int)$r['c'];
+        if ($isCny) $prodMap[$key]['cny'] += (float)$r['amt']; else $prodMap[$key]['idr'] += (float)$r['amt'];
+    }
+    $byProduct = array_values($prodMap);
+
     $summary['by_status'] = $byStatus;
     $summary['by_category'] = $byCategory;
+    $summary['by_product'] = $byProduct;
 
     jsonResponse(['success' => true, 'summary' => $summary]);
 }
