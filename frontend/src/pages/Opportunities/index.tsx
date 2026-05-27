@@ -146,6 +146,8 @@ const Opportunities: React.FC = () => {
     { label: t('pages.opportunities.status.pendingPayment'), value: 'pending_payment', color: 'orange' },
     { label: t('pages.opportunities.status.completed'), value: 'completed', color: 'success' },
     { label: '已终止', value: 'terminated', color: 'red' },
+    // 虚拟值：实质推进过的（交付中 + 待收尾款 + 已完结），排除所有开发中商机
+    { label: '已成交（排除开发中）', value: 'closed', color: 'default' },
   ];
   const paymentMethodLabels: Record<string, string> = {
     rmb_public: t('pages.opportunities.invoice.method.rmbPublic'),
