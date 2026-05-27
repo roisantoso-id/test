@@ -27,7 +27,7 @@ import {
 import dayjs from 'dayjs';
 import quarterOfYear from 'dayjs/plugin/quarterOfYear';
 dayjs.extend(quarterOfYear);
-import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, DollarOutlined, FieldTimeOutlined, QuestionCircleOutlined, PieChartOutlined, InfoCircleOutlined } from '@ant-design/icons';
+import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, DollarOutlined, FieldTimeOutlined, QuestionCircleOutlined, PieChartOutlined } from '@ant-design/icons';
 import { PassportUploadButton, PassportExampleButton, isPassportDoc } from '@/components/PassportValidator';
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
 import SchemaSection from './SchemaSection';
@@ -189,12 +189,18 @@ const Opportunities: React.FC = () => {
   const [statsOpen, setStatsOpen] = useState(false);
   // 按服务分类视图：是否排除"开发中"未签约商机
   const [excludeDeveloping, setExcludeDeveloping] = useState(false);
-  const loadPopoverSummary = async (ownerEq: string, opts?: { excludeDeveloping?: boolean }) => {
+  // 全视图：是否排除「代付美金单」（默认 true，开关关闭后纳入统计）
+  const [excludeProxyPay, setExcludeProxyPay] = useState(true);
+  const loadPopoverSummary = async (
+    ownerEq: string,
+    opts?: { excludeDeveloping?: boolean; includeProxyPay?: boolean },
+  ) => {
     setPopoverLoading(true);
     try {
       const params: any = { ...lastListParamsRef.current };
       if (ownerEq) params.owner_eq = ownerEq;
       if (opts?.excludeDeveloping) params.exclude_developing = 1;
+      if (opts?.includeProxyPay) params.include_proxy_pay = 1;
       const res: any = await getOpportunitySummary(params);
       const s = res?.summary || {};
       setPopoverData({
@@ -1624,7 +1630,7 @@ const Opportunities: React.FC = () => {
             onClick={() => {
               setStatsOpen(true);
               // 每次打开都重拉：列表搜索条件（如创建时间、状态、负责人）可能已变化
-              if (!popoverLoading) loadPopoverSummary(popoverOwnerEq, { excludeDeveloping });
+              if (!popoverLoading) loadPopoverSummary(popoverOwnerEq, { excludeDeveloping, includeProxyPay: !excludeProxyPay });
             }}
           >
             商机统计 <Text type="secondary" style={{ fontSize: 12 }}>{summary.count}</Text>
@@ -1677,9 +1683,16 @@ const Opportunities: React.FC = () => {
             width={760}
             destroyOnClose
           >
-            <div style={{ marginBottom: 10, fontSize: 12, color: '#8c8c8c' }}>
-              <InfoCircleOutlined style={{ marginRight: 4 }} />
-              已默认排除「代付美金单」类商机（纯过路费，不计入业务统计）；代缴员工社保等仍计入。
+            <div style={{ marginBottom: 10, display: 'flex', alignItems: 'center', gap: 8, color: '#666', fontSize: 12 }}>
+              <Switch
+                size="small"
+                checked={excludeProxyPay}
+                onChange={(v) => {
+                  setExcludeProxyPay(v);
+                  loadPopoverSummary(popoverOwnerEq, { excludeDeveloping, includeProxyPay: !v });
+                }}
+              />
+              <span>排除「代付美金单」（纯过路费，不计入业务统计；代缴员工社保等仍计入）</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 12 }}>
               <Segmented
@@ -1700,7 +1713,7 @@ const Opportunities: React.FC = () => {
                 onChange={(v) => {
                   const next = (v as string) || '';
                   setPopoverOwnerEq(next);
-                  loadPopoverSummary(next, { excludeDeveloping });
+                  loadPopoverSummary(next, { excludeDeveloping, includeProxyPay: !excludeProxyPay });
                 }}
                 options={salesUsers.map((u) => ({ label: u.name, value: u.name }))}
               />
@@ -1712,7 +1725,7 @@ const Opportunities: React.FC = () => {
                   checked={excludeDeveloping}
                   onChange={(v) => {
                     setExcludeDeveloping(v);
-                    loadPopoverSummary(popoverOwnerEq, { excludeDeveloping: v });
+                    loadPopoverSummary(popoverOwnerEq, { excludeDeveloping: v, includeProxyPay: !excludeProxyPay });
                   }}
                 />
                 <span>排除"开发中"商机（仅看已签约及之后阶段）</span>

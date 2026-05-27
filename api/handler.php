@@ -4307,8 +4307,11 @@ function handleGetOpportunitySummary($pdo): void {
     $f = buildOpportunityListFilter($pdo, $ownerEq !== '' ? ['owner_eq' => $ownerEq] : []);
     $where = $f['where']; $params = $f['params'];
     // 默认排除「代缴美金单」类商机（subcategory='代缴'，纯代付政府费用、金额巨大会扭曲分析）
+    // 前端可通过 include_proxy_pay=1 取消排除，把它纳入统计
     // 注意：保留「代缴员工社保」（subcategory='代缴员工社保'），那是月费型正常业务
-    $where .= " AND o.id NOT IN (" . analyticsExcludedOppSubquery() . ")";
+    if (empty($_GET['include_proxy_pay'])) {
+        $where .= " AND o.id NOT IN (" . analyticsExcludedOppSubquery() . ")";
+    }
 
     // 1) 按状态+币种聚合（口径与列表 summary 一致）
     $sumStmt = $pdo->prepare("SELECT
