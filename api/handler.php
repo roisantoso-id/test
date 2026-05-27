@@ -4417,9 +4417,26 @@ function handleGetOpportunitySummary($pdo): void {
     }
     $byProduct = array_values($prodMap);
 
+    // 分类视图专属合计（应用 $whereCat：可能排除开发中商机；INNER JOIN qi 排除没报价的商机）
+    $catSumStmt = $pdo->prepare("SELECT
+            COUNT(DISTINCT o.id) c,
+            COALESCE(SUM(CASE WHEN UPPER(COALESCE(o.currency,'IDR'))='IDR' THEN qi.amount ELSE 0 END),0) idr,
+            COALESCE(SUM(CASE WHEN UPPER(COALESCE(o.currency,'IDR')) IN ('CNY','RMB') THEN qi.amount ELSE 0 END),0) cny
+        FROM opportunities o
+        LEFT JOIN customers c ON o.customer_id = c.id
+        INNER JOIN quotation_items qi ON qi.opportunity_id = o.id
+        $whereCat");
+    $catSumStmt->execute($params);
+    $cs = $catSumStmt->fetch() ?: [];
+
     $summary['by_status'] = $byStatus;
     $summary['by_category'] = $byCategory;
     $summary['by_product'] = $byProduct;
+    $summary['cat_total'] = [
+        'count' => (int)($cs['c'] ?? 0),
+        'cny'   => (float)($cs['cny'] ?? 0),
+        'idr'   => (float)($cs['idr'] ?? 0),
+    ];
 
     jsonResponse(['success' => true, 'summary' => $summary]);
 }

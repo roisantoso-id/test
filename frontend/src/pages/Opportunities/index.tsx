@@ -174,6 +174,8 @@ const Opportunities: React.FC = () => {
   type PopoverSummary = {
     count: number; cny: number; idr: number; paidCny: number; paidIdr: number;
     byStatus: StatusBucket[]; byCategory: CategoryBucket[]; byProduct: ProductBucket[];
+    // 分类视图专属合计（应用 exclude_developing 后的真实总数）
+    catTotal: { count: number; cny: number; idr: number };
   };
   const [summary, setSummary] = useState<{
     count: number; cny: number; idr: number; paidCny: number; paidIdr: number; byStatus: StatusBucket[]
@@ -223,6 +225,11 @@ const Opportunities: React.FC = () => {
           cny: Number(b.cny || 0),
           idr: Number(b.idr || 0),
         })) : [],
+        catTotal: {
+          count: Number(s.cat_total?.count || 0),
+          cny: Number(s.cat_total?.cny || 0),
+          idr: Number(s.cat_total?.idr || 0),
+        },
       });
     } catch {
       setPopoverData(null);
@@ -1709,7 +1716,9 @@ const Opportunities: React.FC = () => {
             ) : null}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 12, paddingBottom: 8, borderBottom: '1px solid #f0f0f0' }}>
               <span style={{ color: '#666' }}>商机总数{popoverOwnerEq ? `（${popoverOwnerEq}）` : ''}</span>
-              <Text strong style={{ fontSize: 22 }}>{data?.count ?? '-'}</Text>
+              <Text strong style={{ fontSize: 22 }}>
+                {data ? (popoverTab === 'category' ? data.catTotal.count : data.count) : '-'}
+              </Text>
             </div>
             <Spin spinning={popoverLoading}>
               {popoverTab === 'status' ? (
@@ -1779,9 +1788,9 @@ const Opportunities: React.FC = () => {
                         {/* index=0 留给 expandable 的展开图标列，否则合计行整体左移一列 */}
                         <Table.Summary.Cell index={0}>{null}</Table.Summary.Cell>
                         <Table.Summary.Cell index={1}><Text strong>合计</Text></Table.Summary.Cell>
-                        <Table.Summary.Cell index={2} align="right"><Text strong>{data.count}</Text></Table.Summary.Cell>
-                        <Table.Summary.Cell index={3} align="right"><Text strong>{data.cny > 0 ? `¥${data.cny.toLocaleString()}` : '-'}</Text></Table.Summary.Cell>
-                        <Table.Summary.Cell index={4} align="right"><Text strong>{data.idr > 0 ? `Rp${data.idr.toLocaleString()}` : '-'}</Text></Table.Summary.Cell>
+                        <Table.Summary.Cell index={2} align="right"><Text strong>{data.catTotal.count}</Text></Table.Summary.Cell>
+                        <Table.Summary.Cell index={3} align="right"><Text strong>{data.catTotal.cny > 0 ? `¥${data.catTotal.cny.toLocaleString()}` : '-'}</Text></Table.Summary.Cell>
+                        <Table.Summary.Cell index={4} align="right"><Text strong>{data.catTotal.idr > 0 ? `Rp${data.catTotal.idr.toLocaleString()}` : '-'}</Text></Table.Summary.Cell>
                       </Table.Summary.Row>
                     </Table.Summary>
                   ) : null}
