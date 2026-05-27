@@ -31,14 +31,14 @@ function openaiParseBankStatement(PDO $pdo, string $bankCode, string $fileBinary
         return ['ok' => false, 'error' => 'OpenAI 未配置：系统设置 → OCR 里填 API Key'];
     }
 
-    // PDF → 第一页转 JPG（多页 PDF 暂时只处理第一页，复杂场景由用户拆分上传）
-    if (strncmp(substr($fileBinary, 0, 4), "%PDF", 4) === 0) {
-        $jpg = pdfFirstPageToJpeg($fileBinary);
-        if ($jpg === null) {
-            return ['ok' => false, 'error' => 'PDF 转图片失败（需要服务器装 poppler-utils 的 pdftoppm）'];
+    // 文件类型判断：PDF 走 OpenAI 原生 PDF input（多页全识别），图片走 image_url
+    // gpt-4o / gpt-4.1 系列均支持 type=file + base64，无需 pdftoppm
+    $isPdf = strncmp(substr($fileBinary, 0, 4), "%PDF", 4) === 0;
+    if ($isPdf) {
+        // OpenAI Chat Completions 内联文件上限约 20 MB，超大 PDF 直接拦下
+        if (strlen($fileBinary) > 20 * 1024 * 1024) {
+            return ['ok' => false, 'error' => 'PDF 超过 20MB 上限，建议拆分上传'];
         }
-        $fileBinary = $jpg;
-        $mime = 'image/jpeg';
     } else {
         $head = substr($fileBinary, 0, 16);
         if (strncmp($head, "\x89PNG\r\n\x1a\n", 8) === 0) $mime = 'image/png';
@@ -60,18 +60,32 @@ function openaiParseBankStatement(PDO $pdo, string $bankCode, string $fileBinary
         . "4) bank_ref 是银行自己的流水号 / Reference No / Trace No，是去重的关键。读不到留空字符串，**不要瞎编**。\n"
         . "5) counterparty / reference 尽量原样抄录，不要意译；中英文/印尼语保持原文。\n"
         . "6) 表头、汇总行、期初/期末余额行**不要**作为交易行输出。\n"
-        . "7) 如果图片不是对账单或完全识别不了，返回 {\"rows\":[]}。\n"
+        . "7) 如果图片/文档不是对账单或完全识别不了，返回 {\"rows\":[]}。\n"
+        . "8) **多页 PDF**：每一页的交易都要抽，不要只识第一页。\n"
         . "只输出 JSON，不要 markdown 包裹，不要解释。";
 
-    $dataUrl = 'data:' . $mime . ';base64,' . base64_encode($fileBinary);
+    if ($isPdf) {
+        // OpenAI 原生 PDF 输入：type=file + filename + base64 file_data，单次调用识别所有页
+        $userContent = [
+            ['type' => 'text', 'text' => '请识别这份' . $b['name'] . '对账单（文件：' . $origName . '），逐页提取所有交易。'],
+            ['type' => 'file', 'file' => [
+                'filename' => $origName !== '' ? $origName : 'statement.pdf',
+                'file_data' => 'data:application/pdf;base64,' . base64_encode($fileBinary),
+            ]],
+        ];
+    } else {
+        $dataUrl = 'data:' . $mime . ';base64,' . base64_encode($fileBinary);
+        $userContent = [
+            ['type' => 'text', 'text' => '请识别这张' . $b['name'] . '对账单（文件：' . $origName . '）。'],
+            ['type' => 'image_url', 'image_url' => ['url' => $dataUrl]],
+        ];
+    }
+
     $body = json_encode([
         'model' => $cfg['model'],
         'messages' => [
             ['role' => 'system', 'content' => $systemPrompt],
-            ['role' => 'user', 'content' => [
-                ['type' => 'text', 'text' => '请识别这张' . $b['name'] . '对账单（文件：' . $origName . '）。'],
-                ['type' => 'image_url', 'image_url' => ['url' => $dataUrl]],
-            ]],
+            ['role' => 'user', 'content' => $userContent],
         ],
         'response_format' => ['type' => 'json_object'],
         'temperature' => 0,
@@ -83,7 +97,7 @@ function openaiParseBankStatement(PDO $pdo, string $bankCode, string $fileBinary
         CURLOPT_POST => true,
         CURLOPT_POSTFIELDS => $body,
         CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Authorization: Bearer ' . $cfg['api_key']],
-        CURLOPT_TIMEOUT => 90,
+        CURLOPT_TIMEOUT => 180,
         CURLOPT_CONNECTTIMEOUT => 15,
     ]);
     $resp = curl_exec($ch);
