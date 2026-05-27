@@ -4166,8 +4166,13 @@ function buildOpportunityListFilter(PDO $pdo, array $extra = []): array {
         } elseif ($st === 'developing') {
             $where .= " AND o.status='developing' AND (o.signed_at IS NULL OR o.signed_at='')";
         } elseif ($st === 'closed') {
-            // 已成交：实质推进过的商机（交付中 + 待收尾款 + 已完结），排除所有开发中
-            $where .= " AND o.status IN ('delivering','pending_payment','completed')";
+            // 已成交：已签约 + 交付中 + 待收尾款 + 已完结。
+            // 排除"真·开发中"(status=developing 且 signed_at 空) 和 终止/流失/取消。
+            // 已签约在 DB 上 status='developing' + signed_at 非空，需特别保留。
+            $where .= " AND (
+                o.status IN ('delivering','pending_payment','completed')
+                OR (o.status='developing' AND o.signed_at IS NOT NULL AND o.signed_at != '')
+            )";
         } else {
             $where .= " AND o.status = ?"; $params[] = $st;
         }
