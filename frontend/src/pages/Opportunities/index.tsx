@@ -22,7 +22,7 @@ import { useIntl, useModel, history } from '@umijs/max';
 import {
   Button, message, Space, Tag, Drawer, Table, InputNumber, Input, Select, Modal, Steps,
   Popconfirm, Popover, Upload, Card, Descriptions, Form, Radio, Divider, List, Typography, Row, Col, Image, Cascader, Tooltip,
-  Timeline, Spin, Empty, Progress, DatePicker, Alert, Segmented,
+  Timeline, Spin, Empty, Progress, DatePicker, Alert, Segmented, Switch,
 } from 'antd';
 import dayjs from 'dayjs';
 import quarterOfYear from 'dayjs/plugin/quarterOfYear';
@@ -185,11 +185,14 @@ const Opportunities: React.FC = () => {
   const [popoverTab, setPopoverTab] = useState<'status' | 'category'>('status');
   const [popoverOwnerEq, setPopoverOwnerEq] = useState<string>('');
   const [statsOpen, setStatsOpen] = useState(false);
-  const loadPopoverSummary = async (ownerEq: string) => {
+  // 按服务分类视图：是否排除"开发中"未签约商机
+  const [excludeDeveloping, setExcludeDeveloping] = useState(false);
+  const loadPopoverSummary = async (ownerEq: string, opts?: { excludeDeveloping?: boolean }) => {
     setPopoverLoading(true);
     try {
       const params: any = { ...lastListParamsRef.current };
       if (ownerEq) params.owner_eq = ownerEq;
+      if (opts?.excludeDeveloping) params.exclude_developing = 1;
       const res: any = await getOpportunitySummary(params);
       const s = res?.summary || {};
       setPopoverData({
@@ -1613,7 +1616,7 @@ const Opportunities: React.FC = () => {
             icon={<PieChartOutlined />}
             onClick={() => {
               setStatsOpen(true);
-              if (!popoverData && !popoverLoading) loadPopoverSummary(popoverOwnerEq);
+              if (!popoverData && !popoverLoading) loadPopoverSummary(popoverOwnerEq, { excludeDeveloping });
             }}
           >
             商机统计 <Text type="secondary" style={{ fontSize: 12 }}>{summary.count}</Text>
@@ -1685,11 +1688,24 @@ const Opportunities: React.FC = () => {
                 onChange={(v) => {
                   const next = (v as string) || '';
                   setPopoverOwnerEq(next);
-                  loadPopoverSummary(next);
+                  loadPopoverSummary(next, { excludeDeveloping });
                 }}
                 options={salesUsers.map((u) => ({ label: u.name, value: u.name }))}
               />
             </div>
+            {popoverTab === 'category' ? (
+              <div style={{ marginBottom: 10, display: 'flex', alignItems: 'center', gap: 8, color: '#666', fontSize: 12 }}>
+                <Switch
+                  size="small"
+                  checked={excludeDeveloping}
+                  onChange={(v) => {
+                    setExcludeDeveloping(v);
+                    loadPopoverSummary(popoverOwnerEq, { excludeDeveloping: v });
+                  }}
+                />
+                <span>排除"开发中"商机（仅看已签约及之后阶段）</span>
+              </div>
+            ) : null}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 12, paddingBottom: 8, borderBottom: '1px solid #f0f0f0' }}>
               <span style={{ color: '#666' }}>商机总数{popoverOwnerEq ? `（${popoverOwnerEq}）` : ''}</span>
               <Text strong style={{ fontSize: 22 }}>{data?.count ?? '-'}</Text>

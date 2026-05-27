@@ -4350,6 +4350,12 @@ function handleGetOpportunitySummary($pdo): void {
     foreach ($stOrder as $s) if (isset($byStatusMap[$s])) { $byStatus[] = $byStatusMap[$s]; unset($byStatusMap[$s]); }
     foreach ($byStatusMap as $row) $byStatus[] = $row;
 
+    // 按服务分类视图独立的 WHERE：可选排除"开发中"（status=developing 且 signed_at 为空，
+    // 真正还在前期跟进、未签约的商机），适合销售管理者只看已签约+在交付的项目分布
+    $whereCat = $where;
+    if (!empty($_GET['exclude_developing'])) {
+        $whereCat .= " AND NOT (o.status='developing' AND (o.signed_at IS NULL OR o.signed_at=''))";
+    }
     // 2) 按产品大分类（products.category）聚合：金额从 quotation_items.amount 按行归类，
     //    count 用 DISTINCT 商机 id（一个商机带跨类目服务时各类目都 +1）
     $catStmt = $pdo->prepare("SELECT
@@ -4361,7 +4367,7 @@ function handleGetOpportunitySummary($pdo): void {
         LEFT JOIN customers c ON o.customer_id = c.id
         INNER JOIN quotation_items qi ON qi.opportunity_id = o.id
         LEFT JOIN products p ON qi.product_id = p.id
-        $where
+        $whereCat
         GROUP BY cat, ccy");
     $catStmt->execute($params);
     $byCatMap = [];
@@ -4389,7 +4395,7 @@ function handleGetOpportunitySummary($pdo): void {
         LEFT JOIN customers c ON o.customer_id = c.id
         INNER JOIN quotation_items qi ON qi.opportunity_id = o.id
         LEFT JOIN products p ON qi.product_id = p.id
-        $where
+        $whereCat
         GROUP BY cat, pid, product_name, ccy");
     $prodStmt->execute($params);
     $prodMap = [];
