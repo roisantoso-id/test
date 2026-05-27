@@ -1616,7 +1616,8 @@ const Opportunities: React.FC = () => {
             icon={<PieChartOutlined />}
             onClick={() => {
               setStatsOpen(true);
-              if (!popoverData && !popoverLoading) loadPopoverSummary(popoverOwnerEq, { excludeDeveloping });
+              // 每次打开都重拉：列表搜索条件（如创建时间、状态、负责人）可能已变化
+              if (!popoverLoading) loadPopoverSummary(popoverOwnerEq, { excludeDeveloping });
             }}
           >
             商机统计 <Text type="secondary" style={{ fontSize: 12 }}>{summary.count}</Text>
