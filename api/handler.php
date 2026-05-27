@@ -732,6 +732,9 @@ try {
         case 'getOpportunities':
             handleGetOpportunities($pdo);
             break;
+        case 'getOpportunitySummary':
+            handleGetOpportunitySummary($pdo);
+            break;
         case 'createOpportunity':
             handleCreateOpportunity($pdo, $input);
             break;
@@ -4148,65 +4151,36 @@ function handleAutoRecycleOpportunities($pdo) {
     jsonResponse(['success' => true, 'recycled_count' => count($recycled), 'recycled' => $recycled]);
 }
 
-function handleGetOpportunities($pdo) {
-    // 每次查询时也顺便检查自动流转（确保即使没有 cron 也能工作）
-    autoRecycleOpportunities($pdo);
-
-    $current = max(1, (int)($_GET['current'] ?? 1));
-    $pageSize = max(1, min(100, (int)($_GET['pageSize'] ?? 10)));
-    $offset = ($current - 1) * $pageSize;
-
+// 构造商机列表 WHERE（含基本字段过滤 + 角色可见性）。
+// $extra 可以追加额外条件，例如 popover 内"按销售筛选"时叠加 o.owner=?。
+function buildOpportunityListFilter(PDO $pdo, array $extra = []): array {
     $where = "WHERE 1=1";
     $params = [];
 
-    if (!empty($_GET['id'])) {
-        $where .= " AND o.id = ?";
-        $params[] = (int)$_GET['id'];
-    }
-    if (!empty($_GET['name'])) {
-        $where .= " AND o.name LIKE ?";
-        $params[] = '%' . $_GET['name'] . '%';
-    }
+    if (!empty($_GET['id']))         { $where .= " AND o.id = ?";        $params[] = (int)$_GET['id']; }
+    if (!empty($_GET['name']))       { $where .= " AND o.name LIKE ?";   $params[] = '%' . $_GET['name'] . '%'; }
     if (!empty($_GET['status'])) {
         $st = (string)$_GET['status'];
         if ($st === 'signed') {
-            // 虚拟 signed：DB 实际是 developing + signed_at 非空
             $where .= " AND o.status='developing' AND o.signed_at IS NOT NULL AND o.signed_at != ''";
         } elseif ($st === 'developing') {
-            // 真正开发中：signed_at 为空，把已签约排除
             $where .= " AND o.status='developing' AND (o.signed_at IS NULL OR o.signed_at='')";
         } else {
-            $where .= " AND o.status = ?";
-            $params[] = $st;
+            $where .= " AND o.status = ?"; $params[] = $st;
         }
     }
-    if (!empty($_GET['owner'])) {
-        $where .= " AND o.owner LIKE ?";
-        $params[] = '%' . $_GET['owner'] . '%';
-    }
-    if (!empty($_GET['customer_id'])) {
-        $where .= " AND o.customer_id = ?";
-        $params[] = (int)$_GET['customer_id'];
-    }
-    if (isset($_GET['pool']) && $_GET['pool'] !== '') {
-        $where .= " AND o.pool = ?";
-        $params[] = $_GET['pool'];
-    }
-    // 创建时间区间过滤
-    if (!empty($_GET['created_from'])) {
-        $where .= " AND o.created_at >= ?";
-        $params[] = $_GET['created_from'];
-    }
-    if (!empty($_GET['created_to'])) {
-        $where .= " AND o.created_at <= ?";
-        $params[] = $_GET['created_to'];
+    if (!empty($_GET['owner']))       { $where .= " AND o.owner LIKE ?";   $params[] = '%' . $_GET['owner'] . '%'; }
+    if (!empty($_GET['customer_id'])) { $where .= " AND o.customer_id = ?"; $params[] = (int)$_GET['customer_id']; }
+    if (isset($_GET['pool']) && $_GET['pool'] !== '') { $where .= " AND o.pool = ?"; $params[] = $_GET['pool']; }
+    if (!empty($_GET['created_from'])) { $where .= " AND o.created_at >= ?"; $params[] = $_GET['created_from']; }
+    if (!empty($_GET['created_to']))   { $where .= " AND o.created_at <= ?"; $params[] = $_GET['created_to']; }
+
+    // 额外过滤（popover 等场景叠加）
+    if (!empty($extra['owner_eq'])) {
+        $where .= " AND o.owner = ?"; $params[] = (string)$extra['owner_eq'];
     }
 
-    // 角色可见性过滤：
-    // - admin: 所有商机
-    // - sales_manager: 公海 + 本团队成员 owner 的私海
-    // - sales: 公海 + 自己 owner 的私海
-    // - 其他角色: 仅公海
+    // 角色可见性
     $userId = verifyToken();
     $roleStmt = $pdo->prepare("SELECT role, name, team_id FROM users WHERE id = ?");
     $roleStmt->execute([$userId]);
@@ -4216,9 +4190,8 @@ function handleGetOpportunities($pdo) {
     $myTeamId = (int)($me['team_id'] ?? 0);
 
     if ($myRole === 'admin' || $myRole === 'dispatcher' || $myRole === 'finance_team') {
-        // admin / 中台 / 财务都需要看全部商机做财务、交付、客户工作
+        // 看全部
     } elseif ($myRole === 'sales_manager') {
-        // 本团队成员的私海 + 所有公海
         $teamNames = [];
         if ($myTeamId > 0) {
             $tmStmt = $pdo->prepare("SELECT name FROM users WHERE team_id = ?");
@@ -4237,9 +4210,21 @@ function handleGetOpportunities($pdo) {
         $where .= " AND (o.pool = 'public' OR (o.pool = 'private' AND o.owner = ?))";
         $params[] = $myName;
     } else {
-        // 其他角色仅能看公海
         $where .= " AND o.pool = 'public'";
     }
+
+    return ['where' => $where, 'params' => $params, 'user_id' => $userId, 'role' => $myRole];
+}
+
+function handleGetOpportunities($pdo) {
+    autoRecycleOpportunities($pdo);
+
+    $current = max(1, (int)($_GET['current'] ?? 1));
+    $pageSize = max(1, min(100, (int)($_GET['pageSize'] ?? 10)));
+    $offset = ($current - 1) * $pageSize;
+
+    $f = buildOpportunityListFilter($pdo);
+    $where = $f['where']; $params = $f['params'];
 
     // Count total
     $countStmt = $pdo->prepare("SELECT COUNT(*) FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id $where");
@@ -4310,6 +4295,92 @@ function handleGetOpportunities($pdo) {
     $recycleEnabled = getSystemSetting($pdo, 'opp_auto_recycle_enabled', '1') === '1';
 
     jsonResponse(['success' => true, 'data' => $data, 'total' => $total, 'summary' => $summary, 'recycle_days' => $recycleDays, 'recycle_enabled' => $recycleEnabled]);
+}
+
+/**
+ * 商机统计 Popover 专用：复用列表筛选 + 可叠加 owner_eq=具体销售名 单独看某人数据。
+ * 返回：count + 分币种总额 + 已收 + by_status + by_category（4 大产品分类）。
+ * by_category：通过 quotation_items LEFT JOIN products 按 product.category 分桶。
+ */
+function handleGetOpportunitySummary($pdo): void {
+    $ownerEq = trim((string)($_GET['owner_eq'] ?? ''));
+    $f = buildOpportunityListFilter($pdo, $ownerEq !== '' ? ['owner_eq' => $ownerEq] : []);
+    $where = $f['where']; $params = $f['params'];
+
+    // 1) 按状态+币种聚合（口径与列表 summary 一致）
+    $sumStmt = $pdo->prepare("SELECT
+            CASE WHEN o.status='developing' AND o.signed_at IS NOT NULL AND o.signed_at!='' THEN 'signed' ELSE o.status END as st,
+            UPPER(COALESCE(o.currency,'IDR')) ccy,
+            COUNT(*) c,
+            COALESCE(SUM(o.total_amount),0) amt
+        FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id $where
+        GROUP BY st, ccy");
+    $sumStmt->execute($params);
+    $summary = ['cny' => 0.0, 'idr' => 0.0, 'paid_cny' => 0.0, 'paid_idr' => 0.0, 'count' => 0];
+    $byStatusMap = [];
+    foreach ($sumStmt->fetchAll() as $r) {
+        $st = (string)$r['st'];
+        $isCny = ($r['ccy'] === 'CNY' || $r['ccy'] === 'RMB');
+        if ($isCny) $summary['cny'] += (float)$r['amt']; else $summary['idr'] += (float)$r['amt'];
+        $summary['count'] += (int)$r['c'];
+        if (!isset($byStatusMap[$st])) $byStatusMap[$st] = ['status' => $st, 'count' => 0, 'cny' => 0.0, 'idr' => 0.0, 'paid_cny' => 0.0, 'paid_idr' => 0.0];
+        $byStatusMap[$st]['count'] += (int)$r['c'];
+        if ($isCny) $byStatusMap[$st]['cny'] += (float)$r['amt']; else $byStatusMap[$st]['idr'] += (float)$r['amt'];
+    }
+    // 已收
+    $paidStmt = $pdo->prepare("SELECT
+            CASE WHEN o.status='developing' AND o.signed_at IS NOT NULL AND o.signed_at!='' THEN 'signed' ELSE o.status END as st,
+            CASE WHEN op.payment_method LIKE 'idr%' THEN 'IDR'
+                 WHEN op.payment_method LIKE 'rmb%' THEN 'CNY'
+                 ELSE UPPER(COALESCE(op.quotation_currency, o.currency, 'IDR')) END as ccy,
+            COALESCE(SUM(op.actual_amount),0) as paid
+        FROM opportunities o LEFT JOIN customers c ON o.customer_id = c.id
+        INNER JOIN opportunity_payments op ON op.opportunity_id = o.id AND op.status='confirmed'
+        $where GROUP BY st, ccy");
+    $paidStmt->execute($params);
+    foreach ($paidStmt->fetchAll() as $r) {
+        $st = (string)$r['st'];
+        $isCny = ($r['ccy'] === 'CNY' || $r['ccy'] === 'RMB');
+        if ($isCny) $summary['paid_cny'] += (float)$r['paid']; else $summary['paid_idr'] += (float)$r['paid'];
+        if (!isset($byStatusMap[$st])) $byStatusMap[$st] = ['status' => $st, 'count' => 0, 'cny' => 0.0, 'idr' => 0.0, 'paid_cny' => 0.0, 'paid_idr' => 0.0];
+        if ($isCny) $byStatusMap[$st]['paid_cny'] += (float)$r['paid']; else $byStatusMap[$st]['paid_idr'] += (float)$r['paid'];
+    }
+    $stOrder = ['developing','signed','delivering','pending_payment','completed','terminated','lost','cancelled'];
+    $byStatus = [];
+    foreach ($stOrder as $s) if (isset($byStatusMap[$s])) { $byStatus[] = $byStatusMap[$s]; unset($byStatusMap[$s]); }
+    foreach ($byStatusMap as $row) $byStatus[] = $row;
+
+    // 2) 按产品大分类（products.category）聚合：金额从 quotation_items.amount 按行归类，
+    //    count 用 DISTINCT 商机 id（一个商机带跨类目服务时各类目都 +1）
+    $catStmt = $pdo->prepare("SELECT
+            COALESCE(NULLIF(TRIM(p.category), ''), '未分类') as cat,
+            UPPER(COALESCE(o.currency,'IDR')) ccy,
+            COUNT(DISTINCT o.id) c,
+            COALESCE(SUM(qi.amount),0) amt
+        FROM opportunities o
+        LEFT JOIN customers c ON o.customer_id = c.id
+        INNER JOIN quotation_items qi ON qi.opportunity_id = o.id
+        LEFT JOIN products p ON qi.product_id = p.id
+        $where
+        GROUP BY cat, ccy");
+    $catStmt->execute($params);
+    $byCatMap = [];
+    foreach ($catStmt->fetchAll() as $r) {
+        $cat = (string)$r['cat'];
+        $isCny = ($r['ccy'] === 'CNY' || $r['ccy'] === 'RMB');
+        if (!isset($byCatMap[$cat])) $byCatMap[$cat] = ['category' => $cat, 'count' => 0, 'cny' => 0.0, 'idr' => 0.0];
+        $byCatMap[$cat]['count'] += (int)$r['c'];
+        if ($isCny) $byCatMap[$cat]['cny'] += (float)$r['amt']; else $byCatMap[$cat]['idr'] += (float)$r['amt'];
+    }
+    $catOrder = ['签证','企业服务','财税服务','资质办理','未分类'];
+    $byCategory = [];
+    foreach ($catOrder as $c) if (isset($byCatMap[$c])) { $byCategory[] = $byCatMap[$c]; unset($byCatMap[$c]); }
+    foreach ($byCatMap as $row) $byCategory[] = $row;
+
+    $summary['by_status'] = $byStatus;
+    $summary['by_category'] = $byCategory;
+
+    jsonResponse(['success' => true, 'summary' => $summary]);
 }
 
 /**

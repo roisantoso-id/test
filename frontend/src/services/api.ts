@@ -186,6 +186,10 @@ export async function convertToOpportunity(id: number) {
 export async function getOpportunities(params?: any) {
   return request('', { params: { action: 'getOpportunities', ...params } });
 }
+// 商机统计 Popover 专用：复用列表筛选，可叠加 owner_eq=具体销售名
+export async function getOpportunitySummary(params?: any) {
+  return request('', { params: { action: 'getOpportunitySummary', ...params } });
+}
 export async function saveOpportunity(data: Partial<API.Opportunity>) {
   return request('', { method: 'POST', params: { action: data.id ? 'updateOpportunity' : 'createOpportunity' }, data });
 }

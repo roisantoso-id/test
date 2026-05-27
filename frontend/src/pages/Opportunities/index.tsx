@@ -6,6 +6,7 @@ import {
   getOpportunityDocuments, saveOpportunityDocument, deleteOpportunityDocument,
   updateProductDocuments, createDeliveryTasks, confirmStartDelivery,
   claimOpportunity, transferOpportunity, getSalesUsers, revertOpportunityToDeveloping,
+  getOpportunitySummary,
   generateCustomerPortal, getCustomerPortal,
   getOpportunityFollowups, addOpportunityFollowup, deleteOpportunityFollowup,
   translateBatch,
@@ -21,7 +22,7 @@ import { useIntl, useModel, history } from '@umijs/max';
 import {
   Button, message, Space, Tag, Drawer, Table, InputNumber, Input, Select, Modal, Steps,
   Popconfirm, Popover, Upload, Card, Descriptions, Form, Radio, Divider, List, Typography, Row, Col, Image, Cascader, Tooltip,
-  Timeline, Spin, Empty, Progress, DatePicker, Alert,
+  Timeline, Spin, Empty, Progress, DatePicker, Alert, Segmented,
 } from 'antd';
 import dayjs from 'dayjs';
 import quarterOfYear from 'dayjs/plugin/quarterOfYear';
@@ -168,9 +169,54 @@ const Opportunities: React.FC = () => {
   const [recycleEnabled, setRecycleEnabled] = useState<boolean>(true);
   // 顶部汇总：当前筛选下的商机总数 + 分币种总金额/已收款（不是当前页）+ 按状态拆分
   type StatusBucket = { status: string; count: number; cny: number; idr: number; paidCny: number; paidIdr: number };
+  type CategoryBucket = { category: string; count: number; cny: number; idr: number };
+  type PopoverSummary = {
+    count: number; cny: number; idr: number; paidCny: number; paidIdr: number;
+    byStatus: StatusBucket[]; byCategory: CategoryBucket[];
+  };
   const [summary, setSummary] = useState<{
     count: number; cny: number; idr: number; paidCny: number; paidIdr: number; byStatus: StatusBucket[]
   }>({ count: 0, cny: 0, idr: 0, paidCny: 0, paidIdr: 0, byStatus: [] });
+  // Popover 专用：开 popover 时通过新端点拉（含 byCategory），可按销售单独筛
+  const lastListParamsRef = useRef<any>({});
+  const [popoverData, setPopoverData] = useState<PopoverSummary | null>(null);
+  const [popoverLoading, setPopoverLoading] = useState(false);
+  const [popoverTab, setPopoverTab] = useState<'status' | 'category'>('status');
+  const [popoverOwnerEq, setPopoverOwnerEq] = useState<string>('');
+  const loadPopoverSummary = async (ownerEq: string) => {
+    setPopoverLoading(true);
+    try {
+      const params: any = { ...lastListParamsRef.current };
+      if (ownerEq) params.owner_eq = ownerEq;
+      const res: any = await getOpportunitySummary(params);
+      const s = res?.summary || {};
+      setPopoverData({
+        count: Number(s.count || 0),
+        cny: Number(s.cny || 0),
+        idr: Number(s.idr || 0),
+        paidCny: Number(s.paid_cny || 0),
+        paidIdr: Number(s.paid_idr || 0),
+        byStatus: Array.isArray(s.by_status) ? s.by_status.map((b: any) => ({
+          status: String(b.status || ''),
+          count: Number(b.count || 0),
+          cny: Number(b.cny || 0),
+          idr: Number(b.idr || 0),
+          paidCny: Number(b.paid_cny || 0),
+          paidIdr: Number(b.paid_idr || 0),
+        })) : [],
+        byCategory: Array.isArray(s.by_category) ? s.by_category.map((b: any) => ({
+          category: String(b.category || ''),
+          count: Number(b.count || 0),
+          cny: Number(b.cny || 0),
+          idr: Number(b.idr || 0),
+        })) : [],
+      });
+    } catch {
+      setPopoverData(null);
+    } finally {
+      setPopoverLoading(false);
+    }
+  };
   const [salesUsers, setSalesUsers] = useState<{ id: number; name: string; role: string }[]>([]);
   // 商机新建/编辑客户下拉：mount 时一次性加载，label 包含 [群编号] 简称 全称 分组 全部别名供子串搜索
   const [customerOptions, setCustomerOptions] = useState<{ label: string; value: number }[]>([]);
@@ -1512,6 +1558,7 @@ const Opportunities: React.FC = () => {
         }}
         search={{ defaultCollapsed: false, labelWidth: 'auto' }}
         request={async (params) => {
+          lastListParamsRef.current = params;
           const res: any = await getOpportunities(params);
           if (res.recycle_days !== undefined) setRecycleDays(res.recycle_days);
           if (res.recycle_enabled !== undefined) setRecycleEnabled(res.recycle_enabled);
@@ -1561,65 +1608,135 @@ const Opportunities: React.FC = () => {
               lost:            { label: '已流失',   color: '#eb2f96', tag: 'magenta' },
               cancelled:       { label: '已取消',   color: '#8c8c8c', tag: 'default' },
             };
-            const rows = summary.byStatus.filter((b) => b.count > 0);
+            const catMeta: Record<string, string> = {
+              '签证': 'purple', '企业服务': 'blue', '财税服务': 'green', '资质办理': 'orange', '未分类': 'default',
+            };
+            const data = popoverData;
+            const statusRows = (data?.byStatus || []).filter((b) => b.count > 0);
+            const catRows = (data?.byCategory || []).filter((b) => b.count > 0);
+            const renderByStatus = () => (
+              <div style={{ display: 'grid', gridTemplateColumns: '90px 56px 1fr 1fr', rowGap: 8, columnGap: 12, fontSize: 13, alignItems: 'center' }}>
+                <Text type="secondary" style={{ fontSize: 11 }}>状态</Text>
+                <Text type="secondary" style={{ fontSize: 11, textAlign: 'right' }}>笔数</Text>
+                <Text type="secondary" style={{ fontSize: 11, textAlign: 'right' }}>CNY</Text>
+                <Text type="secondary" style={{ fontSize: 11, textAlign: 'right' }}>IDR</Text>
+                {statusRows.length === 0 ? (
+                  <div style={{ gridColumn: '1 / -1', color: '#999', textAlign: 'center', padding: '8px 0' }}>暂无数据</div>
+                ) : statusRows.map((b) => {
+                  const m = statusMeta[b.status] || { label: b.status, color: '#666', tag: 'default' };
+                  return (
+                    <React.Fragment key={b.status}>
+                      <span><Tag color={m.tag} style={{ marginRight: 0 }}>{m.label}</Tag></span>
+                      <span style={{ textAlign: 'right' }}><Text strong>{b.count}</Text></span>
+                      <span style={{ textAlign: 'right' }}>
+                        {b.cny > 0 ? (<>
+                          <div>¥{b.cny.toLocaleString()}</div>
+                          {b.paidCny > 0 ? <div style={{ fontSize: 11, color: '#52c41a' }}>已收 ¥{b.paidCny.toLocaleString()}</div> : null}
+                        </>) : <span style={{ color: '#ccc' }}>-</span>}
+                      </span>
+                      <span style={{ textAlign: 'right' }}>
+                        {b.idr > 0 ? (<>
+                          <div>Rp{b.idr.toLocaleString()}</div>
+                          {b.paidIdr > 0 ? <div style={{ fontSize: 11, color: '#52c41a' }}>已收 Rp{b.paidIdr.toLocaleString()}</div> : null}
+                        </>) : <span style={{ color: '#ccc' }}>-</span>}
+                      </span>
+                    </React.Fragment>
+                  );
+                })}
+                {statusRows.length > 0 && data ? (
+                  <>
+                    <span style={{ gridColumn: '1 / -1', borderTop: '1px dashed #eee', marginTop: 2 }} />
+                    <Text strong>合计</Text>
+                    <Text strong style={{ textAlign: 'right' }}>{data.count}</Text>
+                    <span style={{ textAlign: 'right' }}>
+                      <Text strong>{data.cny > 0 ? `¥${data.cny.toLocaleString()}` : '-'}</Text>
+                      {data.paidCny > 0 ? <div style={{ fontSize: 11, color: '#52c41a' }}>已收 ¥{data.paidCny.toLocaleString()}</div> : null}
+                    </span>
+                    <span style={{ textAlign: 'right' }}>
+                      <Text strong>{data.idr > 0 ? `Rp${data.idr.toLocaleString()}` : '-'}</Text>
+                      {data.paidIdr > 0 ? <div style={{ fontSize: 11, color: '#52c41a' }}>已收 Rp{data.paidIdr.toLocaleString()}</div> : null}
+                    </span>
+                  </>
+                ) : null}
+              </div>
+            );
+            const renderByCategory = () => (
+              <div style={{ display: 'grid', gridTemplateColumns: '110px 56px 1fr 1fr', rowGap: 8, columnGap: 12, fontSize: 13, alignItems: 'center' }}>
+                <Text type="secondary" style={{ fontSize: 11 }}>服务分类</Text>
+                <Text type="secondary" style={{ fontSize: 11, textAlign: 'right' }}>商机数</Text>
+                <Text type="secondary" style={{ fontSize: 11, textAlign: 'right' }}>CNY</Text>
+                <Text type="secondary" style={{ fontSize: 11, textAlign: 'right' }}>IDR</Text>
+                {catRows.length === 0 ? (
+                  <div style={{ gridColumn: '1 / -1', color: '#999', textAlign: 'center', padding: '8px 0' }}>暂无数据</div>
+                ) : catRows.map((b) => (
+                  <React.Fragment key={b.category}>
+                    <span><Tag color={catMeta[b.category] || 'default'} style={{ marginRight: 0 }}>{b.category}</Tag></span>
+                    <span style={{ textAlign: 'right' }}><Text strong>{b.count}</Text></span>
+                    <span style={{ textAlign: 'right', color: b.cny > 0 ? undefined : '#ccc' }}>{b.cny > 0 ? `¥${b.cny.toLocaleString()}` : '-'}</span>
+                    <span style={{ textAlign: 'right', color: b.idr > 0 ? undefined : '#ccc' }}>{b.idr > 0 ? `Rp${b.idr.toLocaleString()}` : '-'}</span>
+                  </React.Fragment>
+                ))}
+                {catRows.length > 0 && data ? (
+                  <>
+                    <span style={{ gridColumn: '1 / -1', borderTop: '1px dashed #eee', marginTop: 2 }} />
+                    <Text strong>合计</Text>
+                    <Text strong style={{ textAlign: 'right' }}>{data.count}</Text>
+                    <Text strong style={{ textAlign: 'right' }}>{data.cny > 0 ? `¥${data.cny.toLocaleString()}` : '-'}</Text>
+                    <Text strong style={{ textAlign: 'right' }}>{data.idr > 0 ? `Rp${data.idr.toLocaleString()}` : '-'}</Text>
+                  </>
+                ) : null}
+              </div>
+            );
             const card = (
-              <div style={{ minWidth: 420, padding: '4px 2px' }}>
+              <div style={{ minWidth: 440, padding: '4px 2px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 12 }}>
+                  <Segmented
+                    size="small"
+                    value={popoverTab}
+                    onChange={(v) => setPopoverTab(v as any)}
+                    options={[
+                      { label: '按状态', value: 'status' },
+                      { label: '按服务分类', value: 'category' },
+                    ]}
+                  />
+                  <Select
+                    size="small"
+                    style={{ minWidth: 160 }}
+                    placeholder="全部销售"
+                    allowClear
+                    showSearch
+                    value={popoverOwnerEq || undefined}
+                    optionFilterProp="label"
+                    onChange={(v) => {
+                      const next = (v as string) || '';
+                      setPopoverOwnerEq(next);
+                      loadPopoverSummary(next);
+                    }}
+                    options={salesUsers.map((u) => ({ label: u.name, value: u.name }))}
+                  />
+                </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10, paddingBottom: 8, borderBottom: '1px solid #f0f0f0' }}>
-                  <span style={{ color: '#666' }}>商机总数</span>
-                  <Text strong style={{ fontSize: 18 }}>{summary.count}</Text>
+                  <span style={{ color: '#666' }}>商机总数{popoverOwnerEq ? `（${popoverOwnerEq}）` : ''}</span>
+                  <Text strong style={{ fontSize: 18 }}>{data?.count ?? '-'}</Text>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '90px 56px 1fr 1fr', rowGap: 8, columnGap: 12, fontSize: 13, alignItems: 'center' }}>
-                  <Text type="secondary" style={{ fontSize: 11 }}>状态</Text>
-                  <Text type="secondary" style={{ fontSize: 11, textAlign: 'right' }}>笔数</Text>
-                  <Text type="secondary" style={{ fontSize: 11, textAlign: 'right' }}>CNY</Text>
-                  <Text type="secondary" style={{ fontSize: 11, textAlign: 'right' }}>IDR</Text>
-                  {rows.length === 0 ? (
-                    <div style={{ gridColumn: '1 / -1', color: '#999', textAlign: 'center', padding: '8px 0' }}>暂无数据</div>
-                  ) : rows.map((b) => {
-                    const m = statusMeta[b.status] || { label: b.status, color: '#666', tag: 'default' };
-                    return (
-                      <React.Fragment key={b.status}>
-                        <span><Tag color={m.tag} style={{ marginRight: 0 }}>{m.label}</Tag></span>
-                        <span style={{ textAlign: 'right' }}><Text strong>{b.count}</Text></span>
-                        <span style={{ textAlign: 'right' }}>
-                          {b.cny > 0 ? (
-                            <>
-                              <div>¥{b.cny.toLocaleString()}</div>
-                              {b.paidCny > 0 ? <div style={{ fontSize: 11, color: '#52c41a' }}>已收 ¥{b.paidCny.toLocaleString()}</div> : null}
-                            </>
-                          ) : <span style={{ color: '#ccc' }}>-</span>}
-                        </span>
-                        <span style={{ textAlign: 'right' }}>
-                          {b.idr > 0 ? (
-                            <>
-                              <div>Rp{b.idr.toLocaleString()}</div>
-                              {b.paidIdr > 0 ? <div style={{ fontSize: 11, color: '#52c41a' }}>已收 Rp{b.paidIdr.toLocaleString()}</div> : null}
-                            </>
-                          ) : <span style={{ color: '#ccc' }}>-</span>}
-                        </span>
-                      </React.Fragment>
-                    );
-                  })}
-                  {rows.length > 0 ? (
-                    <>
-                      <span style={{ gridColumn: '1 / -1', borderTop: '1px dashed #eee', marginTop: 2 }} />
-                      <Text strong>合计</Text>
-                      <Text strong style={{ textAlign: 'right' }}>{summary.count}</Text>
-                      <span style={{ textAlign: 'right' }}>
-                        <Text strong>{summary.cny > 0 ? `¥${summary.cny.toLocaleString()}` : '-'}</Text>
-                        {summary.paidCny > 0 ? <div style={{ fontSize: 11, color: '#52c41a' }}>已收 ¥{summary.paidCny.toLocaleString()}</div> : null}
-                      </span>
-                      <span style={{ textAlign: 'right' }}>
-                        <Text strong>{summary.idr > 0 ? `Rp${summary.idr.toLocaleString()}` : '-'}</Text>
-                        {summary.paidIdr > 0 ? <div style={{ fontSize: 11, color: '#52c41a' }}>已收 Rp{summary.paidIdr.toLocaleString()}</div> : null}
-                      </span>
-                    </>
-                  ) : null}
-                </div>
+                <Spin spinning={popoverLoading}>
+                  {popoverTab === 'status' ? renderByStatus() : renderByCategory()}
+                </Spin>
               </div>
             );
             return (
-              <Popover key="summary" placement="bottomLeft" trigger={['hover', 'click']} content={card} mouseEnterDelay={0.05}>
+              <Popover
+                key="summary"
+                placement="bottomLeft"
+                trigger={['hover', 'click']}
+                content={card}
+                mouseEnterDelay={0.05}
+                onOpenChange={(open) => {
+                  if (open && !popoverData && !popoverLoading) {
+                    loadPopoverSummary(popoverOwnerEq);
+                  }
+                }}
+              >
                 <Button size="small" icon={<PieChartOutlined />}>
                   商机统计 <Text type="secondary" style={{ fontSize: 12 }}>{summary.count}</Text>
                 </Button>
