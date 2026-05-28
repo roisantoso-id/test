@@ -11831,8 +11831,8 @@ function handleDeleteBankTransaction($pdo, $input) {
 function handleImportBankStatement($pdo) {
     ensureFinanceRole($pdo);
     require_once __DIR__ . '/../includes/openai_bank.php';
-    @set_time_limit(300);
-    @ini_set('default_socket_timeout', '200');
+    @set_time_limit(360);
+    @ini_set('default_socket_timeout', '320');
 
     // 任务表（懒建）
     try {

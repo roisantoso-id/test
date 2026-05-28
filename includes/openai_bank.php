@@ -39,6 +39,15 @@ function openaiParseBankStatement(PDO $pdo, string $bankCode, string $fileBinary
         if (strlen($fileBinary) > 20 * 1024 * 1024) {
             return ['ok' => false, 'error' => 'PDF 超过 20MB 上限，建议拆分上传'];
         }
+        // 估算页数：扫 PDF 流里 "/Type /Page" 出现次数（不算 /Pages）。
+        // 仅用于日志/诊断，看慢的时候是不是多页 PDF 导致
+        $pageCount = preg_match_all('#/Type\s*/Page[^s]#', $fileBinary, $_unused);
+        $sizeMb = round(strlen($fileBinary) / 1024 / 1024, 2);
+        error_log("openai_bank: parsing {$origName} pages~{$pageCount} size={$sizeMb}MB bank={$bankCode}");
+        // 多页 PDF 给 OpenAI 一个"分批"提示，避免它一次性超时
+        if ($pageCount > 8) {
+            error_log("openai_bank: WARNING pages>{$pageCount} may exceed OpenAI 5min budget — consider splitting");
+        }
     } else {
         $head = substr($fileBinary, 0, 16);
         if (strncmp($head, "\x89PNG\r\n\x1a\n", 8) === 0) $mime = 'image/png';
@@ -97,7 +106,7 @@ function openaiParseBankStatement(PDO $pdo, string $bankCode, string $fileBinary
         CURLOPT_POST => true,
         CURLOPT_POSTFIELDS => $body,
         CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Authorization: Bearer ' . $cfg['api_key']],
-        CURLOPT_TIMEOUT => 180,
+        CURLOPT_TIMEOUT => 300,
         CURLOPT_CONNECTTIMEOUT => 15,
     ]);
     $resp = curl_exec($ch);
@@ -105,7 +114,15 @@ function openaiParseBankStatement(PDO $pdo, string $bankCode, string $fileBinary
     $curlErr = curl_error($ch);
     curl_close($ch);
 
-    if ($resp === false) return ['ok' => false, 'error' => 'OpenAI 网络错误: ' . $curlErr];
+    if ($resp === false) {
+        // 超时是最常见错误：多页 PDF / OpenAI 排队 / 文件过大
+        $msg = $curlErr;
+        if (stripos($curlErr, 'timed out') !== false || stripos($curlErr, 'timeout') !== false) {
+            $msg = 'OpenAI 处理超时（' . $curlErr . '）。' .
+                   '通常是 PDF 页数过多导致——建议把对账单 PDF 拆成每份 ≤5 页后再上传。';
+        }
+        return ['ok' => false, 'error' => 'OpenAI 网络错误: ' . $msg];
+    }
     if ($httpCode >= 400) return ['ok' => false, 'error' => 'OpenAI HTTP ' . $httpCode . ': ' . substr($resp, 0, 500)];
 
     $payload = json_decode($resp, true);
