@@ -1,8 +1,12 @@
 <?php
 // 银行对账单 AI 解析：调用 OpenAI Vision/Chat，按银行 prompt 抽出交易列表
 // 返回：['ok'=>bool, 'rows'=>[{txn_date, amount, currency, counterparty, reference, bank_ref}, ...], 'error'=>string]
+//
+// 多页 PDF 策略：
+//   超过 5 页时用 poppler-utils 的 pdfseparate + pdfunite 切成 5 页/份的子 PDF，
+//   分批调 OpenAI，结果合并；这样单次请求不会撞 OpenAI 5min 处理预算。
 
-require_once __DIR__ . '/openai_vision.php'; // 复用 openaiOcrConfig + pdfFirstPageToJpeg
+require_once __DIR__ . '/openai_vision.php'; // 复用 openaiOcrConfig
 
 const BANK_PROMPTS = [
     'bca' => [
@@ -22,41 +26,91 @@ const BANK_PROMPTS = [
     ],
 ];
 
-function openaiParseBankStatement(PDO $pdo, string $bankCode, string $fileBinary, string $origName): array {
-    if (!isset(BANK_PROMPTS[$bankCode])) {
-        return ['ok' => false, 'error' => '不支持的银行：' . $bankCode];
+// 找系统二进制：优先常见绝对路径，回退 which
+function bankFindBinary(array $candidates): ?string {
+    foreach ($candidates as $p) if (is_executable($p)) return $p;
+    if (function_exists('exec')) {
+        $base = basename($candidates[0] ?? '');
+        if ($base) {
+            @exec('which ' . escapeshellarg($base) . ' 2>/dev/null', $o);
+            if (!empty($o) && is_executable(trim($o[0]))) return trim($o[0]);
+        }
     }
-    $cfg = openaiOcrConfig($pdo);
-    if (!$cfg) {
-        return ['ok' => false, 'error' => 'OpenAI 未配置：系统设置 → OCR 里填 API Key'];
+    return null;
+}
+
+// 用 poppler-utils 把 PDF 切成 $pagesPerChunk 页一份的子 PDF 二进制数组。
+// 失败返回空数组，调用方应回退到整份 PDF 单次调用。
+function bankPdfSplitToChunks(string $pdfBin, int $pagesPerChunk = 5): array {
+    if (!function_exists('exec')) return [];
+    $pdfsep  = bankFindBinary(['/usr/bin/pdfseparate', '/usr/local/bin/pdfseparate', '/bin/pdfseparate']);
+    $pdfunite = bankFindBinary(['/usr/bin/pdfunite', '/usr/local/bin/pdfunite', '/bin/pdfunite']);
+    if (!$pdfsep || !$pdfunite) {
+        error_log('bankPdfSplitToChunks: poppler-utils not found (need pdfseparate+pdfunite); fallback to single call');
+        return [];
     }
 
-    // 文件类型判断：PDF 走 OpenAI 原生 PDF input（多页全识别），图片走 image_url
-    // gpt-4o / gpt-4.1 系列均支持 type=file + base64，无需 pdftoppm
-    $isPdf = strncmp(substr($fileBinary, 0, 4), "%PDF", 4) === 0;
-    if ($isPdf) {
-        // OpenAI Chat Completions 内联文件上限约 20 MB，超大 PDF 直接拦下
-        if (strlen($fileBinary) > 20 * 1024 * 1024) {
-            return ['ok' => false, 'error' => 'PDF 超过 20MB 上限，建议拆分上传'];
-        }
-        // 估算页数：扫 PDF 流里 "/Type /Page" 出现次数（不算 /Pages）。
-        // 仅用于日志/诊断，看慢的时候是不是多页 PDF 导致
-        $pageCount = preg_match_all('#/Type\s*/Page[^s]#', $fileBinary, $_unused);
-        $sizeMb = round(strlen($fileBinary) / 1024 / 1024, 2);
-        error_log("openai_bank: parsing {$origName} pages~{$pageCount} size={$sizeMb}MB bank={$bankCode}");
-        // 多页 PDF 给 OpenAI 一个"分批"提示，避免它一次性超时
-        if ($pageCount > 8) {
-            error_log("openai_bank: WARNING pages>{$pageCount} may exceed OpenAI 5min budget — consider splitting");
-        }
-    } else {
-        $head = substr($fileBinary, 0, 16);
-        if (strncmp($head, "\x89PNG\r\n\x1a\n", 8) === 0) $mime = 'image/png';
-        elseif (strncmp($head, "\xFF\xD8\xFF", 3) === 0) $mime = 'image/jpeg';
-        elseif (strncmp($head, "RIFF", 4) === 0 && substr($head, 8, 4) === 'WEBP') $mime = 'image/webp';
-        else return ['ok' => false, 'error' => '只支持 PDF / JPG / PNG / WebP（CSV/Excel 暂未做直接解析，可先截图或导出 PDF）'];
-    }
+    $tmpDir = sys_get_temp_dir() . '/bankpdf_' . uniqid();
+    if (!mkdir($tmpDir, 0700, true)) return [];
 
-    $b = BANK_PROMPTS[$bankCode];
+    try {
+        $inFile = $tmpDir . '/in.pdf';
+        if (file_put_contents($inFile, $pdfBin) === false) return [];
+
+        // 切单页：out-1.pdf, out-2.pdf, ...
+        $cmd = escapeshellarg($pdfsep) . ' ' . escapeshellarg($inFile) . ' ' . escapeshellarg($tmpDir . '/p-%d.pdf') . ' 2>&1';
+        @exec($cmd, $o, $code);
+        if ($code !== 0) {
+            error_log('bankPdfSplitToChunks: pdfseparate failed code=' . $code . ' out=' . implode(' ', $o));
+            return [];
+        }
+        $pages = glob($tmpDir . '/p-*.pdf') ?: [];
+        if (empty($pages)) return [];
+        usort($pages, function ($a, $b) {
+            preg_match('/p-(\d+)\.pdf$/', $a, $ma);
+            preg_match('/p-(\d+)\.pdf$/', $b, $mb);
+            return ((int)($ma[1] ?? 0)) - ((int)($mb[1] ?? 0));
+        });
+
+        // 5 页一组：单页直接复用，多页用 pdfunite 合并
+        $chunks = [];
+        $idx = 0;
+        foreach (array_chunk($pages, $pagesPerChunk) as $group) {
+            $idx++;
+            $outFile = $tmpDir . '/chunk-' . $idx . '.pdf';
+            if (count($group) === 1) {
+                copy($group[0], $outFile);
+            } else {
+                $cmd = escapeshellarg($pdfunite);
+                foreach ($group as $g) $cmd .= ' ' . escapeshellarg($g);
+                $cmd .= ' ' . escapeshellarg($outFile) . ' 2>&1';
+                @exec($cmd, $o2, $code2);
+                if ($code2 !== 0 || !file_exists($outFile)) {
+                    error_log('bankPdfSplitToChunks: pdfunite chunk ' . $idx . ' failed code=' . $code2 . ' out=' . implode(' ', (array)$o2));
+                    return [];
+                }
+            }
+            $bin = @file_get_contents($outFile);
+            if ($bin === false) return [];
+            $chunks[] = $bin;
+        }
+        return $chunks;
+    } finally {
+        // cleanup
+        foreach (glob($tmpDir . '/*') ?: [] as $f) @unlink($f);
+        @rmdir($tmpDir);
+    }
+}
+
+// 估算 PDF 页数：扫 PDF 流里 "/Type /Page"（不算 /Pages）
+function bankEstimatePdfPages(string $pdfBin): int {
+    return (int)preg_match_all('#/Type\s*/Page[^s]#', $pdfBin, $_unused);
+}
+
+// 单次 OpenAI 调用（一份 PDF 或一张图），返回 ['ok'=>bool, 'rows'=>[...], 'error'=>string]
+function bankCallOpenAI(array $cfg, array $b, string $fileBinary, string $origName, string $mimeOrPdf): array {
+    $isPdf = ($mimeOrPdf === 'application/pdf');
+
     $systemPrompt = "你是银行对账单 OCR + 结构化抽取工具。看图后必须只输出一个 JSON 对象，结构严格如下：\n"
         . "{\"rows\":[{\"txn_date\":\"YYYY-MM-DD HH:MM:SS 或 YYYY-MM-DD\",\"amount\":<数字>,\"currency\":\"" . $b['currency'] . "\","
         . "\"counterparty\":\"<对方户名/付款方/收款方>\",\"reference\":\"<摘要/备注/用途>\","
@@ -74,7 +128,6 @@ function openaiParseBankStatement(PDO $pdo, string $bankCode, string $fileBinary
         . "只输出 JSON，不要 markdown 包裹，不要解释。";
 
     if ($isPdf) {
-        // OpenAI 原生 PDF 输入：type=file + filename + base64 file_data，单次调用识别所有页
         $userContent = [
             ['type' => 'text', 'text' => '请识别这份' . $b['name'] . '对账单（文件：' . $origName . '），逐页提取所有交易。'],
             ['type' => 'file', 'file' => [
@@ -83,7 +136,7 @@ function openaiParseBankStatement(PDO $pdo, string $bankCode, string $fileBinary
             ]],
         ];
     } else {
-        $dataUrl = 'data:' . $mime . ';base64,' . base64_encode($fileBinary);
+        $dataUrl = 'data:' . $mimeOrPdf . ';base64,' . base64_encode($fileBinary);
         $userContent = [
             ['type' => 'text', 'text' => '请识别这张' . $b['name'] . '对账单（文件：' . $origName . '）。'],
             ['type' => 'image_url', 'image_url' => ['url' => $dataUrl]],
@@ -115,11 +168,9 @@ function openaiParseBankStatement(PDO $pdo, string $bankCode, string $fileBinary
     curl_close($ch);
 
     if ($resp === false) {
-        // 超时是最常见错误：多页 PDF / OpenAI 排队 / 文件过大
         $msg = $curlErr;
         if (stripos($curlErr, 'timed out') !== false || stripos($curlErr, 'timeout') !== false) {
-            $msg = 'OpenAI 处理超时（' . $curlErr . '）。' .
-                   '通常是 PDF 页数过多导致——建议把对账单 PDF 拆成每份 ≤5 页后再上传。';
+            $msg = 'OpenAI 处理超时（' . $curlErr . '）';
         }
         return ['ok' => false, 'error' => 'OpenAI 网络错误: ' . $msg];
     }
@@ -133,7 +184,6 @@ function openaiParseBankStatement(PDO $pdo, string $bankCode, string $fileBinary
     $rows = $parsed['rows'] ?? [];
     if (!is_array($rows)) $rows = [];
 
-    // 清洗 + 强制 currency
     $clean = [];
     foreach ($rows as $r) {
         if (!is_array($r)) continue;
@@ -147,6 +197,62 @@ function openaiParseBankStatement(PDO $pdo, string $bankCode, string $fileBinary
         ];
     }
     return ['ok' => true, 'rows' => $clean];
+}
+
+function openaiParseBankStatement(PDO $pdo, string $bankCode, string $fileBinary, string $origName): array {
+    if (!isset(BANK_PROMPTS[$bankCode])) {
+        return ['ok' => false, 'error' => '不支持的银行：' . $bankCode];
+    }
+    $cfg = openaiOcrConfig($pdo);
+    if (!$cfg) {
+        return ['ok' => false, 'error' => 'OpenAI 未配置：系统设置 → OCR 里填 API Key'];
+    }
+    $b = BANK_PROMPTS[$bankCode];
+
+    $isPdf = strncmp(substr($fileBinary, 0, 4), "%PDF", 4) === 0;
+
+    if (!$isPdf) {
+        // 图片：单次调用
+        $head = substr($fileBinary, 0, 16);
+        if (strncmp($head, "\x89PNG\r\n\x1a\n", 8) === 0) $mime = 'image/png';
+        elseif (strncmp($head, "\xFF\xD8\xFF", 3) === 0) $mime = 'image/jpeg';
+        elseif (strncmp($head, "RIFF", 4) === 0 && substr($head, 8, 4) === 'WEBP') $mime = 'image/webp';
+        else return ['ok' => false, 'error' => '只支持 PDF / JPG / PNG / WebP（CSV/Excel 暂未做直接解析，可先截图或导出 PDF）'];
+        return bankCallOpenAI($cfg, $b, $fileBinary, $origName, $mime);
+    }
+
+    // PDF：检查大小 + 估算页数 + 决定是否切块
+    if (strlen($fileBinary) > 20 * 1024 * 1024) {
+        return ['ok' => false, 'error' => 'PDF 超过 20MB 上限，建议拆分上传'];
+    }
+    $pageCount = bankEstimatePdfPages($fileBinary);
+    $sizeMb = round(strlen($fileBinary) / 1024 / 1024, 2);
+    error_log("openai_bank: parsing {$origName} pages~{$pageCount} size={$sizeMb}MB bank={$bankCode}");
+
+    // 5 页以下直接整份调；多页用 poppler 切成 5 页/份分批调
+    $pagesPerChunk = 5;
+    $chunks = ($pageCount > $pagesPerChunk)
+        ? bankPdfSplitToChunks($fileBinary, $pagesPerChunk)
+        : [];
+
+    if (empty($chunks)) {
+        // 小 PDF 或切分失败 → 整份单次调
+        return bankCallOpenAI($cfg, $b, $fileBinary, $origName, 'application/pdf');
+    }
+
+    // 多块顺序调用并合并 rows
+    error_log("openai_bank: split into " . count($chunks) . " chunks of {$pagesPerChunk} pages");
+    $allRows = [];
+    foreach ($chunks as $i => $chunkBin) {
+        $chunkName = sprintf('%s [chunk %d/%d]', $origName, $i + 1, count($chunks));
+        $r = bankCallOpenAI($cfg, $b, $chunkBin, $chunkName, 'application/pdf');
+        if (!$r['ok']) {
+            // 某一段失败：返回错误但带上已识别的行供人工核对
+            return ['ok' => false, 'error' => '第 ' . ($i + 1) . '/' . count($chunks) . ' 段失败：' . $r['error'] . '（已识别 ' . count($allRows) . ' 行）'];
+        }
+        $allRows = array_merge($allRows, $r['rows']);
+    }
+    return ['ok' => true, 'rows' => $allRows];
 }
 
 // 计算去重 hash：account_id + txn_date + amount + counterparty + bank_ref
