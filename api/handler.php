@@ -11826,6 +11826,9 @@ function handleDeleteBankTransaction($pdo, $input) {
 function handleImportBankStatement($pdo) {
     ensureFinanceRole($pdo);
     require_once __DIR__ . '/../includes/openai_bank.php';
+    // OpenAI 解析 PDF（尤其多页）可能 60~120 秒，PHP 默认 30s 会先死
+    @set_time_limit(240);
+    @ini_set('default_socket_timeout', '200');
     $accountId = (int)($_POST['account_id'] ?? 0);
     $bankCode = trim((string)($_POST['bank_code'] ?? '')); // bca / icbc / cmb
     if (!$accountId || $bankCode === '') jsonResponse(['success' => false, 'errorMessage' => 'account_id + bank_code 必填'], 400);
