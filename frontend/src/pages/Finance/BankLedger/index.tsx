@@ -234,14 +234,44 @@ const BankLedger: React.FC = () => {
         body: fd,
       });
       const data: any = await res.json();
-      if (data.success) {
-        const rows: any[] = data.data || [];
-        setPreviewRows(rows);
-        // 默认勾选所有非重复的
-        setSelectedIdx(rows.map((r, i) => (r.duplicate ? -1 : i)).filter((i) => i >= 0));
-        message.success(`AI 识别完成，共 ${rows.length} 条（${rows.filter((r) => r.duplicate).length} 条已存在）`);
-      } else {
-        message.error(data.errorMessage || '识别失败');
+      if (!data.success || !data.job_id) {
+        message.error(data.errorMessage || '提交失败');
+        setParseLoading(false);
+        return false;
+      }
+      const jobId = data.job_id;
+      const hide = message.loading('AI 识别中…（大 PDF 可能 1~2 分钟）', 0);
+      // 轮询：最多 5 分钟，每 3 秒一次
+      try {
+        for (let i = 0; i < 100; i++) {
+          await new Promise((r) => setTimeout(r, 3000));
+          const r2 = await fetch(`${API_BASE_URL}?action=getBankImportJob&id=${jobId}`, {
+            headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` },
+          });
+          const j: any = await r2.json();
+          if (!j.success) { hide(); message.error(j.errorMessage || '查询失败'); break; }
+          if (j.status === 'completed') {
+            hide();
+            const rows: any[] = j.data || [];
+            setPreviewRows(rows);
+            setSelectedIdx(rows.map((r, idx) => (r.duplicate ? -1 : idx)).filter((idx) => idx >= 0));
+            message.success(`AI 识别完成，共 ${rows.length} 条（${rows.filter((r) => r.duplicate).length} 条已存在）`);
+            break;
+          }
+          if (j.status === 'failed') {
+            hide();
+            message.error(j.errorMessage || '识别失败');
+            break;
+          }
+          // processing → 继续等
+          if (i === 99) {
+            hide();
+            message.warning('识别超过 5 分钟仍未完成，请稍后到任务记录里查看结果（可能 OpenAI 那边在排队）');
+          }
+        }
+      } catch (e: any) {
+        hide();
+        throw e;
       }
     } catch (e: any) {
       message.error(e?.message || '识别失败');

@@ -943,6 +943,9 @@ try {
         case 'importBankStatement':
             handleImportBankStatement($pdo);
             break;
+        case 'getBankImportJob':
+            handleGetBankImportJob($pdo);
+            break;
         case 'confirmBankImport':
             handleConfirmBankImport($pdo, $input);
             break;
@@ -11823,36 +11826,103 @@ function handleDeleteBankTransaction($pdo, $input) {
 }
 
 // 上传银行对账单 → OpenAI 解析 → 返回 preview 行（不直接落库，由 confirmBankImport 落库）
+// 异步：上传立刻建 job，给前端返回 job_id，断开 nginx，后续 PHP-FPM 后台跑 OpenAI；
+// 前端轮询 getBankImportJob 拿结果。彻底规避 nginx/PHP 30~60s 同步超时
 function handleImportBankStatement($pdo) {
     ensureFinanceRole($pdo);
     require_once __DIR__ . '/../includes/openai_bank.php';
-    // OpenAI 解析 PDF（尤其多页）可能 60~120 秒，PHP 默认 30s 会先死
-    @set_time_limit(240);
+    @set_time_limit(300);
     @ini_set('default_socket_timeout', '200');
+
+    // 任务表（懒建）
+    try {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS bank_import_jobs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            account_id INTEGER NOT NULL,
+            bank_code TEXT NOT NULL,
+            file_name TEXT DEFAULT '',
+            file_size INTEGER DEFAULT 0,
+            status TEXT DEFAULT 'processing',
+            result_json TEXT DEFAULT '',
+            error TEXT DEFAULT '',
+            created_by INTEGER DEFAULT 0,
+            created_at DATETIME DEFAULT (datetime('now','+7 hours')),
+            completed_at DATETIME
+        )");
+    } catch (PDOException $e) {}
+
     $accountId = (int)($_POST['account_id'] ?? 0);
-    $bankCode = trim((string)($_POST['bank_code'] ?? '')); // bca / icbc / cmb
+    $bankCode = trim((string)($_POST['bank_code'] ?? ''));
     if (!$accountId || $bankCode === '') jsonResponse(['success' => false, 'errorMessage' => 'account_id + bank_code 必填'], 400);
     if (empty($_FILES['file'])) jsonResponse(['success' => false, 'errorMessage' => '未收到文件'], 400);
     $file = $_FILES['file'];
     if ($file['error'] !== UPLOAD_ERR_OK) jsonResponse(['success' => false, 'errorMessage' => '上传错误'], 400);
     if ($file['size'] > 20 * 1024 * 1024) jsonResponse(['success' => false, 'errorMessage' => '文件超过 20MB'], 400);
 
+    // 必须在 fastcgi_finish_request 之前读出来：连接断开后 $_FILES tmp 会被清理
     $bin = file_get_contents($file['tmp_name']);
     if ($bin === false) jsonResponse(['success' => false, 'errorMessage' => '读取文件失败'], 500);
 
-    $result = openaiParseBankStatement($pdo, $bankCode, $bin, $file['name']);
-    if (!$result['ok']) jsonResponse(['success' => false, 'errorMessage' => $result['error']], 500);
+    $uid = (int)(function_exists('currentUserIdSafe') ? currentUserIdSafe() : 0);
+    $ins = $pdo->prepare("INSERT INTO bank_import_jobs (account_id, bank_code, file_name, file_size, status, created_by) VALUES (?, ?, ?, ?, 'processing', ?)");
+    $ins->execute([$accountId, $bankCode, $file['name'], (int)$file['size'], $uid]);
+    $jobId = (int)$pdo->lastInsertId();
 
-    // 给每行标注一下是否与现有流水冲突（前端可灰显或不勾选）
-    $rows = $result['rows'];
-    foreach ($rows as &$r) {
-        $r['dedup_hash'] = bankTxnDedupHash($accountId, $r);
-        $chk = $pdo->prepare("SELECT id FROM bank_transactions WHERE account_id=? AND dedup_hash=? LIMIT 1");
-        $chk->execute([$accountId, $r['dedup_hash']]);
-        $r['duplicate'] = $chk->fetchColumn() ? true : false;
+    // 立刻给前端响应 job_id，关闭连接（PHP-FPM 进程继续干）
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['success' => true, 'job_id' => $jobId], JSON_UNESCAPED_UNICODE);
+    if (function_exists('fastcgi_finish_request')) { fastcgi_finish_request(); }
+    @ignore_user_abort(true);
+
+    // ===== 异步段：跑 OpenAI + dedup，结果写回 job 行 =====
+    try {
+        $result = openaiParseBankStatement($pdo, $bankCode, $bin, $file['name']);
+        if (!$result['ok']) {
+            $errStmt = $pdo->prepare("UPDATE bank_import_jobs SET status='failed', error=?, completed_at=(datetime('now','+7 hours')) WHERE id=?");
+            $errStmt->execute([substr((string)$result['error'], 0, 500), $jobId]);
+            return;
+        }
+        $rows = $result['rows'];
+        foreach ($rows as &$r) {
+            $r['dedup_hash'] = bankTxnDedupHash($accountId, $r);
+            $chk = $pdo->prepare("SELECT id FROM bank_transactions WHERE account_id=? AND dedup_hash=? LIMIT 1");
+            $chk->execute([$accountId, $r['dedup_hash']]);
+            $r['duplicate'] = $chk->fetchColumn() ? true : false;
+        }
+        unset($r);
+        $upd = $pdo->prepare("UPDATE bank_import_jobs SET status='completed', result_json=?, completed_at=(datetime('now','+7 hours')) WHERE id=?");
+        $upd->execute([json_encode($rows, JSON_UNESCAPED_UNICODE), $jobId]);
+    } catch (Throwable $e) {
+        error_log('handleImportBankStatement async fail job=' . $jobId . ': ' . $e->getMessage());
+        try {
+            $errStmt = $pdo->prepare("UPDATE bank_import_jobs SET status='failed', error=?, completed_at=(datetime('now','+7 hours')) WHERE id=?");
+            $errStmt->execute([substr($e->getMessage(), 0, 500), $jobId]);
+        } catch (Throwable $e2) {}
     }
-    unset($r);
-    jsonResponse(['success' => true, 'data' => $rows]);
+}
+
+// 查询银行对账单 AI 解析任务状态/结果
+function handleGetBankImportJob($pdo): void {
+    verifyToken();
+    $id = (int)($_GET['id'] ?? 0);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $stmt = $pdo->prepare("SELECT id, account_id, bank_code, file_name, status, result_json, error, created_at, completed_at FROM bank_import_jobs WHERE id=?");
+    $stmt->execute([$id]);
+    $job = $stmt->fetch();
+    if (!$job) jsonResponse(['success' => false, 'errorMessage' => 'job not found'], 404);
+    $resp = [
+        'success' => true,
+        'status' => (string)$job['status'],
+        'file_name' => (string)$job['file_name'],
+        'created_at' => (string)$job['created_at'],
+        'completed_at' => (string)($job['completed_at'] ?? ''),
+    ];
+    if ($job['status'] === 'completed') {
+        $resp['data'] = json_decode((string)$job['result_json'], true) ?: [];
+    } elseif ($job['status'] === 'failed') {
+        $resp['errorMessage'] = (string)$job['error'];
+    }
+    jsonResponse($resp);
 }
 
 // 把 preview 行批量落库（按 dedup_hash 去重；冲突的跳过不报错）
