@@ -4099,14 +4099,14 @@ const Opportunities: React.FC = () => {
               <div>(1) China invoice</div>
               <div style="padding-left:14px;">VAT special or general invoice, rate 1%, items: technical service / consulting fee.</div>
               <div style="margin-top:2px;">(2) Indonesia invoice</div>
-              <div style="padding-left:14px;">VAT invoice, rate 2%, content: consulting fee.</div>
+              <div style="padding-left:14px;">PPh23, rate 2%, content: consulting fee.</div>
               <div style="margin-top:6px;">Invoice postage is borne by the customer.</div>` : `
               <div style="font-weight:bold;">Harga layanan belum termasuk pajak. Pajak ditanggung oleh pihak klien.</div>
               <div style="font-weight:bold;margin-top:4px;">Jenis faktur &amp; tarif pajak:</div>
               <div>(1) Faktur Tiongkok</div>
               <div style="padding-left:14px;">Faktur PPN khusus atau biasa, tarif 1%, item: layanan teknis / biaya konsultasi.</div>
               <div style="margin-top:2px;">(2) Faktur Indonesia</div>
-              <div style="padding-left:14px;">Faktur PPN, tarif 2%, isi: biaya konsultasi.</div>
+              <div style="padding-left:14px;">PPh23, tarif 2%, isi: biaya konsultasi.</div>
               <div style="margin-top:6px;">Biaya pengiriman faktur ditanggung oleh klien.</div>`;
 
             const topNotes = [
@@ -4465,7 +4465,7 @@ const Opportunities: React.FC = () => {
                 <div>(1) China invoice</div>
                 <div style={{ paddingLeft: 14 }}>VAT special or general invoice, rate 1%, items: technical service / consulting fee.</div>
                 <div style={{ marginTop: 2 }}>(2) Indonesia invoice</div>
-                <div style={{ paddingLeft: 14 }}>VAT invoice, rate 2%, content: consulting fee.</div>
+                <div style={{ paddingLeft: 14 }}>PPh23, rate 2%, content: consulting fee.</div>
                 <div style={{ marginTop: 6 }}>Invoice postage is borne by the customer.</div>
               </>
             ) : (
@@ -4475,7 +4475,7 @@ const Opportunities: React.FC = () => {
                 <div>(1) Faktur Tiongkok</div>
                 <div style={{ paddingLeft: 14 }}>Faktur PPN khusus atau biasa, tarif 1%, item: layanan teknis / biaya konsultasi.</div>
                 <div style={{ marginTop: 2 }}>(2) Faktur Indonesia</div>
-                <div style={{ paddingLeft: 14 }}>Faktur PPN, tarif 2%, isi: biaya konsultasi.</div>
+                <div style={{ paddingLeft: 14 }}>PPh23, tarif 2%, isi: biaya konsultasi.</div>
                 <div style={{ marginTop: 6 }}>Biaya pengiriman faktur ditanggung oleh klien.</div>
               </>
             )}
