@@ -4092,7 +4092,7 @@ const Opportunities: React.FC = () => {
               <div>(1) 中国发票</div>
               <div style="padding-left:14px;">增值税专用发票或普通发票，税率 1%，开票项目：技术服务、咨询费。</div>
               <div style="margin-top:2px;">(2) 印尼发票</div>
-              <div style="padding-left:14px;">增值税票，税率 2%，开票内容：咨询费。</div>
+              <div style="padding-left:14px;">PPh23 税率 2%，开票内容：咨询费。</div>
               <div style="margin-top:6px;">发票邮递费由客户方承担。</div>` : L === 'en' ? `
               <div style="font-weight:bold;">Service prices are exclusive of tax. Taxes are borne by the customer.</div>
               <div style="font-weight:bold;margin-top:4px;">Invoice types &amp; tax rates:</div>
@@ -4455,7 +4455,7 @@ const Opportunities: React.FC = () => {
                 <div>(1) 中国发票</div>
                 <div style={{ paddingLeft: 14 }}>增值税专用发票或普通发票，税率 1%，开票项目：技术服务、咨询费。</div>
                 <div style={{ marginTop: 2 }}>(2) 印尼发票</div>
-                <div style={{ paddingLeft: 14 }}>增值税票，税率 2%，开票内容：咨询费。</div>
+                <div style={{ paddingLeft: 14 }}>PPh23 税率 2%，开票内容：咨询费。</div>
                 <div style={{ marginTop: 6 }}>发票邮递费由客户方承担。</div>
               </>
             ) : L === 'en' ? (
