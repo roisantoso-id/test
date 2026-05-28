@@ -2214,7 +2214,22 @@ const Opportunities: React.FC = () => {
                       <Text type="secondary" style={{ fontSize: 12 }}>客户属性</Text>
                       <Radio.Group
                         value={customerType}
-                        onChange={(e) => handleCustomerTypeChange(e.target.value)}
+                        onChange={(e) => {
+                          const ct = e.target.value as 'direct' | 'channel';
+                          if (ct === customerType) return;
+                          // 报价行非空时先确认：切换会用对应价格表覆盖所有单价/小计，手改的也会被覆盖
+                          if (quotationItems.length > 0) {
+                            Modal.confirm({
+                              title: '切换客户类型',
+                              content: `切换为「${ct === 'direct' ? '直客' : '渠道'}」后，所有报价行的单价和小计会按对应价格表重新计算，手动调整过的价格也会被覆盖。是否继续？`,
+                              okText: '继续切换',
+                              cancelText: '保持不变',
+                              onOk: () => handleCustomerTypeChange(ct),
+                            });
+                          } else {
+                            handleCustomerTypeChange(ct);
+                          }
+                        }}
                         size="small"
                         optionType="button"
                         buttonStyle="solid"
