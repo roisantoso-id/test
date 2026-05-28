@@ -11864,6 +11864,7 @@ function handleImportBankStatement($pdo) {
     if ($bin === false) jsonResponse(['success' => false, 'errorMessage' => '读取文件失败'], 500);
 
     $uid = (int)(function_exists('currentUserIdSafe') ? currentUserIdSafe() : 0);
+    $uname = (string)getCurrentUserName($pdo);
     $ins = $pdo->prepare("INSERT INTO bank_import_jobs (account_id, bank_code, file_name, file_size, status, created_by) VALUES (?, ?, ?, ?, 'processing', ?)");
     $ins->execute([$accountId, $bankCode, $file['name'], (int)$file['size'], $uid]);
     $jobId = (int)$pdo->lastInsertId();
@@ -11874,7 +11875,8 @@ function handleImportBankStatement($pdo) {
     if (function_exists('fastcgi_finish_request')) { fastcgi_finish_request(); }
     @ignore_user_abort(true);
 
-    // ===== 异步段：跑 OpenAI + dedup，结果写回 job 行 =====
+    // ===== 异步段：跑 OpenAI → 直接落 bank_transactions（dedup_hash UNIQUE 兜底） =====
+    $source = 'import_' . preg_replace('/[^a-z]/', '', strtolower($bankCode));
     try {
         $result = openaiParseBankStatement($pdo, $bankCode, $bin, $file['name']);
         if (!$result['ok']) {
@@ -11883,15 +11885,39 @@ function handleImportBankStatement($pdo) {
             return;
         }
         $rows = $result['rows'];
-        foreach ($rows as &$r) {
-            $r['dedup_hash'] = bankTxnDedupHash($accountId, $r);
-            $chk = $pdo->prepare("SELECT id FROM bank_transactions WHERE account_id=? AND dedup_hash=? LIMIT 1");
-            $chk->execute([$accountId, $r['dedup_hash']]);
-            $r['duplicate'] = $chk->fetchColumn() ? true : false;
+        $inserted = 0; $skipped = 0;
+        foreach ($rows as $r) {
+            if (!is_array($r)) continue;
+            $clean = [
+                'txn_date' => trim((string)($r['txn_date'] ?? '')),
+                'amount' => (float)($r['amount'] ?? 0),
+                'currency' => trim((string)($r['currency'] ?? '')),
+                'counterparty' => trim((string)($r['counterparty'] ?? '')),
+                'reference' => trim((string)($r['reference'] ?? '')),
+                'bank_ref' => trim((string)($r['bank_ref'] ?? '')),
+            ];
+            if ($clean['txn_date'] === '' || abs($clean['amount']) < 0.001) { $skipped++; continue; }
+            $hash = bankTxnDedupHash($accountId, $clean);
+            try {
+                $st = $pdo->prepare("INSERT INTO bank_transactions
+                    (account_id, txn_date, amount, currency, counterparty, reference, bank_ref, dedup_hash,
+                     source, raw_json, imported_by, imported_by_name)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                $st->execute([
+                    $accountId, $clean['txn_date'], $clean['amount'], $clean['currency'],
+                    $clean['counterparty'], $clean['reference'], $clean['bank_ref'], $hash,
+                    $source, json_encode($clean, JSON_UNESCAPED_UNICODE), $uid, $uname,
+                ]);
+                $inserted++;
+            } catch (PDOException $e) {
+                if (strpos($e->getMessage(), 'UNIQUE') !== false) { $skipped++; continue; }
+                error_log('bank_import insert fail job=' . $jobId . ': ' . $e->getMessage());
+                $skipped++;
+            }
         }
-        unset($r);
+        $summary = ['inserted' => $inserted, 'skipped' => $skipped, 'total' => count($rows)];
         $upd = $pdo->prepare("UPDATE bank_import_jobs SET status='completed', result_json=?, completed_at=(datetime('now','+7 hours')) WHERE id=?");
-        $upd->execute([json_encode($rows, JSON_UNESCAPED_UNICODE), $jobId]);
+        $upd->execute([json_encode($summary, JSON_UNESCAPED_UNICODE), $jobId]);
     } catch (Throwable $e) {
         error_log('handleImportBankStatement async fail job=' . $jobId . ': ' . $e->getMessage());
         try {

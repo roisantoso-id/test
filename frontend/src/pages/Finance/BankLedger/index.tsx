@@ -239,42 +239,35 @@ const BankLedger: React.FC = () => {
         setParseLoading(false);
         return false;
       }
+      // 后台异步处理：直接关弹窗，让用户稍后刷新列表
+      setImportOpen(false);
+      message.success('后台导入中，稍后请刷新查看结果（AI 识别 + 自动去重落库）', 6);
+      // 静默轮询：完成后给个 toast + 自动 reload 列表（不阻塞用户操作）
       const jobId = data.job_id;
-      const hide = message.loading('AI 识别中…（大 PDF 可能 1~2 分钟）', 0);
-      // 轮询：最多 5 分钟，每 3 秒一次
-      try {
+      (async () => {
         for (let i = 0; i < 100; i++) {
-          await new Promise((r) => setTimeout(r, 3000));
-          const r2 = await fetch(`${API_BASE_URL}?action=getBankImportJob&id=${jobId}`, {
-            headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` },
-          });
-          const j: any = await r2.json();
-          if (!j.success) { hide(); message.error(j.errorMessage || '查询失败'); break; }
-          if (j.status === 'completed') {
-            hide();
-            const rows: any[] = j.data || [];
-            setPreviewRows(rows);
-            setSelectedIdx(rows.map((r, idx) => (r.duplicate ? -1 : idx)).filter((idx) => idx >= 0));
-            message.success(`AI 识别完成，共 ${rows.length} 条（${rows.filter((r) => r.duplicate).length} 条已存在）`);
-            break;
-          }
-          if (j.status === 'failed') {
-            hide();
-            message.error(j.errorMessage || '识别失败');
-            break;
-          }
-          // processing → 继续等
-          if (i === 99) {
-            hide();
-            message.warning('识别超过 5 分钟仍未完成，请稍后到任务记录里查看结果（可能 OpenAI 那边在排队）');
-          }
+          await new Promise((r) => setTimeout(r, 4000));
+          try {
+            const r2 = await fetch(`${API_BASE_URL}?action=getBankImportJob&id=${jobId}`, {
+              headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` },
+            });
+            const j: any = await r2.json();
+            if (!j.success) return;
+            if (j.status === 'completed') {
+              const s = j.data || {};
+              message.success(`银行对账单导入完成：新增 ${s.inserted ?? 0} 条，跳过 ${s.skipped ?? 0} 条`, 8);
+              loadTxns();
+              return;
+            }
+            if (j.status === 'failed') {
+              message.error(`银行对账单识别失败：${j.errorMessage || '未知错误'}`, 0);
+              return;
+            }
+          } catch { /* 网络抖动忽略，继续重试 */ }
         }
-      } catch (e: any) {
-        hide();
-        throw e;
-      }
+      })();
     } catch (e: any) {
-      message.error(e?.message || '识别失败');
+      message.error(e?.message || '提交失败');
     }
     setParseLoading(false);
     return false;
