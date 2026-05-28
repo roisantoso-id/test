@@ -2070,7 +2070,7 @@ const Opportunities: React.FC = () => {
               color: '#d46b08',
               fontSize: 13,
             }}>
-              该商机已进入交付阶段，报价 / 签约 / 收款 / 付款凭证 仅管理员或中台可修改；销售可继续维护办理资料和跟进记录。
+              该商机已进入交付阶段，<strong>报价</strong>仅管理员或中台可修改；销售可继续维护签约、收款、付款凭证、办理资料和跟进记录。
             </div>
           )}
 
@@ -2302,7 +2302,7 @@ const Opportunities: React.FC = () => {
                   <Card title={t('pages.opportunities.contract.cardTitle')} style={{ marginBottom: 16 }}>
                     <Upload.Dragger
                       {...getUploadProps('contract')}
-                      disabled={!canEditOpp}
+                      disabled={!canCreateReceipt}
                       style={{ marginBottom: 16, background: '#fafbff' }}
                     >
                       <p className="ant-upload-drag-icon"><UploadOutlined style={{ color: '#1677ff' }} /></p>
