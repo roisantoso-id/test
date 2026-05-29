@@ -72,6 +72,10 @@ function bankPdfSplitToChunks(string $pdfBin, int $pagesPerChunk = 5): array {
             return ((int)($ma[1] ?? 0)) - ((int)($mb[1] ?? 0));
         });
 
+        // poppler 拆出的真实页数。≤ pagesPerChunk 页无需切分，返回空让调用方走整份单次调用。
+        error_log('bankPdfSplitToChunks: pdfseparate produced ' . count($pages) . ' pages');
+        if (count($pages) <= $pagesPerChunk) return [];
+
         // 5 页一组：单页直接复用，多页用 pdfunite 合并
         $chunks = [];
         $idx = 0;
@@ -100,11 +104,6 @@ function bankPdfSplitToChunks(string $pdfBin, int $pagesPerChunk = 5): array {
         foreach (glob($tmpDir . '/*') ?: [] as $f) @unlink($f);
         @rmdir($tmpDir);
     }
-}
-
-// 估算 PDF 页数：扫 PDF 流里 "/Type /Page"（不算 /Pages）
-function bankEstimatePdfPages(string $pdfBin): int {
-    return (int)preg_match_all('#/Type\s*/Page[^s]#', $pdfBin, $_unused);
 }
 
 // 单次 OpenAI 调用（一份 PDF 或一张图），返回 ['ok'=>bool, 'rows'=>[...], 'error'=>string]
@@ -225,18 +224,16 @@ function openaiParseBankStatement(PDO $pdo, string $bankCode, string $fileBinary
     if (strlen($fileBinary) > 20 * 1024 * 1024) {
         return ['ok' => false, 'error' => 'PDF 超过 20MB 上限，建议拆分上传'];
     }
-    $pageCount = bankEstimatePdfPages($fileBinary);
     $sizeMb = round(strlen($fileBinary) / 1024 / 1024, 2);
-    error_log("openai_bank: parsing {$origName} pages~{$pageCount} size={$sizeMb}MB bank={$bankCode}");
+    error_log("openai_bank: parsing {$origName} size={$sizeMb}MB bank={$bankCode}");
 
-    // 5 页以下直接整份调；多页用 poppler 切成 5 页/份分批调
+    // 始终交给 poppler 切：它能拿到真实页数（正则数页在压缩 PDF 上不准）。
+    // 切分函数内部判断 ≤5 页时返回空 → 走整份单次调用；切分失败也返回空 → 同样单次调用兜底。
     $pagesPerChunk = 5;
-    $chunks = ($pageCount > $pagesPerChunk)
-        ? bankPdfSplitToChunks($fileBinary, $pagesPerChunk)
-        : [];
+    $chunks = bankPdfSplitToChunks($fileBinary, $pagesPerChunk);
 
     if (empty($chunks)) {
-        // 小 PDF 或切分失败 → 整份单次调
+        // 小 PDF（≤5 页）或切分失败 → 整份单次调
         return bankCallOpenAI($cfg, $b, $fileBinary, $origName, 'application/pdf');
     }
 
