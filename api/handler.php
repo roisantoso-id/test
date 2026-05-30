@@ -4106,14 +4106,15 @@ function autoRecycleOpportunities($pdo) {
         if ($days <= 0) $days = 7;
 
         // 自动流转回公海规则：
-        // 1. 仅限私海中 status='developing' 的商机（一旦变为其他状态就不再自动流转）
+        // 1. 仅限私海中 真·开发中（status='developing' 且未签约 signed_at 为空）的商机；
+        //    已签约（signed_at 非空，DB 上仍是 developing）及其他状态都不再自动流转
         // 2. 「无跟进记录 N 天」：MAX(opportunity_followups.created_at) 早于 N 天；
         //    若从未有跟进记录，则退化为按 status_changed_at 判断
         // 3. 流转后记录日志
         $sql = "SELECT o.id, o.name, o.owner, o.pool, o.status,
                        COALESCE((SELECT MAX(created_at) FROM opportunity_followups WHERE opportunity_id=o.id), o.status_changed_at) AS last_activity
                 FROM opportunities o
-                WHERE o.pool='private' AND o.status='developing'";
+                WHERE o.pool='private' AND o.status='developing' AND (o.signed_at IS NULL OR o.signed_at='')";
         $rows = $pdo->query($sql)->fetchAll();
         $recycled = [];
         foreach ($rows as $opp) {
