@@ -730,6 +730,9 @@ export async function confirmStartDelivery(opportunity_id: number) {
 export async function revertOpportunityToDeveloping(id: number, reason?: string) {
   return request('', { method: 'POST', params: { action: 'revertOpportunityToDeveloping' }, data: { id, reason } });
 }
+export async function markOpportunityLost(id: number, reason: string) {
+  return request('', { method: 'POST', params: { action: 'markOpportunityLost' }, data: { id, reason } });
+}
 export async function getDispatchTasks(params?: any) {
   return request('', { params: { action: 'getDispatchTasks', ...params } });
 }

@@ -6,6 +6,7 @@ import {
   getOpportunityDocuments, saveOpportunityDocument, deleteOpportunityDocument,
   updateProductDocuments, createDeliveryTasks, confirmStartDelivery,
   claimOpportunity, transferOpportunity, getSalesUsers, revertOpportunityToDeveloping,
+  markOpportunityLost,
   getOpportunitySummary,
   generateCustomerPortal, getCustomerPortal,
   getOpportunityFollowups, addOpportunityFollowup, deleteOpportunityFollowup,
@@ -278,6 +279,10 @@ const Opportunities: React.FC = () => {
   const [terminationForm] = Form.useForm();
   // 从交付撤回（退回开发中）的可选原因输入
   const [revertReason, setRevertReason] = useState('');
+  // 标记为已流失
+  const [lostModalOpen, setLostModalOpen] = useState(false);
+  const [lostReason, setLostReason] = useState('');
+  const [lostSubmitting, setLostSubmitting] = useState(false);
   const [detailOpp, setDetailOpp] = useState<API.Opportunity | undefined>();
   const [activeTab, setActiveTab] = useState('quotation');
 
@@ -1575,7 +1580,9 @@ const Opportunities: React.FC = () => {
         rowKey="id"
         columns={columns}
         scroll={{ x: 1220, y: 'calc(100vh - 360px)' }}
-        params={{ pool: poolTab, ...(forcedCustomerId ? { customer_id: forcedCustomerId } : {}) }}
+        params={poolTab === 'lost'
+          ? { pool: '', lost: 1, ...(forcedCustomerId ? { customer_id: forcedCustomerId } : {}) }
+          : { pool: poolTab, ...(forcedCustomerId ? { customer_id: forcedCustomerId } : {}) }}
         onRow={(record: any) => {
           const r = String(record?.first_payment_ratio || '');
           const isZeroAdvance = r === '0%' || /^\s*0\s*%?\s*$/.test(r);
@@ -1615,6 +1622,7 @@ const Opportunities: React.FC = () => {
             items: [
               { key: 'private', label: <span><LockOutlined /> {t('pages.opportunities.tab.private')}</span> },
               { key: 'public', label: <span><GlobalOutlined /> {t('pages.opportunities.tab.public')}</span> },
+              { key: 'lost', label: <span style={{ color: '#c41d7f' }}>已流失</span> },
             ],
             onChange: (key) => { setPoolTab(key as string); },
           },
@@ -2036,6 +2044,11 @@ const Opportunities: React.FC = () => {
                 >
                   <Button type="primary">从交付撤回</Button>
                 </Popconfirm>
+              ) : null}
+              {detailOpp.status === 'developing' ? (
+                <Button danger onClick={() => { setLostReason(''); setLostModalOpen(true); }}>
+                  标记为已流失
+                </Button>
               ) : null}
               {(detailOpp.status === 'delivering' || detailOpp.status === 'pending_payment')
                 && (!termination || termination.status === 'rejected') ? (
@@ -3632,6 +3645,7 @@ const Opportunities: React.FC = () => {
         const cs = (detailOpp as any)?.currency === 'CNY' ? '¥' : 'Rp';
         const pctOptions = [10, 20, 30, 40, 50, 80];
         return (
+        <>
         <Modal
           title="申请终止商机"
           open={terminationModalOpen}
@@ -3703,6 +3717,53 @@ const Opportunities: React.FC = () => {
             </Form.Item>
           </Form>
         </Modal>
+
+        <Modal
+          title="标记为已流失"
+          open={lostModalOpen}
+          onCancel={() => setLostModalOpen(false)}
+          confirmLoading={lostSubmitting}
+          okText="确认标记"
+          okButtonProps={{ danger: true }}
+          destroyOnClose
+          zIndex={9999}
+          onOk={async () => {
+            if (!detailOpp?.id) return;
+            if (!lostReason.trim()) { message.error('请填写流失原因'); return; }
+            setLostSubmitting(true);
+            try {
+              const r: any = await markOpportunityLost(detailOpp.id, lostReason.trim());
+              if (r?.success) {
+                message.success('已标记为流失');
+                setLostModalOpen(false);
+                setDetailOpen(false);
+                setDetailOpp(undefined);
+                actionRef.current?.reload();
+              } else {
+                message.error(r?.errorMessage || '操作失败');
+              }
+            } catch (e: any) {
+              message.error(e?.response?.data?.errorMessage || e?.message || '操作失败');
+            } finally {
+              setLostSubmitting(false);
+            }
+          }}
+        >
+          <div style={{ marginBottom: 12, padding: 10, background: '#fff0f6', border: '1px solid #ffadd2', borderRadius: 4, fontSize: 12, color: '#c41d7f' }}>
+            标记后商机将移入「已流失」，不计入业务统计；不涉及退款。仅开发中/已签约（未进入交付）的商机可标记。
+          </div>
+          <Form layout="vertical">
+            <Form.Item label="流失原因" required>
+              <Input.TextArea
+                rows={3}
+                value={lostReason}
+                onChange={(e) => setLostReason(e.target.value)}
+                placeholder="例：客户预算不足、选择了竞品、需求暂缓、联系不上等"
+              />
+            </Form.Item>
+          </Form>
+        </Modal>
+        </>
         );
       })()}
 

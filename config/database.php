@@ -663,6 +663,10 @@ class Database {
                           AND EXISTS (SELECT 1 FROM opportunity_payments op WHERE op.opportunity_id = opportunities.id)");
         } catch (PDOException $e) {}
 
+        // Migration: opportunities 加 流失原因/流失时间（标记为已流失时填写）
+        try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN lost_reason TEXT DEFAULT ''"); } catch (PDOException $e) {}
+        try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN lost_at DATETIME"); } catch (PDOException $e) {}
+
         // Migration: add pool field to opportunities (公海/私海)
         try { $pdo->exec("ALTER TABLE opportunities ADD COLUMN pool TEXT DEFAULT 'private'"); } catch (PDOException $e) {}
 

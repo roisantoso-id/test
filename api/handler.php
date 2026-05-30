@@ -125,6 +125,7 @@ function getActionLogMap() {
         'generateCustomerPortal' => ['生成客户门户链接', 'opportunity'],
         'confirmStartDelivery' => ['确认开始交付', 'opportunity'],
         'backfillDeliveryTasks' => ['补建缺失交付任务', 'opportunity'],
+        'markOpportunityLost' => ['标记为已流失', 'opportunity'],
         'revertOpportunityToDeveloping' => ['退回开发中', 'opportunity'],
         // 客户来源 / 渠道
         'saveCustomerSource' => ['保存客户来源', 'source'],
@@ -1071,6 +1072,9 @@ try {
             break;
         case 'backfillDeliveryTasks':
             handleBackfillDeliveryTasks($pdo, $input);
+            break;
+        case 'markOpportunityLost':
+            handleMarkOpportunityLost($pdo, $input);
             break;
         case 'revertOpportunityToDeveloping':
             handleRevertOpportunityToDeveloping($pdo, $input);
@@ -4187,6 +4191,12 @@ function buildOpportunityListFilter(PDO $pdo, array $extra = []): array {
     if (!empty($_GET['owner']))       { $where .= " AND o.owner LIKE ?";   $params[] = '%' . $_GET['owner'] . '%'; }
     if (!empty($_GET['customer_id'])) { $where .= " AND o.customer_id = ?"; $params[] = (int)$_GET['customer_id']; }
     if (isset($_GET['pool']) && $_GET['pool'] !== '') { $where .= " AND o.pool = ?"; $params[] = $_GET['pool']; }
+    // 已流失：单独的 Tab（lost=1）只看 status='lost'；私海/公海默认不显示已流失
+    if (!empty($_GET['lost'])) {
+        $where .= " AND o.status = 'lost'";
+    } else {
+        $where .= " AND o.status != 'lost'";
+    }
     if (!empty($_GET['created_from'])) { $where .= " AND o.created_at >= ?"; $params[] = $_GET['created_from']; }
     if (!empty($_GET['created_to']))   { $where .= " AND o.created_at <= ?"; $params[] = $_GET['created_to']; }
 
@@ -12835,6 +12845,55 @@ function handleRevertOpportunityToDeveloping($pdo, $input) {
     // 审计：写一条跟进
     $reason = trim((string)($input['reason'] ?? ''));
     $note = '退回开发中' . ($reason !== '' ? "：{$reason}" : '') . "（操作人：{$uname}）";
+    try {
+        $pdo->prepare("INSERT INTO opportunity_followups (opportunity_id, content, author_id, author_name, created_at) VALUES (?, ?, ?, ?, (datetime('now','+7 hours')))")
+            ->execute([$oppId, $note, $userId, $uname]);
+    } catch (PDOException $e) {}
+
+    jsonResponse(['success' => true]);
+}
+
+/**
+ * 标记商机为已流失：仅开发中/已签约（未进入交付）的商机可标记，必须填流失原因。
+ * 不涉及退款、不走财务审批（区别于「终止商机」）。权限：admin / dispatcher / sales_manager / 负责人。
+ */
+function handleMarkOpportunityLost($pdo, $input) {
+    $userId = verifyToken();
+    $oppId = (int)($input['id'] ?? 0);
+    $reason = trim((string)($input['reason'] ?? ''));
+    if (!$oppId) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    if ($reason === '') jsonResponse(['success' => false, 'errorMessage' => '请填写流失原因'], 400);
+
+    $oppStmt = $pdo->prepare("SELECT id, status, owner FROM opportunities WHERE id=?");
+    $oppStmt->execute([$oppId]);
+    $opp = $oppStmt->fetch();
+    if (!$opp) jsonResponse(['success' => false, 'errorMessage' => '商机不存在'], 404);
+    if ($opp['status'] !== 'developing') {
+        jsonResponse(['success' => false, 'errorMessage' => '仅开发中/已签约（未进入交付）的商机可标记为流失']);
+    }
+
+    // 权限：admin / dispatcher / sales_manager / 商机负责人
+    $uname = getCurrentUserName($pdo);
+    $rStmt = $pdo->prepare("SELECT role FROM users WHERE id=?");
+    $rStmt->execute([$userId]);
+    $myRole = (string)$rStmt->fetchColumn();
+    $isOwner = ($uname !== '' && $uname === (string)($opp['owner'] ?? ''));
+    if (!in_array($myRole, ['admin', 'dispatcher', 'sales_manager'], true) && !$isOwner) {
+        jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    }
+
+    try {
+        $pdo->prepare("UPDATE opportunities SET status='lost', lost_reason=?, lost_at=(datetime('now','+7 hours')),
+                       status_changed_at=(datetime('now','+7 hours')), updated_at=(datetime('now','+7 hours')) WHERE id=?")
+            ->execute([$reason, $oppId]);
+    } catch (PDOException $e) {
+        // 老库无 lost_reason / status_changed_at 列时退化
+        $pdo->prepare("UPDATE opportunities SET status='lost', updated_at=(datetime('now','+7 hours')) WHERE id=?")
+            ->execute([$oppId]);
+    }
+
+    // 审计：写一条跟进
+    $note = '标记为已流失：' . $reason . "（操作人：{$uname}）";
     try {
         $pdo->prepare("INSERT INTO opportunity_followups (opportunity_id, content, author_id, author_name, created_at) VALUES (?, ?, ?, ?, (datetime('now','+7 hours')))")
             ->execute([$oppId, $note, $userId, $uname]);
