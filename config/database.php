@@ -1130,6 +1130,37 @@ class Database {
         // Migration: 交付任务打上派给哪位中台负责人
         try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN assigned_dispatcher_id INTEGER DEFAULT 0"); } catch (PDOException $e) {}
 
+        // Migration: 交付任务关联到具体报价项（同一商机里同一产品可重复下单——给不同人办——
+        // 每个报价项都应生成独立任务。分单去重据此从「按 product_id」改为「按 quotation_item_id」）。
+        try { $pdo->exec("ALTER TABLE delivery_tasks ADD COLUMN quotation_item_id INTEGER DEFAULT 0"); } catch (PDOException $e) {}
+        // 回填：把已存在、未打 quotation_item_id 的任务按 (商机, 产品) 分组，
+        // 在组内按 id 顺序与报价项 1:1 对齐；任务多于报价项时多余的归到最后一个报价项。
+        // 这样：报价项多于已有任务（如同产品下了两单只建了一单）时，未被覆盖的报价项保持空缺，
+        // 重新「开始交付」即可补出缺失任务，且已覆盖的不会重复建。
+        try {
+            $todo = $pdo->query("SELECT id, opportunity_id, product_id FROM delivery_tasks
+                                 WHERE (quotation_item_id IS NULL OR quotation_item_id = 0)
+                                   AND product_id IS NOT NULL AND product_id <> 0
+                                 ORDER BY opportunity_id, product_id, id")->fetchAll(PDO::FETCH_ASSOC);
+            $groups = [];
+            foreach ($todo as $r) {
+                $groups[(int)$r['opportunity_id'] . '|' . (int)$r['product_id']][] = (int)$r['id'];
+            }
+            $qiStmt = $pdo->prepare("SELECT id FROM quotation_items WHERE opportunity_id=? AND product_id=? ORDER BY id");
+            $upd = $pdo->prepare("UPDATE delivery_tasks SET quotation_item_id=? WHERE id=?");
+            foreach ($groups as $key => $taskIds) {
+                [$oppId, $prodId] = array_map('intval', explode('|', $key));
+                $qiStmt->execute([$oppId, $prodId]);
+                $qis = $qiStmt->fetchAll(PDO::FETCH_COLUMN);
+                if (empty($qis)) continue;
+                $lastIdx = count($qis) - 1;
+                foreach ($taskIds as $i => $taskId) {
+                    $qiId = (count($qis) === 1) ? $qis[0] : $qis[min($i, $lastIdx)];
+                    $upd->execute([(int)$qiId, $taskId]);
+                }
+            }
+        } catch (PDOException $e) { /* 列未就绪或表为空时跳过 */ }
+
         // System settings (系统配置)
         $pdo->exec("CREATE TABLE IF NOT EXISTS system_settings (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

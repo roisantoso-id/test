@@ -12837,9 +12837,9 @@ function executeStartDelivery($pdo, $oppId, $userId) {
     $suspendedTasks = []; // 记录被挂起的任务用于后续通知
     foreach ($items as $it) {
         if (empty($it['product_id'])) continue;
-        // skip duplicate
-        $dup = $pdo->prepare("SELECT id FROM delivery_tasks WHERE opportunity_id=? AND product_id=?");
-        $dup->execute([$oppId, $it['product_id']]);
+        // 幂等去重：按报价项 id（同一商机里同一产品可重复下单给不同人办，各报价项独立成任务）
+        $dup = $pdo->prepare("SELECT id FROM delivery_tasks WHERE opportunity_id=? AND quotation_item_id=?");
+        $dup->execute([$oppId, $it['id']]);
         if ($dup->fetch()) continue;
 
         $team = categoryToTeam($it['category'] ?? '', $pdo);
@@ -12970,12 +12970,13 @@ function executeStartDelivery($pdo, $oppId, $userId) {
 
         foreach ($tasksToCreate as $tdef) {
             try {
-                $stmt = $pdo->prepare("INSERT INTO delivery_tasks (opportunity_id, opportunity_name, customer_name, product_id, service_name, service_code, assigned_team, assigned_dispatcher_id, status, delivery_steps, step_progress, required_delivery_documents, created_by, assigned_at, applicants, unit_key, collection_mode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, (datetime('now','+7 hours')), (datetime('now','+7 hours')))");
+                $stmt = $pdo->prepare("INSERT INTO delivery_tasks (opportunity_id, opportunity_name, customer_name, product_id, quotation_item_id, service_name, service_code, assigned_team, assigned_dispatcher_id, status, delivery_steps, step_progress, required_delivery_documents, created_by, assigned_at, applicants, unit_key, collection_mode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, (datetime('now','+7 hours')), (datetime('now','+7 hours')))");
                 $stmt->execute([
                     $oppId,
                     $opp['name'] ?? '',
                     $opp['customer_name'] ?? '',
                     $it['product_id'],
+                    (int)($it['id'] ?? 0),
                     $tdef['service_name'],
                     $it['service_code'] ?? '',
                     $team,
