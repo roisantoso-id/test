@@ -28,7 +28,7 @@ import {
 import dayjs from 'dayjs';
 import quarterOfYear from 'dayjs/plugin/quarterOfYear';
 dayjs.extend(quarterOfYear);
-import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, DollarOutlined, FieldTimeOutlined, QuestionCircleOutlined, PieChartOutlined } from '@ant-design/icons';
+import { PlusOutlined, DeleteOutlined, UploadOutlined, InboxOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, SwapOutlined, UserAddOutlined, EyeOutlined, LockOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, DollarOutlined, FieldTimeOutlined, QuestionCircleOutlined, PieChartOutlined, CloseCircleOutlined } from '@ant-design/icons';
 import { PassportUploadButton, PassportExampleButton, isPassportDoc } from '@/components/PassportValidator';
 import { isItkDocument, validateItkFile } from '@/components/ItkValidator';
 import SchemaSection from './SchemaSection';
@@ -1622,7 +1622,7 @@ const Opportunities: React.FC = () => {
             items: [
               { key: 'private', label: <span><LockOutlined /> {t('pages.opportunities.tab.private')}</span> },
               { key: 'public', label: <span><GlobalOutlined /> {t('pages.opportunities.tab.public')}</span> },
-              { key: 'lost', label: <span style={{ color: '#c41d7f' }}>已流失</span> },
+              { key: 'lost', label: <span><CloseCircleOutlined /> 已流失</span> },
             ],
             onChange: (key) => { setPoolTab(key as string); },
           },
