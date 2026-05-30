@@ -2045,7 +2045,7 @@ const Opportunities: React.FC = () => {
                   <Button type="primary">从交付撤回</Button>
                 </Popconfirm>
               ) : null}
-              {detailOpp.status === 'developing' ? (
+              {detailOpp.status === 'developing' && !(detailOpp as any).signed_at ? (
                 <Button danger onClick={() => { setLostReason(''); setLostModalOpen(true); }}>
                   标记为已流失
                 </Button>
@@ -3750,7 +3750,7 @@ const Opportunities: React.FC = () => {
           }}
         >
           <div style={{ marginBottom: 12, padding: 10, background: '#fff0f6', border: '1px solid #ffadd2', borderRadius: 4, fontSize: 12, color: '#c41d7f' }}>
-            标记后商机将移入「已流失」，不计入业务统计；不涉及退款。仅开发中/已签约（未进入交付）的商机可标记。
+            标记后商机将移入「已流失」，不计入业务统计；不涉及退款。仅开发中（未签约）的商机可标记，已签约请走「终止商机」。
           </div>
           <Form layout="vertical">
             <Form.Item label="流失原因" required>

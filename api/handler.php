@@ -12864,12 +12864,12 @@ function handleMarkOpportunityLost($pdo, $input) {
     if (!$oppId) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
     if ($reason === '') jsonResponse(['success' => false, 'errorMessage' => '请填写流失原因'], 400);
 
-    $oppStmt = $pdo->prepare("SELECT id, status, owner FROM opportunities WHERE id=?");
+    $oppStmt = $pdo->prepare("SELECT id, status, owner, signed_at FROM opportunities WHERE id=?");
     $oppStmt->execute([$oppId]);
     $opp = $oppStmt->fetch();
     if (!$opp) jsonResponse(['success' => false, 'errorMessage' => '商机不存在'], 404);
-    if ($opp['status'] !== 'developing') {
-        jsonResponse(['success' => false, 'errorMessage' => '仅开发中/已签约（未进入交付）的商机可标记为流失']);
+    if ($opp['status'] !== 'developing' || !empty($opp['signed_at'])) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅开发中商机可标记为流失；已签约商机请走「终止商机」']);
     }
 
     // 权限：admin / dispatcher / sales_manager / 商机负责人
