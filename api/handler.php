@@ -124,6 +124,7 @@ function getActionLogMap() {
         'updateOpportunityPayment' => ['编辑收款', 'opportunity'],
         'generateCustomerPortal' => ['生成客户门户链接', 'opportunity'],
         'confirmStartDelivery' => ['确认开始交付', 'opportunity'],
+        'backfillDeliveryTasks' => ['补建缺失交付任务', 'opportunity'],
         'revertOpportunityToDeveloping' => ['退回开发中', 'opportunity'],
         // 客户来源 / 渠道
         'saveCustomerSource' => ['保存客户来源', 'source'],
@@ -1067,6 +1068,9 @@ try {
             break;
         case 'confirmStartDelivery':
             handleConfirmStartDelivery($pdo, $input);
+            break;
+        case 'backfillDeliveryTasks':
+            handleBackfillDeliveryTasks($pdo, $input);
             break;
         case 'revertOpportunityToDeveloping':
             handleRevertOpportunityToDeveloping($pdo, $input);
@@ -12744,6 +12748,30 @@ function handleConfirmStartDelivery($pdo, $input) {
     // Gate 2: 付款已完成
     $reject = checkOpportunityPaymentGate($pdo, $oppId);
     if ($reject !== '') jsonResponse(['success' => false, 'errorMessage' => $reject], 400);
+
+    $r = executeStartDelivery($pdo, $oppId, $userId);
+    jsonResponse(['success' => true, 'created' => $r['created'], 'suspended' => $r['suspended'], 'is_combo' => $r['is_combo']]);
+}
+
+/**
+ * 管理员补单：为「已交付中」的商机补建缺失的交付任务（幂等，只建报价项里还没有对应任务的）。
+ * 不走付款门禁——补单是修正历史分单遗漏，不应被未结尾款拦住。仅 admin / dispatcher 可用。
+ */
+function handleBackfillDeliveryTasks($pdo, $input) {
+    $userId = verifyToken();
+    $role = getUserRole($pdo, $userId);
+    if (!in_array($role, ['admin', 'dispatcher'], true)) {
+        jsonResponse(['success' => false, 'errorMessage' => '无权限'], 403);
+    }
+    $oppId = (int)($input['opportunity_id'] ?? 0);
+    if (!$oppId) jsonResponse(['success' => false, 'errorMessage' => 'opportunity_id required'], 400);
+
+    $st = $pdo->prepare("SELECT status FROM opportunities WHERE id=?");
+    $st->execute([$oppId]);
+    $status = (string)$st->fetchColumn();
+    if (!in_array($status, ['delivering', 'pending_payment', 'completed'], true)) {
+        jsonResponse(['success' => false, 'errorMessage' => '仅交付中/待收尾款/已完结的商机可补建任务（当前：' . ($status ?: '未知') . '）'], 400);
+    }
 
     $r = executeStartDelivery($pdo, $oppId, $userId);
     jsonResponse(['success' => true, 'created' => $r['created'], 'suspended' => $r['suspended'], 'is_combo' => $r['is_combo']]);
