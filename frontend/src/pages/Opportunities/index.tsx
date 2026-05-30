@@ -1662,6 +1662,10 @@ const Opportunities: React.FC = () => {
         const data = popoverData;
         const statusRows = (data?.byStatus || []).filter((b) => b.count > 0);
         const catRows = (data?.byCategory || []).filter((b) => b.count > 0);
+        // 统计口径里的创建时间范围（继承自列表搜索；transform 成 created_from/created_to）
+        const cFrom = String(lastListParamsRef.current?.created_from || '').slice(0, 10);
+        const cTo = String(lastListParamsRef.current?.created_to || '').slice(0, 10);
+        const createdRangeLabel = (cFrom || cTo) ? `${cFrom || '最早'} ~ ${cTo || '至今'}` : '全部时间';
 
         const renderCnyCell = (cny: number, paid?: number) => cny > 0 ? (
           <div>
@@ -1685,6 +1689,10 @@ const Opportunities: React.FC = () => {
             width={760}
             destroyOnClose
           >
+            <div style={{ marginBottom: 10, color: '#666', fontSize: 12 }}>
+              创建时间：<Text strong style={{ fontSize: 12 }}>{createdRangeLabel}</Text>
+              <Text type="secondary" style={{ marginLeft: 6 }}>（跟随列表搜索的创建时间筛选）</Text>
+            </div>
             <div style={{ marginBottom: 10, display: 'flex', alignItems: 'center', gap: 8, color: '#666', fontSize: 12 }}>
               <Switch
                 size="small"
