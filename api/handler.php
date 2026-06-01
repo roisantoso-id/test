@@ -129,6 +129,7 @@ function getActionLogMap() {
         'saveWorkPlan' => ['保存工作计划', 'work_plan'],
         'deleteWorkPlan' => ['删除工作计划', 'work_plan'],
         'toggleWorkPlanDone' => ['更新工作计划状态', 'work_plan'],
+        'incrementWorkPlanPomodoro' => ['完成一个番茄钟', 'work_plan'],
         'revertOpportunityToDeveloping' => ['退回开发中', 'opportunity'],
         // 客户来源 / 渠道
         'saveCustomerSource' => ['保存客户来源', 'source'],
@@ -1096,6 +1097,9 @@ try {
             break;
         case 'toggleWorkPlanDone':
             handleToggleWorkPlanDone($pdo, $input);
+            break;
+        case 'incrementWorkPlanPomodoro':
+            handleIncrementWorkPlanPomodoro($pdo, $input);
             break;
         case 'revertOpportunityToDeveloping':
             handleRevertOpportunityToDeveloping($pdo, $input);
@@ -13037,8 +13041,9 @@ function workPlanMonthCounts($pdo, $userId, $month) {
 
 // 读某用户某天的计划（带关联商机/客户名）
 function workPlanListForDate($pdo, $userId, $date) {
-    $stmt = $pdo->prepare("SELECT wp.*, o.name AS opportunity_name, oc.group_id AS opportunity_group_id,
-            c.name AS customer_name, c.group_id AS customer_group_id
+    $stmt = $pdo->prepare("SELECT wp.*, o.name AS opportunity_name,
+            oc.group_id AS opportunity_group_id, oc.group_name AS opportunity_group_name,
+            c.name AS customer_name, c.group_id AS customer_group_id, c.group_name AS customer_group_name
         FROM work_plans wp
         LEFT JOIN opportunities o ON wp.opportunity_id = o.id
         LEFT JOIN customers oc ON o.customer_id = oc.id
@@ -13078,8 +13083,10 @@ function handleGetTeamWorkPlans($pdo) {
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
         jsonResponse(['success' => false, 'errorMessage' => 'plan_date required (YYYY-MM-DD)'], 400);
     }
-    $stmt = $pdo->prepare("SELECT wp.*, o.name AS opportunity_name, oc.group_id AS opportunity_group_id,
-            c.name AS customer_name, c.group_id AS customer_group_id, u.name AS user_name, u.role AS user_role
+    $stmt = $pdo->prepare("SELECT wp.*, o.name AS opportunity_name,
+            oc.group_id AS opportunity_group_id, oc.group_name AS opportunity_group_name,
+            c.name AS customer_name, c.group_id AS customer_group_id, c.group_name AS customer_group_name,
+            u.name AS user_name, u.role AS user_role
         FROM work_plans wp
         LEFT JOIN opportunities o ON wp.opportunity_id = o.id
         LEFT JOIN customers oc ON o.customer_id = oc.id
@@ -13166,6 +13173,23 @@ function handleToggleWorkPlanDone($pdo, $input) {
     }
     $pdo->prepare("UPDATE work_plans SET status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$status, $id]);
     jsonResponse(['success' => true]);
+}
+
+function handleIncrementWorkPlanPomodoro($pdo, $input) {
+    $userId = verifyToken();
+    $id = (int)($input['id'] ?? 0);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $own = $pdo->prepare("SELECT user_id FROM work_plans WHERE id=?");
+    $own->execute([$id]);
+    $row = $own->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => '计划不存在'], 404);
+    if ((int)$row['user_id'] !== (int)$userId && getCurrentUserRole($pdo) !== 'admin') {
+        jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    }
+    $pdo->prepare("UPDATE work_plans SET pomodoro_count = COALESCE(pomodoro_count,0)+1, updated_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$id]);
+    $cnt = $pdo->prepare("SELECT pomodoro_count FROM work_plans WHERE id=?");
+    $cnt->execute([$id]);
+    jsonResponse(['success' => true, 'pomodoro_count' => (int)$cnt->fetchColumn()]);
 }
 
 /**

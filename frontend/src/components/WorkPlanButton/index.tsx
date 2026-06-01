@@ -35,6 +35,7 @@ import {
   saveWorkPlan,
   deleteWorkPlan,
   toggleWorkPlanDone,
+  incrementWorkPlanPomodoro,
   getOpportunities,
   getCustomers,
 } from '@/services/api';
@@ -51,11 +52,28 @@ type Plan = {
   customer_id: number;
   status: string;
   remark: string;
+  pomodoro_count?: number;
   opportunity_name?: string;
   opportunity_group_id?: string;
+  opportunity_group_name?: string;
   customer_name?: string;
   customer_group_id?: string;
+  customer_group_name?: string;
 };
+
+const POMODORO_MIN = 25;
+
+// 群标签格式（沿用客户管理：[群编号] 群名称）
+function groupLabel(gid?: string, name?: string): string {
+  const g = gid ? `[${gid}] ` : '';
+  const n = name || '';
+  return (g + n).trim();
+}
+function mmss(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
 
 type TeamGroup = {
   user_id: number;
@@ -112,9 +130,16 @@ const RelationSelect: React.FC<{
         const list: any[] = res?.data || [];
         setOptions(
           list.map((it) => {
-            // 商机取其客户的群编号；客户取自身群编号
-            const gid = kind === 'opportunity' ? it.customer_group_id : it.group_id;
-            const label = gid ? `${it.name}（群${gid}）` : it.name;
+            let label: string;
+            if (kind === 'opportunity') {
+              // 商机名 · [群编号] 群名称（取其关联客户的群）
+              const suffix = groupLabel(it.customer_group_id, it.customer_group_name || it.customer_name);
+              label = suffix ? `${it.name} · ${suffix}` : it.name;
+            } else {
+              // 沿用客户管理：[群编号] 群名称（无群名退简称/全称）
+              const display = it.group_name || it.short_name || it.name;
+              label = groupLabel(it.group_id, display) || it.name;
+            }
             return { value: it.id, label };
           }),
         );
@@ -151,19 +176,29 @@ const RelationSelect: React.FC<{
 const PlanItem: React.FC<{
   plan: Plan;
   readOnly?: boolean;
+  pomoActive?: boolean;
   onToggle?: (p: Plan) => void;
   onEdit?: (p: Plan) => void;
   onDelete?: (p: Plan) => void;
-}> = ({ plan, readOnly, onToggle, onEdit, onDelete }) => {
+  onStartPomo?: (p: Plan) => void;
+  onDragStart?: (p: Plan) => void;
+  onDragEnd?: () => void;
+}> = ({ plan, readOnly, pomoActive, onToggle, onEdit, onDelete, onStartPomo, onDragStart, onDragEnd }) => {
   const done = plan.status === 'done';
+  const oppGroup = groupLabel(plan.opportunity_group_id, plan.opportunity_group_name);
+  const cusGroup = groupLabel(plan.customer_group_id, plan.customer_group_name || plan.customer_name);
   return (
     <div
+      draggable={!readOnly}
+      onDragStart={() => onDragStart?.(plan)}
+      onDragEnd={() => onDragEnd?.()}
       style={{
         display: 'flex',
         alignItems: 'flex-start',
         gap: 6,
         padding: '4px 0',
         borderBottom: '1px dashed #f0f0f0',
+        cursor: readOnly ? 'default' : 'move',
       }}
     >
       <Checkbox
@@ -181,18 +216,22 @@ const PlanItem: React.FC<{
           }}
         >
           {plan.title}
+          {plan.pomodoro_count ? (
+            <Tag color="volcano" style={{ marginInlineStart: 6 }}>
+              🍅 {plan.pomodoro_count}
+            </Tag>
+          ) : null}
         </div>
         <div style={{ marginTop: 2 }}>
           {plan.opportunity_id ? (
             <Tag color="blue" style={{ marginInlineEnd: 4 }}>
               商机：{plan.opportunity_name || `#${plan.opportunity_id}`}
-              {plan.opportunity_group_id ? `（群${plan.opportunity_group_id}）` : ''}
+              {oppGroup ? ` · ${oppGroup}` : ''}
             </Tag>
           ) : null}
           {plan.customer_id ? (
             <Tag color="green" style={{ marginInlineEnd: 4 }}>
-              客户：{plan.customer_name || `#${plan.customer_id}`}
-              {plan.customer_group_id ? `（群${plan.customer_group_id}）` : ''}
+              客户：{cusGroup || `#${plan.customer_id}`}
             </Tag>
           ) : null}
         </div>
@@ -202,6 +241,16 @@ const PlanItem: React.FC<{
       </div>
       {!readOnly && (
         <Space size={2}>
+          <Tooltip title={pomoActive ? '正在专注此任务' : '开始番茄钟（25 分钟专注）'}>
+            <Button
+              type={pomoActive ? 'primary' : 'text'}
+              size="small"
+              onClick={() => onStartPomo?.(plan)}
+              style={{ padding: '0 4px' }}
+            >
+              🍅
+            </Button>
+          </Tooltip>
           <Button type="text" size="small" icon={<EditOutlined />} onClick={() => onEdit?.(plan)} />
           <Popconfirm title="删除这条计划？" onConfirm={() => onDelete?.(plan)} okText="删除" cancelText="取消">
             <Button type="text" size="small" danger icon={<DeleteOutlined />} />
@@ -250,6 +299,12 @@ const WorkPlanButton: React.FC = () => {
   const [teamDate, setTeamDate] = useState<Dayjs>(dayjs());
   const [teamData, setTeamData] = useState<TeamGroup[]>([]);
   const [teamLoading, setTeamLoading] = useState(false);
+
+  // 番茄钟
+  const [pomo, setPomo] = useState<{ planId: number; title: string; total: number; left: number; running: boolean } | null>(null);
+  // 拖拽改象限
+  const [dragId, setDragId] = useState<number | null>(null);
+  const [dragOverQ, setDragOverQ] = useState<number | null>(null);
 
   const loadDay = useCallback(async (d: Dayjs) => {
     setLoading(true);
@@ -337,6 +392,97 @@ const WorkPlanButton: React.FC = () => {
     await deleteWorkPlan(p.id);
     message.success('已删除');
     loadDay(selectedDate);
+  };
+
+  // 番茄钟倒计时
+  useEffect(() => {
+    if (!pomo || !pomo.running) return;
+    const t = setInterval(() => {
+      setPomo((prev) => {
+        if (!prev || !prev.running) return prev;
+        if (prev.left <= 1) {
+          return { ...prev, left: 0, running: false };
+        }
+        return { ...prev, left: prev.left - 1 };
+      });
+    }, 1000);
+    return () => clearInterval(t);
+  }, [pomo?.running]);
+
+  // 倒计时归零：记一个番茄并提醒
+  useEffect(() => {
+    if (!pomo || pomo.running || pomo.left !== 0) return;
+    const finishedId = pomo.planId;
+    const finishedTitle = pomo.title;
+    (async () => {
+      try {
+        await incrementWorkPlanPomodoro(finishedId);
+        setPlans((prev) =>
+          prev.map((x) => (x.id === finishedId ? { ...x, pomodoro_count: (x.pomodoro_count || 0) + 1 } : x)),
+        );
+      } catch {
+        // ignore
+      }
+    })();
+    message.success(`🍅 番茄钟完成：${finishedTitle}，休息一下吧`);
+    try {
+      if (typeof Notification !== 'undefined') {
+        if (Notification.permission === 'granted') {
+          new Notification('🍅 番茄钟完成', { body: finishedTitle });
+        } else if (Notification.permission !== 'denied') {
+          Notification.requestPermission().then((perm) => {
+            if (perm === 'granted') new Notification('🍅 番茄钟完成', { body: finishedTitle });
+          });
+        }
+      }
+    } catch {
+      // ignore
+    }
+    setPomo(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pomo?.left, pomo?.running]);
+
+  const startPomo = (p: Plan) => {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
+    }
+    const begin = () =>
+      setPomo({ planId: p.id, title: p.title, total: POMODORO_MIN * 60, left: POMODORO_MIN * 60, running: true });
+    if (pomo && pomo.planId !== p.id) {
+      Modal.confirm({
+        title: '切换专注任务？',
+        content: `当前正在专注「${pomo.title}」，切换后本次计时将作废。`,
+        okText: '切换',
+        cancelText: '取消',
+        zIndex: 9999,
+        onOk: begin,
+      });
+    } else if (pomo && pomo.planId === p.id) {
+      // 暂停 / 继续
+      setPomo((prev) => (prev ? { ...prev, running: !prev.running } : prev));
+    } else {
+      begin();
+    }
+  };
+
+  // 拖拽到目标象限
+  const moveToQuadrant = async (p: Plan, q: number) => {
+    if (p.quadrant === q) return;
+    setPlans((prev) => prev.map((x) => (x.id === p.id ? { ...x, quadrant: q } : x)));
+    try {
+      await saveWorkPlan({
+        id: p.id,
+        title: p.title,
+        plan_date: p.plan_date,
+        quadrant: q,
+        opportunity_id: p.opportunity_id || 0,
+        customer_id: p.customer_id || 0,
+        remark: p.remark || '',
+      });
+    } catch {
+      message.error('调整失败');
+      loadDay(selectedDate);
+    }
   };
 
   // 按日期归并节假日：放假(off，区分中/印/两国)与调休补班(work)
@@ -476,6 +622,32 @@ const WorkPlanButton: React.FC = () => {
                   新增计划
                 </Button>
               </div>
+              {pomo && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: '6px 12px',
+                    marginBottom: 8,
+                    background: '#fff2e8',
+                    border: '1px solid #ffbb96',
+                    borderRadius: 6,
+                  }}
+                >
+                  <span style={{ fontSize: 13 }}>🍅 专注中：</span>
+                  <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {pomo.title}
+                  </span>
+                  <b style={{ fontSize: 18, fontVariantNumeric: 'tabular-nums', color: '#d4380d' }}>{mmss(pomo.left)}</b>
+                  <Button size="small" onClick={() => setPomo((prev) => (prev ? { ...prev, running: !prev.running } : prev))}>
+                    {pomo.running ? '暂停' : '继续'}
+                  </Button>
+                  <Button size="small" danger type="text" onClick={() => setPomo(null)}>
+                    结束
+                  </Button>
+                </div>
+              )}
               <Spin spinning={loading}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                   {QUADRANTS.map((q) => (
@@ -483,22 +655,45 @@ const WorkPlanButton: React.FC = () => {
                       key={q.key}
                       size="small"
                       title={<span style={{ color: q.color, fontSize: 13 }}>{q.label}</span>}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        if (dragOverQ !== q.key) setDragOverQ(q.key);
+                      }}
+                      onDragLeave={() => setDragOverQ((prev) => (prev === q.key ? null : prev))}
+                      onDrop={() => {
+                        const p = plans.find((x) => x.id === dragId);
+                        if (p) moveToQuadrant(p, q.key);
+                        setDragId(null);
+                        setDragOverQ(null);
+                      }}
                       styles={{
                         header: { background: q.bg, borderBottom: `1px solid ${q.border}`, minHeight: 32 },
                         body: { padding: '4px 10px', minHeight: 60 },
                       }}
-                      style={{ borderColor: q.border }}
+                      style={{
+                        borderColor: dragOverQ === q.key ? q.color : q.border,
+                        boxShadow: dragOverQ === q.key ? `0 0 0 2px ${q.border}` : undefined,
+                      }}
                     >
                       {plansByQuadrant[q.key].length === 0 ? (
-                        <div style={{ color: '#ccc', fontSize: 12, padding: '8px 0' }}>暂无</div>
+                        <div style={{ color: '#ccc', fontSize: 12, padding: '8px 0' }}>
+                          {dragOverQ === q.key ? '放到这里' : '暂无'}
+                        </div>
                       ) : (
                         plansByQuadrant[q.key].map((p) => (
                           <PlanItem
                             key={p.id}
                             plan={p}
+                            pomoActive={pomo?.planId === p.id}
                             onToggle={onToggle}
                             onEdit={openEdit}
                             onDelete={onDelete}
+                            onStartPomo={startPomo}
+                            onDragStart={(pp) => setDragId(pp.id)}
+                            onDragEnd={() => {
+                              setDragId(null);
+                              setDragOverQ(null);
+                            }}
                           />
                         ))
                       )}
@@ -602,11 +797,11 @@ const WorkPlanButton: React.FC = () => {
             <Form.Item label="选择商机" name="opportunity_id">
               <RelationSelect
                 kind="opportunity"
-                initialLabel={
-                  editing?.opportunity_name
-                    ? editing.opportunity_name + (editing.opportunity_group_id ? `（群${editing.opportunity_group_id}）` : '')
-                    : undefined
-                }
+                initialLabel={(() => {
+                  if (!editing?.opportunity_name) return undefined;
+                  const suffix = groupLabel(editing.opportunity_group_id, editing.opportunity_group_name);
+                  return suffix ? `${editing.opportunity_name} · ${suffix}` : editing.opportunity_name;
+                })()}
                 value={form.getFieldValue('opportunity_id')}
                 onChange={(id) => form.setFieldValue('opportunity_id', id)}
               />
@@ -616,11 +811,10 @@ const WorkPlanButton: React.FC = () => {
             <Form.Item label="选择客户" name="customer_id">
               <RelationSelect
                 kind="customer"
-                initialLabel={
-                  editing?.customer_name
-                    ? editing.customer_name + (editing.customer_group_id ? `（群${editing.customer_group_id}）` : '')
-                    : undefined
-                }
+                initialLabel={(() => {
+                  if (!editing?.customer_name) return undefined;
+                  return groupLabel(editing.customer_group_id, editing.customer_group_name || editing.customer_name) || editing.customer_name;
+                })()}
                 value={form.getFieldValue('customer_id')}
                 onChange={(id) => form.setFieldValue('customer_id', id)}
               />

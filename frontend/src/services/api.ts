@@ -766,6 +766,9 @@ export async function deleteWorkPlan(id: number) {
 export async function toggleWorkPlanDone(id: number, status: 'pending' | 'done') {
   return request('', { method: 'POST', params: { action: 'toggleWorkPlanDone' }, data: { id, status } });
 }
+export async function incrementWorkPlanPomodoro(id: number) {
+  return request('', { method: 'POST', params: { action: 'incrementWorkPlanPomodoro' }, data: { id } });
+}
 export async function getMyDeliveryTasks(params?: any) {
   return request('', { params: { action: 'getMyDeliveryTasks', ...params } });
 }

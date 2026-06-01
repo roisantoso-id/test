@@ -425,6 +425,9 @@ class Database {
         try {
             $pdo->exec("CREATE INDEX IF NOT EXISTS idx_work_plans_user_date ON work_plans(user_id, plan_date)");
         } catch (PDOException $e) { /* ignore */ }
+        try {
+            $pdo->exec("ALTER TABLE work_plans ADD COLUMN pomodoro_count INTEGER DEFAULT 0");
+        } catch (PDOException $e) { /* 列已存在，忽略 */ }
 
         // 节假日缓存（中国/印尼，按年从公开数据源拉取后落库；type: holiday 放假 / workday 调休补班）
         $pdo->exec("CREATE TABLE IF NOT EXISTS holiday_cache (
