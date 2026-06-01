@@ -587,7 +587,7 @@ const WorkPlanButton: React.FC = () => {
         {mode === 'mine' ? (
           <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
             {/* 左：日历 */}
-            <div style={{ flex: '1 1 520px', minWidth: 380 }}>
+            <div style={{ flex: '0 1 440px', minWidth: 340 }}>
               <Calendar
                 value={selectedDate}
                 onSelect={(d) => {
@@ -615,7 +615,7 @@ const WorkPlanButton: React.FC = () => {
             </div>
 
             {/* 右：四象限 */}
-            <div style={{ flex: '1 1 420px', minWidth: 360 }}>
+            <div style={{ flex: '2 1 520px', minWidth: 360 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <b>{selectedDate.format('YYYY年MM月DD日')} 的工作计划</b>
                 <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => openEdit(null)}>
