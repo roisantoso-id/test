@@ -740,10 +740,11 @@ const WorkPlanButton: React.FC = () => {
                     icon={<CheckCircleOutlined />}
                     type={showDone ? 'primary' : 'default'}
                     onClick={() => setShowDone((v) => !v)}
+                    style={{ height: 48 }}
                   >
                     {t('workPlan.done', { count: donePlans.length })}
                   </Button>
-                  <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => openEdit(null)}>
+                  <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => openEdit(null)} style={{ height: 48 }}>
                     {t('workPlan.add')}
                   </Button>
                 </Space>

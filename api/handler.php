@@ -531,7 +531,7 @@ function getUserRole($pdo, $userId) {
 // ==================== AUTH CHECK ====================
 
 // Public endpoints
-$publicActions = ['login', 'serveFile', 'portalInfo', 'portalUpload', 'portalSubmitText', 'vendorPortalInfo', 'vendorPortalUpload', 'getDocSchema', 'portalGetFormData', 'portalSaveFormData', 'getKbliEntry', 'searchKbli', 'cronSyncWecomBills', 'cronItkExpiryReminder'];
+$publicActions = ['login', 'serveFile', 'portalInfo', 'portalUpload', 'portalSubmitText', 'vendorPortalInfo', 'vendorPortalUpload', 'getDocSchema', 'portalGetFormData', 'portalSaveFormData', 'getKbliEntry', 'searchKbli', 'cronSyncWecomBills', 'cronItkExpiryReminder', 'cronWorkPlanReport'];
 
 if (!in_array($action, $publicActions)) {
     $userId = verifyToken();
@@ -960,6 +960,9 @@ try {
             break;
         case 'cronSyncWecomBills':
             handleCronSyncWecomBills($pdo);
+            break;
+        case 'cronWorkPlanReport':
+            handleCronWorkPlanReport($pdo);
             break;
         // ITK 到期提醒已改为收件箱 Tab，cronItkExpiryReminder 群推送入口已下线
         case 'getItkExpiryReminders':
@@ -14169,6 +14172,92 @@ function handleCronSyncWecomBills($pdo) {
     $beginTs = $endTs - $days * 86400;
     $result = syncWecomExternalPayBills($pdo, $beginTs, $endTs, 0, 'cron');
     jsonResponse(['success' => true, 'data' => $result, 'error' => $result['error'] ?: null]);
+}
+
+// 每个工作日 10:00 把当天团队工作计划通报到企业微信工作群（群机器人 webhook）
+// 宝塔计划任务（周一~周五 10:00）：curl "https://os.bantuqifu.com/api/handler.php?action=cronWorkPlanReport&cron_key=XXX"
+// webhook 地址存 system_settings.workplan_robot_webhook
+function handleCronWorkPlanReport($pdo) {
+    $key = $_GET['cron_key'] ?? '';
+    $settings = getSystemSettingsMap($pdo);
+    $expect = trim((string)($settings['cron_secret'] ?? ''));
+    if ($expect === '' || $key !== $expect) jsonResponse(['success' => false, 'errorMessage' => '无效 cron_key'], 403);
+
+    $webhook = trim((string)($settings['workplan_robot_webhook'] ?? ''));
+    if ($webhook === '') jsonResponse(['success' => false, 'errorMessage' => '未配置 workplan_robot_webhook'], 400);
+
+    // UTC+7 当天日期；周末跳过（cron 已限工作日，这里再兜底）
+    $today = (new DateTime('now', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d');
+    $dow = (int)(new DateTime($today))->format('N'); // 1=周一 .. 7=周日
+    if ($dow >= 6) jsonResponse(['success' => true, 'data' => ['skipped' => 'weekend', 'date' => $today]]);
+
+    $roleLabel = [
+        'admin' => '管理员', 'sales_manager' => '销售经理', 'sales' => '销售',
+        'dispatcher' => '中台', 'visa_team' => '签证组', 'legal_team' => '法务组',
+        'tax_team' => '财税组', 'finance_team' => '财务',
+    ];
+    $qEmoji = [1 => '🔴', 2 => '🟡', 3 => '🔵', 4 => '⚪'];
+
+    // 当天全员计划
+    $stmt = $pdo->prepare("SELECT wp.title, wp.quadrant, wp.status, u.name AS user_name, u.role AS user_role
+        FROM work_plans wp LEFT JOIN users u ON wp.user_id = u.id
+        WHERE wp.plan_date=? ORDER BY wp.user_id ASC, wp.quadrant ASC, wp.id ASC");
+    $stmt->execute([$today]);
+    $rows = $stmt->fetchAll();
+
+    $byUser = [];
+    $total = 0; $doneTotal = 0;
+    foreach ($rows as $r) {
+        $name = $r['user_name'] ?: '未知';
+        if (!isset($byUser[$name])) $byUser[$name] = ['role' => (string)$r['user_role'], 'plans' => []];
+        $byUser[$name]['plans'][] = $r;
+        $total++;
+        if ($r['status'] === 'done') $doneTotal++;
+    }
+
+    $weekday = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日'][$dow];
+    $lines = [];
+    $lines[] = "# 📋 今日工作计划通报（{$today} {$weekday}）";
+    $lines[] = "> 已填写 <font color=\"info\">" . count($byUser) . "</font> 人，共 <font color=\"info\">{$total}</font> 项，已完成 <font color=\"comment\">{$doneTotal}</font> 项";
+    $lines[] = "";
+
+    if ($total === 0) {
+        $lines[] = "今天还没有人填写工作计划，记得安排一下哦～";
+    } else {
+        foreach ($byUser as $name => $info) {
+            $rl = $roleLabel[$info['role']] ?? $info['role'];
+            $lines[] = "**{$name}**（{$rl}）";
+            foreach ($info['plans'] as $p) {
+                $em = $qEmoji[(int)$p['quadrant']] ?? '⚪';
+                $check = $p['status'] === 'done' ? ' ✅' : '';
+                $lines[] = "> {$em} {$p['title']}{$check}";
+            }
+        }
+    }
+
+    // 未填写的活跃成员（排除管理员），做个温和提醒
+    $au = $pdo->query("SELECT name FROM users WHERE status='active' AND role != 'admin' ORDER BY name");
+    $notFilled = [];
+    foreach ($au->fetchAll() as $u) {
+        $n = (string)$u['name'];
+        if ($n !== '' && !isset($byUser[$n])) $notFilled[] = $n;
+    }
+    if ($notFilled) {
+        $lines[] = "";
+        $lines[] = "**未填写（" . count($notFilled) . "人）**：" . implode('、', $notFilled);
+    }
+
+    $content = implode("\n", $lines);
+    // 企微 markdown 单条 4096 字节上限，超长截断
+    if (strlen($content) > 3800) $content = mb_substr($content, 0, 1200) . "\n> …（内容过长已截断）";
+
+    $resp = wecomHttpPost($webhook, ['msgtype' => 'markdown', 'markdown' => ['content' => $content]]);
+    $ok = is_array($resp) && (int)($resp['errcode'] ?? -1) === 0;
+    jsonResponse([
+        'success' => $ok,
+        'data' => ['date' => $today, 'users' => count($byUser), 'plans' => $total, 'done' => $doneTotal],
+        'error' => $ok ? null : ('企微群机器人发送失败: ' . json_encode($resp, JSON_UNESCAPED_UNICODE)),
+    ]);
 }
 
 // 发送企业微信消息（textcard）。返回 true 表示已发送或无需发送；false 表示失败。
