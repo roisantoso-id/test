@@ -130,6 +130,7 @@ function getActionLogMap() {
         'deleteWorkPlan' => ['删除工作计划', 'work_plan'],
         'toggleWorkPlanDone' => ['更新工作计划状态', 'work_plan'],
         'incrementWorkPlanPomodoro' => ['完成一个番茄钟', 'work_plan'],
+        'assignWorkPlan' => ['分配待办任务', 'work_plan'],
         'revertOpportunityToDeveloping' => ['退回开发中', 'opportunity'],
         // 客户来源 / 渠道
         'saveCustomerSource' => ['保存客户来源', 'source'],
@@ -1091,6 +1092,12 @@ try {
             break;
         case 'getTeamWorkPlans':
             handleGetTeamWorkPlans($pdo);
+            break;
+        case 'assignWorkPlan':
+            handleAssignWorkPlan($pdo, $input);
+            break;
+        case 'getAssignedWorkPlans':
+            handleGetAssignedWorkPlans($pdo);
             break;
         case 'saveWorkPlan':
             handleSaveWorkPlan($pdo, $input);
@@ -13184,14 +13191,25 @@ function handleToggleWorkPlanDone($pdo, $input) {
     $id = (int)($input['id'] ?? 0);
     $status = ((string)($input['status'] ?? '')) === 'done' ? 'done' : 'pending';
     if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
-    $own = $pdo->prepare("SELECT user_id FROM work_plans WHERE id=?");
+    $own = $pdo->prepare("SELECT * FROM work_plans WHERE id=?");
     $own->execute([$id]);
     $row = $own->fetch();
     if (!$row) jsonResponse(['success' => false, 'errorMessage' => '计划不存在'], 404);
     if ((int)$row['user_id'] !== (int)$userId && getCurrentUserRole($pdo) !== 'admin') {
         jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
     }
+    $wasDone = ((string)($row['status'] ?? '')) === 'done';
     $pdo->prepare("UPDATE work_plans SET status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$status, $id]);
+
+    // 委派任务：被指派人首次完成 → 通知安排任务的人
+    $assignedBy = (int)($row['assigned_by'] ?? 0);
+    if ($status === 'done' && !$wasDone && $assignedBy > 0 && $assignedBy !== (int)$userId) {
+        $an = $pdo->prepare("SELECT name FROM users WHERE id=?");
+        $an->execute([(int)$userId]);
+        $assigneeName = (string)($an->fetchColumn() ?: '');
+        createNotification($pdo, $assignedBy, 'work_plan_assignee_done', '', '', '', 'work_plan', $id,
+            'work_plan_assignee_done', ['assigneeName' => $assigneeName, 'title' => (string)$row['title']]);
+    }
     jsonResponse(['success' => true]);
 }
 
@@ -13210,6 +13228,76 @@ function handleIncrementWorkPlanPomodoro($pdo, $input) {
     $cnt = $pdo->prepare("SELECT pomodoro_count FROM work_plans WHERE id=?");
     $cnt->execute([$id]);
     jsonResponse(['success' => true, 'pomodoro_count' => (int)$cnt->fetchColumn()]);
+}
+
+// 委派任务用到的增量列，缺失则补（幂等，存在会抛错被吞）
+function ensureWorkPlanAssignColumns($pdo) {
+    foreach ([
+        "ALTER TABLE work_plans ADD COLUMN assigned_by INTEGER DEFAULT 0",
+        "ALTER TABLE work_plans ADD COLUMN assigned_by_name TEXT DEFAULT ''",
+    ] as $sql) {
+        try { $pdo->exec($sql); } catch (PDOException $e) { /* 列已存在 */ }
+    }
+}
+
+// 新增待办：把任务直接插入被指派人的工作计划，并站内信提醒。任何登录用户均可分配。
+function handleAssignWorkPlan($pdo, $input) {
+    $me = verifyToken();
+    ensureWorkPlanAssignColumns($pdo);
+    $assignee = (int)($input['user_id'] ?? 0);
+    $title = trim((string)($input['title'] ?? ''));
+    $date = trim((string)($input['plan_date'] ?? ''));
+    $quadrant = (int)($input['quadrant'] ?? 2);
+    if ($quadrant < 1 || $quadrant > 4) $quadrant = 2;
+    $oppId = (int)($input['opportunity_id'] ?? 0);
+    $cusId = (int)($input['customer_id'] ?? 0);
+    $remark = trim((string)($input['remark'] ?? ''));
+    if ($assignee <= 0) jsonResponse(['success' => false, 'errorMessage' => '请选择负责人'], 400);
+    if ($title === '') jsonResponse(['success' => false, 'errorMessage' => '请填写任务内容'], 400);
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) jsonResponse(['success' => false, 'errorMessage' => 'plan_date required'], 400);
+
+    // 负责人需存在且在职
+    $au = $pdo->prepare("SELECT name FROM users WHERE id=? AND status='active'");
+    $au->execute([$assignee]);
+    $assigneeName = $au->fetchColumn();
+    if ($assigneeName === false) jsonResponse(['success' => false, 'errorMessage' => '负责人不存在或已停用'], 400);
+
+    $mn = $pdo->prepare("SELECT name FROM users WHERE id=?");
+    $mn->execute([$me]);
+    $myName = (string)($mn->fetchColumn() ?: '');
+
+    $pdo->prepare("INSERT INTO work_plans (user_id, title, plan_date, quadrant, opportunity_id, customer_id, remark, assigned_by, assigned_by_name)
+        VALUES (?,?,?,?,?,?,?,?,?)")
+        ->execute([$assignee, $title, $date, $quadrant, $oppId, $cusId, $remark, $me, $myName]);
+    $planId = (int)$pdo->lastInsertId();
+
+    // 提醒被指派人（自己分配给自己则不提醒）
+    if ($assignee !== (int)$me) {
+        createNotification($pdo, $assignee, 'work_plan_assigned', '', '', '', 'work_plan', $planId,
+            'work_plan_assigned', ['assignerName' => $myName, 'title' => $title, 'date' => $date]);
+    }
+    jsonResponse(['success' => true, 'id' => $planId]);
+}
+
+// 我分配出去的待办（含被指派人 + 完成状态），用于「我的计划」底部展示
+function handleGetAssignedWorkPlans($pdo) {
+    $me = verifyToken();
+    ensureWorkPlanAssignColumns($pdo);
+    $stmt = $pdo->prepare("SELECT wp.id, wp.title, wp.plan_date, wp.quadrant, wp.status, wp.remark,
+            wp.opportunity_id, wp.customer_id,
+            u.name AS assignee_name, u.role AS assignee_role,
+            o.name AS opportunity_name, oc.name AS opportunity_customer_name, oc.group_name AS opportunity_group_name,
+            c.name AS customer_name, c.group_name AS customer_group_name
+        FROM work_plans wp
+        LEFT JOIN users u ON wp.user_id = u.id
+        LEFT JOIN opportunities o ON wp.opportunity_id = o.id
+        LEFT JOIN customers oc ON o.customer_id = oc.id
+        LEFT JOIN customers c ON wp.customer_id = c.id
+        WHERE wp.assigned_by = ? AND wp.user_id <> wp.assigned_by
+        ORDER BY wp.status ASC, wp.plan_date DESC, wp.id DESC
+        LIMIT 100");
+    $stmt->execute([$me]);
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
 }
 
 /**

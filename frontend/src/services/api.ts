@@ -769,6 +769,20 @@ export async function toggleWorkPlanDone(id: number, status: 'pending' | 'done')
 export async function incrementWorkPlanPomodoro(id: number) {
   return request('', { method: 'POST', params: { action: 'incrementWorkPlanPomodoro' }, data: { id } });
 }
+export async function assignWorkPlan(data: {
+  user_id: number;
+  title: string;
+  plan_date: string;
+  quadrant: number;
+  opportunity_id?: number;
+  customer_id?: number;
+  remark?: string;
+}) {
+  return request('', { method: 'POST', params: { action: 'assignWorkPlan' }, data });
+}
+export async function getAssignedWorkPlans() {
+  return request('', { params: { action: 'getAssignedWorkPlans' } });
+}
 export async function getMyDeliveryTasks(params?: any) {
   return request('', { params: { action: 'getMyDeliveryTasks', ...params } });
 }

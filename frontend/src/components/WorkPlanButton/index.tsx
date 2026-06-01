@@ -5,6 +5,7 @@ import {
   Calendar,
   Card,
   Checkbox,
+  DatePicker,
   Drawer,
   Empty,
   Form,
@@ -25,6 +26,7 @@ import {
   EditOutlined,
   PlusOutlined,
   ScheduleOutlined,
+  UserAddOutlined,
 } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import { useModel, useIntl } from '@umijs/max';
@@ -38,6 +40,9 @@ import {
   incrementWorkPlanPomodoro,
   getOpportunities,
   getCustomers,
+  assignWorkPlan,
+  getAssignedWorkPlans,
+  getUsers,
 } from '@/services/api';
 
 type HolidayItem = { date: string; name: string; country: 'CN' | 'ID'; type: 'holiday' | 'workday' };
@@ -60,7 +65,29 @@ type Plan = {
   customer_name?: string;
   customer_group_id?: string;
   customer_group_name?: string;
+  assigned_by?: number;
+  assigned_by_name?: string;
 };
+
+type AssignedItem = {
+  id: number;
+  title: string;
+  plan_date: string;
+  quadrant: number;
+  status: string;
+  remark?: string;
+  assignee_name?: string;
+  assignee_role?: string;
+  opportunity_id?: number;
+  customer_id?: number;
+  opportunity_name?: string;
+  opportunity_customer_name?: string;
+  opportunity_group_name?: string;
+  customer_name?: string;
+  customer_group_name?: string;
+};
+
+type UserOpt = { id: number; name: string; role: string };
 
 const POMODORO_MIN = 25;
 
@@ -276,6 +303,11 @@ const PlanItem: React.FC<{
           ) : null}
         </div>
         <div style={{ marginTop: 2 }}>
+          {plan.assigned_by && plan.assigned_by !== plan.user_id ? (
+            <Tag color="purple" style={{ marginInlineEnd: 4 }}>
+              {intl.formatMessage({ id: 'workPlan.tag.assignedBy' }, { name: plan.assigned_by_name || '' })}
+            </Tag>
+          ) : null}
           {plan.opportunity_id ? (
             <Tag color="blue" style={{ marginInlineEnd: 4 }}>
               {intl.formatMessage(
@@ -373,6 +405,26 @@ const WorkPlanButton: React.FC = () => {
   // 已完成区是否展开
   const [showDone, setShowDone] = useState(false);
 
+  // 新增待办（委派给他人）
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [assignSaving, setAssignSaving] = useState(false);
+  const [assignForm] = Form.useForm();
+  const [users, setUsers] = useState<UserOpt[]>([]);
+  const [assignRoleFilter, setAssignRoleFilter] = useState<string>('');
+  // 我分配出去的待办
+  const [assignedList, setAssignedList] = useState<AssignedItem[]>([]);
+  const [showAssigned, setShowAssigned] = useState(false);
+  const assignRelationType = Form.useWatch('relationType', assignForm);
+
+  const loadAssigned = useCallback(async () => {
+    try {
+      const res: any = await getAssignedWorkPlans();
+      setAssignedList(res?.data || []);
+    } catch {
+      // ignore（也会顺带触发后端补列）
+    }
+  }, []);
+
   const loadDay = useCallback(async (d: Dayjs) => {
     setLoading(true);
     try {
@@ -402,10 +454,58 @@ const WorkPlanButton: React.FC = () => {
   useEffect(() => {
     if (open && mode === 'mine') {
       loadDay(selectedDate);
+      loadAssigned();
+      if (users.length === 0) {
+        getUsers({ status: 'active' })
+          .then((res: any) => setUsers((res?.data || []).map((u: any) => ({ id: u.id, name: u.name, role: u.role }))))
+          .catch(() => {});
+      }
       if (selectedDate.year() !== holidayYear) loadHolidays(selectedDate.year());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  const openAssign = () => {
+    setAssignRoleFilter('');
+    assignForm.setFieldsValue({
+      user_id: undefined,
+      title: '',
+      plan_date: selectedDate,
+      quadrant: 2,
+      relationType: 'none',
+      opportunity_id: undefined,
+      customer_id: undefined,
+      remark: '',
+    });
+    setAssignOpen(true);
+  };
+
+  const submitAssign = async () => {
+    try {
+      const v = await assignForm.validateFields();
+      setAssignSaving(true);
+      const relType = v.relationType;
+      await assignWorkPlan({
+        user_id: v.user_id,
+        title: v.title.trim(),
+        plan_date: (v.plan_date as Dayjs).format('YYYY-MM-DD'),
+        quadrant: v.quadrant,
+        opportunity_id: relType === 'opportunity' ? v.opportunity_id || 0 : 0,
+        customer_id: relType === 'customer' ? v.customer_id || 0 : 0,
+        remark: (v.remark || '').trim(),
+      });
+      message.success(t('workPlan.assign.success'));
+      setAssignOpen(false);
+      setShowAssigned(true);
+      loadAssigned();
+      loadDay(selectedDate);
+    } catch (e: any) {
+      if (e?.errorFields) return;
+      message.error(t('workPlan.assign.failed'));
+    } finally {
+      setAssignSaving(false);
+    }
+  };
 
   const openEdit = (p: Plan | null) => {
     setEditing(p);
@@ -451,6 +551,7 @@ const WorkPlanButton: React.FC = () => {
     setPlans((prev) => prev.map((x) => (x.id === p.id ? { ...x, status: next } : x)));
     try {
       await toggleWorkPlanDone(p.id, next);
+      loadAssigned();
     } catch {
       loadDay(selectedDate);
     }
@@ -744,6 +845,9 @@ const WorkPlanButton: React.FC = () => {
                   >
                     {t('workPlan.done', { count: donePlans.length })}
                   </Button>
+                  <Button size="small" icon={<UserAddOutlined />} onClick={openAssign} style={{ height: 43 }}>
+                    {t('workPlan.assign.btn')}
+                  </Button>
                   <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => openEdit(null)} style={{ height: 43 }}>
                     {t('workPlan.add')}
                   </Button>
@@ -868,6 +972,58 @@ const WorkPlanButton: React.FC = () => {
                   )}
                 </Card>
               )}
+
+              {/* 我分配出去的待办（折叠） */}
+              <Card
+                size="small"
+                style={{ marginTop: 12 }}
+                title={
+                  <span
+                    style={{ color: '#1677ff', fontSize: 13, cursor: 'pointer' }}
+                    onClick={() => setShowAssigned((v) => !v)}
+                  >
+                    {showAssigned ? '▾' : '▸'} {t('workPlan.assign.section', { count: assignedList.length })}
+                  </span>
+                }
+                styles={{ body: { padding: showAssigned ? '4px 10px' : 0, minHeight: showAssigned ? 40 : 0 } }}
+              >
+                {showAssigned &&
+                  (assignedList.length === 0 ? (
+                    <div style={{ color: '#ccc', fontSize: 12, padding: '8px 0' }}>{t('workPlan.assign.none')}</div>
+                  ) : (
+                    assignedList.map((a) => {
+                      const done = a.status === 'done';
+                      const opp = a.opportunity_id
+                        ? [groupLabel(a.opportunity_group_name, a.opportunity_customer_name || ''), a.opportunity_name]
+                            .filter(Boolean)
+                            .join(' · ')
+                        : '';
+                      const cus = a.customer_id ? groupLabel(a.customer_group_name, a.customer_name) : '';
+                      return (
+                        <div
+                          key={a.id}
+                          style={{ padding: '4px 0', borderBottom: '1px dashed #f0f0f0', fontSize: 13 }}
+                        >
+                          <Space size={6} wrap>
+                            <Tag color={done ? 'success' : 'default'}>
+                              {done ? t('workPlan.assign.statusDone') : t('workPlan.assign.statusPending')}
+                            </Tag>
+                            <span style={{ color: '#1677ff' }}>
+                              → {a.assignee_name}
+                              {a.assignee_role ? `（${roleLabel(a.assignee_role)}）` : ''}
+                            </span>
+                            <span style={{ textDecoration: done ? 'line-through' : 'none', color: done ? '#999' : 'inherit' }}>
+                              {a.title}
+                            </span>
+                            <span style={{ color: '#999', fontSize: 12 }}>{a.plan_date}</span>
+                            {opp ? <Tag color="blue">{t('workPlan.tag.opportunity', { label: opp })}</Tag> : null}
+                            {cus ? <Tag color="green">{t('workPlan.tag.customer', { label: cus })}</Tag> : null}
+                          </Space>
+                        </div>
+                      );
+                    })
+                  ))}
+              </Card>
             </div>
           </div>
         ) : (
@@ -1018,6 +1174,83 @@ const WorkPlanButton: React.FC = () => {
                 })()}
                 value={form.getFieldValue('customer_id')}
                 onChange={(id) => form.setFieldValue('customer_id', id)}
+              />
+            </Form.Item>
+          )}
+          <Form.Item label={t('workPlan.field.remark')} name="remark">
+            <Input.TextArea rows={2} placeholder={t('workPlan.field.remarkPlaceholder')} maxLength={500} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* 新增待办（委派给他人） */}
+      <Modal
+        title={t('workPlan.assign.title')}
+        open={assignOpen}
+        onOk={submitAssign}
+        confirmLoading={assignSaving}
+        onCancel={() => setAssignOpen(false)}
+        zIndex={9999}
+        okText={t('workPlan.assign.ok')}
+        cancelText={t('workPlan.cancel')}
+        destroyOnClose
+      >
+        <Form form={assignForm} layout="vertical">
+          <Form.Item label={t('workPlan.assign.roleFilter')}>
+            <Select
+              allowClear
+              placeholder={t('workPlan.assign.roleFilterPh')}
+              value={assignRoleFilter || undefined}
+              onChange={(v) => {
+                setAssignRoleFilter(v || '');
+                assignForm.setFieldValue('user_id', undefined);
+              }}
+              options={Array.from(new Set(users.map((u) => u.role))).map((r) => ({ value: r, label: roleLabel(r) }))}
+            />
+          </Form.Item>
+          <Form.Item label={t('workPlan.assign.assignee')} name="user_id" rules={[{ required: true, message: t('workPlan.assign.assigneeRequired') }]}>
+            <Select
+              showSearch
+              optionFilterProp="label"
+              placeholder={t('workPlan.assign.assigneePh')}
+              options={users
+                .filter((u) => !assignRoleFilter || u.role === assignRoleFilter)
+                .map((u) => ({ value: u.id, label: `${u.name}（${roleLabel(u.role)}）` }))}
+            />
+          </Form.Item>
+          <Form.Item label={t('workPlan.field.content')} name="title" rules={[{ required: true, message: t('workPlan.assign.contentRequired') }]}>
+            <Input.TextArea rows={2} placeholder={t('workPlan.assign.contentPlaceholder')} maxLength={200} />
+          </Form.Item>
+          <Form.Item label={t('workPlan.assign.dueDate')} name="plan_date" rules={[{ required: true, message: t('workPlan.assign.dueDateRequired') }]}>
+            <DatePicker style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item label={t('workPlan.field.priority')} name="quadrant" rules={[{ required: true }]}>
+            <Select options={QUADRANTS.map((q) => ({ value: q.key, label: t(`workPlan.quadrant.${q.key}`) }))} />
+          </Form.Item>
+          <Form.Item label={t('workPlan.field.relation')} name="relationType" initialValue="none">
+            <Segmented
+              options={[
+                { label: t('workPlan.relation.none'), value: 'none' },
+                { label: t('workPlan.relation.opportunity'), value: 'opportunity' },
+                { label: t('workPlan.relation.customer'), value: 'customer' },
+              ]}
+            />
+          </Form.Item>
+          {assignRelationType === 'opportunity' && (
+            <Form.Item label={t('workPlan.field.selectOpportunity')} name="opportunity_id">
+              <RelationSelect
+                kind="opportunity"
+                value={assignForm.getFieldValue('opportunity_id')}
+                onChange={(id) => assignForm.setFieldValue('opportunity_id', id)}
+              />
+            </Form.Item>
+          )}
+          {assignRelationType === 'customer' && (
+            <Form.Item label={t('workPlan.field.selectCustomer')} name="customer_id">
+              <RelationSelect
+                kind="customer"
+                value={assignForm.getFieldValue('customer_id')}
+                onChange={(id) => assignForm.setFieldValue('customer_id', id)}
               />
             </Form.Item>
           )}

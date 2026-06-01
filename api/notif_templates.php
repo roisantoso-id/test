@@ -549,6 +549,23 @@ function notif_templates(): array {
             'id' => ['title' => 'Komisi eksekutor dirilis',
                      'content' => 'Batch komisi eksekutor Anda telah diselesaikan. Lihat bukti di Keuangan.'],
         ],
+        // ============ Work Plan 待办委派 ============
+        'work_plan_assigned' => [
+            'zh' => ['title' => '新待办：{{title}}',
+                     'content' => '{{assignerName}} 给你分配了一个待办「{{title}}」，截止 {{date}}。请在「工作计划」中查看。'],
+            'en' => ['title' => 'New task: {{title}}',
+                     'content' => '{{assignerName}} assigned you a task "{{title}}", due {{date}}. Check it in "Work Plan".'],
+            'id' => ['title' => 'Tugas baru: {{title}}',
+                     'content' => '{{assignerName}} menugaskan Anda "{{title}}", batas {{date}}. Lihat di "Rencana Kerja".'],
+        ],
+        'work_plan_assignee_done' => [
+            'zh' => ['title' => '待办已完成：{{title}}',
+                     'content' => '{{assigneeName}} 完成了你分配的待办「{{title}}」。'],
+            'en' => ['title' => 'Task completed: {{title}}',
+                     'content' => '{{assigneeName}} completed the task you assigned: "{{title}}".'],
+            'id' => ['title' => 'Tugas selesai: {{title}}',
+                     'content' => '{{assigneeName}} menyelesaikan tugas yang Anda berikan: "{{title}}".'],
+        ],
     ];
 }
 
