@@ -1079,6 +1079,9 @@ try {
         case 'markOpportunityLost':
             handleMarkOpportunityLost($pdo, $input);
             break;
+        case 'getHolidays':
+            handleGetHolidays($pdo);
+            break;
         case 'getWorkPlans':
             handleGetWorkPlans($pdo);
             break;
@@ -12919,6 +12922,99 @@ function handleMarkOpportunityLost($pdo, $input) {
     } catch (PDOException $e) {}
 
     jsonResponse(['success' => true]);
+}
+
+// ==================== 节假日 ====================
+// 从公开数据源拉取中国/印尼节假日，落 holiday_cache 缓存（>30天或无缓存才回源，失败沿用旧缓存）
+
+function holidayHttpGet($url) {
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 12,
+        CURLOPT_CONNECTTIMEOUT => 8,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_SSL_VERIFYPEER => false,
+        CURLOPT_USERAGENT => 'BantuCRM/1.0',
+    ]);
+    $body = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($body === false || $code < 200 || $code >= 300) return null;
+    $j = json_decode($body, true);
+    return is_array($j) ? $j : null;
+}
+
+// 中国：NateScarlet/holiday-cn（依据国务院公告，含调休补班 isOffDay），主源失败回退 jsDelivr 镜像
+function fetchChinaHolidays($year) {
+    $urls = [
+        "https://raw.githubusercontent.com/NateScarlet/holiday-cn/master/{$year}.json",
+        "https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master/{$year}.json",
+    ];
+    foreach ($urls as $u) {
+        $j = holidayHttpGet($u);
+        if ($j && !empty($j['days']) && is_array($j['days'])) {
+            $out = [];
+            foreach ($j['days'] as $d) {
+                if (empty($d['date'])) continue;
+                $out[] = [
+                    'date' => (string)$d['date'],
+                    'name' => (string)($d['name'] ?? ''),
+                    'type' => empty($d['isOffDay']) ? 'workday' : 'holiday', // isOffDay=false 即调休补班
+                ];
+            }
+            if ($out) return $out;
+        }
+    }
+    return null;
+}
+
+// 印尼：date.nager.at 公共假日 API
+function fetchIndonesiaHolidays($year) {
+    $j = holidayHttpGet("https://date.nager.at/api/v3/PublicHolidays/{$year}/ID");
+    if (!is_array($j)) return null;
+    $out = [];
+    foreach ($j as $d) {
+        if (empty($d['date'])) continue;
+        $name = (string)($d['localName'] ?? ($d['name'] ?? ''));
+        $out[] = ['date' => (string)$d['date'], 'name' => $name, 'type' => 'holiday'];
+    }
+    return $out ?: null;
+}
+
+function handleGetHolidays($pdo) {
+    $year = (int)($_GET['year'] ?? date('Y'));
+    if ($year < 2020 || $year > 2100) $year = (int)date('Y');
+
+    foreach (['CN' => 'fetchChinaHolidays', 'ID' => 'fetchIndonesiaHolidays'] as $country => $fetcher) {
+        $chk = $pdo->prepare("SELECT COUNT(*) AS c, MAX(fetched_at) AS m FROM holiday_cache WHERE year=? AND country=?");
+        $chk->execute([$year, $country]);
+        $row = $chk->fetch();
+        $hasCache = ((int)$row['c']) > 0;
+        $stale = !$hasCache || (strtotime((string)$row['m']) < strtotime('-30 days'));
+        if (!$stale) continue;
+
+        $fetched = $fetcher($year);
+        if (is_array($fetched) && count($fetched) > 0) {
+            try {
+                $pdo->beginTransaction();
+                $pdo->prepare("DELETE FROM holiday_cache WHERE year=? AND country=?")->execute([$year, $country]);
+                $ins = $pdo->prepare("INSERT INTO holiday_cache (year, country, holiday_date, name, type, fetched_at) VALUES (?,?,?,?,?,CURRENT_TIMESTAMP)");
+                foreach ($fetched as $f) {
+                    $ins->execute([$year, $country, $f['date'], $f['name'], $f['type']]);
+                }
+                $pdo->commit();
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                // 写入失败：沿用旧缓存
+            }
+        }
+        // 回源失败（null/空）：不动旧缓存
+    }
+
+    $stmt = $pdo->prepare("SELECT holiday_date AS date, name, country, type FROM holiday_cache WHERE year=? ORDER BY holiday_date ASC, country ASC");
+    $stmt->execute([$year]);
+    jsonResponse(['success' => true, 'data' => $stmt->fetchAll(), 'year' => $year]);
 }
 
 // ==================== 工作计划 ====================

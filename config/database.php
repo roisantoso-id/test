@@ -426,6 +426,20 @@ class Database {
             $pdo->exec("CREATE INDEX IF NOT EXISTS idx_work_plans_user_date ON work_plans(user_id, plan_date)");
         } catch (PDOException $e) { /* ignore */ }
 
+        // 节假日缓存（中国/印尼，按年从公开数据源拉取后落库；type: holiday 放假 / workday 调休补班）
+        $pdo->exec("CREATE TABLE IF NOT EXISTS holiday_cache (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            year INTEGER NOT NULL,
+            country TEXT NOT NULL,
+            holiday_date TEXT NOT NULL,
+            name TEXT NOT NULL,
+            type TEXT NOT NULL DEFAULT 'holiday',
+            fetched_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+        try {
+            $pdo->exec("CREATE INDEX IF NOT EXISTS idx_holiday_cache_year ON holiday_cache(year, country)");
+        } catch (PDOException $e) { /* ignore */ }
+
         // Quotation Items
         $pdo->exec("CREATE TABLE IF NOT EXISTS quotation_items (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -737,6 +737,11 @@ export async function getDispatchTasks(params?: any) {
   return request('', { params: { action: 'getDispatchTasks', ...params } });
 }
 
+// ==================== 节假日 ====================
+export async function getHolidays(year: number) {
+  return request('', { params: { action: 'getHolidays', year } });
+}
+
 // ==================== 工作计划 ====================
 export async function getWorkPlans(params: { plan_date: string; user_id?: number }) {
   return request('', { params: { action: 'getWorkPlans', ...params } });

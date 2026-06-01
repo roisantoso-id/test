@@ -29,6 +29,7 @@ import {
 import dayjs, { Dayjs } from 'dayjs';
 import { useModel } from '@umijs/max';
 import {
+  getHolidays,
   getWorkPlans,
   getTeamWorkPlans,
   saveWorkPlan,
@@ -37,7 +38,8 @@ import {
   getOpportunities,
   getCustomers,
 } from '@/services/api';
-import { getHoliday } from './holidays';
+
+type HolidayItem = { date: string; name: string; country: 'CN' | 'ID'; type: 'holiday' | 'workday' };
 
 type Plan = {
   id: number;
@@ -224,6 +226,20 @@ const WorkPlanButton: React.FC = () => {
   const [monthCounts, setMonthCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(false);
 
+  // 节假日（按年从后端缓存拉取）
+  const [holidays, setHolidays] = useState<HolidayItem[]>([]);
+  const [holidayYear, setHolidayYear] = useState<number>(0);
+
+  const loadHolidays = useCallback(async (year: number) => {
+    try {
+      const res: any = await getHolidays(year);
+      setHolidays(res?.data || []);
+      setHolidayYear(year);
+    } catch {
+      // 拉取失败：日历仍可用，仅不显示节假日
+    }
+  }, []);
+
   // 编辑弹窗
   const [editOpen, setEditOpen] = useState(false);
   const [editing, setEditing] = useState<Plan | null>(null);
@@ -261,7 +277,10 @@ const WorkPlanButton: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (open && mode === 'mine') loadDay(selectedDate);
+    if (open && mode === 'mine') {
+      loadDay(selectedDate);
+      if (selectedDate.year() !== holidayYear) loadHolidays(selectedDate.year());
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -320,29 +339,53 @@ const WorkPlanButton: React.FC = () => {
     loadDay(selectedDate);
   };
 
-  // 日历单元格：节假日 + 计划数角标
+  // 按日期归并节假日：放假(off，区分中/印/两国)与调休补班(work)
+  const holidayMap = useMemo(() => {
+    const m: Record<string, { cn: boolean; id: boolean; offNames: string[]; workNames: string[] }> = {};
+    holidays.forEach((h) => {
+      if (!m[h.date]) m[h.date] = { cn: false, id: false, offNames: [], workNames: [] };
+      if (h.type === 'workday') {
+        if (h.name && !m[h.date].workNames.includes(h.name)) m[h.date].workNames.push(h.name);
+      } else {
+        if (h.country === 'CN') m[h.date].cn = true;
+        else m[h.date].id = true;
+        if (h.name && !m[h.date].offNames.includes(h.name)) m[h.date].offNames.push(h.name);
+      }
+    });
+    return m;
+  }, [holidays]);
+
+  // 日历单元格：节假日 + 调休补班 + 计划数角标
   const cellRender = (current: Dayjs, info: any) => {
     if (info.type !== 'date') return info.originNode;
     const ds = current.format('YYYY-MM-DD');
-    const h = getHoliday(ds);
+    const h = holidayMap[ds];
     const cnt = monthCounts[ds] || 0;
-    const hColor = h ? (h.country === 'CN' ? '#cf1322' : h.country === 'ID' ? '#d46b08' : '#722ed1') : '';
-    const hFlag = h ? (h.country === 'CN' ? '🇨🇳' : h.country === 'ID' ? '🇮🇩' : '🇨🇳🇮🇩') : '';
+    const hasOff = h && h.offNames.length > 0;
+    const offColor = hasOff ? (h.cn && h.id ? '#722ed1' : h.cn ? '#cf1322' : '#d46b08') : '';
+    const offFlag = hasOff ? (h.cn && h.id ? '🇨🇳🇮🇩' : h.cn ? '🇨🇳' : '🇮🇩') : '';
+    const offName = hasOff ? h.offNames.join(' / ') : '';
+    const hasWork = h && !hasOff && h.workNames.length > 0;
     return (
       <div style={{ minHeight: 22 }}>
-        {h && (
+        {hasOff && (
           <div
             style={{
               fontSize: 11,
               lineHeight: 1.2,
-              color: hColor,
+              color: offColor,
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
             }}
-            title={h.name}
+            title={offName}
           >
-            {hFlag} {h.name}
+            {offFlag} {offName}
+          </div>
+        )}
+        {hasWork && (
+          <div style={{ fontSize: 11, lineHeight: 1.2, color: '#8c8c8c' }} title="调休补班（上班）">
+            🇨🇳 班·补班
           </div>
         )}
         {cnt > 0 && <Badge color="#0052D9" count={cnt} size="small" style={{ marginTop: 2 }} />}
@@ -404,17 +447,24 @@ const WorkPlanButton: React.FC = () => {
                 onSelect={(d) => {
                   setSelectedDate(d);
                   loadDay(d);
+                  if (d.year() !== holidayYear) loadHolidays(d.year());
                 }}
                 onPanelChange={(d) => {
                   setSelectedDate(d);
                   loadDay(d);
+                  if (d.year() !== holidayYear) loadHolidays(d.year());
                 }}
                 cellRender={cellRender}
               />
               <div style={{ marginTop: 4, fontSize: 12, color: '#999' }}>
-                <span style={{ color: '#cf1322' }}>● 中国节日</span>
-                <span style={{ color: '#d46b08' }}>● 印尼节日</span>
-                　（节假日为参考，农历/伊斯兰节日日期可能有 ±1 天误差）
+                <span style={{ color: '#cf1322' }}>● 中国</span>
+                {'　'}
+                <span style={{ color: '#d46b08' }}>● 印尼</span>
+                {'　'}
+                <span style={{ color: '#722ed1' }}>● 两国同日</span>
+                {'　'}
+                <span style={{ color: '#8c8c8c' }}>班 中国调休补班</span>
+                <div>数据来自公开源（中国含调休补班）；印尼伊斯兰节日以政府公告为准</div>
               </div>
             </div>
 
