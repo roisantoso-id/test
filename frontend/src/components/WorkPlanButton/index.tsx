@@ -21,6 +21,7 @@ import {
   message,
 } from 'antd';
 import {
+  CheckCircleOutlined,
   DeleteOutlined,
   EditOutlined,
   PlusOutlined,
@@ -355,6 +356,8 @@ const WorkPlanButton: React.FC = () => {
   // 拖拽改象限
   const [dragId, setDragId] = useState<number | null>(null);
   const [dragOverQ, setDragOverQ] = useState<number | null>(null);
+  // 已完成区是否展开
+  const [showDone, setShowDone] = useState(false);
 
   const loadDay = useCallback(async (d: Dayjs) => {
     setLoading(true);
@@ -589,14 +592,18 @@ const WorkPlanButton: React.FC = () => {
     );
   };
 
+  // 象限只放待办，已完成单独折叠展示
   const plansByQuadrant = useMemo(() => {
     const m: Record<number, Plan[]> = { 1: [], 2: [], 3: [], 4: [] };
     plans.forEach((p) => {
+      if (p.status === 'done') return;
       const q = p.quadrant >= 1 && p.quadrant <= 4 ? p.quadrant : 2;
       m[q].push(p);
     });
     return m;
   }, [plans]);
+
+  const donePlans = useMemo(() => plans.filter((p) => p.status === 'done'), [plans]);
 
   const relationType = Form.useWatch('relationType', form);
 
@@ -672,9 +679,19 @@ const WorkPlanButton: React.FC = () => {
             <div style={{ flex: '2 1 520px', minWidth: 360 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <b>{selectedDate.format('YYYY年MM月DD日')} 的工作计划</b>
-                <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => openEdit(null)}>
-                  新增计划
-                </Button>
+                <Space size={8}>
+                  <Button
+                    size="small"
+                    icon={<CheckCircleOutlined />}
+                    type={showDone ? 'primary' : 'default'}
+                    onClick={() => setShowDone((v) => !v)}
+                  >
+                    已完成 {donePlans.length}
+                  </Button>
+                  <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => openEdit(null)}>
+                    新增计划
+                  </Button>
+                </Space>
               </div>
               {pomo && (
                 <div
@@ -769,6 +786,32 @@ const WorkPlanButton: React.FC = () => {
                   ))}
                 </div>
               </Spin>
+
+              {/* 已完成区（折叠） */}
+              {showDone && (
+                <Card
+                  size="small"
+                  style={{ marginTop: 12 }}
+                  title={<span style={{ color: '#52c41a', fontSize: 13 }}>✓ 已完成（{donePlans.length}）</span>}
+                  styles={{ body: { padding: '4px 10px', minHeight: 40 } }}
+                >
+                  {donePlans.length === 0 ? (
+                    <div style={{ color: '#ccc', fontSize: 12, padding: '8px 0' }}>当天还没有完成的计划</div>
+                  ) : (
+                    donePlans.map((p) => (
+                      <PlanItem
+                        key={p.id}
+                        plan={p}
+                        pomoActive={pomo?.planId === p.id}
+                        onToggle={onToggle}
+                        onEdit={openEdit}
+                        onDelete={onDelete}
+                        onStartPomo={startPomo}
+                      />
+                    ))
+                  )}
+                </Card>
+              )}
             </div>
           </div>
         ) : (
