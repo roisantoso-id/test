@@ -75,6 +75,56 @@ function mmss(sec: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+// 圆环倒计时（SVG 进度环 + 中心 mm:ss）
+const PomodoroRing: React.FC<{ total: number; left: number; running: boolean; size?: number }> = ({
+  total,
+  left,
+  running,
+  size = 132,
+}) => {
+  const stroke = 10;
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const ratio = total > 0 ? left / total : 0;
+  const offset = c * (1 - ratio);
+  return (
+    <div style={{ position: 'relative', width: size, height: size, flex: '0 0 auto' }}>
+      <svg width={size} height={size} style={{ transform: 'rotate(-90deg)' }}>
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#ffe7d9" strokeWidth={stroke} />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke="#fa541c"
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={offset}
+          style={{ transition: 'stroke-dashoffset 0.9s linear' }}
+        />
+      </svg>
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <div style={{ fontSize: 28, fontWeight: 700, color: '#d4380d', fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>
+          {mmss(left)}
+        </div>
+        <div style={{ fontSize: 12, color: running ? '#fa8c16' : '#bfbfbf', marginTop: 4 }}>
+          {running ? '专注中 🍅' : '已暂停'}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 type TeamGroup = {
   user_id: number;
   user_name: string;
@@ -574,7 +624,11 @@ const WorkPlanButton: React.FC = () => {
             onChange={(v) => {
               const m = v as 'mine' | 'team';
               setMode(m);
-              if (m === 'team') loadTeam(teamDate);
+              if (m === 'team') {
+                // 团队看板默认对齐当前在「我的计划」选中的日期，避免切过去是空的
+                setTeamDate(selectedDate);
+                loadTeam(selectedDate);
+              }
             }}
             options={[
               { label: '我的计划', value: 'mine' },
@@ -627,25 +681,39 @@ const WorkPlanButton: React.FC = () => {
                   style={{
                     display: 'flex',
                     alignItems: 'center',
-                    gap: 10,
-                    padding: '6px 12px',
-                    marginBottom: 8,
-                    background: '#fff2e8',
+                    gap: 16,
+                    padding: '12px 16px',
+                    marginBottom: 10,
+                    background: 'linear-gradient(135deg, #fff7e6 0%, #fff2e8 100%)',
                     border: '1px solid #ffbb96',
-                    borderRadius: 6,
+                    borderRadius: 10,
                   }}
                 >
-                  <span style={{ fontSize: 13 }}>🍅 专注中：</span>
-                  <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {pomo.title}
-                  </span>
-                  <b style={{ fontSize: 18, fontVariantNumeric: 'tabular-nums', color: '#d4380d' }}>{mmss(pomo.left)}</b>
-                  <Button size="small" onClick={() => setPomo((prev) => (prev ? { ...prev, running: !prev.running } : prev))}>
-                    {pomo.running ? '暂停' : '继续'}
-                  </Button>
-                  <Button size="small" danger type="text" onClick={() => setPomo(null)}>
-                    结束
-                  </Button>
+                  <PomodoroRing total={pomo.total} left={pomo.left} running={pomo.running} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 12, color: '#999', marginBottom: 4 }}>正在专注</div>
+                    <div
+                      style={{
+                        fontSize: 16,
+                        fontWeight: 600,
+                        wordBreak: 'break-word',
+                        marginBottom: 12,
+                      }}
+                    >
+                      {pomo.title}
+                    </div>
+                    <Space>
+                      <Button
+                        type="primary"
+                        onClick={() => setPomo((prev) => (prev ? { ...prev, running: !prev.running } : prev))}
+                      >
+                        {pomo.running ? '暂停' : '继续'}
+                      </Button>
+                      <Button danger onClick={() => setPomo(null)}>
+                        结束
+                      </Button>
+                    </Space>
+                  </div>
                 </div>
               )}
               <Spin spinning={loading}>
