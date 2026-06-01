@@ -777,6 +777,7 @@ export async function assignWorkPlan(data: {
   opportunity_id?: number;
   customer_id?: number;
   remark?: string;
+  images?: string[];
 }) {
   return request('', { method: 'POST', params: { action: 'assignWorkPlan' }, data });
 }

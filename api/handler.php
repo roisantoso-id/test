@@ -13235,6 +13235,7 @@ function ensureWorkPlanAssignColumns($pdo) {
     foreach ([
         "ALTER TABLE work_plans ADD COLUMN assigned_by INTEGER DEFAULT 0",
         "ALTER TABLE work_plans ADD COLUMN assigned_by_name TEXT DEFAULT ''",
+        "ALTER TABLE work_plans ADD COLUMN images TEXT DEFAULT ''",
     ] as $sql) {
         try { $pdo->exec($sql); } catch (PDOException $e) { /* 列已存在 */ }
     }
@@ -13252,6 +13253,11 @@ function handleAssignWorkPlan($pdo, $input) {
     $oppId = (int)($input['opportunity_id'] ?? 0);
     $cusId = (int)($input['customer_id'] ?? 0);
     $remark = trim((string)($input['remark'] ?? ''));
+    // 待办图片：前端传相对 path 数组，统一存 JSON 字符串
+    $imagesIn = $input['images'] ?? [];
+    if (!is_array($imagesIn)) $imagesIn = [];
+    $images = array_values(array_filter(array_map(function ($p) { return trim((string)$p); }, $imagesIn), function ($p) { return $p !== ''; }));
+    $imagesJson = $images ? json_encode($images, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '';
     if ($assignee <= 0) jsonResponse(['success' => false, 'errorMessage' => '请选择负责人'], 400);
     if ($title === '') jsonResponse(['success' => false, 'errorMessage' => '请填写任务内容'], 400);
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) jsonResponse(['success' => false, 'errorMessage' => 'plan_date required'], 400);
@@ -13266,9 +13272,9 @@ function handleAssignWorkPlan($pdo, $input) {
     $mn->execute([$me]);
     $myName = (string)($mn->fetchColumn() ?: '');
 
-    $pdo->prepare("INSERT INTO work_plans (user_id, title, plan_date, quadrant, opportunity_id, customer_id, remark, assigned_by, assigned_by_name)
-        VALUES (?,?,?,?,?,?,?,?,?)")
-        ->execute([$assignee, $title, $date, $quadrant, $oppId, $cusId, $remark, $me, $myName]);
+    $pdo->prepare("INSERT INTO work_plans (user_id, title, plan_date, quadrant, opportunity_id, customer_id, remark, assigned_by, assigned_by_name, images)
+        VALUES (?,?,?,?,?,?,?,?,?,?)")
+        ->execute([$assignee, $title, $date, $quadrant, $oppId, $cusId, $remark, $me, $myName, $imagesJson]);
     $planId = (int)$pdo->lastInsertId();
 
     // 提醒被指派人（自己分配给自己则不提醒）
@@ -13283,7 +13289,7 @@ function handleAssignWorkPlan($pdo, $input) {
 function handleGetAssignedWorkPlans($pdo) {
     $me = verifyToken();
     ensureWorkPlanAssignColumns($pdo);
-    $stmt = $pdo->prepare("SELECT wp.id, wp.title, wp.plan_date, wp.quadrant, wp.status, wp.remark,
+    $stmt = $pdo->prepare("SELECT wp.id, wp.title, wp.plan_date, wp.quadrant, wp.status, wp.remark, wp.images,
             wp.opportunity_id, wp.customer_id,
             u.name AS assignee_name, u.role AS assignee_role,
             o.name AS opportunity_name, oc.name AS opportunity_customer_name, oc.group_name AS opportunity_group_name,

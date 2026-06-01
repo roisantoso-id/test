@@ -9,6 +9,7 @@ import {
   Drawer,
   Empty,
   Form,
+  Image,
   Input,
   Modal,
   Popconfirm,
@@ -18,6 +19,7 @@ import {
   Spin,
   Tag,
   Tooltip,
+  Upload,
   message,
 } from 'antd';
 import {
@@ -26,8 +28,10 @@ import {
   EditOutlined,
   PlusOutlined,
   ScheduleOutlined,
+  UploadOutlined,
   UserAddOutlined,
 } from '@ant-design/icons';
+import { API_BASE_URL } from '@/services/config';
 import dayjs, { Dayjs } from 'dayjs';
 import { useModel, useIntl } from '@umijs/max';
 import {
@@ -67,6 +71,7 @@ type Plan = {
   customer_group_name?: string;
   assigned_by?: number;
   assigned_by_name?: string;
+  images?: string;
 };
 
 type AssignedItem = {
@@ -85,6 +90,7 @@ type AssignedItem = {
   opportunity_group_name?: string;
   customer_name?: string;
   customer_group_name?: string;
+  images?: string;
 };
 
 type UserOpt = { id: number; name: string; role: string };
@@ -96,6 +102,20 @@ function groupLabel(bracket?: string, name?: string): string {
   const g = bracket ? `[${bracket}] ` : '';
   const n = name || '';
   return (g + n).trim();
+}
+// 待办图片：后端存相对 path 的 JSON 数组，转成可访问的 serveFile URL
+function parseImageUrls(images?: string): string[] {
+  if (!images) return [];
+  try {
+    const arr = JSON.parse(images);
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .map((p: any) => String(p || '').trim())
+      .filter(Boolean)
+      .map((p: string) => `${API_BASE_URL}?action=serveFile&path=${encodeURIComponent(p)}`);
+  } catch {
+    return [];
+  }
 }
 function mmss(sec: number): string {
   const m = Math.floor(sec / 60);
@@ -325,6 +345,21 @@ const PlanItem: React.FC<{
         {plan.remark ? (
           <div style={{ fontSize: 12, color: '#999', marginTop: 2 }}>{plan.remark}</div>
         ) : null}
+        {parseImageUrls(plan.images).length > 0 ? (
+          <div style={{ marginTop: 4 }}>
+            <Image.PreviewGroup>
+              {parseImageUrls(plan.images).map((u, i) => (
+                <Image
+                  key={i}
+                  src={u}
+                  width={48}
+                  height={48}
+                  style={{ objectFit: 'cover', borderRadius: 4, marginInlineEnd: 6 }}
+                />
+              ))}
+            </Image.PreviewGroup>
+          </div>
+        ) : null}
       </div>
       {!readOnly && (
         <Space size={2}>
@@ -411,6 +446,8 @@ const WorkPlanButton: React.FC = () => {
   const [assignForm] = Form.useForm();
   const [users, setUsers] = useState<UserOpt[]>([]);
   const [assignRoleFilter, setAssignRoleFilter] = useState<string>('');
+  // 待办图片上传：fileList 用于 Upload 展示，path 用于提交
+  const [assignFileList, setAssignFileList] = useState<any[]>([]);
   // 我分配出去的待办
   const [assignedList, setAssignedList] = useState<AssignedItem[]>([]);
   const [showAssigned, setShowAssigned] = useState(false);
@@ -467,6 +504,7 @@ const WorkPlanButton: React.FC = () => {
 
   const openAssign = () => {
     setAssignRoleFilter('');
+    setAssignFileList([]);
     assignForm.setFieldsValue({
       user_id: undefined,
       title: '',
@@ -485,6 +523,9 @@ const WorkPlanButton: React.FC = () => {
       const v = await assignForm.validateFields();
       setAssignSaving(true);
       const relType = v.relationType;
+      const images = assignFileList
+        .map((f: any) => f?.response?.data?.path || f?.path || '')
+        .filter(Boolean);
       await assignWorkPlan({
         user_id: v.user_id,
         title: v.title.trim(),
@@ -493,6 +534,7 @@ const WorkPlanButton: React.FC = () => {
         opportunity_id: relType === 'opportunity' ? v.opportunity_id || 0 : 0,
         customer_id: relType === 'customer' ? v.customer_id || 0 : 0,
         remark: (v.remark || '').trim(),
+        images,
       });
       message.success(t('workPlan.assign.success'));
       setAssignOpen(false);
@@ -1019,6 +1061,21 @@ const WorkPlanButton: React.FC = () => {
                             {opp ? <Tag color="blue">{t('workPlan.tag.opportunity', { label: opp })}</Tag> : null}
                             {cus ? <Tag color="green">{t('workPlan.tag.customer', { label: cus })}</Tag> : null}
                           </Space>
+                          {parseImageUrls(a.images).length > 0 ? (
+                            <div style={{ marginTop: 4 }}>
+                              <Image.PreviewGroup>
+                                {parseImageUrls(a.images).map((u, i) => (
+                                  <Image
+                                    key={i}
+                                    src={u}
+                                    width={40}
+                                    height={40}
+                                    style={{ objectFit: 'cover', borderRadius: 4, marginInlineEnd: 6 }}
+                                  />
+                                ))}
+                              </Image.PreviewGroup>
+                            </div>
+                          ) : null}
                         </div>
                       );
                     })
@@ -1218,8 +1275,30 @@ const WorkPlanButton: React.FC = () => {
                 .map((u) => ({ value: u.id, label: `${u.name}（${roleLabel(u.role)}）` }))}
             />
           </Form.Item>
-          <Form.Item label={t('workPlan.field.content')} name="title" rules={[{ required: true, message: t('workPlan.assign.contentRequired') }]}>
+          <Form.Item label={t('workPlan.assign.contentLabel')} name="title" rules={[{ required: true, message: t('workPlan.assign.contentRequired') }]}>
             <Input.TextArea rows={2} placeholder={t('workPlan.assign.contentPlaceholder')} maxLength={200} />
+          </Form.Item>
+          <Form.Item label={t('workPlan.assign.images')}>
+            <Upload
+              name="file"
+              action={`${API_BASE_URL}?action=uploadQrCode`}
+              listType="picture-card"
+              accept="image/*"
+              multiple
+              headers={{ Authorization: `Bearer ${localStorage.getItem('token') || ''}` }}
+              fileList={assignFileList}
+              onChange={(info) => {
+                setAssignFileList(info.fileList);
+                if (info.file.status === 'error') message.error(t('workPlan.assign.imageFailed'));
+              }}
+            >
+              {assignFileList.length >= 6 ? null : (
+                <div>
+                  <UploadOutlined />
+                  <div style={{ marginTop: 6 }}>{t('workPlan.assign.imageUpload')}</div>
+                </div>
+              )}
+            </Upload>
           </Form.Item>
           <Form.Item label={t('workPlan.assign.dueDate')} name="plan_date" rules={[{ required: true, message: t('workPlan.assign.dueDateRequired') }]}>
             <DatePicker style={{ width: '100%' }} />
