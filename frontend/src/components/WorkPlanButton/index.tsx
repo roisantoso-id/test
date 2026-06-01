@@ -506,7 +506,7 @@ const WorkPlanButton: React.FC = () => {
     setAssignRoleFilter('');
     setAssignFileList([]);
     assignForm.setFieldsValue({
-      user_id: undefined,
+      user_ids: undefined,
       title: '',
       plan_date: selectedDate,
       quadrant: 2,
@@ -527,7 +527,7 @@ const WorkPlanButton: React.FC = () => {
         .map((f: any) => f?.response?.data?.path || f?.path || '')
         .filter(Boolean);
       await assignWorkPlan({
-        user_id: v.user_id,
+        user_ids: v.user_ids,
         title: v.title.trim(),
         plan_date: (v.plan_date as Dayjs).format('YYYY-MM-DD'),
         quadrant: v.quadrant,
@@ -1260,13 +1260,14 @@ const WorkPlanButton: React.FC = () => {
               value={assignRoleFilter || undefined}
               onChange={(v) => {
                 setAssignRoleFilter(v || '');
-                assignForm.setFieldValue('user_id', undefined);
+                assignForm.setFieldValue('user_ids', undefined);
               }}
               options={Array.from(new Set(users.map((u) => u.role))).map((r) => ({ value: r, label: roleLabel(r) }))}
             />
           </Form.Item>
-          <Form.Item label={t('workPlan.assign.assignee')} name="user_id" rules={[{ required: true, message: t('workPlan.assign.assigneeRequired') }]}>
+          <Form.Item label={t('workPlan.assign.assignee')} name="user_ids" rules={[{ required: true, message: t('workPlan.assign.assigneeRequired') }]}>
             <Select
+              mode="multiple"
               showSearch
               optionFilterProp="label"
               placeholder={t('workPlan.assign.assigneePh')}

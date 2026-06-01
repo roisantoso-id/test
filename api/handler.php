@@ -13245,7 +13245,11 @@ function ensureWorkPlanAssignColumns($pdo) {
 function handleAssignWorkPlan($pdo, $input) {
     $me = verifyToken();
     ensureWorkPlanAssignColumns($pdo);
-    $assignee = (int)($input['user_id'] ?? 0);
+    // 负责人：支持多人（user_ids 数组），兼容旧的单个 user_id
+    $assigneeIds = $input['user_ids'] ?? null;
+    if (!is_array($assigneeIds)) $assigneeIds = [];
+    if (!$assigneeIds && (int)($input['user_id'] ?? 0) > 0) $assigneeIds = [(int)$input['user_id']];
+    $assigneeIds = array_values(array_unique(array_filter(array_map('intval', $assigneeIds), function ($i) { return $i > 0; })));
     $title = trim((string)($input['title'] ?? ''));
     $date = trim((string)($input['plan_date'] ?? ''));
     $quadrant = (int)($input['quadrant'] ?? 2);
@@ -13258,31 +13262,33 @@ function handleAssignWorkPlan($pdo, $input) {
     if (!is_array($imagesIn)) $imagesIn = [];
     $images = array_values(array_filter(array_map(function ($p) { return trim((string)$p); }, $imagesIn), function ($p) { return $p !== ''; }));
     $imagesJson = $images ? json_encode($images, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '';
-    if ($assignee <= 0) jsonResponse(['success' => false, 'errorMessage' => '请选择负责人'], 400);
+    if (!$assigneeIds) jsonResponse(['success' => false, 'errorMessage' => '请选择负责人'], 400);
     if ($title === '') jsonResponse(['success' => false, 'errorMessage' => '请填写任务内容'], 400);
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) jsonResponse(['success' => false, 'errorMessage' => 'plan_date required'], 400);
-
-    // 负责人需存在且在职
-    $au = $pdo->prepare("SELECT name FROM users WHERE id=? AND status='active'");
-    $au->execute([$assignee]);
-    $assigneeName = $au->fetchColumn();
-    if ($assigneeName === false) jsonResponse(['success' => false, 'errorMessage' => '负责人不存在或已停用'], 400);
 
     $mn = $pdo->prepare("SELECT name FROM users WHERE id=?");
     $mn->execute([$me]);
     $myName = (string)($mn->fetchColumn() ?: '');
 
-    $pdo->prepare("INSERT INTO work_plans (user_id, title, plan_date, quadrant, opportunity_id, customer_id, remark, assigned_by, assigned_by_name, images)
-        VALUES (?,?,?,?,?,?,?,?,?,?)")
-        ->execute([$assignee, $title, $date, $quadrant, $oppId, $cusId, $remark, $me, $myName, $imagesJson]);
-    $planId = (int)$pdo->lastInsertId();
+    $au = $pdo->prepare("SELECT name FROM users WHERE id=? AND status='active'");
+    $ins = $pdo->prepare("INSERT INTO work_plans (user_id, title, plan_date, quadrant, opportunity_id, customer_id, remark, assigned_by, assigned_by_name, images)
+        VALUES (?,?,?,?,?,?,?,?,?,?)");
 
-    // 提醒被指派人（自己分配给自己则不提醒）
-    if ($assignee !== (int)$me) {
-        createNotification($pdo, $assignee, 'work_plan_assigned', '', '', '', 'work_plan', $planId,
-            'work_plan_assigned', ['assignerName' => $myName, 'title' => $title, 'date' => $date]);
+    $createdIds = [];
+    foreach ($assigneeIds as $assignee) {
+        $au->execute([$assignee]);
+        if ($au->fetchColumn() === false) continue; // 不存在或已停用则跳过
+        $ins->execute([$assignee, $title, $date, $quadrant, $oppId, $cusId, $remark, $me, $myName, $imagesJson]);
+        $planId = (int)$pdo->lastInsertId();
+        $createdIds[] = $planId;
+        // 提醒被指派人（自己分配给自己则不提醒）
+        if ($assignee !== (int)$me) {
+            createNotification($pdo, $assignee, 'work_plan_assigned', '', '', '', 'work_plan', $planId,
+                'work_plan_assigned', ['assignerName' => $myName, 'title' => $title, 'date' => $date]);
+        }
     }
-    jsonResponse(['success' => true, 'id' => $planId]);
+    if (!$createdIds) jsonResponse(['success' => false, 'errorMessage' => '负责人不存在或已停用'], 400);
+    jsonResponse(['success' => true, 'ids' => $createdIds, 'id' => $createdIds[0]]);
 }
 
 // 我分配出去的待办（含被指派人 + 完成状态），用于「我的计划」底部展示

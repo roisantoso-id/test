@@ -770,7 +770,7 @@ export async function incrementWorkPlanPomodoro(id: number) {
   return request('', { method: 'POST', params: { action: 'incrementWorkPlanPomodoro' }, data: { id } });
 }
 export async function assignWorkPlan(data: {
-  user_id: number;
+  user_ids: number[];
   title: string;
   plan_date: string;
   quadrant: number;
