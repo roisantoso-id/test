@@ -132,9 +132,9 @@ const RelationSelect: React.FC<{
           list.map((it) => {
             let label: string;
             if (kind === 'opportunity') {
-              // 商机名 · [群编号] 群名称（取其关联客户的群）
-              const suffix = groupLabel(it.customer_group_id, it.customer_group_name || it.customer_name);
-              label = suffix ? `${it.name} · ${suffix}` : it.name;
+              // 商机名 · [群编号]（商机名通常已是群名，只补群编号避免重复）
+              const gid = it.customer_group_id ? `[${it.customer_group_id}]` : '';
+              label = gid ? `${it.name} · ${gid}` : it.name;
             } else {
               // 沿用客户管理：[群编号] 群名称（无群名退简称/全称）
               const display = it.group_name || it.short_name || it.name;
@@ -185,7 +185,7 @@ const PlanItem: React.FC<{
   onDragEnd?: () => void;
 }> = ({ plan, readOnly, pomoActive, onToggle, onEdit, onDelete, onStartPomo, onDragStart, onDragEnd }) => {
   const done = plan.status === 'done';
-  const oppGroup = groupLabel(plan.opportunity_group_id, plan.opportunity_group_name);
+  const oppGid = plan.opportunity_group_id ? `[${plan.opportunity_group_id}]` : '';
   const cusGroup = groupLabel(plan.customer_group_id, plan.customer_group_name || plan.customer_name);
   return (
     <div
@@ -226,7 +226,7 @@ const PlanItem: React.FC<{
           {plan.opportunity_id ? (
             <Tag color="blue" style={{ marginInlineEnd: 4 }}>
               商机：{plan.opportunity_name || `#${plan.opportunity_id}`}
-              {oppGroup ? ` · ${oppGroup}` : ''}
+              {oppGid ? ` · ${oppGid}` : ''}
             </Tag>
           ) : null}
           {plan.customer_id ? (
@@ -799,8 +799,8 @@ const WorkPlanButton: React.FC = () => {
                 kind="opportunity"
                 initialLabel={(() => {
                   if (!editing?.opportunity_name) return undefined;
-                  const suffix = groupLabel(editing.opportunity_group_id, editing.opportunity_group_name);
-                  return suffix ? `${editing.opportunity_name} · ${suffix}` : editing.opportunity_name;
+                  const gid = editing.opportunity_group_id ? `[${editing.opportunity_group_id}]` : '';
+                  return gid ? `${editing.opportunity_name} · ${gid}` : editing.opportunity_name;
                 })()}
                 value={form.getFieldValue('opportunity_id')}
                 onChange={(id) => form.setFieldValue('opportunity_id', id)}
