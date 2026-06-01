@@ -2174,6 +2174,10 @@ export default {
 
   // Rencana Kerja
   'workPlan.title': 'Rencana Kerja',
+  'workPlan.nudge.title': 'Belum ada rencana kerja hari ini',
+  'workPlan.nudge.desc': 'Luangkan satu menit untuk merencanakan tugas hari ini agar lebih produktif.',
+  'workPlan.nudge.cta': 'Buat sekarang',
+  'workPlan.nudge.later': 'Nanti',
   'workPlan.tab.mine': 'Rencana Saya',
   'workPlan.tab.team': 'Papan Tim',
   'workPlan.quadrant.1': 'Penting · Mendesak',

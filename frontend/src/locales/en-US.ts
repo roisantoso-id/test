@@ -2174,6 +2174,10 @@ export default {
 
   // Work Plan
   'workPlan.title': 'Work Plan',
+  'workPlan.nudge.title': 'No work plan for today yet',
+  'workPlan.nudge.desc': 'Take a minute to plan today’s tasks and double your productivity.',
+  'workPlan.nudge.cta': 'Plan now',
+  'workPlan.nudge.later': 'Later',
   'workPlan.tab.mine': 'My Plans',
   'workPlan.tab.team': 'Team Board',
   'workPlan.quadrant.1': 'Important · Urgent',

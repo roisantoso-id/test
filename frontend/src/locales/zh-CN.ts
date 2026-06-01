@@ -2175,6 +2175,10 @@ export default {
 
   // 工作计划
   'workPlan.title': '工作计划',
+  'workPlan.nudge.title': '今天还没有工作计划',
+  'workPlan.nudge.desc': '花一分钟，规划好今天要做的事，效率翻倍。',
+  'workPlan.nudge.cta': '去制定',
+  'workPlan.nudge.later': '稍后',
   'workPlan.tab.mine': '我的计划',
   'workPlan.tab.team': '团队看板',
   'workPlan.quadrant.1': '重要 · 紧急',

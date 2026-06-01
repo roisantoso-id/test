@@ -13,6 +13,7 @@ import {
   Input,
   Modal,
   Popconfirm,
+  Popover,
   Segmented,
   Select,
   Space,
@@ -398,6 +399,8 @@ const WorkPlanButton: React.FC = () => {
 
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<'mine' | 'team'>('mine');
+  // 今日无计划时的引导气泡
+  const [nudgeOpen, setNudgeOpen] = useState(false);
 
   // 我的计划
   const [selectedDate, setSelectedDate] = useState<Dayjs>(dayjs());
@@ -501,6 +504,24 @@ const WorkPlanButton: React.FC = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // 登录后检查：今日若无工作计划，弹气泡引导制定（每天只提醒一次，关掉或已开过抽屉则不再弹）
+  useEffect(() => {
+    const today = dayjs().format('YYYY-MM-DD');
+    const dismissKey = `workplan_nudge_dismissed_${today}`;
+    if (localStorage.getItem(dismissKey) === '1') return;
+    getWorkPlans({ plan_date: today })
+      .then((res: any) => {
+        if ((res?.data || []).length === 0) setNudgeOpen(true);
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const dismissNudge = () => {
+    setNudgeOpen(false);
+    localStorage.setItem(`workplan_nudge_dismissed_${dayjs().format('YYYY-MM-DD')}`, '1');
+  };
 
   const openAssign = () => {
     setAssignRoleFilter('');
@@ -806,14 +827,43 @@ const WorkPlanButton: React.FC = () => {
 
   return (
     <>
-      <Tooltip title={t('workPlan.title')}>
-        <span
-          style={{ cursor: 'pointer', padding: '0 12px', display: 'inline-flex', alignItems: 'center' }}
-          onClick={() => setOpen(true)}
-        >
-          <ScheduleOutlined style={{ fontSize: 16 }} />
-        </span>
-      </Tooltip>
+      <Popover
+        open={nudgeOpen}
+        placement="bottom"
+        trigger={[]}
+        onOpenChange={(v) => { if (!v) dismissNudge(); }}
+        title={t('workPlan.nudge.title')}
+        content={
+          <div style={{ maxWidth: 240 }}>
+            <div style={{ color: '#666', marginBottom: 10 }}>{t('workPlan.nudge.desc')}</div>
+            <Space>
+              <Button
+                type="primary"
+                size="small"
+                onClick={() => {
+                  dismissNudge();
+                  setOpen(true);
+                  openEdit(null);
+                }}
+              >
+                {t('workPlan.nudge.cta')}
+              </Button>
+              <Button size="small" type="text" onClick={dismissNudge}>
+                {t('workPlan.nudge.later')}
+              </Button>
+            </Space>
+          </div>
+        }
+      >
+        <Tooltip title={t('workPlan.title')}>
+          <span
+            style={{ cursor: 'pointer', padding: '0 12px', display: 'inline-flex', alignItems: 'center' }}
+            onClick={() => { setNudgeOpen(false); setOpen(true); }}
+          >
+            <ScheduleOutlined style={{ fontSize: 16 }} />
+          </span>
+        </Tooltip>
+      </Popover>
 
       <Drawer
         title={t('workPlan.title')}
