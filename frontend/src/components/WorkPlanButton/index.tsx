@@ -902,7 +902,8 @@ const WorkPlanButton: React.FC = () => {
                   mode="multiple"
                   allowClear
                   size="small"
-                  style={{ minWidth: 200, flex: 1 }}
+                  maxTagCount="responsive"
+                  style={{ width: 180, marginLeft: 'auto' }}
                   placeholder={t('workPlan.team.roleFilter')}
                   value={teamRoleFilter}
                   onChange={setTeamRoleFilter}
