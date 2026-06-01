@@ -251,12 +251,18 @@ const PlanItem: React.FC<{
         cursor: readOnly ? 'default' : 'move',
       }}
     >
-      <Checkbox
-        checked={done}
-        disabled={readOnly}
-        onChange={() => onToggle?.(plan)}
-        style={{ marginTop: 2 }}
-      />
+      {readOnly ? (
+        <Checkbox checked={done} disabled style={{ marginTop: 2 }} />
+      ) : (
+        <Popconfirm
+          title={done ? '取消「已完成」标记？' : '确认标记为已完成？'}
+          okText="确定"
+          cancelText="取消"
+          onConfirm={() => onToggle?.(plan)}
+        >
+          <Checkbox checked={done} style={{ marginTop: 2 }} />
+        </Popconfirm>
+      )}
       <div style={{ flex: 1, minWidth: 0 }}>
         <div
           style={{
