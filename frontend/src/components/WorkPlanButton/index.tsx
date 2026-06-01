@@ -27,7 +27,7 @@ import {
   ScheduleOutlined,
 } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
-import { useModel } from '@umijs/max';
+import { useModel, useIntl } from '@umijs/max';
 import {
   getHolidays,
   getWorkPlans,
@@ -83,6 +83,7 @@ const PomodoroRing: React.FC<{ total: number; left: number; running: boolean; si
   running,
   size = 132,
 }) => {
+  const intl = useIntl();
   const stroke = 10;
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
@@ -119,7 +120,7 @@ const PomodoroRing: React.FC<{ total: number; left: number; running: boolean; si
           {mmss(left)}
         </div>
         <div style={{ fontSize: 12, color: running ? '#fa8c16' : '#bfbfbf', marginTop: 4 }}>
-          {running ? '专注中 🍅' : '已暂停'}
+          {intl.formatMessage({ id: running ? 'workPlan.pomo.inProgress' : 'workPlan.pomo.paused' })}
         </div>
       </div>
     </div>
@@ -133,23 +134,13 @@ type TeamGroup = {
   plans: Plan[];
 };
 
+// 颜色与象限号；标签走 i18n（workPlan.quadrant.{key}）
 const QUADRANTS = [
-  { key: 1, label: '重要 · 紧急', color: '#cf1322', bg: '#fff1f0', border: '#ffccc7' },
-  { key: 2, label: '重要 · 不紧急', color: '#d46b08', bg: '#fff7e6', border: '#ffd591' },
-  { key: 3, label: '不重要 · 紧急', color: '#0958d9', bg: '#e6f4ff', border: '#91caff' },
-  { key: 4, label: '不重要 · 不紧急', color: '#389e0d', bg: '#f6ffed', border: '#b7eb8f' },
+  { key: 1, color: '#cf1322', bg: '#fff1f0', border: '#ffccc7' },
+  { key: 2, color: '#d46b08', bg: '#fff7e6', border: '#ffd591' },
+  { key: 3, color: '#0958d9', bg: '#e6f4ff', border: '#91caff' },
+  { key: 4, color: '#389e0d', bg: '#f6ffed', border: '#b7eb8f' },
 ];
-
-const ROLE_LABELS: Record<string, string> = {
-  admin: '管理员',
-  sales_manager: '销售经理',
-  sales: '销售',
-  dispatcher: '中台负责人',
-  visa_team: '签证组',
-  legal_team: '法务组',
-  tax_team: '财税组',
-  finance_team: '财务组',
-};
 
 // 关联商机/客户的异步搜索下拉
 const RelationSelect: React.FC<{
@@ -158,6 +149,7 @@ const RelationSelect: React.FC<{
   initialLabel?: string;
   onChange?: (id: number, label: string) => void;
 }> = ({ kind, value, initialLabel, onChange }) => {
+  const intl = useIntl();
   const [options, setOptions] = useState<{ value: number; label: string }[]>([]);
   const [fetching, setFetching] = useState(false);
 
@@ -212,7 +204,7 @@ const RelationSelect: React.FC<{
     <Select
       showSearch
       allowClear
-      placeholder={kind === 'opportunity' ? '搜索商机名称 / 群编号' : '搜索客户名称 / 群编号'}
+      placeholder={intl.formatMessage({ id: kind === 'opportunity' ? 'workPlan.search.opportunity' : 'workPlan.search.customer' })}
       filterOption={false}
       notFoundContent={fetching ? <Spin size="small" /> : null}
       onSearch={doSearch}
@@ -235,6 +227,7 @@ const PlanItem: React.FC<{
   onDragStart?: (p: Plan) => void;
   onDragEnd?: () => void;
 }> = ({ plan, readOnly, pomoActive, onToggle, onEdit, onDelete, onStartPomo, onDragStart, onDragEnd }) => {
+  const intl = useIntl();
   const done = plan.status === 'done';
   const oppGroup = groupLabel(plan.opportunity_group_name, plan.opportunity_customer_name || plan.opportunity_name);
   const cusGroup = groupLabel(plan.customer_group_name, plan.customer_name);
@@ -256,9 +249,9 @@ const PlanItem: React.FC<{
         <Checkbox checked={done} disabled style={{ marginTop: 2 }} />
       ) : (
         <Popconfirm
-          title={done ? '取消「已完成」标记？' : '确认标记为已完成？'}
-          okText="确定"
-          cancelText="取消"
+          title={intl.formatMessage({ id: done ? 'workPlan.confirm.unmarkDone' : 'workPlan.confirm.markDone' })}
+          okText={intl.formatMessage({ id: 'workPlan.ok' })}
+          cancelText={intl.formatMessage({ id: 'workPlan.cancel' })}
           onConfirm={() => onToggle?.(plan)}
         >
           <Checkbox checked={done} style={{ marginTop: 2 }} />
@@ -282,12 +275,15 @@ const PlanItem: React.FC<{
         <div style={{ marginTop: 2 }}>
           {plan.opportunity_id ? (
             <Tag color="blue" style={{ marginInlineEnd: 4 }}>
-              商机：{oppGroup || plan.opportunity_name || `#${plan.opportunity_id}`}
+              {intl.formatMessage(
+                { id: 'workPlan.tag.opportunity' },
+                { label: oppGroup || plan.opportunity_name || `#${plan.opportunity_id}` },
+              )}
             </Tag>
           ) : null}
           {plan.customer_id ? (
             <Tag color="green" style={{ marginInlineEnd: 4 }}>
-              客户：{cusGroup || `#${plan.customer_id}`}
+              {intl.formatMessage({ id: 'workPlan.tag.customer' }, { label: cusGroup || `#${plan.customer_id}` })}
             </Tag>
           ) : null}
         </div>
@@ -297,7 +293,7 @@ const PlanItem: React.FC<{
       </div>
       {!readOnly && (
         <Space size={2}>
-          <Tooltip title={pomoActive ? '正在专注此任务' : '开始番茄钟（25 分钟专注）'}>
+          <Tooltip title={intl.formatMessage({ id: pomoActive ? 'workPlan.pomo.active' : 'workPlan.pomo.start' })}>
             <Button
               type={pomoActive ? 'primary' : 'text'}
               size="small"
@@ -308,7 +304,12 @@ const PlanItem: React.FC<{
             </Button>
           </Tooltip>
           <Button type="text" size="small" icon={<EditOutlined />} onClick={() => onEdit?.(plan)} />
-          <Popconfirm title="删除这条计划？" onConfirm={() => onDelete?.(plan)} okText="删除" cancelText="取消">
+          <Popconfirm
+            title={intl.formatMessage({ id: 'workPlan.confirm.delete' })}
+            onConfirm={() => onDelete?.(plan)}
+            okText={intl.formatMessage({ id: 'workPlan.delete' })}
+            cancelText={intl.formatMessage({ id: 'workPlan.cancel' })}
+          >
             <Button type="text" size="small" danger icon={<DeleteOutlined />} />
           </Popconfirm>
         </Space>
@@ -318,6 +319,9 @@ const PlanItem: React.FC<{
 };
 
 const WorkPlanButton: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string, values?: Record<string, any>) => intl.formatMessage({ id }, values);
+  const roleLabel = (r: string) => intl.formatMessage({ id: `role.${r}`, defaultMessage: r });
   const { initialState } = useModel('@@initialState');
   const role = (initialState?.currentUser as any)?.role || '';
   const isAdmin = role === 'admin';
@@ -426,12 +430,12 @@ const WorkPlanButton: React.FC = () => {
         customer_id: relType === 'customer' ? v.customer_id || 0 : 0,
         remark: (v.remark || '').trim(),
       });
-      message.success('已保存');
+      message.success(t('workPlan.msg.saved'));
       setEditOpen(false);
       loadDay(selectedDate);
     } catch (e: any) {
       if (e?.errorFields) return; // 表单校验
-      message.error('保存失败');
+      message.error(t('workPlan.msg.saveFailed'));
     } finally {
       setSaving(false);
     }
@@ -450,7 +454,7 @@ const WorkPlanButton: React.FC = () => {
 
   const onDelete = async (p: Plan) => {
     await deleteWorkPlan(p.id);
-    message.success('已删除');
+    message.success(t('workPlan.msg.deleted'));
     loadDay(selectedDate);
   };
 
@@ -484,14 +488,15 @@ const WorkPlanButton: React.FC = () => {
         // ignore
       }
     })();
-    message.success(`🍅 番茄钟完成：${finishedTitle}，休息一下吧`);
+    message.success(t('workPlan.pomo.doneMsg', { title: finishedTitle }));
     try {
       if (typeof Notification !== 'undefined') {
+        const notifyTitle = t('workPlan.pomo.doneTitle');
         if (Notification.permission === 'granted') {
-          new Notification('🍅 番茄钟完成', { body: finishedTitle });
+          new Notification(notifyTitle, { body: finishedTitle });
         } else if (Notification.permission !== 'denied') {
           Notification.requestPermission().then((perm) => {
-            if (perm === 'granted') new Notification('🍅 番茄钟完成', { body: finishedTitle });
+            if (perm === 'granted') new Notification(notifyTitle, { body: finishedTitle });
           });
         }
       }
@@ -510,10 +515,10 @@ const WorkPlanButton: React.FC = () => {
       setPomo({ planId: p.id, title: p.title, total: POMODORO_MIN * 60, left: POMODORO_MIN * 60, running: true });
     if (pomo && pomo.planId !== p.id) {
       Modal.confirm({
-        title: '切换专注任务？',
-        content: `当前正在专注「${pomo.title}」，切换后本次计时将作废。`,
-        okText: '切换',
-        cancelText: '取消',
+        title: t('workPlan.pomo.switchTitle'),
+        content: t('workPlan.pomo.switchContent', { title: pomo.title }),
+        okText: t('workPlan.pomo.switchOk'),
+        cancelText: t('workPlan.cancel'),
         zIndex: 9999,
         onOk: begin,
       });
@@ -540,7 +545,7 @@ const WorkPlanButton: React.FC = () => {
         remark: p.remark || '',
       });
     } catch {
-      message.error('调整失败');
+      message.error(t('workPlan.msg.moveFailed'));
       loadDay(selectedDate);
     }
   };
@@ -590,8 +595,8 @@ const WorkPlanButton: React.FC = () => {
           </div>
         )}
         {hasWork && (
-          <div style={{ fontSize: 11, lineHeight: 1.2, color: '#8c8c8c' }} title="调休补班（上班）">
-            🇨🇳 班·补班
+          <div style={{ fontSize: 11, lineHeight: 1.2, color: '#8c8c8c' }} title={t('workPlan.legend.workday')}>
+            🇨🇳 {t('workPlan.cell.workdayTag')}
           </div>
         )}
         {cnt > 0 && <Badge color="#0052D9" count={cnt} size="small" style={{ marginTop: 2 }} />}
@@ -654,7 +659,7 @@ const WorkPlanButton: React.FC = () => {
 
   return (
     <>
-      <Tooltip title="工作计划">
+      <Tooltip title={t('workPlan.title')}>
         <span
           style={{ cursor: 'pointer', padding: '0 12px', display: 'inline-flex', alignItems: 'center' }}
           onClick={() => setOpen(true)}
@@ -664,7 +669,7 @@ const WorkPlanButton: React.FC = () => {
       </Tooltip>
 
       <Drawer
-        title="工作计划"
+        title={t('workPlan.title')}
         width="80%"
         open={open}
         onClose={() => setOpen(false)}
@@ -684,8 +689,8 @@ const WorkPlanButton: React.FC = () => {
               }
             }}
             options={[
-              { label: '我的计划', value: 'mine' },
-              { label: '团队看板', value: 'team' },
+              { label: t('workPlan.tab.mine'), value: 'mine' },
+              { label: t('workPlan.tab.team'), value: 'team' },
             ]}
             style={{ marginBottom: 12 }}
           />
@@ -710,21 +715,21 @@ const WorkPlanButton: React.FC = () => {
                 cellRender={cellRender}
               />
               <div style={{ marginTop: 4, fontSize: 12, color: '#999' }}>
-                <span style={{ color: '#cf1322' }}>● 中国</span>
+                <span style={{ color: '#cf1322' }}>● {t('workPlan.legend.cn')}</span>
                 {'　'}
-                <span style={{ color: '#1677ff' }}>● 印尼</span>
+                <span style={{ color: '#1677ff' }}>● {t('workPlan.legend.id')}</span>
                 {'　'}
-                <span style={{ color: '#722ed1' }}>● 两国同日</span>
+                <span style={{ color: '#722ed1' }}>● {t('workPlan.legend.both')}</span>
                 {'　'}
-                <span style={{ color: '#8c8c8c' }}>班 中国调休补班</span>
-                <div>数据来自公开源（中国含调休补班）；印尼伊斯兰节日以政府公告为准</div>
+                <span style={{ color: '#8c8c8c' }}>{t('workPlan.cell.workdayTag')} {t('workPlan.legend.workday')}</span>
+                <div>{t('workPlan.legend.source')}</div>
               </div>
             </div>
 
             {/* 右：四象限 */}
             <div style={{ flex: '2 1 520px', minWidth: 360 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <b>{selectedDate.format('YYYY年MM月DD日')} 的工作计划</b>
+                <b>{t('workPlan.dayTitle', { date: selectedDate.format('YYYY-MM-DD') })}</b>
                 <Space size={8}>
                   <Button
                     size="small"
@@ -732,10 +737,10 @@ const WorkPlanButton: React.FC = () => {
                     type={showDone ? 'primary' : 'default'}
                     onClick={() => setShowDone((v) => !v)}
                   >
-                    已完成 {donePlans.length}
+                    {t('workPlan.done', { count: donePlans.length })}
                   </Button>
                   <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => openEdit(null)}>
-                    新增计划
+                    {t('workPlan.add')}
                   </Button>
                 </Space>
               </div>
@@ -754,7 +759,7 @@ const WorkPlanButton: React.FC = () => {
                 >
                   <PomodoroRing total={pomo.total} left={pomo.left} running={pomo.running} />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 12, color: '#999', marginBottom: 4 }}>正在专注</div>
+                    <div style={{ fontSize: 12, color: '#999', marginBottom: 4 }}>{t('workPlan.pomo.focusing')}</div>
                     <div
                       style={{
                         fontSize: 16,
@@ -770,10 +775,10 @@ const WorkPlanButton: React.FC = () => {
                         type="primary"
                         onClick={() => setPomo((prev) => (prev ? { ...prev, running: !prev.running } : prev))}
                       >
-                        {pomo.running ? '暂停' : '继续'}
+                        {t(pomo.running ? 'workPlan.pomo.pause' : 'workPlan.pomo.resume')}
                       </Button>
                       <Button danger onClick={() => setPomo(null)}>
-                        结束
+                        {t('workPlan.pomo.stop')}
                       </Button>
                     </Space>
                   </div>
@@ -785,7 +790,7 @@ const WorkPlanButton: React.FC = () => {
                     <Card
                       key={q.key}
                       size="small"
-                      title={<span style={{ color: q.color, fontSize: 13 }}>{q.label}</span>}
+                      title={<span style={{ color: q.color, fontSize: 13 }}>{t(`workPlan.quadrant.${q.key}`)}</span>}
                       onDragOver={(e) => {
                         e.preventDefault();
                         if (dragOverQ !== q.key) setDragOverQ(q.key);
@@ -808,7 +813,7 @@ const WorkPlanButton: React.FC = () => {
                     >
                       {plansByQuadrant[q.key].length === 0 ? (
                         <div style={{ color: '#ccc', fontSize: 12, padding: '8px 0' }}>
-                          {dragOverQ === q.key ? '放到这里' : '暂无'}
+                          {t(dragOverQ === q.key ? 'workPlan.dropHere' : 'workPlan.empty')}
                         </div>
                       ) : (
                         plansByQuadrant[q.key].map((p) => (
@@ -838,11 +843,11 @@ const WorkPlanButton: React.FC = () => {
                 <Card
                   size="small"
                   style={{ marginTop: 12 }}
-                  title={<span style={{ color: '#52c41a', fontSize: 13 }}>✓ 已完成（{donePlans.length}）</span>}
+                  title={<span style={{ color: '#52c41a', fontSize: 13 }}>✓ {t('workPlan.doneSection', { count: donePlans.length })}</span>}
                   styles={{ body: { padding: '4px 10px', minHeight: 40 } }}
                 >
                   {donePlans.length === 0 ? (
-                    <div style={{ color: '#ccc', fontSize: 12, padding: '8px 0' }}>当天还没有完成的计划</div>
+                    <div style={{ color: '#ccc', fontSize: 12, padding: '8px 0' }}>{t('workPlan.noneDone')}</div>
                   ) : (
                     donePlans.map((p) => (
                       <PlanItem
@@ -880,18 +885,18 @@ const WorkPlanButton: React.FC = () => {
                 cellRender={teamCellRender}
               />
               <div style={{ marginTop: 4, fontSize: 12, color: '#999' }}>
-                数字为当天团队计划「完成 / 总数」，点某天查看每人明细
+                {t('workPlan.team.cellHint')}
               </div>
             </div>
 
             {/* 右：选中日每人详情 */}
             <div style={{ flex: '2 1 520px', minWidth: 360 }}>
               <div style={{ marginBottom: 8 }}>
-                <b>{teamDate.format('YYYY年MM月DD日')} 团队工作计划</b>
+                <b>{t('workPlan.team.title', { date: teamDate.format('YYYY-MM-DD') })}</b>
               </div>
               <Spin spinning={teamLoading}>
               {teamData.length === 0 ? (
-                <Empty description="当天暂无成员填写工作计划" />
+                <Empty description={t('workPlan.team.empty')} />
               ) : (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
                   {teamData.map((g) => {
@@ -905,19 +910,19 @@ const WorkPlanButton: React.FC = () => {
                         title={
                           <span>
                             {g.user_name}
-                            <Tag style={{ marginLeft: 6 }}>{ROLE_LABELS[g.user_role] || g.user_role}</Tag>
+                            <Tag style={{ marginLeft: 6 }}>{roleLabel(g.user_role)}</Tag>
                           </span>
                         }
                         extra={
                           <span style={{ fontSize: 12, color: '#999' }}>
-                            {doneCnt}/{g.plans.length} 完成
+                            {t('workPlan.team.doneOfTotal', { done: doneCnt, total: g.plans.length })}
                           </span>
                         }
                       >
                         {QUADRANTS.map((q) =>
                           byQ[q.key].length === 0 ? null : (
                             <div key={q.key} style={{ marginBottom: 6 }}>
-                              <div style={{ fontSize: 12, color: q.color, marginBottom: 2 }}>{q.label}</div>
+                              <div style={{ fontSize: 12, color: q.color, marginBottom: 2 }}>{t(`workPlan.quadrant.${q.key}`)}</div>
                               {byQ[q.key].map((p) => (
                                 <PlanItem key={p.id} plan={p} readOnly />
                               ))}
@@ -937,36 +942,36 @@ const WorkPlanButton: React.FC = () => {
 
       {/* 新增/编辑 弹窗（Drawer 内 Modal 必须 zIndex 9999） */}
       <Modal
-        title={editing ? '编辑工作计划' : '新增工作计划'}
+        title={editing ? t('workPlan.edit.title') : t('workPlan.edit.titleNew')}
         open={editOpen}
         onOk={submitEdit}
         confirmLoading={saving}
         onCancel={() => setEditOpen(false)}
         zIndex={9999}
-        okText="保存"
-        cancelText="取消"
+        okText={t('workPlan.save')}
+        cancelText={t('workPlan.cancel')}
         destroyOnClose
       >
         <Form form={form} layout="vertical">
-          <Form.Item label="计划内容" name="title" rules={[{ required: true, message: '请填写计划内容' }]}>
-            <Input.TextArea rows={2} placeholder="例如：跟进 XX 客户报价" maxLength={200} />
+          <Form.Item label={t('workPlan.field.content')} name="title" rules={[{ required: true, message: t('workPlan.field.contentRequired') }]}>
+            <Input.TextArea rows={2} placeholder={t('workPlan.field.contentPlaceholder')} maxLength={200} />
           </Form.Item>
-          <Form.Item label="优先级（四象限）" name="quadrant" rules={[{ required: true }]}>
+          <Form.Item label={t('workPlan.field.priority')} name="quadrant" rules={[{ required: true }]}>
             <Select
-              options={QUADRANTS.map((q) => ({ value: q.key, label: q.label }))}
+              options={QUADRANTS.map((q) => ({ value: q.key, label: t(`workPlan.quadrant.${q.key}`) }))}
             />
           </Form.Item>
-          <Form.Item label="关联" name="relationType" initialValue="none">
+          <Form.Item label={t('workPlan.field.relation')} name="relationType" initialValue="none">
             <Segmented
               options={[
-                { label: '不关联', value: 'none' },
-                { label: '关联商机', value: 'opportunity' },
-                { label: '关联客户', value: 'customer' },
+                { label: t('workPlan.relation.none'), value: 'none' },
+                { label: t('workPlan.relation.opportunity'), value: 'opportunity' },
+                { label: t('workPlan.relation.customer'), value: 'customer' },
               ]}
             />
           </Form.Item>
           {relationType === 'opportunity' && (
-            <Form.Item label="选择商机" name="opportunity_id">
+            <Form.Item label={t('workPlan.field.selectOpportunity')} name="opportunity_id">
               <RelationSelect
                 kind="opportunity"
                 initialLabel={(() => {
@@ -980,7 +985,7 @@ const WorkPlanButton: React.FC = () => {
             </Form.Item>
           )}
           {relationType === 'customer' && (
-            <Form.Item label="选择客户" name="customer_id">
+            <Form.Item label={t('workPlan.field.selectCustomer')} name="customer_id">
               <RelationSelect
                 kind="customer"
                 initialLabel={(() => {
@@ -992,8 +997,8 @@ const WorkPlanButton: React.FC = () => {
               />
             </Form.Item>
           )}
-          <Form.Item label="备注" name="remark">
-            <Input.TextArea rows={2} placeholder="可选" maxLength={500} />
+          <Form.Item label={t('workPlan.field.remark')} name="remark">
+            <Input.TextArea rows={2} placeholder={t('workPlan.field.remarkPlaceholder')} maxLength={500} />
           </Form.Item>
         </Form>
       </Modal>
