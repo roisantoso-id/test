@@ -14188,10 +14188,14 @@ function handleCronWorkPlanReport($pdo) {
         'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=cf110d6f-6a4b-4bb3-8583-1acf824f5c9c')));
     if ($webhook === '') jsonResponse(['success' => false, 'errorMessage' => '未配置群机器人 webhook'], 400);
 
-    // UTC+7 当天日期；周末跳过（cron 已限工作日，这里再兜底）
+    // UTC+7 当天日期；非工作日不推送（周末 + 印尼公共假日）
     $today = (new DateTime('now', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d');
     $dow = (int)(new DateTime($today))->format('N'); // 1=周一 .. 7=周日
     if ($dow >= 6) jsonResponse(['success' => true, 'data' => ['skipped' => 'weekend', 'date' => $today]]);
+    // 印尼公共假日（缓存有数据才判定；没缓存则照常推送）
+    $hStmt = $pdo->prepare("SELECT 1 FROM holiday_cache WHERE holiday_date=? AND country='ID' AND type='holiday' LIMIT 1");
+    $hStmt->execute([$today]);
+    if ($hStmt->fetchColumn()) jsonResponse(['success' => true, 'data' => ['skipped' => 'holiday', 'date' => $today]]);
 
     // 当天已填写计划的用户名集合
     $stmt = $pdo->prepare("SELECT DISTINCT u.name AS user_name
