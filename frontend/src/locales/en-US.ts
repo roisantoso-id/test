@@ -2195,6 +2195,7 @@ export default {
   'workPlan.legend.source': 'Data from public sources (China incl. make-up workdays); Indonesian Islamic holidays subject to official announcements',
   'workPlan.team.title': 'Team plans for {date}',
   'workPlan.team.empty': 'No member plans for this day',
+  'workPlan.team.roleFilter': 'Filter by role',
   'workPlan.team.cellHint': 'Numbers are the team’s daily "done / total"; click a day for per-member details',
   'workPlan.team.doneOfTotal': '{done}/{total} done',
   // Pomodoro

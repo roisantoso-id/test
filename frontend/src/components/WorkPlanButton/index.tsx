@@ -363,6 +363,7 @@ const WorkPlanButton: React.FC = () => {
   const [teamData, setTeamData] = useState<TeamGroup[]>([]);
   const [teamLoading, setTeamLoading] = useState(false);
   const [teamMonthCounts, setTeamMonthCounts] = useState<Record<string, { total: number; done: number }>>({});
+  const [teamRoleFilter, setTeamRoleFilter] = useState<string[]>([]);
 
   // 番茄钟
   const [pomo, setPomo] = useState<{ planId: number; title: string; total: number; left: number; running: boolean } | null>(null);
@@ -894,15 +895,32 @@ const WorkPlanButton: React.FC = () => {
 
             {/* 右：选中日每人详情 */}
             <div style={{ flex: '2 1 520px', minWidth: 360 }}>
-              <div style={{ marginBottom: 8 }}>
+              <div style={{ marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <b>{t('workPlan.team.title', { date: teamDate.format('YYYY-MM-DD') })}</b>
+                <Select
+                  mode="multiple"
+                  allowClear
+                  size="small"
+                  style={{ minWidth: 200, flex: 1 }}
+                  placeholder={t('workPlan.team.roleFilter')}
+                  value={teamRoleFilter}
+                  onChange={setTeamRoleFilter}
+                  options={Array.from(new Set(teamData.map((g) => g.user_role))).map((r) => ({
+                    value: r,
+                    label: roleLabel(r),
+                  }))}
+                />
               </div>
               <Spin spinning={teamLoading}>
-              {teamData.length === 0 ? (
+              {(() => {
+                const shownTeam = teamRoleFilter.length
+                  ? teamData.filter((g) => teamRoleFilter.includes(g.user_role))
+                  : teamData;
+                return shownTeam.length === 0 ? (
                 <Empty description={t('workPlan.team.empty')} />
               ) : (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
-                  {teamData.map((g) => {
+                  {shownTeam.map((g) => {
                     const byQ: Record<number, Plan[]> = { 1: [], 2: [], 3: [], 4: [] };
                     g.plans.forEach((p) => byQ[p.quadrant >= 1 && p.quadrant <= 4 ? p.quadrant : 2].push(p));
                     const doneCnt = g.plans.filter((p) => p.status === 'done').length;
@@ -936,7 +954,8 @@ const WorkPlanButton: React.FC = () => {
                     );
                   })}
                 </div>
-              )}
+              );
+              })()}
               </Spin>
             </div>
           </div>

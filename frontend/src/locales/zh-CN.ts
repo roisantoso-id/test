@@ -2196,6 +2196,7 @@ export default {
   'workPlan.legend.source': '数据来自公开源（中国含调休补班）；印尼伊斯兰节日以政府公告为准',
   'workPlan.team.title': '{date} 团队工作计划',
   'workPlan.team.empty': '当天暂无成员填写工作计划',
+  'workPlan.team.roleFilter': '按用户组筛选',
   'workPlan.team.cellHint': '数字为当天团队计划「完成 / 总数」，点某天查看每人明细',
   'workPlan.team.doneOfTotal': '{done}/{total} 完成',
   // 番茄钟

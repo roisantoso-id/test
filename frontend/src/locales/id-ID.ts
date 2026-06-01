@@ -2195,6 +2195,7 @@ export default {
   'workPlan.legend.source': 'Data dari sumber publik (Tiongkok termasuk hari kerja pengganti); hari libur Islam Indonesia mengikuti pengumuman resmi',
   'workPlan.team.title': 'Rencana tim untuk {date}',
   'workPlan.team.empty': 'Belum ada anggota mengisi rencana hari ini',
+  'workPlan.team.roleFilter': 'Filter berdasarkan peran',
   'workPlan.team.cellHint': 'Angka adalah "selesai / total" rencana tim harian; klik tanggal untuk detail per anggota',
   'workPlan.team.doneOfTotal': '{done}/{total} selesai',
   // Pomodoro
