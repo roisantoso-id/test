@@ -2134,7 +2134,7 @@ function handleGetDashboard($pdo) {
         WHERE c.created_at < ?
           AND c.created_at >= ?
           AND NOT EXISTS (SELECT 1 FROM opportunities o WHERE o.customer_id = c.id)
-        ORDER BY c.created_at ASC
+        ORDER BY c.created_at DESC
         LIMIT 50
     ");
     $cwoStmt->execute([$sevenDaysAgo, $thirtyDaysAgo]);
@@ -2148,7 +2148,7 @@ function handleGetDashboard($pdo) {
         LEFT JOIN customers c ON o.customer_id = c.id
         WHERE o.status = 'developing'
           AND o.created_at < ?
-        ORDER BY o.created_at ASC
+        ORDER BY o.created_at DESC
         LIMIT 50
     ");
     $uoStmt->execute([$sevenDaysAgo]);
