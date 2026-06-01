@@ -408,6 +408,24 @@ class Database {
             FOREIGN KEY (customer_id) REFERENCES customers(id)
         )");
 
+        // 工作计划（每人自己的待办，按四象限分类，可关联商机/客户）
+        $pdo->exec("CREATE TABLE IF NOT EXISTS work_plans (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            plan_date TEXT NOT NULL,
+            quadrant INTEGER NOT NULL DEFAULT 2,
+            opportunity_id INTEGER DEFAULT 0,
+            customer_id INTEGER DEFAULT 0,
+            status TEXT DEFAULT 'pending',
+            remark TEXT DEFAULT '',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+        try {
+            $pdo->exec("CREATE INDEX IF NOT EXISTS idx_work_plans_user_date ON work_plans(user_id, plan_date)");
+        } catch (PDOException $e) { /* ignore */ }
+
         // Quotation Items
         $pdo->exec("CREATE TABLE IF NOT EXISTS quotation_items (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

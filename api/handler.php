@@ -126,6 +126,9 @@ function getActionLogMap() {
         'confirmStartDelivery' => ['确认开始交付', 'opportunity'],
         'backfillDeliveryTasks' => ['补建缺失交付任务', 'opportunity'],
         'markOpportunityLost' => ['标记为已流失', 'opportunity'],
+        'saveWorkPlan' => ['保存工作计划', 'work_plan'],
+        'deleteWorkPlan' => ['删除工作计划', 'work_plan'],
+        'toggleWorkPlanDone' => ['更新工作计划状态', 'work_plan'],
         'revertOpportunityToDeveloping' => ['退回开发中', 'opportunity'],
         // 客户来源 / 渠道
         'saveCustomerSource' => ['保存客户来源', 'source'],
@@ -1075,6 +1078,21 @@ try {
             break;
         case 'markOpportunityLost':
             handleMarkOpportunityLost($pdo, $input);
+            break;
+        case 'getWorkPlans':
+            handleGetWorkPlans($pdo);
+            break;
+        case 'getTeamWorkPlans':
+            handleGetTeamWorkPlans($pdo);
+            break;
+        case 'saveWorkPlan':
+            handleSaveWorkPlan($pdo, $input);
+            break;
+        case 'deleteWorkPlan':
+            handleDeleteWorkPlan($pdo, $input);
+            break;
+        case 'toggleWorkPlanDone':
+            handleToggleWorkPlanDone($pdo, $input);
             break;
         case 'revertOpportunityToDeveloping':
             handleRevertOpportunityToDeveloping($pdo, $input);
@@ -12900,6 +12918,148 @@ function handleMarkOpportunityLost($pdo, $input) {
             ->execute([$oppId, $note, $userId, $uname]);
     } catch (PDOException $e) {}
 
+    jsonResponse(['success' => true]);
+}
+
+// ==================== 工作计划 ====================
+// quadrant: 1=重要紧急 2=重要不紧急 3=不重要紧急 4=不重要不紧急
+
+// 取某用户某月每天的计划条数（用于日历角标）
+function workPlanMonthCounts($pdo, $userId, $month) {
+    if (!preg_match('/^\d{4}-\d{2}$/', (string)$month)) return [];
+    $stmt = $pdo->prepare("SELECT plan_date, COUNT(*) AS cnt FROM work_plans WHERE user_id=? AND plan_date LIKE ? GROUP BY plan_date");
+    $stmt->execute([$userId, $month . '-%']);
+    $out = [];
+    foreach ($stmt->fetchAll() as $r) { $out[$r['plan_date']] = (int)$r['cnt']; }
+    return $out;
+}
+
+// 读某用户某天的计划（带关联商机/客户名）
+function workPlanListForDate($pdo, $userId, $date) {
+    $stmt = $pdo->prepare("SELECT wp.*, o.name AS opportunity_name, c.name AS customer_name
+        FROM work_plans wp
+        LEFT JOIN opportunities o ON wp.opportunity_id = o.id
+        LEFT JOIN customers c ON wp.customer_id = c.id
+        WHERE wp.user_id=? AND wp.plan_date=?
+        ORDER BY wp.quadrant ASC, wp.status ASC, wp.id ASC");
+    $stmt->execute([$userId, $date]);
+    return $stmt->fetchAll();
+}
+
+function handleGetWorkPlans($pdo) {
+    $userId = verifyToken();
+    $date = trim((string)($_GET['plan_date'] ?? ''));
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+        jsonResponse(['success' => false, 'errorMessage' => 'plan_date required (YYYY-MM-DD)'], 400);
+    }
+    // 仅 admin 可指定查看他人；其余强制本人
+    $targetId = $userId;
+    $wantId = (int)($_GET['user_id'] ?? 0);
+    if ($wantId && $wantId !== (int)$userId) {
+        if (getCurrentUserRole($pdo) === 'admin') { $targetId = $wantId; }
+    }
+    $month = substr($date, 0, 7);
+    jsonResponse([
+        'success' => true,
+        'data' => workPlanListForDate($pdo, $targetId, $date),
+        'monthCounts' => workPlanMonthCounts($pdo, $targetId, $month),
+    ]);
+}
+
+// admin 团队看板：某天全员的工作计划，按用户分组
+function handleGetTeamWorkPlans($pdo) {
+    if (getCurrentUserRole($pdo) !== 'admin') {
+        jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    }
+    $date = trim((string)($_GET['plan_date'] ?? ''));
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+        jsonResponse(['success' => false, 'errorMessage' => 'plan_date required (YYYY-MM-DD)'], 400);
+    }
+    $stmt = $pdo->prepare("SELECT wp.*, o.name AS opportunity_name, c.name AS customer_name, u.name AS user_name, u.role AS user_role
+        FROM work_plans wp
+        LEFT JOIN opportunities o ON wp.opportunity_id = o.id
+        LEFT JOIN customers c ON wp.customer_id = c.id
+        LEFT JOIN users u ON wp.user_id = u.id
+        WHERE wp.plan_date=?
+        ORDER BY wp.user_id ASC, wp.quadrant ASC, wp.id ASC");
+    $stmt->execute([$date]);
+    $rows = $stmt->fetchAll();
+    $groups = [];
+    foreach ($rows as $r) {
+        $uid = (int)$r['user_id'];
+        if (!isset($groups[$uid])) {
+            $groups[$uid] = [
+                'user_id' => $uid,
+                'user_name' => $r['user_name'] ?: ('#' . $uid),
+                'user_role' => $r['user_role'] ?: '',
+                'plans' => [],
+            ];
+        }
+        $groups[$uid]['plans'][] = $r;
+    }
+    jsonResponse(['success' => true, 'data' => array_values($groups)]);
+}
+
+function handleSaveWorkPlan($pdo, $input) {
+    $userId = verifyToken();
+    $id = (int)($input['id'] ?? 0);
+    $title = trim((string)($input['title'] ?? ''));
+    $date = trim((string)($input['plan_date'] ?? ''));
+    $quadrant = (int)($input['quadrant'] ?? 2);
+    if ($quadrant < 1 || $quadrant > 4) $quadrant = 2;
+    $oppId = (int)($input['opportunity_id'] ?? 0);
+    $cusId = (int)($input['customer_id'] ?? 0);
+    $remark = trim((string)($input['remark'] ?? ''));
+    if ($title === '') jsonResponse(['success' => false, 'errorMessage' => '请填写计划内容'], 400);
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) jsonResponse(['success' => false, 'errorMessage' => 'plan_date required'], 400);
+
+    if ($id > 0) {
+        // 仅本人（或 admin）可改
+        $own = $pdo->prepare("SELECT user_id FROM work_plans WHERE id=?");
+        $own->execute([$id]);
+        $row = $own->fetch();
+        if (!$row) jsonResponse(['success' => false, 'errorMessage' => '计划不存在'], 404);
+        if ((int)$row['user_id'] !== (int)$userId && getCurrentUserRole($pdo) !== 'admin') {
+            jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+        }
+        $pdo->prepare("UPDATE work_plans SET title=?, plan_date=?, quadrant=?, opportunity_id=?, customer_id=?, remark=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+            ->execute([$title, $date, $quadrant, $oppId, $cusId, $remark, $id]);
+        jsonResponse(['success' => true, 'id' => $id]);
+    } else {
+        $pdo->prepare("INSERT INTO work_plans (user_id, title, plan_date, quadrant, opportunity_id, customer_id, remark) VALUES (?,?,?,?,?,?,?)")
+            ->execute([$userId, $title, $date, $quadrant, $oppId, $cusId, $remark]);
+        jsonResponse(['success' => true, 'id' => $pdo->lastInsertId()]);
+    }
+}
+
+function handleDeleteWorkPlan($pdo, $input) {
+    $userId = verifyToken();
+    $id = (int)($input['id'] ?? 0);
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $own = $pdo->prepare("SELECT user_id FROM work_plans WHERE id=?");
+    $own->execute([$id]);
+    $row = $own->fetch();
+    if (!$row) jsonResponse(['success' => true]); // 已不存在，幂等
+    if ((int)$row['user_id'] !== (int)$userId && getCurrentUserRole($pdo) !== 'admin') {
+        jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    }
+    $pdo->prepare("DELETE FROM work_plans WHERE id=?")->execute([$id]);
+    jsonResponse(['success' => true]);
+}
+
+function handleToggleWorkPlanDone($pdo, $input) {
+    $userId = verifyToken();
+    $id = (int)($input['id'] ?? 0);
+    $status = ((string)($input['status'] ?? '')) === 'done' ? 'done' : 'pending';
+    if (!$id) jsonResponse(['success' => false, 'errorMessage' => 'id required'], 400);
+    $own = $pdo->prepare("SELECT user_id FROM work_plans WHERE id=?");
+    $own->execute([$id]);
+    $row = $own->fetch();
+    if (!$row) jsonResponse(['success' => false, 'errorMessage' => '计划不存在'], 404);
+    if ((int)$row['user_id'] !== (int)$userId && getCurrentUserRole($pdo) !== 'admin') {
+        jsonResponse(['success' => false, 'errorMessage' => 'forbidden'], 403);
+    }
+    $pdo->prepare("UPDATE work_plans SET status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$status, $id]);
     jsonResponse(['success' => true]);
 }
 

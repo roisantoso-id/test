@@ -13,6 +13,7 @@ import { API_BASE_URL } from '@/services/config';
 import { changeOwnPassword, getServerTime } from '@/services/api';
 import { firstAccessiblePath } from '@/utils/firstAccessiblePath';
 import NotificationBell from '@/components/NotificationBell';
+import WorkPlanButton from '@/components/WorkPlanButton';
 import React, { useState } from 'react';
 
 const roleLabels: Record<string, { label: string; color: string }> = {
@@ -294,6 +295,7 @@ export const layout: RunTimeLayoutConfig = ({ initialState, setInitialState }) =
     actionsRender: () => [
       <ServerClock key="clock" />,
       <SelectLang key="lang" />,
+      <WorkPlanButton key="workplan" />,
       <NotificationBell key="notifications" />,
       <UserDropdown
         key="user"

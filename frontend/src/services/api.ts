@@ -736,6 +736,31 @@ export async function markOpportunityLost(id: number, reason: string) {
 export async function getDispatchTasks(params?: any) {
   return request('', { params: { action: 'getDispatchTasks', ...params } });
 }
+
+// ==================== 工作计划 ====================
+export async function getWorkPlans(params: { plan_date: string; user_id?: number }) {
+  return request('', { params: { action: 'getWorkPlans', ...params } });
+}
+export async function getTeamWorkPlans(plan_date: string) {
+  return request('', { params: { action: 'getTeamWorkPlans', plan_date } });
+}
+export async function saveWorkPlan(data: {
+  id?: number;
+  title: string;
+  plan_date: string;
+  quadrant: number;
+  opportunity_id?: number;
+  customer_id?: number;
+  remark?: string;
+}) {
+  return request('', { method: 'POST', params: { action: 'saveWorkPlan' }, data });
+}
+export async function deleteWorkPlan(id: number) {
+  return request('', { method: 'POST', params: { action: 'deleteWorkPlan' }, data: { id } });
+}
+export async function toggleWorkPlanDone(id: number, status: 'pending' | 'done') {
+  return request('', { method: 'POST', params: { action: 'toggleWorkPlanDone' }, data: { id, status } });
+}
 export async function getMyDeliveryTasks(params?: any) {
   return request('', { params: { action: 'getMyDeliveryTasks', ...params } });
 }
