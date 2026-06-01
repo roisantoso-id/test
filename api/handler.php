@@ -13042,7 +13042,7 @@ function workPlanMonthCounts($pdo, $userId, $month) {
 // 读某用户某天的计划（带关联商机/客户名）
 function workPlanListForDate($pdo, $userId, $date) {
     $stmt = $pdo->prepare("SELECT wp.*, o.name AS opportunity_name,
-            oc.group_id AS opportunity_group_id, oc.group_name AS opportunity_group_name,
+            oc.name AS opportunity_customer_name, oc.group_id AS opportunity_group_id, oc.group_name AS opportunity_group_name,
             c.name AS customer_name, c.group_id AS customer_group_id, c.group_name AS customer_group_name
         FROM work_plans wp
         LEFT JOIN opportunities o ON wp.opportunity_id = o.id
@@ -13097,7 +13097,7 @@ function handleGetTeamWorkPlans($pdo) {
         jsonResponse(['success' => false, 'errorMessage' => 'plan_date required (YYYY-MM-DD)'], 400);
     }
     $stmt = $pdo->prepare("SELECT wp.*, o.name AS opportunity_name,
-            oc.group_id AS opportunity_group_id, oc.group_name AS opportunity_group_name,
+            oc.name AS opportunity_customer_name, oc.group_id AS opportunity_group_id, oc.group_name AS opportunity_group_name,
             c.name AS customer_name, c.group_id AS customer_group_id, c.group_name AS customer_group_name,
             u.name AS user_name, u.role AS user_role
         FROM work_plans wp

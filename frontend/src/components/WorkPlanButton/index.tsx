@@ -54,6 +54,7 @@ type Plan = {
   remark: string;
   pomodoro_count?: number;
   opportunity_name?: string;
+  opportunity_customer_name?: string;
   opportunity_group_id?: string;
   opportunity_group_name?: string;
   customer_name?: string;
@@ -63,9 +64,9 @@ type Plan = {
 
 const POMODORO_MIN = 25;
 
-// 群标签格式（沿用客户管理：[群编号] 群名称）
-function groupLabel(gid?: string, name?: string): string {
-  const g = gid ? `[${gid}] ` : '';
+// 关联标签格式：[群名] 公司名（如 [斑兔企服20053] 大斌新型建材）
+function groupLabel(bracket?: string, name?: string): string {
+  const g = bracket ? `[${bracket}] ` : '';
   const n = name || '';
   return (g + n).trim();
 }
@@ -182,13 +183,13 @@ const RelationSelect: React.FC<{
           list.map((it) => {
             let label: string;
             if (kind === 'opportunity') {
-              // 商机名 · [群编号]（商机名通常已是群名，只补群编号避免重复）
-              const gid = it.customer_group_id ? `[${it.customer_group_id}]` : '';
-              label = gid ? `${it.name} · ${gid}` : it.name;
+              // [群名] 公司名（取关联客户的群名 + 公司全名）
+              const company = it.customer_full_name || it.customer_name || it.name;
+              label = groupLabel(it.customer_group_name, company) || it.name;
             } else {
-              // 沿用客户管理：[群编号] 群名称（无群名退简称/全称）
-              const display = it.group_name || it.short_name || it.name;
-              label = groupLabel(it.group_id, display) || it.name;
+              // [群名] 公司名（无群名退公司全名/简称）
+              const company = it.name || it.short_name || '';
+              label = groupLabel(it.group_name, company) || it.name;
             }
             return { value: it.id, label };
           }),
@@ -235,8 +236,8 @@ const PlanItem: React.FC<{
   onDragEnd?: () => void;
 }> = ({ plan, readOnly, pomoActive, onToggle, onEdit, onDelete, onStartPomo, onDragStart, onDragEnd }) => {
   const done = plan.status === 'done';
-  const oppGid = plan.opportunity_group_id ? `[${plan.opportunity_group_id}]` : '';
-  const cusGroup = groupLabel(plan.customer_group_id, plan.customer_group_name || plan.customer_name);
+  const oppGroup = groupLabel(plan.opportunity_group_name, plan.opportunity_customer_name || plan.opportunity_name);
+  const cusGroup = groupLabel(plan.customer_group_name, plan.customer_name);
   return (
     <div
       draggable={!readOnly}
@@ -281,8 +282,7 @@ const PlanItem: React.FC<{
         <div style={{ marginTop: 2 }}>
           {plan.opportunity_id ? (
             <Tag color="blue" style={{ marginInlineEnd: 4 }}>
-              商机：{plan.opportunity_name || `#${plan.opportunity_id}`}
-              {oppGid ? ` · ${oppGid}` : ''}
+              商机：{oppGroup || plan.opportunity_name || `#${plan.opportunity_id}`}
             </Tag>
           ) : null}
           {plan.customer_id ? (
@@ -970,9 +970,9 @@ const WorkPlanButton: React.FC = () => {
               <RelationSelect
                 kind="opportunity"
                 initialLabel={(() => {
-                  if (!editing?.opportunity_name) return undefined;
-                  const gid = editing.opportunity_group_id ? `[${editing.opportunity_group_id}]` : '';
-                  return gid ? `${editing.opportunity_name} · ${gid}` : editing.opportunity_name;
+                  if (!editing?.opportunity_id) return undefined;
+                  const company = editing.opportunity_customer_name || editing.opportunity_name;
+                  return groupLabel(editing.opportunity_group_name, company) || editing.opportunity_name;
                 })()}
                 value={form.getFieldValue('opportunity_id')}
                 onChange={(id) => form.setFieldValue('opportunity_id', id)}
@@ -984,8 +984,8 @@ const WorkPlanButton: React.FC = () => {
               <RelationSelect
                 kind="customer"
                 initialLabel={(() => {
-                  if (!editing?.customer_name) return undefined;
-                  return groupLabel(editing.customer_group_id, editing.customer_group_name || editing.customer_name) || editing.customer_name;
+                  if (!editing?.customer_id) return undefined;
+                  return groupLabel(editing.customer_group_name, editing.customer_name) || editing.customer_name;
                 })()}
                 value={form.getFieldValue('customer_id')}
                 onChange={(id) => form.setFieldValue('customer_id', id)}
