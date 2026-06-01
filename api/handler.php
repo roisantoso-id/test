@@ -4323,7 +4323,7 @@ function handleGetOpportunities($pdo) {
     $summary['by_status'] = $byStatus;
 
     // Fetch page
-    $sql = "SELECT o.*, COALESCE(c.short_name, c.name) as customer_name, c.name as customer_full_name, c.group_name as customer_group_name,
+    $sql = "SELECT o.*, COALESCE(c.short_name, c.name) as customer_name, c.name as customer_full_name, c.group_name as customer_group_name, c.group_id as customer_group_id,
                    (SELECT COUNT(*) FROM quotation_items WHERE opportunity_id = o.id) as quotation_item_count,
                    (SELECT GROUP_CONCAT(COALESCE(quantity,1), ',') FROM quotation_items WHERE opportunity_id = o.id) as quotation_item_quantities,
                    (SELECT payment_ratio FROM opportunity_payments WHERE opportunity_id = o.id ORDER BY id ASC LIMIT 1) as first_payment_ratio,
@@ -12936,9 +12936,11 @@ function workPlanMonthCounts($pdo, $userId, $month) {
 
 // 读某用户某天的计划（带关联商机/客户名）
 function workPlanListForDate($pdo, $userId, $date) {
-    $stmt = $pdo->prepare("SELECT wp.*, o.name AS opportunity_name, c.name AS customer_name
+    $stmt = $pdo->prepare("SELECT wp.*, o.name AS opportunity_name, oc.group_id AS opportunity_group_id,
+            c.name AS customer_name, c.group_id AS customer_group_id
         FROM work_plans wp
         LEFT JOIN opportunities o ON wp.opportunity_id = o.id
+        LEFT JOIN customers oc ON o.customer_id = oc.id
         LEFT JOIN customers c ON wp.customer_id = c.id
         WHERE wp.user_id=? AND wp.plan_date=?
         ORDER BY wp.quadrant ASC, wp.status ASC, wp.id ASC");
@@ -12975,9 +12977,11 @@ function handleGetTeamWorkPlans($pdo) {
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
         jsonResponse(['success' => false, 'errorMessage' => 'plan_date required (YYYY-MM-DD)'], 400);
     }
-    $stmt = $pdo->prepare("SELECT wp.*, o.name AS opportunity_name, c.name AS customer_name, u.name AS user_name, u.role AS user_role
+    $stmt = $pdo->prepare("SELECT wp.*, o.name AS opportunity_name, oc.group_id AS opportunity_group_id,
+            c.name AS customer_name, c.group_id AS customer_group_id, u.name AS user_name, u.role AS user_role
         FROM work_plans wp
         LEFT JOIN opportunities o ON wp.opportunity_id = o.id
+        LEFT JOIN customers oc ON o.customer_id = oc.id
         LEFT JOIN customers c ON wp.customer_id = c.id
         LEFT JOIN users u ON wp.user_id = u.id
         WHERE wp.plan_date=?

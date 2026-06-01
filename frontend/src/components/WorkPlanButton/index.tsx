@@ -50,7 +50,9 @@ type Plan = {
   status: string;
   remark: string;
   opportunity_name?: string;
+  opportunity_group_id?: string;
   customer_name?: string;
+  customer_group_id?: string;
 };
 
 type TeamGroup = {
@@ -107,10 +109,12 @@ const RelationSelect: React.FC<{
             : await getCustomers({ name: kw, pageSize: 20 });
         const list: any[] = res?.data || [];
         setOptions(
-          list.map((it) => ({
-            value: it.id,
-            label: kind === 'opportunity' ? it.name : it.name,
-          })),
+          list.map((it) => {
+            // 商机取其客户的群编号；客户取自身群编号
+            const gid = kind === 'opportunity' ? it.customer_group_id : it.group_id;
+            const label = gid ? `${it.name}（群${gid}）` : it.name;
+            return { value: it.id, label };
+          }),
         );
       } catch {
         // ignore
@@ -180,11 +184,13 @@ const PlanItem: React.FC<{
           {plan.opportunity_id ? (
             <Tag color="blue" style={{ marginInlineEnd: 4 }}>
               商机：{plan.opportunity_name || `#${plan.opportunity_id}`}
+              {plan.opportunity_group_id ? `（群${plan.opportunity_group_id}）` : ''}
             </Tag>
           ) : null}
           {plan.customer_id ? (
             <Tag color="green" style={{ marginInlineEnd: 4 }}>
               客户：{plan.customer_name || `#${plan.customer_id}`}
+              {plan.customer_group_id ? `（群${plan.customer_group_id}）` : ''}
             </Tag>
           ) : null}
         </div>
@@ -546,7 +552,11 @@ const WorkPlanButton: React.FC = () => {
             <Form.Item label="选择商机" name="opportunity_id">
               <RelationSelect
                 kind="opportunity"
-                initialLabel={editing?.opportunity_name}
+                initialLabel={
+                  editing?.opportunity_name
+                    ? editing.opportunity_name + (editing.opportunity_group_id ? `（群${editing.opportunity_group_id}）` : '')
+                    : undefined
+                }
                 value={form.getFieldValue('opportunity_id')}
                 onChange={(id) => form.setFieldValue('opportunity_id', id)}
               />
@@ -556,7 +566,11 @@ const WorkPlanButton: React.FC = () => {
             <Form.Item label="选择客户" name="customer_id">
               <RelationSelect
                 kind="customer"
-                initialLabel={editing?.customer_name}
+                initialLabel={
+                  editing?.customer_name
+                    ? editing.customer_name + (editing.customer_group_id ? `（群${editing.customer_group_id}）` : '')
+                    : undefined
+                }
                 value={form.getFieldValue('customer_id')}
                 onChange={(id) => form.setFieldValue('customer_id', id)}
               />
