@@ -5,7 +5,6 @@ import {
   Calendar,
   Card,
   Checkbox,
-  DatePicker,
   Drawer,
   Empty,
   Form,
@@ -350,6 +349,7 @@ const WorkPlanButton: React.FC = () => {
   const [teamDate, setTeamDate] = useState<Dayjs>(dayjs());
   const [teamData, setTeamData] = useState<TeamGroup[]>([]);
   const [teamLoading, setTeamLoading] = useState(false);
+  const [teamMonthCounts, setTeamMonthCounts] = useState<Record<string, { total: number; done: number }>>({});
 
   // 番茄钟
   const [pomo, setPomo] = useState<{ planId: number; title: string; total: number; left: number; running: boolean } | null>(null);
@@ -377,6 +377,7 @@ const WorkPlanButton: React.FC = () => {
     try {
       const res: any = await getTeamWorkPlans(d.format('YYYY-MM-DD'));
       setTeamData(res?.data || []);
+      setTeamMonthCounts(res?.monthCounts || {});
     } catch {
       // ignore
     } finally {
@@ -592,6 +593,44 @@ const WorkPlanButton: React.FC = () => {
     );
   };
 
+  // 团队看板日历单元格：节假日 + 团队当天「完成/总数」
+  const teamCellRender = (current: Dayjs, info: any) => {
+    if (info.type !== 'date') return info.originNode;
+    const ds = current.format('YYYY-MM-DD');
+    const h = holidayMap[ds];
+    const hasOff = h && h.offNames.length > 0;
+    const offColor = hasOff ? (h.cn && h.id ? '#722ed1' : h.cn ? '#cf1322' : '#1677ff') : '';
+    const offFlag = hasOff ? (h.cn && h.id ? '🇨🇳🇮🇩' : h.cn ? '🇨🇳' : '🇮🇩') : '';
+    const offName = hasOff ? h.offNames.join(' / ') : '';
+    const c = teamMonthCounts[ds];
+    return (
+      <div style={{ minHeight: 22 }}>
+        {hasOff && (
+          <div
+            style={{
+              fontSize: 11,
+              lineHeight: 1.2,
+              color: offColor,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+            title={offName}
+          >
+            {offFlag} {offName}
+          </div>
+        )}
+        {c && c.total > 0 && (
+          <div style={{ marginTop: 2 }}>
+            <Tag color={c.done >= c.total ? 'success' : 'processing'} style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px', padding: '0 5px' }}>
+              {c.done}/{c.total}
+            </Tag>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   // 象限只放待办，已完成单独折叠展示
   const plansByQuadrant = useMemo(() => {
     const m: Record<number, Plan[]> = { 1: [], 2: [], 3: [], 4: [] };
@@ -635,6 +674,7 @@ const WorkPlanButton: React.FC = () => {
                 // 团队看板默认对齐当前在「我的计划」选中的日期，避免切过去是空的
                 setTeamDate(selectedDate);
                 loadTeam(selectedDate);
+                if (selectedDate.year() !== holidayYear) loadHolidays(selectedDate.year());
               }
             }}
             options={[
@@ -815,25 +855,39 @@ const WorkPlanButton: React.FC = () => {
             </div>
           </div>
         ) : (
-          // 团队看板（仅 admin）
-          <div>
-            <Space style={{ marginBottom: 12 }}>
-              <span>日期：</span>
-              <DatePicker
+          // 团队看板（仅 admin）：左侧日历总览 + 右侧选中日的每人详情
+          <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+            {/* 左：团队日历总览 */}
+            <div style={{ flex: '0 1 462px', minWidth: 360 }}>
+              <Calendar
                 value={teamDate}
-                allowClear={false}
-                onChange={(d) => {
-                  if (!d) return;
+                onSelect={(d) => {
                   setTeamDate(d);
                   loadTeam(d);
+                  if (d.year() !== holidayYear) loadHolidays(d.year());
                 }}
+                onPanelChange={(d) => {
+                  setTeamDate(d);
+                  loadTeam(d);
+                  if (d.year() !== holidayYear) loadHolidays(d.year());
+                }}
+                cellRender={teamCellRender}
               />
-            </Space>
-            <Spin spinning={teamLoading}>
+              <div style={{ marginTop: 4, fontSize: 12, color: '#999' }}>
+                数字为当天团队计划「完成 / 总数」，点某天查看每人明细
+              </div>
+            </div>
+
+            {/* 右：选中日每人详情 */}
+            <div style={{ flex: '2 1 520px', minWidth: 360 }}>
+              <div style={{ marginBottom: 8 }}>
+                <b>{teamDate.format('YYYY年MM月DD日')} 团队工作计划</b>
+              </div>
+              <Spin spinning={teamLoading}>
               {teamData.length === 0 ? (
                 <Empty description="当天暂无成员填写工作计划" />
               ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 12 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
                   {teamData.map((g) => {
                     const byQ: Record<number, Plan[]> = { 1: [], 2: [], 3: [], 4: [] };
                     g.plans.forEach((p) => byQ[p.quadrant >= 1 && p.quadrant <= 4 ? p.quadrant : 2].push(p));
@@ -869,7 +923,8 @@ const WorkPlanButton: React.FC = () => {
                   })}
                 </div>
               )}
-            </Spin>
+              </Spin>
+            </div>
           </div>
         )}
       </Drawer>

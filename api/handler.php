@@ -13074,6 +13074,19 @@ function handleGetWorkPlans($pdo) {
     ]);
 }
 
+// 团队某月每天的计划汇总（总数 / 完成数），用于团队看板日历角标
+function teamWorkPlanMonthCounts($pdo, $month) {
+    if (!preg_match('/^\d{4}-\d{2}$/', (string)$month)) return new stdClass();
+    $stmt = $pdo->prepare("SELECT plan_date, COUNT(*) AS total, SUM(CASE WHEN status='done' THEN 1 ELSE 0 END) AS done
+        FROM work_plans WHERE plan_date LIKE ? GROUP BY plan_date");
+    $stmt->execute([$month . '-%']);
+    $out = [];
+    foreach ($stmt->fetchAll() as $r) {
+        $out[$r['plan_date']] = ['total' => (int)$r['total'], 'done' => (int)$r['done']];
+    }
+    return $out ?: new stdClass();
+}
+
 // admin 团队看板：某天全员的工作计划，按用户分组
 function handleGetTeamWorkPlans($pdo) {
     if (getCurrentUserRole($pdo) !== 'admin') {
@@ -13109,7 +13122,11 @@ function handleGetTeamWorkPlans($pdo) {
         }
         $groups[$uid]['plans'][] = $r;
     }
-    jsonResponse(['success' => true, 'data' => array_values($groups)]);
+    jsonResponse([
+        'success' => true,
+        'data' => array_values($groups),
+        'monthCounts' => teamWorkPlanMonthCounts($pdo, substr($date, 0, 7)),
+    ]);
 }
 
 function handleSaveWorkPlan($pdo, $input) {
