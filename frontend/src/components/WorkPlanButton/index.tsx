@@ -558,7 +558,7 @@ const WorkPlanButton: React.FC = () => {
     const h = holidayMap[ds];
     const cnt = monthCounts[ds] || 0;
     const hasOff = h && h.offNames.length > 0;
-    const offColor = hasOff ? (h.cn && h.id ? '#722ed1' : h.cn ? '#cf1322' : '#d46b08') : '';
+    const offColor = hasOff ? (h.cn && h.id ? '#722ed1' : h.cn ? '#cf1322' : '#1677ff') : '';
     const offFlag = hasOff ? (h.cn && h.id ? '🇨🇳🇮🇩' : h.cn ? '🇨🇳' : '🇮🇩') : '';
     const offName = hasOff ? h.offNames.join(' / ') : '';
     const hasWork = h && !hasOff && h.workNames.length > 0;
@@ -641,7 +641,7 @@ const WorkPlanButton: React.FC = () => {
         {mode === 'mine' ? (
           <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
             {/* 左：日历 */}
-            <div style={{ flex: '0 1 440px', minWidth: 340 }}>
+            <div style={{ flex: '0 1 462px', minWidth: 360 }}>
               <Calendar
                 value={selectedDate}
                 onSelect={(d) => {
@@ -659,7 +659,7 @@ const WorkPlanButton: React.FC = () => {
               <div style={{ marginTop: 4, fontSize: 12, color: '#999' }}>
                 <span style={{ color: '#cf1322' }}>● 中国</span>
                 {'　'}
-                <span style={{ color: '#d46b08' }}>● 印尼</span>
+                <span style={{ color: '#1677ff' }}>● 印尼</span>
                 {'　'}
                 <span style={{ color: '#722ed1' }}>● 两国同日</span>
                 {'　'}
