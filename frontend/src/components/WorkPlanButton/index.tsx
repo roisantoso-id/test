@@ -175,9 +175,10 @@ const RelationSelect: React.FC<{
           list.map((it) => {
             let label: string;
             if (kind === 'opportunity') {
-              // [群名] 公司名（取关联客户的群名 + 公司全名）
-              const company = it.customer_full_name || it.customer_name || it.name;
-              label = groupLabel(it.customer_group_name, company) || it.name;
+              // [群名] 公司名 · 商机名
+              const company = it.customer_full_name || it.customer_name || '';
+              const head = groupLabel(it.customer_group_name, company);
+              label = [head, it.name].filter(Boolean).join(' · ') || it.name;
             } else {
               // [群名] 公司名（无群名退公司全名/简称）
               const company = it.name || it.short_name || '';
@@ -229,7 +230,9 @@ const PlanItem: React.FC<{
 }> = ({ plan, readOnly, pomoActive, onToggle, onEdit, onDelete, onStartPomo, onDragStart, onDragEnd }) => {
   const intl = useIntl();
   const done = plan.status === 'done';
-  const oppGroup = groupLabel(plan.opportunity_group_name, plan.opportunity_customer_name || plan.opportunity_name);
+  const oppGroup = [groupLabel(plan.opportunity_group_name, plan.opportunity_customer_name || ''), plan.opportunity_name]
+    .filter(Boolean)
+    .join(' · ');
   const cusGroup = groupLabel(plan.customer_group_name, plan.customer_name);
   return (
     <div
@@ -976,8 +979,8 @@ const WorkPlanButton: React.FC = () => {
                 kind="opportunity"
                 initialLabel={(() => {
                   if (!editing?.opportunity_id) return undefined;
-                  const company = editing.opportunity_customer_name || editing.opportunity_name;
-                  return groupLabel(editing.opportunity_group_name, company) || editing.opportunity_name;
+                  const head = groupLabel(editing.opportunity_group_name, editing.opportunity_customer_name || '');
+                  return [head, editing.opportunity_name].filter(Boolean).join(' · ') || editing.opportunity_name;
                 })()}
                 value={form.getFieldValue('opportunity_id')}
                 onChange={(id) => form.setFieldValue('opportunity_id', id)}
