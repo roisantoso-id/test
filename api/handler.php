@@ -14176,15 +14176,17 @@ function handleCronSyncWecomBills($pdo) {
 
 // 每个工作日 10:00 把当天团队工作计划通报到企业微信工作群（群机器人 webhook）
 // 宝塔计划任务（周一~周五 10:00）：curl "https://os.bantuqifu.com/api/handler.php?action=cronWorkPlanReport&cron_key=XXX"
-// webhook 地址存 system_settings.workplan_robot_webhook
+// webhook 复用签证(ITK)到期提醒的群机器人：system_settings.itk_expiry_webhook_url
 function handleCronWorkPlanReport($pdo) {
     $key = $_GET['cron_key'] ?? '';
     $settings = getSystemSettingsMap($pdo);
     $expect = trim((string)($settings['cron_secret'] ?? ''));
     if ($expect === '' || $key !== $expect) jsonResponse(['success' => false, 'errorMessage' => '无效 cron_key'], 403);
 
-    $webhook = trim((string)($settings['workplan_robot_webhook'] ?? ''));
-    if ($webhook === '') jsonResponse(['success' => false, 'errorMessage' => '未配置 workplan_robot_webhook'], 400);
+    // 复用 ITK 提醒的群机器人 webhook（没配则用默认群机器人）
+    $webhook = trim((string)(getSystemSetting($pdo, 'itk_expiry_webhook_url',
+        'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=cf110d6f-6a4b-4bb3-8583-1acf824f5c9c')));
+    if ($webhook === '') jsonResponse(['success' => false, 'errorMessage' => '未配置群机器人 webhook'], 400);
 
     // UTC+7 当天日期；周末跳过（cron 已限工作日，这里再兜底）
     $today = (new DateTime('now', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d');
