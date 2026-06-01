@@ -4191,7 +4191,12 @@ function buildOpportunityListFilter(PDO $pdo, array $extra = []): array {
     $params = [];
 
     if (!empty($_GET['id']))         { $where .= " AND o.id = ?";        $params[] = (int)$_GET['id']; }
-    if (!empty($_GET['name']))       { $where .= " AND o.name LIKE ?";   $params[] = '%' . $_GET['name'] . '%'; }
+    if (!empty($_GET['name']))       {
+        // 同时匹配商机名 / 关联客户名 / 客户简称 / 群编号 / 群名称（方便用群编号搜商机）
+        $where .= " AND (o.name LIKE ? OR c.name LIKE ? OR c.short_name LIKE ? OR c.group_id LIKE ? OR c.group_name LIKE ?)";
+        $kw = '%' . $_GET['name'] . '%';
+        $params[] = $kw; $params[] = $kw; $params[] = $kw; $params[] = $kw; $params[] = $kw;
+    }
     if (!empty($_GET['status'])) {
         $st = (string)$_GET['status'];
         if ($st === 'signed') {

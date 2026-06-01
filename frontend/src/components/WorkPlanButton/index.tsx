@@ -136,7 +136,7 @@ const RelationSelect: React.FC<{
     <Select
       showSearch
       allowClear
-      placeholder={kind === 'opportunity' ? '搜索商机名称' : '搜索客户名称'}
+      placeholder={kind === 'opportunity' ? '搜索商机名称 / 群编号' : '搜索客户名称 / 群编号'}
       filterOption={false}
       notFoundContent={fetching ? <Spin size="small" /> : null}
       onSearch={doSearch}
@@ -417,7 +417,7 @@ const WorkPlanButton: React.FC = () => {
 
       <Drawer
         title="工作计划"
-        width={1040}
+        width="80%"
         open={open}
         onClose={() => setOpen(false)}
         styles={{ body: { paddingTop: 12 } }}
