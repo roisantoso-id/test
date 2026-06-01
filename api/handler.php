@@ -14193,71 +14193,37 @@ function handleCronWorkPlanReport($pdo) {
     $dow = (int)(new DateTime($today))->format('N'); // 1=周一 .. 7=周日
     if ($dow >= 6) jsonResponse(['success' => true, 'data' => ['skipped' => 'weekend', 'date' => $today]]);
 
-    $roleLabel = [
-        'admin' => '管理员', 'sales_manager' => '销售经理', 'sales' => '销售',
-        'dispatcher' => '中台', 'visa_team' => '签证组', 'legal_team' => '法务组',
-        'tax_team' => '财税组', 'finance_team' => '财务',
-    ];
-    $qEmoji = [1 => '🔴', 2 => '🟡', 3 => '🔵', 4 => '⚪'];
-
-    // 当天全员计划
-    $stmt = $pdo->prepare("SELECT wp.title, wp.quadrant, wp.status, u.name AS user_name, u.role AS user_role
+    // 当天已填写计划的用户名集合
+    $stmt = $pdo->prepare("SELECT DISTINCT u.name AS user_name
         FROM work_plans wp LEFT JOIN users u ON wp.user_id = u.id
-        WHERE wp.plan_date=? ORDER BY wp.user_id ASC, wp.quadrant ASC, wp.id ASC");
+        WHERE wp.plan_date=? AND u.name IS NOT NULL AND u.name != ''");
     $stmt->execute([$today]);
-    $rows = $stmt->fetchAll();
+    $filled = [];
+    foreach ($stmt->fetchAll() as $r) $filled[(string)$r['user_name']] = true;
 
-    $byUser = [];
-    $total = 0; $doneTotal = 0;
-    foreach ($rows as $r) {
-        $name = $r['user_name'] ?: '未知';
-        if (!isset($byUser[$name])) $byUser[$name] = ['role' => (string)$r['user_role'], 'plans' => []];
-        $byUser[$name]['plans'][] = $r;
-        $total++;
-        if ($r['status'] === 'done') $doneTotal++;
-    }
-
-    $weekday = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日'][$dow];
-    $lines = [];
-    $lines[] = "# 📋 今日工作计划通报（{$today} {$weekday}）";
-    $lines[] = "> 已填写 <font color=\"info\">" . count($byUser) . "</font> 人，共 <font color=\"info\">{$total}</font> 项，已完成 <font color=\"comment\">{$doneTotal}</font> 项";
-    $lines[] = "";
-
-    if ($total === 0) {
-        $lines[] = "今天还没有人填写工作计划，记得安排一下哦～";
-    } else {
-        foreach ($byUser as $name => $info) {
-            $rl = $roleLabel[$info['role']] ?? $info['role'];
-            $lines[] = "**{$name}**（{$rl}）";
-            foreach ($info['plans'] as $p) {
-                $em = $qEmoji[(int)$p['quadrant']] ?? '⚪';
-                $check = $p['status'] === 'done' ? ' ✅' : '';
-                $lines[] = "> {$em} {$p['title']}{$check}";
-            }
-        }
-    }
-
-    // 未填写的活跃成员（排除管理员），做个温和提醒
+    // 未填写的活跃成员（排除管理员）
     $au = $pdo->query("SELECT name FROM users WHERE status='active' AND role != 'admin' ORDER BY name");
     $notFilled = [];
     foreach ($au->fetchAll() as $u) {
         $n = (string)$u['name'];
-        if ($n !== '' && !isset($byUser[$n])) $notFilled[] = $n;
-    }
-    if ($notFilled) {
-        $lines[] = "";
-        $lines[] = "**未填写（" . count($notFilled) . "人）**：" . implode('、', $notFilled);
+        if ($n !== '' && !isset($filled[$n])) $notFilled[] = $n;
     }
 
+    $weekday = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日'][$dow];
+    $lines = [];
+    $lines[] = "# 📋 今日工作计划填写情况（{$today} {$weekday}）";
+    $lines[] = "";
+    $lines[] = "**✅ 已填写（" . count($filled) . "人）**：" . (count($filled) ? implode('、', array_keys($filled)) : '无');
+    $lines[] = "";
+    $lines[] = "**❌ 未填写（" . count($notFilled) . "人）**：" . (count($notFilled) ? implode('、', $notFilled) : '无');
+
     $content = implode("\n", $lines);
-    // 企微 markdown 单条 4096 字节上限，超长截断
-    if (strlen($content) > 3800) $content = mb_substr($content, 0, 1200) . "\n> …（内容过长已截断）";
 
     $resp = wecomHttpPost($webhook, ['msgtype' => 'markdown', 'markdown' => ['content' => $content]]);
     $ok = is_array($resp) && (int)($resp['errcode'] ?? -1) === 0;
     jsonResponse([
         'success' => $ok,
-        'data' => ['date' => $today, 'users' => count($byUser), 'plans' => $total, 'done' => $doneTotal],
+        'data' => ['date' => $today, 'filled' => count($filled), 'notFilled' => count($notFilled)],
         'error' => $ok ? null : ('企微群机器人发送失败: ' . json_encode($resp, JSON_UNESCAPED_UNICODE)),
     ]);
 }
