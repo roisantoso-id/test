@@ -20,7 +20,7 @@ export default defineConfig({
   },
   proxy: {
     '/api': {
-      target: 'https://os.bantuqifu.com',
+      target: 'http://localhost:8000',
       changeOrigin: true,
       secure: false,
     },

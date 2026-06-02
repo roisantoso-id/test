@@ -2,3 +2,6 @@ data/*.db
 .DS_Store
 .claude/
 config/encryption_key.php
+# Build output and editor settings
+dist/
+.vscode/
